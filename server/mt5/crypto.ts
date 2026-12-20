@@ -4,6 +4,17 @@ import { REPLAY_WINDOW_MS } from './types.ts';
 /** Verify scrypt$<salt-hex>$<key-hex> owner password hashes in constant time. */
 export function verifyOwnerPassword(password: string, encodedHash: string): boolean {
   try {
+    const parts = encodedHash.split('$');
+    if (parts.length !== 3 || parts[0] !== 'scrypt' || !/^[a-f0-9]{32,64}$/i.test(parts[1]) || !/^[a-f0-9]{128}$/i.test(parts[2])) return false;
+    const expected = Buffer.from(parts[2], 'hex');
+    const actual = crypto.scryptSync(password, Buffer.from(parts[1], 'hex'), expected.length);
+    return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+  } catch { return false; }
+}
+
+/** Verify scrypt$<salt-hex>$<key-hex> owner password hashes in constant time. */
+export function verifyOwnerPassword(password: string, encodedHash: string): boolean {
+  try {
     const parts = encodedHash.split('
 
 const ID_PREFIX_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
