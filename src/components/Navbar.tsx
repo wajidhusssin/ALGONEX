@@ -29,6 +29,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
     toggleTheme,
     userRole,
     setUserRole,
+    loginOwner,
     activeTab,
     setActiveTab,
     environment,
@@ -44,6 +45,10 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
   } = useTrading();
 
   const [showRealModal, setShowRealModal] = useState(false);
+  const [showOwnerLogin, setShowOwnerLogin] = useState(false);
+  const [ownerPassword, setOwnerPassword] = useState('');
+  const [ownerLoginError, setOwnerLoginError] = useState<string | null>(null);
+  const [ownerLoginBusy, setOwnerLoginBusy] = useState(false);
   const [confirmText, setConfirmText] = useState('');
   const [realError, setRealError] = useState<string | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -68,6 +73,13 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  const handleOwnerLogin = async (e: React.FormEvent) => {
+    e.preventDefault(); setOwnerLoginError(null); setOwnerLoginBusy(true);
+    try { await loginOwner(ownerPassword); setOwnerPassword(''); setShowOwnerLogin(false); setProfileOpen(false); }
+    catch (err) { setOwnerLoginError(err instanceof Error ? err.message : 'Owner login failed.'); }
+    finally { setOwnerLoginBusy(false); }
+  };
 
   const handleUnlockReal = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -271,9 +283,8 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
               <button
                 type="button"
                 onClick={() => {
-                  const nextRole = userRole === 'owner' ? 'trader' : 'owner';
-                  setUserRole(nextRole);
-                  setActiveTab(nextRole === 'owner' ? 'owner_dashboard' : 'dashboard');
+                  if (userRole === 'owner') { setUserRole('trader'); setActiveTab('dashboard'); }
+                  else { setShowOwnerLogin(true); setOwnerLoginError(null); }
                   setProfileOpen(false);
                 }}
                 className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#1C293B] transition-colors cursor-pointer"
@@ -309,6 +320,23 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
           )}
         </div>
       </div>
+
+      {showOwnerLogin && (
+        <div className="fixed inset-0 bg-slate-900/40 dark:bg-black/65 backdrop-blur-[2px] flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-[#151F30] border border-slate-200 dark:border-[#2A3B52] rounded-2xl max-w-sm w-full p-6 shadow-xl">
+            <h3 className="font-semibold text-base text-slate-900 dark:text-white mb-1">Owner Authentication</h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">Enter your owner password to access the Owner Console.</p>
+            {ownerLoginError && <div className="mb-3 text-xs text-red-600 bg-red-50 dark:bg-red-950/30 rounded-lg px-3 py-2">{ownerLoginError}</div>}
+            <form onSubmit={handleOwnerLogin} className="space-y-4">
+              <input type="password" autoComplete="current-password" value={ownerPassword} onChange={(e) => setOwnerPassword(e.target.value)} placeholder="Owner password" className={inputBase} required maxLength={256} />
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => { setShowOwnerLogin(false); setOwnerPassword(''); setOwnerLoginError(null); }} className={btnSecondary}>Cancel</button>
+                <button type="submit" disabled={!ownerPassword || ownerLoginBusy} className={btnPrimary}>{ownerLoginBusy ? 'Signing in…' : 'Sign in'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* REAL Environment Authorization Modal */}
       {showRealModal && (

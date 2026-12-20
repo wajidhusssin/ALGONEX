@@ -204,6 +204,7 @@ export function createUniversalRouter(
     try {
       const parsed = EmergencyStopRequestSchema.safeParse(req.body);
       if (!parsed.success) return res.status(400).json({ error: 'Invalid emergency stop payload.' });
+      if (!parsed.data.enabled && getUser(req).role !== 'OWNER') return res.status(403).json({ error: 'Owner authentication required to clear Emergency Stop.', code: 'OWNER_REQUIRED' });
       res.json(await manager.broadcastEmergencyStop(getUser(req), parsed.data.enabled, parsed.data.reason));
     } catch (err) {
       handleErr(res, err);
@@ -214,6 +215,7 @@ export function createUniversalRouter(
     try {
       const parsed = RealLockRequestSchema.safeParse(req.body);
       if (!parsed.success) return res.status(400).json({ error: 'Invalid real lock payload.' });
+      if (parsed.data.unlocked && getUser(req).role !== 'OWNER') return res.status(403).json({ error: 'Owner authentication required to unlock REAL trading.', code: 'OWNER_REQUIRED' });
       res.json(await manager.broadcastRealLock(getUser(req), parsed.data.unlocked, parsed.data.confirmationPhrase));
     } catch (err) {
       handleErr(res, err);

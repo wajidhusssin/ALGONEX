@@ -36,10 +36,9 @@ export const ProtocolEnvelopeSchema = <T extends z.ZodTypeAny>(payloadSchema: T)
     payload: payloadSchema
   });
 
-export const SessionIssueRequestSchema = z.object({
-  displayName: z.string().min(1).max(80).optional(),
-  role: z.enum(['TRADER', 'OWNER']).optional()
-});
+export const SessionIssueRequestSchema = z.object({ displayName: z.string().min(1).max(80).optional() });
+
+export const OwnerLoginRequestSchema = z.object({ password: z.string().min(1).max(256) });
 
 export const PairingRequestSchema = z.object({
   label: z.string().min(1).max(64).optional()

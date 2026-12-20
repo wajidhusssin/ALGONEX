@@ -12,8 +12,10 @@ import {
   RealLockRequestSchema,
   RefreshTokenSchema,
   RegisterTerminalSchema,
-  SessionIssueRequestSchema
+  SessionIssueRequestSchema,
+  OwnerLoginRequestSchema
 } from './schemas.ts';
+import { RateLimiter, verifyOwnerPassword } from './crypto.ts';
 
 function extractBearer(req: Request): string | null {
   const header = req.headers.authorization;
@@ -31,6 +33,7 @@ function handleError(res: Response, err: unknown) {
 
 export function createMT5Router(gateway: MT5GatewayService) {
   const router = express.Router();
+  const ownerLoginLimiter = new RateLimiter();
 
   const requireUser = (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -111,13 +114,21 @@ export function createMT5Router(gateway: MT5GatewayService) {
   // -------------------------------------------------------------------------
   router.post('/auth/session', (req, res) => {
     const parsed = SessionIssueRequestSchema.safeParse(req.body || {});
-    if (!parsed.success) {
-      return res.status(400).json({ error: 'Invalid session request.' });
-    }
-    const issued = gateway.issueWorkspaceSession({
-      displayName: parsed.data.displayName,
-      role: parsed.data.role
-    });
+    if (!parsed.success) return res.status(400).json({ error: 'Invalid session request.' });
+    // Public issuance is restricted to the low-privilege TRADER role.
+    res.json(gateway.issueWorkspaceSession({ displayName: parsed.data.displayName, role: 'TRADER' }));
+  });
+
+  router.post('/auth/owner-login', (req, res) => {
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!ownerLoginLimiter.allow(`owner-login:${ip}`, 5, 15 * 60_000)) return res.status(429).json({ error: 'Too many owner login attempts. Try again later.', code: 'RATE_LIMITED' });
+    const parsed = OwnerLoginRequestSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ error: 'Invalid login request.' });
+    const configuredHash = process.env.OWNER_PASSWORD_HASH || '';
+    if (!configuredHash || !verifyOwnerPassword(parsed.data.password, configuredHash)) return res.status(401).json({ error: 'Invalid owner credentials.', code: 'INVALID_CREDENTIALS' });
+    const issued = gateway.issueWorkspaceSession({ userId: 'usr_owner_primary', displayName: 'Platform Owner', role: 'OWNER' });
+    gateway.audit('WARN', 'OWNER_LOGIN_SUCCESS', 'Owner authenticated successfully.', { userId: issued.userId });
+    res.setHeader('Cache-Control', 'no-store');
     res.json(issued);
   });
 
@@ -353,6 +364,7 @@ export function createMT5Router(gateway: MT5GatewayService) {
     try {
       const parsed = EmergencyStopRequestSchema.safeParse(req.body);
       if (!parsed.success) return res.status(400).json({ error: 'Invalid emergency stop payload.' });
+      if (!parsed.data.enabled && getUser(req).role !== 'OWNER') return res.status(403).json({ error: 'Owner authentication required to clear Emergency Stop.', code: 'OWNER_REQUIRED' });
       res.json(gateway.setEmergencyStop(getUser(req), parsed.data.enabled, parsed.data.reason));
     } catch (err) {
       handleError(res, err);
@@ -363,6 +375,7 @@ export function createMT5Router(gateway: MT5GatewayService) {
     try {
       const parsed = RealLockRequestSchema.safeParse(req.body);
       if (!parsed.success) return res.status(400).json({ error: 'Invalid real lock payload.' });
+      if (parsed.data.unlocked && getUser(req).role !== 'OWNER') return res.status(403).json({ error: 'Owner authentication required to unlock REAL trading.', code: 'OWNER_REQUIRED' });
       res.json(gateway.setRealLock(getUser(req), parsed.data.unlocked, parsed.data.confirmationPhrase));
     } catch (err) {
       handleError(res, err);
