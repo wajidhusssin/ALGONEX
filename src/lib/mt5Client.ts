@@ -193,19 +193,22 @@ class MT5Client {
   private sessionToken: string | null = null;
   private activeRole: 'TRADER' | 'OWNER' | null = null;
 
-  getToken() {
-    return this.sessionToken;
+  getToken() { return this.sessionToken; }
+  hasOwnerSession() { return this.activeRole === 'OWNER' && Boolean(this.sessionToken); }
+  clearSession() { this.sessionToken = null; this.activeRole = null; }
+
+  async loginOwner(password: string): Promise<void> {
+    const res = await fetch('/api/mt5/auth/owner-login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }), cache: 'no-store' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.sessionToken) throw new Error(data.error || 'Owner login failed.');
+    this.sessionToken = data.sessionToken;
+    this.activeRole = 'OWNER';
   }
 
   async ensureSession(role: 'TRADER' | 'OWNER' = 'TRADER'): Promise<string> {
-    if (this.sessionToken && this.activeRole === role) {
-      return this.sessionToken;
-    }
-    const res = await fetch('/api/mt5/auth/session', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ role })
-    });
+    if (this.sessionToken && this.activeRole === role) return this.sessionToken;
+    if (role === 'OWNER') throw new Error('Owner login required.');
+    const res = await fetch('/api/mt5/auth/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) });
     if (!res.ok) {
       throw new Error(`Failed to initialize MT5 Gateway session (HTTP ${res.status})`);
     }

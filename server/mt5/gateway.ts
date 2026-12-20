@@ -1224,6 +1224,7 @@ export class MT5GatewayService {
   // Server-Side Safety Controls (Emergency Stop & REAL Lock)
   // =========================================================================
   setEmergencyStop(user: WorkspaceUserSession, enabled: boolean, reason?: string): GatewayGlobalState {
+    if (!enabled && user.role !== 'OWNER') throw new GatewayError(403, 'OWNER_REQUIRED', 'Only an authenticated owner can clear Emergency Stop.');
     const nowIso = this.nowIso();
     const state = this.store.getState();
     state.emergencyStop = enabled;
@@ -1273,6 +1274,7 @@ export class MT5GatewayService {
   }
 
   setRealLock(user: WorkspaceUserSession, unlocked: boolean, confirmationPhrase?: string): GatewayGlobalState {
+    if (unlocked && user.role !== 'OWNER') throw new GatewayError(403, 'OWNER_REQUIRED', 'Only an authenticated owner can unlock REAL trading.');
     if (unlocked && confirmationPhrase !== 'ENABLE REAL TRADING') {
       throw new GatewayError(
         400,

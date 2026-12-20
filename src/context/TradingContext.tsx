@@ -26,6 +26,7 @@ interface TradingContextType {
   setActiveTab: (tab: ActiveTab) => void;
   userRole: 'trader' | 'owner';
   setUserRole: (role: 'trader' | 'owner') => void;
+  loginOwner: (password: string) => Promise<void>;
   environment: TradingEnvironment;
   setEnvironment: (env: TradingEnvironment) => void;
   realUnlocked: boolean;
@@ -153,7 +154,16 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, [theme]);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
-  const [userRole, setUserRole] = useState<'trader' | 'owner'>('trader');
+  const [userRole, setUserRoleState] = useState<'trader' | 'owner'>('trader');
+  const setUserRole = (role: 'trader' | 'owner') => {
+    if (role === 'trader') { mt5Client.clearSession(); setUserRoleState('trader'); }
+    else if (mt5Client.hasOwnerSession()) setUserRoleState('owner');
+  };
+  const loginOwner = async (password: string) => {
+    await mt5Client.loginOwner(password);
+    setUserRoleState('owner');
+    setActiveTab('owner_dashboard');
+  };
   const [environment, setEnvironment] = useState<TradingEnvironment>('DEMO');
   const [realUnlocked, setRealUnlocked] = useState<boolean>(false);
 
@@ -551,6 +561,7 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setActiveTab,
       userRole,
       setUserRole,
+      loginOwner,
       environment,
       setEnvironment,
       realUnlocked,
