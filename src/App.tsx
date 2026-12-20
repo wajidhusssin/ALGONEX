@@ -1,0 +1,98 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState } from 'react';
+import { TradingProvider, useTrading } from './context/TradingContext';
+import { Navbar } from './components/Navbar';
+import { Sidebar } from './components/Sidebar';
+import { DashboardView } from './components/views/DashboardView';
+import { LiveTradingView } from './components/views/LiveTradingView';
+import { ChartsView } from './components/views/ChartsView';
+import { BrokerConnectionsView } from './components/views/BrokerConnectionsView';
+import { TradingAccountsView } from './components/views/TradingAccountsView';
+import { StrategyBuilderView } from './components/views/StrategyBuilderView';
+import { MyStrategiesView } from './components/views/MyStrategiesView';
+import { BacktestingView } from './components/views/BacktestingView';
+import { AutomatedTradingView } from './components/views/AutomatedTradingView';
+import { OpenPositionsView } from './components/views/OpenPositionsView';
+import { OrdersView } from './components/views/OrdersView';
+import { TradeHistoryView } from './components/views/TradeHistoryView';
+import { AnalyticsView } from './components/views/AnalyticsView';
+import { AiAssistantView } from './components/views/AiAssistantView';
+import { RiskManagementView } from './components/views/RiskManagementView';
+import { NotificationsView } from './components/views/NotificationsView';
+import { SettingsView } from './components/views/SettingsView';
+import { OwnerConsoleView } from './components/views/OwnerConsoleView';
+
+const MainContent: React.FC = () => {
+  const { activeTab } = useTrading();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const renderView = () => {
+    switch (activeTab) {
+      case 'dashboard': return <DashboardView />;
+      case 'live_trading': return <LiveTradingView />;
+      case 'charts': return <ChartsView />;
+      case 'broker_connections': return <BrokerConnectionsView />;
+      case 'trading_accounts': return <TradingAccountsView />;
+      case 'strategy_builder': return <StrategyBuilderView />;
+      case 'my_strategies': return <MyStrategiesView />;
+      case 'backtesting': return <BacktestingView />;
+      case 'automated_trading': return <AutomatedTradingView />;
+      case 'open_positions': return <OpenPositionsView />;
+      case 'orders': return <OrdersView />;
+      case 'trade_history': return <TradeHistoryView />;
+      case 'analytics': return <AnalyticsView />;
+      case 'ai_assistant': return <AiAssistantView />;
+      case 'risk_management': return <RiskManagementView />;
+      case 'notifications': return <NotificationsView />;
+      case 'settings': return <SettingsView />;
+      case 'owner_dashboard':
+      case 'user_management':
+      case 'broker_management':
+      case 'account_monitoring':
+      case 'strategy_monitoring':
+      case 'system_health':
+      case 'execution_logs':
+      case 'security_permissions':
+      case 'global_risk_controls':
+      case 'audit_logs':
+      case 'platform_configuration':
+        return <OwnerConsoleView />;
+      default: return <DashboardView />;
+    }
+  };
+
+  return (
+    <div className="flex h-screen overflow-hidden bg-white dark:bg-[#0B1220]">
+      <Sidebar
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
+      />
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        <Navbar onOpenMobileMenu={() => setMobileMenuOpen(true)} />
+        <main className="flex-1 overflow-y-auto bg-white dark:bg-[#0B1220]">
+          <div
+            className={
+              activeTab === 'charts'
+                ? 'w-full h-full px-2 sm:px-3 py-2 sm:py-3'
+                : 'max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8'
+            }
+          >
+            {renderView()}
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+};
+
+export default function App() {
+  return (
+    <TradingProvider>
+      <MainContent />
+    </TradingProvider>
+  );
+}

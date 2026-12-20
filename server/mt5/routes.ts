@@ -1,0 +1,378 @@
+import express, { type Request, type Response, type NextFunction } from 'express';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { MAX_COMBINED_RISK_PCT, PROTOCOL_VERSION } from './types.ts';
+import { GatewayError, MT5GatewayService, type WorkspaceUserSession } from './gateway.ts';
+import {
+  AuthenticateTerminalSchema,
+  CreateCommandRequestSchema,
+  EmergencyStopRequestSchema,
+  PairingRequestSchema,
+  RealLockRequestSchema,
+  RefreshTokenSchema,
+  RegisterTerminalSchema,
+  SessionIssueRequestSchema
+} from './schemas.ts';
+
+function extractBearer(req: Request): string | null {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) return null;
+  return header.slice(7).trim() || null;
+}
+
+function handleError(res: Response, err: unknown) {
+  if (err instanceof GatewayError) {
+    return res.status(err.status).json({ error: err.message, code: err.code });
+  }
+  const message = err instanceof Error ? err.message : 'Internal gateway error';
+  return res.status(500).json({ error: message, code: 'INTERNAL_ERROR' });
+}
+
+export function createMT5Router(gateway: MT5GatewayService) {
+  const router = express.Router();
+
+  const requireUser = (req: Request, res: Response, next: NextFunction) => {
+    try {
+      (req as Request & { user?: WorkspaceUserSession }).user = gateway.verifyWorkspaceToken(extractBearer(req));
+      next();
+    } catch (err) {
+      handleError(res, err);
+    }
+  };
+
+  const getUser = (req: Request): WorkspaceUserSession => {
+    return (req as Request & { user: WorkspaceUserSession }).user;
+  };
+
+  const requireTerminal = (req: Request, res: Response, next: NextFunction) => {
+    try {
+      (req as Request & { terminalAuth?: ReturnType<MT5GatewayService['verifyTerminalAccessToken']> }).terminalAuth =
+        gateway.verifyTerminalAccessToken(extractBearer(req));
+      next();
+    } catch (err) {
+      handleError(res, err);
+    }
+  };
+
+  const getTerminalAuth = (req: Request) => {
+    return (req as Request & { terminalAuth: ReturnType<MT5GatewayService['verifyTerminalAccessToken']> }).terminalAuth;
+  };
+
+  // -------------------------------------------------------------------------
+  // Public Protocol Spec & Health
+  // -------------------------------------------------------------------------
+  router.get('/protocol', (_req, res) => {
+    res.json({
+      protocolVersion: PROTOCOL_VERSION,
+      maxCombinedRiskPct: MAX_COMBINED_RISK_PCT,
+      transports: ['WEBSOCKET:/ws/mt5', 'HTTPS_WEBREQUEST:/api/mt5/connector/*'],
+      uiStream: 'WEBSOCKET:/ws/ui',
+      connectorVersion: '1.0.0',
+      brokerIndependent: true,
+      passwordlessPairing: true
+    });
+  });
+
+  // Authenticated, path-confined download of CABNEXA_Connector.mq5
+  router.get('/connector/download', requireUser, (req, res) => {
+    const filename = 'CABNEXA_Connector.mq5';
+    const routesDir = path.dirname(fileURLToPath(import.meta.url));
+    const baseDir = path.resolve(routesDir, '..', '..', 'mql5');
+    const filePath = path.resolve(baseDir, filename);
+
+    if (!filePath.startsWith(baseDir + path.sep) || !fs.existsSync(filePath)) {
+      return res.status(404).json({ error: 'Connector source file not found.', code: 'CONNECTOR_NOT_FOUND' });
+    }
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile()) {
+      return res.status(404).json({ error: 'Connector source file not found.', code: 'CONNECTOR_NOT_FOUND' });
+    }
+
+    const content = fs.readFileSync(filePath);
+    const user = getUser(req);
+    gateway.audit('INFO', 'CONNECTOR_DOWNLOADED', `Downloaded ${filename} (${content.length} bytes).`, {
+      userId: user.userId,
+      meta: { filename, bytes: content.length, role: user.role }
+    });
+
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Length', String(content.length));
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Vary', 'Authorization');
+    res.status(200).send(content);
+  });
+
+  // -------------------------------------------------------------------------
+  // Workspace Session Issuance (server-side Bearer token held in memory)
+  // -------------------------------------------------------------------------
+  router.post('/auth/session', (req, res) => {
+    const parsed = SessionIssueRequestSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Invalid session request.' });
+    }
+    const issued = gateway.issueWorkspaceSession({
+      displayName: parsed.data.displayName,
+      role: parsed.data.role
+    });
+    res.json(issued);
+  });
+
+  // -------------------------------------------------------------------------
+  // Pairing & Terminal Lifecycle Endpoints
+  // -------------------------------------------------------------------------
+  router.post('/connect/pairing-code', requireUser, (req, res) => {
+    try {
+      const parsed = PairingRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) return res.status(400).json({ error: 'Invalid pairing request.' });
+      res.status(201).json(gateway.createPairingCode(getUser(req), parsed.data.label));
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post('/connect/register', (req, res) => {
+    try {
+      const parsed = RegisterTerminalSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ') });
+      }
+      res.status(201).json(gateway.registerTerminal(parsed.data));
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post('/connect/authenticate', (req, res) => {
+    try {
+      const parsed = AuthenticateTerminalSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: 'Invalid authentication payload.' });
+      }
+      res.json(gateway.refreshTerminalSession(parsed.data));
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post('/connect/refresh', (req, res) => {
+    try {
+      const parsed = RefreshTokenSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: 'Invalid refresh payload.' });
+      }
+      res.json(gateway.refreshTerminalSession(parsed.data));
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post('/connect/logout', requireTerminal, (req, res) => {
+    try {
+      res.json(gateway.logoutTerminal(getTerminalAuth(req)));
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post('/connect/disconnect', requireUser, (req, res) => {
+    try {
+      const terminalId = String(req.body?.terminalId || '');
+      if (!terminalId) return res.status(400).json({ error: 'terminalId is required.' });
+      res.json(gateway.disconnectTerminal(getUser(req), terminalId));
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // -------------------------------------------------------------------------
+  // Connector HTTPS WebRequest Transport Endpoints (Protocol v1.0.0)
+  // -------------------------------------------------------------------------
+  router.post('/connector/heartbeat', requireTerminal, (req, res) => {
+    try {
+      res.json(gateway.handleHeartbeat(getTerminalAuth(req), req.body, 'HTTPS_WEBREQUEST'));
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post('/connector/sync', requireTerminal, (req, res) => {
+    try {
+      res.json(gateway.handleStateSync(getTerminalAuth(req), req.body, 'HTTPS_WEBREQUEST'));
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post('/connector/commands/poll', requireTerminal, (req, res) => {
+    try {
+      res.json(gateway.pollAuthorizedCommands(getTerminalAuth(req), req.body));
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post('/connector/ack', requireTerminal, (req, res) => {
+    try {
+      res.json(gateway.handleCommandAck(getTerminalAuth(req), req.body));
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // -------------------------------------------------------------------------
+  // Workspace Read & Control Endpoints (Tenant-Isolated)
+  // -------------------------------------------------------------------------
+  router.get('/snapshot', requireUser, (req, res) => {
+    try {
+      res.json(gateway.buildUiSnapshot(getUser(req)));
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.get('/connections', requireUser, (req, res) => {
+    res.json({ connections: gateway.listConnections(getUser(req)) });
+  });
+
+  router.get('/connections/:id', requireUser, (req, res) => {
+    try {
+      res.json(gateway.getConnection(getUser(req), req.params.id));
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.get('/accounts', requireUser, (req, res) => {
+    res.json({ accounts: gateway.listAccounts(getUser(req)) });
+  });
+
+  router.get('/accounts/:id/status', requireUser, (req, res) => {
+    try {
+      const account = gateway.getAccountOwned(getUser(req), req.params.id);
+      const terminal = gateway.getConnection(getUser(req), account.terminalId);
+      res.json({ account, terminal, state: gateway.store.getState() });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.get('/accounts/:id/positions', requireUser, (req, res) => {
+    try {
+      const account = gateway.getAccountOwned(getUser(req), req.params.id);
+      const positions = gateway.store.getPositions().filter((p) => p.accountId === account.accountId);
+      res.json({ accountId: account.accountId, source: 'MT5_AUTHENTICATED', positions });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.get('/accounts/:id/orders', requireUser, (req, res) => {
+    try {
+      const account = gateway.getAccountOwned(getUser(req), req.params.id);
+      const orders = gateway.store.getOrders().filter((o) => o.accountId === account.accountId);
+      res.json({ accountId: account.accountId, source: 'MT5_AUTHENTICATED', orders });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.get('/accounts/:id/history', requireUser, (req, res) => {
+    try {
+      const account = gateway.getAccountOwned(getUser(req), req.params.id);
+      const deals = gateway.store.getDeals().filter((d) => d.accountId === account.accountId);
+      res.json({ accountId: account.accountId, source: 'MT5_AUTHENTICATED', deals });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.get('/market-data/:accountId/:symbol', requireUser, (req, res) => {
+    try {
+      const account = gateway.getAccountOwned(getUser(req), req.params.accountId);
+      const symbol = req.params.symbol.toUpperCase();
+      const timeframe = String(req.query.timeframe || 'M15').toUpperCase();
+      const spec = gateway.store.getSymbols().find(
+        (s) => s.accountId === account.accountId && s.symbol.toUpperCase() === symbol
+      ) || null;
+      const series = gateway.store.getCandles().find(
+        (c) => c.key === `${account.accountId}:${symbol}:${timeframe}`
+      ) || null;
+      res.json({
+        accountId: account.accountId,
+        symbol,
+        timeframe,
+        source: spec || series ? 'MT5_AUTHENTICATED' : 'UNAVAILABLE',
+        spec,
+        candles: series?.candles || [],
+        updatedAtUtc: series?.updatedAtUtc || spec?.updatedAtUtc || null
+      });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post('/commands', requireUser, (req, res) => {
+    try {
+      const parsed = CreateCommandRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ') });
+      }
+      const cmd = gateway.createCommand(getUser(req), parsed.data);
+      const status = cmd.state === 'REJECTED' ? 422 : 201;
+      res.status(status).json(cmd);
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.get('/commands', requireUser, (req, res) => {
+    res.json({ commands: gateway.listCommands(getUser(req)) });
+  });
+
+  router.get('/commands/:id/status', requireUser, (req, res) => {
+    try {
+      res.json(gateway.getCommand(getUser(req), req.params.id));
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post('/reconcile/:terminalId', requireUser, (req, res) => {
+    try {
+      res.json(gateway.reconcileTerminal(getUser(req), req.params.terminalId));
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post('/emergency-stop', requireUser, (req, res) => {
+    try {
+      const parsed = EmergencyStopRequestSchema.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ error: 'Invalid emergency stop payload.' });
+      res.json(gateway.setEmergencyStop(getUser(req), parsed.data.enabled, parsed.data.reason));
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post('/real-lock', requireUser, (req, res) => {
+    try {
+      const parsed = RealLockRequestSchema.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ error: 'Invalid real lock payload.' });
+      res.json(gateway.setRealLock(getUser(req), parsed.data.unlocked, parsed.data.confirmationPhrase));
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.get('/audit', requireUser, (req, res) => {
+    const limit = Math.min(300, Math.max(10, Number(req.query.limit) || 100));
+    res.json({ logs: gateway.listAudit(getUser(req), limit) });
+  });
+
+  return router;
+}

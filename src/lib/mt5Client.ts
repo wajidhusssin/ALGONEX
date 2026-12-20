@@ -1,0 +1,573 @@
+/**
+ * Client for CABNEXA's Proprietary MT5 Broker Gateway.
+ * Session Bearer tokens are stored strictly in JS memory (never localStorage).
+ */
+
+export type MT5AccountMode = 'DEMO' | 'CONTEST' | 'REAL';
+export type MT5TerminalStatus = 'AWAITING_PAIRING' | 'CONNECTED' | 'DEGRADED' | 'DISCONNECTED' | 'REVOKED';
+
+export interface MT5Terminal {
+  terminalId: string;
+  userId: string;
+  accountId: string | null;
+  label: string;
+  broker: string;
+  server: string;
+  maskedLogin: string;
+  accountMode: MT5AccountMode;
+  terminalCompany: string;
+  terminalBuild: number;
+  connectorVersion: string;
+  protocolVersion: string;
+  status: MT5TerminalStatus;
+  transport: 'HTTPS_WEBREQUEST' | 'WEBSOCKET' | 'NONE';
+  terminalConnected: boolean;
+  tradeAllowed: boolean;
+  pingMs: number;
+  brokerOffsetSec: number;
+  lastHeartbeatUtc: string | null;
+  lastSyncUtc: string | null;
+  registeredAtUtc: string;
+  disconnectedAtUtc: string | null;
+}
+
+export interface MT5Account {
+  accountId: string;
+  terminalId: string;
+  userId: string;
+  maskedLogin: string;
+  broker: string;
+  server: string;
+  accountMode: MT5AccountMode;
+  currency: string;
+  leverage: number;
+  balance: number;
+  equity: number;
+  margin: number;
+  freeMargin: number;
+  marginLevel: number;
+  profit: number;
+  tradeAllowed: boolean;
+  brokerOffsetSec: number;
+  source: 'MT5_AUTHENTICATED';
+  updatedAtUtc: string;
+}
+
+export interface MT5SymbolSpec {
+  accountId: string;
+  terminalId: string;
+  symbol: string;
+  digits: number;
+  point: number;
+  tickSize: number;
+  tickValue: number;
+  contractSize: number;
+  volumeMin: number;
+  volumeMax: number;
+  volumeStep: number;
+  stopsLevel: number;
+  spread: number;
+  bid: number;
+  ask: number;
+  last: number;
+  tickTimeUtc: string;
+  source: 'MT5_AUTHENTICATED';
+  updatedAtUtc: string;
+}
+
+export interface MT5CandleBar {
+  timeUtc: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
+export interface MT5Position {
+  accountId: string;
+  terminalId: string;
+  ticket: string;
+  symbol: string;
+  side: 'BUY' | 'SELL';
+  volume: number;
+  openPrice: number;
+  currentPrice: number;
+  stopLoss: number;
+  takeProfit: number;
+  profit: number;
+  swap: number;
+  commission: number;
+  magic: number;
+  comment: string;
+  openTimeUtc: string;
+  updatedAtUtc: string;
+}
+
+export interface MT5Order {
+  accountId: string;
+  terminalId: string;
+  ticket: string;
+  symbol: string;
+  orderType: string;
+  volume: number;
+  openPrice: number;
+  stopLoss: number;
+  takeProfit: number;
+  state: string;
+  magic: number;
+  comment: string;
+  setupTimeUtc: string;
+  updatedAtUtc: string;
+}
+
+export interface MT5Command {
+  commandId: string;
+  idempotencyKey: string;
+  terminalId: string;
+  accountId: string;
+  action: string;
+  symbol: string;
+  side?: string;
+  volume?: number;
+  state: string;
+  brokerRetcode: number | null;
+  brokerMessage: string | null;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+}
+
+export interface MT5AuditEntry {
+  id: string;
+  timestampUtc: string;
+  severity: 'INFO' | 'WARN' | 'CRITICAL';
+  event: string;
+  userId: string | null;
+  terminalId: string | null;
+  accountId: string | null;
+  message: string;
+}
+
+export interface MT5GatewayState {
+  emergencyStop: boolean;
+  emergencyStopReason: string | null;
+  emergencyStopUpdatedAtUtc: string | null;
+  emergencyStopUpdatedBy: string | null;
+  realAuthorized: boolean;
+  realAuthorizedAtUtc: string | null;
+  realAuthorizedBy: string | null;
+}
+
+export interface MT5UiSnapshot {
+  protocolVersion: string;
+  serverTimeUtc: string;
+  state: MT5GatewayState;
+  connections: MT5Terminal[];
+  accounts: MT5Account[];
+  positions: MT5Position[];
+  orders: MT5Order[];
+  symbols: MT5SymbolSpec[];
+  commands: MT5Command[];
+  audit: MT5AuditEntry[];
+}
+
+export interface PairingCodeResult {
+  pairingId: string;
+  pairingCode: string;
+  label: string;
+  expiresAtUtc: string;
+  protocolVersion: string;
+}
+
+export interface MarketDataResponse {
+  accountId: string;
+  symbol: string;
+  timeframe: string;
+  source: 'MT5_AUTHENTICATED' | 'UNAVAILABLE';
+  spec: MT5SymbolSpec | null;
+  candles: MT5CandleBar[];
+  updatedAtUtc: string | null;
+}
+
+class MT5Client {
+  private sessionToken: string | null = null;
+  private activeRole: 'TRADER' | 'OWNER' | null = null;
+
+  getToken() {
+    return this.sessionToken;
+  }
+
+  async ensureSession(role: 'TRADER' | 'OWNER' = 'TRADER'): Promise<string> {
+    if (this.sessionToken && this.activeRole === role) {
+      return this.sessionToken;
+    }
+    const res = await fetch('/api/mt5/auth/session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role })
+    });
+    if (!res.ok) {
+      throw new Error(`Failed to initialize MT5 Gateway session (HTTP ${res.status})`);
+    }
+    const data = await res.json();
+    this.sessionToken = data.sessionToken;
+    this.activeRole = role;
+    return data.sessionToken;
+  }
+
+  private async request<T>(path: string, init: RequestInit = {}, role: 'TRADER' | 'OWNER' = 'TRADER'): Promise<T> {
+    const token = await this.ensureSession(role);
+    const res = await fetch(path, {
+      ...init,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+        ...(init.headers || {})
+      }
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(body?.error || `Gateway request failed (HTTP ${res.status})`);
+    }
+    return body as T;
+  }
+
+  async getSnapshot(role: 'TRADER' | 'OWNER' = 'TRADER'): Promise<MT5UiSnapshot> {
+    return this.request<MT5UiSnapshot>('/api/mt5/snapshot', { method: 'GET' }, role);
+  }
+
+  async downloadConnector(
+    downloadUrl: string,
+    fallbackFilename: string,
+    role: 'TRADER' | 'OWNER' = 'TRADER'
+  ): Promise<{ filename: string; bytes: number }> {
+    const token = await this.ensureSession(role);
+    const res = await fetch(downloadUrl, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'text/plain, application/octet-stream'
+      },
+      cache: 'no-store'
+    });
+
+    if (res.status === 401) {
+      this.sessionToken = null;
+      this.activeRole = null;
+    }
+
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    if (!res.ok) {
+      let message = `Connector download failed (HTTP ${res.status})`;
+      if (contentType.includes('application/json')) {
+        const body = await res.json().catch(() => null);
+        if (body?.error) message = body.error;
+      } else if (contentType.includes('text/html')) {
+        message = 'Download was blocked by an authentication or cookie check page instead of the connector file.';
+      }
+      throw new Error(message);
+    }
+
+    if (contentType.includes('text/html') || contentType.includes('image/')) {
+      throw new Error('Server returned unexpected HTML or image content instead of the MQL source file.');
+    }
+
+    const text = await res.text();
+    const trimmedStart = text.trimStart().toLowerCase();
+    if (
+      trimmedStart.startsWith('<!doctype html') ||
+      trimmedStart.startsWith('<html') ||
+      !text.includes('#property')
+    ) {
+      throw new Error('Downloaded content did not pass MQL source file validation.');
+    }
+
+    const disposition = res.headers.get('content-disposition') || '';
+    const match = disposition.match(/filename="?([^";\r\n]+)"?/i);
+    const rawName = match?.[1]?.trim() || fallbackFilename;
+    const filename = /^[A-Za-z0-9._-]+\.(mq5|mq4)$/i.test(rawName) ? rawName : fallbackFilename;
+
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const objectUrl = URL.createObjectURL(blob);
+    try {
+      const anchor = document.createElement('a');
+      anchor.href = objectUrl;
+      anchor.download = filename;
+      anchor.rel = 'noopener';
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+    } finally {
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    }
+
+    return { filename, bytes: blob.size };
+  }
+
+  async createPairingCode(label: string, role: 'TRADER' | 'OWNER' = 'TRADER'): Promise<PairingCodeResult> {
+    return this.request<PairingCodeResult>(
+      '/api/mt5/connect/pairing-code',
+      { method: 'POST', body: JSON.stringify({ label }) },
+      role
+    );
+  }
+
+  async disconnectTerminal(terminalId: string, role: 'TRADER' | 'OWNER' = 'TRADER') {
+    return this.request('/api/mt5/connect/disconnect', {
+      method: 'POST',
+      body: JSON.stringify({ terminalId })
+    }, role);
+  }
+
+  async reconcileTerminal(terminalId: string, role: 'TRADER' | 'OWNER' = 'TRADER') {
+    return this.request<{ summary: string; resolvedUnknownCommands: string[]; unresolvedCommands: string[] }>(
+      `/api/mt5/reconcile/${encodeURIComponent(terminalId)}`,
+      { method: 'POST' },
+      role
+    );
+  }
+
+  async setEmergencyStop(enabled: boolean, reason?: string, role: 'TRADER' | 'OWNER' = 'TRADER') {
+    return this.request<MT5GatewayState>('/api/mt5/emergency-stop', {
+      method: 'POST',
+      body: JSON.stringify({ enabled, reason })
+    }, role);
+  }
+
+  async setRealLock(unlocked: boolean, confirmationPhrase?: string, role: 'TRADER' | 'OWNER' = 'TRADER') {
+    return this.request<MT5GatewayState>('/api/mt5/real-lock', {
+      method: 'POST',
+      body: JSON.stringify({ unlocked, confirmationPhrase })
+    }, role);
+  }
+
+  async getMarketData(accountId: string, symbol: string, timeframe: string, role: 'TRADER' | 'OWNER' = 'TRADER') {
+    return this.request<MarketDataResponse>(
+      `/api/mt5/market-data/${encodeURIComponent(accountId)}/${encodeURIComponent(symbol)}?timeframe=${encodeURIComponent(timeframe)}`,
+      { method: 'GET' },
+      role
+    );
+  }
+
+  // Universal Multi-Broker Gateway endpoints
+  async getUniversalAdapters() {
+    const res = await fetch('/api/universal/adapters');
+    if (!res.ok) throw new Error('Unable to load universal broker adapters.');
+    return res.json() as Promise<{ adapters: UniversalAdapterDescriptor[] }>;
+  }
+
+  async getUniversalOverview(role: 'TRADER' | 'OWNER' = 'TRADER') {
+    const [accountsRes, symbolsRes] = await Promise.all([
+      this.request<{ accounts: UniversalNormalizedAccount[]; portfolio: UniversalPortfolioSummary }>('/api/universal/accounts', { method: 'GET' }, role),
+      this.request<{ specs: UniversalSymbolSpec[]; mappings: UniversalSymbolMapping[] }>('/api/universal/symbols', { method: 'GET' }, role)
+    ]);
+    return {
+      accounts: accountsRes.accounts,
+      portfolio: accountsRes.portfolio,
+      specs: symbolsRes.specs,
+      mappings: symbolsRes.mappings
+    };
+  }
+
+  async createAdapterPairingCode(adapterId: string, label: string, role: 'TRADER' | 'OWNER' = 'TRADER') {
+    return this.request<PairingCodeResult>(
+      `/api/universal/adapters/${encodeURIComponent(adapterId)}/pairing-code`,
+      { method: 'POST', body: JSON.stringify({ label }) },
+      role
+    );
+  }
+
+  async disconnectAdapterDevice(adapterId: string, deviceOrAccountId: string, role: 'TRADER' | 'OWNER' = 'TRADER') {
+    return this.request(
+      `/api/universal/adapters/${encodeURIComponent(adapterId)}/disconnect`,
+      { method: 'POST', body: JSON.stringify({ deviceId: deviceOrAccountId }) },
+      role
+    );
+  }
+
+  async reconcileAdapterDevice(adapterId: string, deviceOrAccountId: string, role: 'TRADER' | 'OWNER' = 'TRADER') {
+    return this.request<{ summary: string; resolved: string[]; unresolved: string[] }>(
+      `/api/universal/adapters/${encodeURIComponent(adapterId)}/reconcile`,
+      { method: 'POST', body: JSON.stringify({ deviceId: deviceOrAccountId }) },
+      role
+    );
+  }
+
+  async submitUniversalCommand(payload: UniversalCommandRequest, role: 'TRADER' | 'OWNER' = 'TRADER') {
+    return this.request<UniversalCommandResult>(
+      '/api/universal/commands',
+      { method: 'POST', body: JSON.stringify(payload) },
+      role
+    );
+  }
+
+  connectSocket(
+    token: string,
+    onSnapshot: (snap: MT5UiSnapshot) => void,
+    onStatus: (connected: boolean) => void
+  ): () => void {
+    let closed = false;
+    let ws: WebSocket | null = null;
+    let reconnectTimer: number | null = null;
+
+    const open = () => {
+      if (closed) return;
+      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const url = `${proto}//${window.location.host}/ws/ui?token=${encodeURIComponent(token)}`;
+      ws = new WebSocket(url);
+
+      ws.onopen = () => onStatus(true);
+      ws.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          if (msg?.type === 'gateway.snapshot' && msg.data) {
+            onSnapshot(msg.data as MT5UiSnapshot);
+          }
+        } catch {
+          // Ignore malformed WS frame
+        }
+      };
+      ws.onclose = () => {
+        onStatus(false);
+        if (!closed) {
+          reconnectTimer = window.setTimeout(open, 3500);
+        }
+      };
+      ws.onerror = () => {
+        onStatus(false);
+      };
+    };
+
+    open();
+
+    return () => {
+      closed = true;
+      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+      ws?.close();
+    };
+  }
+}
+
+export interface UniversalAdapterCapabilities {
+  marketOrders: boolean;
+  limitOrders: boolean;
+  stopOrders: boolean;
+  stopLimitOrders: boolean;
+  modifyPendingOrder: boolean;
+  modifySLTP: boolean;
+  partialClose: boolean;
+  fullClose: boolean;
+  cancelOrder: boolean;
+  historicalCandles: boolean;
+  supportedTimeframes: string[];
+  liveTicks: boolean;
+  streamingWebSocket: boolean;
+  accountSync: boolean;
+  reconciliation: boolean;
+  passwordlessPairing: boolean;
+  oauthRequired: boolean;
+  requiresBrokerApproval: boolean;
+}
+
+export interface UniversalAdapterDescriptor {
+  adapterId: string;
+  platformId: string;
+  displayName: string;
+  version: string;
+  priority: number;
+  integrationStatus: 'AVAILABLE_VERIFIED' | 'AVAILABLE_UNVERIFIED' | 'IN_DEVELOPMENT' | 'REQUIRES_CREDENTIALS' | 'UNSUPPORTED';
+  transportSummary: string;
+  description: string;
+  setupRequirements: string[];
+  limitations: string[];
+  capabilities: UniversalAdapterCapabilities;
+  connectorDownloadUrl?: string;
+}
+
+export interface UniversalNormalizedAccount {
+  adapterId: string;
+  platformId: string;
+  accountId: string;
+  deviceId: string | null;
+  brokerName: string;
+  serverName: string;
+  maskedLogin: string;
+  environment: MT5AccountMode;
+  currency: string;
+  leverage: number;
+  balance: number;
+  equity: number;
+  margin: number;
+  freeMargin: number;
+  floatingPnl: number;
+  connectionStatus: string;
+  lastSyncUtc: string | null;
+  source: string;
+}
+
+export interface UniversalPortfolioSummary {
+  accountCount: number;
+  connectedAccountCount: number;
+  totalBalance: number;
+  totalEquity: number;
+  totalFloatingPnl: number;
+  openPositionCount: number;
+  pendingOrderCount: number;
+  perAccountRiskCeilingPct: number;
+  emergencyStopActive: boolean;
+  realAuthorized: boolean;
+}
+
+export interface UniversalSymbolSpec {
+  adapterId: string;
+  accountId: string;
+  brokerId: string;
+  nativeSymbol: string;
+  canonicalSymbol: string;
+  digits: number;
+  tickSize: number;
+  tickValue: number;
+  contractSize: number;
+  volumeStep: number;
+  bid: number;
+  ask: number;
+  source: string;
+}
+
+export interface UniversalSymbolMapping {
+  adapterId: string;
+  accountId: string;
+  brokerId: string;
+  nativeSymbol: string;
+  canonicalSymbol: string;
+  category: string;
+  explicitOverride: boolean;
+}
+
+export interface UniversalCommandRequest {
+  adapterId: string;
+  accountId: string;
+  idempotencyKey: string;
+  requestedEnvironment: MT5AccountMode;
+  action: 'PLACE_MARKET_ORDER' | 'PLACE_PENDING_ORDER' | 'MODIFY_POSITION' | 'CLOSE_POSITION' | 'CANCEL_ORDER';
+  nativeSymbol: string;
+  side?: 'BUY' | 'SELL';
+  volume?: number;
+  price?: number;
+  stopLoss?: number;
+  takeProfit?: number;
+  ticket?: string;
+  comment?: string;
+  isStopLimit?: boolean;
+}
+
+export interface UniversalCommandResult {
+  commandId: string;
+  state: string;
+  brokerRetcode?: number | null;
+  brokerMessage?: string | null;
+  message?: string;
+  rejectionReason?: string | null;
+}
+
+export const mt5Client = new MT5Client();

@@ -1,0 +1,1525 @@
+import type { Server as HttpServer, IncomingMessage } from 'http';
+import { WebSocketServer, WebSocket } from 'ws';
+import {
+  ACCESS_TOKEN_TTL_SEC,
+  COMMAND_TIMEOUT_MS,
+  HEARTBEAT_STALE_MS,
+  PAIRING_TTL_MS,
+  PROTOCOL_VERSION,
+  REFRESH_TOKEN_TTL_MS,
+  type AccountMode,
+  type AccountSnapshotRecord,
+  type AuditLogEntry,
+  type CommandAction,
+  type CommandRecord,
+  type CommandState,
+  type GatewayGlobalState,
+  type OrderSide,
+  type ProtocolEnvelope,
+  type ReconciliationReport,
+  type TerminalRecord,
+  type TerminalSessionRecord,
+  type UserRole
+} from './types.ts';
+import {
+  generateOpaqueToken,
+  generatePairingCode,
+  maskLogin,
+  randomId,
+  RateLimiter,
+  redactSensitive,
+  redactString,
+  ReplayGuard,
+  sha256Hex,
+  timingSafeEqualHex
+} from './crypto.ts';
+import {
+  AccountSnapshotPayloadSchema,
+  CommandAckPayloadSchema,
+  HeartbeatPayloadSchema,
+  ProtocolEnvelopeSchema,
+  SyncPayloadSchema
+} from './schemas.ts';
+import { FileGatewayStore, type GatewayStore } from './store.ts';
+import { evaluateCommandRisk } from './riskEngine.ts';
+import { z } from 'zod';
+
+export interface WorkspaceUserSession {
+  tokenHash: string;
+  userId: string;
+  displayName: string;
+  role: UserRole;
+  createdAtMs: number;
+  expiresAtMs: number;
+}
+
+export interface AuthenticatedTerminalContext {
+  session: TerminalSessionRecord;
+  terminal: TerminalRecord;
+}
+
+export class GatewayError extends Error {
+  status: number;
+  code: string;
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export interface CreateCommandInput {
+  accountId: string;
+  idempotencyKey: string;
+  requestedEnvironment: AccountMode;
+  action: CommandAction;
+  symbol: string;
+  side?: OrderSide;
+  volume?: number;
+  price?: number;
+  stopLoss?: number;
+  takeProfit?: number;
+  ticket?: string;
+  comment?: string;
+}
+
+export interface GatewayOptions {
+  store?: GatewayStore;
+  dataDir?: string;
+  now?: () => number;
+  commandTimeoutMs?: number;
+  accessTokenTtlSec?: number;
+  enableSweepTimer?: boolean;
+}
+
+const WS_MAX_PAYLOAD = 256 * 1024;
+const WORKSPACE_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+
+export class MT5GatewayService {
+  readonly store: GatewayStore;
+  private readonly now: () => number;
+  private readonly commandTimeoutMs: number;
+  private readonly accessTokenTtlSec: number;
+  private readonly replayGuard = new ReplayGuard();
+  private readonly rateLimiter = new RateLimiter();
+  private readonly userSessions = new Map<string, WorkspaceUserSession>(); // keyed by tokenHash
+  private readonly terminalSockets = new Map<string, WebSocket>(); // terminalId -> ws
+  private readonly uiSockets = new Map<string, Set<WebSocket>>(); // userId -> ws set
+  private wssMt5: WebSocketServer | null = null;
+  private wssUi: WebSocketServer | null = null;
+  private sweepInterval: NodeJS.Timeout | null = null;
+
+  constructor(options: GatewayOptions = {}) {
+    this.store = options.store || new FileGatewayStore(options.dataDir);
+    this.now = options.now || (() => Date.now());
+    this.commandTimeoutMs = options.commandTimeoutMs ?? COMMAND_TIMEOUT_MS;
+    this.accessTokenTtlSec = options.accessTokenTtlSec ?? ACCESS_TOKEN_TTL_SEC;
+
+    // On boot, mark previously connected terminals as disconnected until they re-heartbeat
+    const terminals = this.store.getTerminals();
+    let changed = false;
+    for (const t of terminals) {
+      if (t.status === 'CONNECTED' || t.status === 'DEGRADED') {
+        t.status = 'DISCONNECTED';
+        t.transport = 'NONE';
+        changed = true;
+      }
+    }
+    if (changed) this.store.saveTerminals(terminals);
+
+    // Phase 2 invariant: REAL must always remain LOCKED after gateway restart/reconnection
+    const gState = this.store.getState();
+    if (gState.realAuthorized) {
+      gState.realAuthorized = false;
+      gState.realAuthorizedAtUtc = this.nowIso();
+      gState.realAuthorizedBy = 'SYSTEM_BOOT_LOCK';
+      this.store.saveState(gState);
+    }
+
+    if (options.enableSweepTimer !== false) {
+      this.sweepInterval = setInterval(() => this.sweepStaleAndTimeouts(), 5000);
+      this.sweepInterval.unref();
+    }
+  }
+
+  destroy() {
+    if (this.sweepInterval) {
+      clearInterval(this.sweepInterval);
+      this.sweepInterval = null;
+    }
+    this.wssMt5?.close();
+    this.wssUi?.close();
+  }
+
+  private nowIso(): string {
+    return new Date(this.now()).toISOString();
+  }
+
+  audit(
+    severity: AuditLogEntry['severity'],
+    event: string,
+    message: string,
+    ctx: { userId?: string | null; terminalId?: string | null; accountId?: string | null; meta?: Record<string, unknown> } = {}
+  ) {
+    const entry: AuditLogEntry = {
+      id: randomId('aud', 8),
+      timestampUtc: this.nowIso(),
+      severity,
+      event,
+      userId: ctx.userId ?? null,
+      terminalId: ctx.terminalId ?? null,
+      accountId: ctx.accountId ?? null,
+      message: redactString(message),
+      meta: redactSensitive(ctx.meta)
+    };
+    this.store.appendAudit(entry);
+    this.broadcastUiEvent(ctx.userId ?? null, 'audit.entry', entry);
+  }
+
+  // =========================================================================
+  // Workspace User Sessions (server-verified Bearer tokens held in JS memory)
+  // =========================================================================
+  issueWorkspaceSession(options: { userId?: string; displayName?: string; role?: UserRole } = {}) {
+    const token = generateOpaqueToken(32);
+    const tokenHash = sha256Hex(token);
+    const nowMs = this.now();
+    // Deterministic local workspace user IDs derived server-side unless test/caller creates distinct session
+    const role: UserRole = options.role === 'OWNER' ? 'OWNER' : 'TRADER';
+    const userId = options.userId || (role === 'OWNER' ? 'usr_owner_primary' : 'usr_trader_primary');
+    const session: WorkspaceUserSession = {
+      tokenHash,
+      userId,
+      displayName: options.displayName || (role === 'OWNER' ? 'Platform Owner' : 'Trader Workspace'),
+      role,
+      createdAtMs: nowMs,
+      expiresAtMs: nowMs + WORKSPACE_SESSION_TTL_MS
+    };
+    this.userSessions.set(tokenHash, session);
+    return {
+      sessionToken: token,
+      userId: session.userId,
+      displayName: session.displayName,
+      role: session.role,
+      expiresAtUtc: new Date(session.expiresAtMs).toISOString()
+    };
+  }
+
+  verifyWorkspaceToken(rawToken: string | undefined | null): WorkspaceUserSession {
+    if (!rawToken) {
+      throw new GatewayError(401, 'AUTH_REQUIRED', 'Workspace Bearer session token is required.');
+    }
+    const tokenHash = sha256Hex(rawToken);
+    for (const [storedHash, sess] of this.userSessions.entries()) {
+      if (timingSafeEqualHex(storedHash, tokenHash)) {
+        if (sess.expiresAtMs <= this.now()) {
+          this.userSessions.delete(storedHash);
+          throw new GatewayError(401, 'SESSION_EXPIRED', 'Workspace session expired. Please re-authenticate.');
+        }
+        return sess;
+      }
+    }
+    throw new GatewayError(401, 'INVALID_SESSION', 'Invalid workspace session token.');
+  }
+
+  // =========================================================================
+  // Terminal Pairing, Registration, Auth & Token Rotation
+  // =========================================================================
+  createPairingCode(user: WorkspaceUserSession, label = 'MT5 Terminal') {
+    if (!this.rateLimiter.allow(`pair:${user.userId}`, 15, 60_000, this.now())) {
+      throw new GatewayError(429, 'RATE_LIMITED', 'Too many pairing codes generated. Please wait a minute.');
+    }
+    const code = generatePairingCode();
+    const nowMs = this.now();
+    const expiresAtUtc = new Date(nowMs + PAIRING_TTL_MS).toISOString();
+    const record = {
+      id: randomId('pair', 8),
+      userId: user.userId,
+      label: label.trim().slice(0, 64) || 'MT5 Terminal',
+      codeHash: sha256Hex(code.toUpperCase()),
+      createdAtUtc: new Date(nowMs).toISOString(),
+      expiresAtUtc,
+      usedAtUtc: null,
+      terminalId: null
+    };
+    const pairings = this.store.getPairings().filter((p) => !p.usedAtUtc || Date.parse(p.expiresAtUtc) > nowMs - 3600_000);
+    pairings.push(record);
+    this.store.savePairings(pairings);
+
+    this.audit('INFO', 'PAIRING_CREATED', `Generated one-time MT5 pairing code for "${record.label}".`, {
+      userId: user.userId,
+      meta: { pairingId: record.id, expiresAtUtc }
+    });
+
+    return {
+      pairingId: record.id,
+      pairingCode: code, // Shown once to the user, never persisted in plaintext
+      label: record.label,
+      expiresAtUtc,
+      protocolVersion: PROTOCOL_VERSION
+    };
+  }
+
+  registerTerminal(input: {
+    pairingCode: string;
+    broker: string;
+    server: string;
+    login: string;
+    accountMode: AccountMode;
+    currency: string;
+    leverage: number;
+    terminalCompany: string;
+    terminalBuild: number;
+    connectorVersion: string;
+    protocolVersion: string;
+  }) {
+    const normalizedCode = input.pairingCode.trim().toUpperCase();
+    if (!this.rateLimiter.allow('register:global', 30, 60_000, this.now())) {
+      throw new GatewayError(429, 'RATE_LIMITED', 'Too many registration attempts. Please try again shortly.');
+    }
+    const codeHash = sha256Hex(normalizedCode);
+    const pairings = this.store.getPairings();
+    const match = pairings.find((p) => timingSafeEqualHex(p.codeHash, codeHash));
+
+    if (!match) {
+      this.audit('WARN', 'PAIRING_FAILED', 'Terminal registration failed: invalid pairing code.');
+      throw new GatewayError(401, 'INVALID_PAIRING_CODE', 'Invalid or unknown pairing code.');
+    }
+    if (match.usedAtUtc) {
+      this.audit('WARN', 'PAIRING_REUSED', 'Terminal registration rejected: pairing code already used.', { userId: match.userId });
+      throw new GatewayError(401, 'PAIRING_USED', 'Pairing code has already been used. Generate a new code.');
+    }
+    if (Date.parse(match.expiresAtUtc) <= this.now()) {
+      this.audit('WARN', 'PAIRING_EXPIRED', 'Terminal registration rejected: pairing code expired.', { userId: match.userId });
+      throw new GatewayError(401, 'PAIRING_EXPIRED', 'Pairing code expired. Generate a new code.');
+    }
+
+    const nowMs = this.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const terminalId = randomId('trm', 10);
+    const accountId = randomId('acc', 10);
+    const sessionId = randomId('ses', 10);
+    const accessToken = generateOpaqueToken(32);
+    const refreshToken = generateOpaqueToken(40);
+    const accessExpiresAtUtc = new Date(nowMs + this.accessTokenTtlSec * 1000).toISOString();
+    const refreshExpiresAtUtc = new Date(nowMs + REFRESH_TOKEN_TTL_MS).toISOString();
+
+    match.usedAtUtc = nowIso;
+    match.terminalId = terminalId;
+    this.store.savePairings(pairings);
+
+    const terminal: TerminalRecord = {
+      terminalId,
+      userId: match.userId,
+      accountId,
+      label: match.label,
+      broker: input.broker,
+      server: input.server,
+      maskedLogin: maskLogin(input.login),
+      accountMode: input.accountMode,
+      terminalCompany: input.terminalCompany,
+      terminalBuild: input.terminalBuild,
+      connectorVersion: input.connectorVersion,
+      protocolVersion: PROTOCOL_VERSION,
+      status: 'CONNECTED',
+      transport: 'HTTPS_WEBREQUEST',
+      terminalConnected: true,
+      tradeAllowed: false,
+      pingMs: 0,
+      brokerOffsetSec: 0,
+      lastHeartbeatUtc: nowIso,
+      lastSyncUtc: null,
+      registeredAtUtc: nowIso,
+      disconnectedAtUtc: null
+    };
+    const terminals = this.store.getTerminals();
+    terminals.push(terminal);
+    this.store.saveTerminals(terminals);
+
+    const session: TerminalSessionRecord = {
+      sessionId,
+      terminalId,
+      accountId,
+      userId: match.userId,
+      accessTokenHash: sha256Hex(accessToken),
+      refreshTokenHash: sha256Hex(refreshToken),
+      accessExpiresAtUtc,
+      refreshExpiresAtUtc,
+      revokedAtUtc: null,
+      createdAtUtc: nowIso,
+      lastSeenUtc: nowIso
+    };
+    const sessions = this.store.getSessions();
+    sessions.push(session);
+    this.store.saveSessions(sessions);
+
+    this.audit('INFO', 'TERMINAL_REGISTERED', `Registered MT5 terminal ${terminalId} (${input.broker} / ${input.server} / ${input.accountMode}).`, {
+      userId: match.userId,
+      terminalId,
+      accountId,
+      meta: { maskedLogin: terminal.maskedLogin, connectorVersion: input.connectorVersion }
+    });
+
+    this.broadcastUiState(match.userId);
+
+    return {
+      protocolVersion: PROTOCOL_VERSION,
+      terminalId,
+      accountId,
+      sessionId,
+      accessToken,
+      refreshToken,
+      expiresInSec: this.accessTokenTtlSec,
+      accessExpiresAtUtc,
+      emergencyStop: this.store.getState().emergencyStop
+    };
+  }
+
+  refreshTerminalSession(input: { terminalId: string; refreshToken: string; accountMode?: AccountMode }) {
+    const terminals = this.store.getTerminals();
+    const terminal = terminals.find((t) => t.terminalId === input.terminalId);
+    if (!terminal || terminal.status === 'REVOKED') {
+      throw new GatewayError(401, 'TERMINAL_INVALID', 'Terminal not found or revoked.');
+    }
+
+    const tokenHash = sha256Hex(input.refreshToken);
+    const sessions = this.store.getSessions();
+    const active = sessions.find(
+      (s) => s.terminalId === input.terminalId && !s.revokedAtUtc && timingSafeEqualHex(s.refreshTokenHash, tokenHash)
+    );
+    if (!active) {
+      const nowIso = this.nowIso();
+      // Detect reuse of a previously rotated (revoked) refresh token -> revoke entire session family & disconnect!
+      const reusedRevoked = sessions.find(
+        (s) => s.terminalId === input.terminalId && Boolean(s.revokedAtUtc) && timingSafeEqualHex(s.refreshTokenHash, tokenHash)
+      );
+      if (reusedRevoked) {
+        let familyRevoked = 0;
+        for (const s of sessions) {
+          if (s.terminalId === input.terminalId && !s.revokedAtUtc) {
+            s.revokedAtUtc = nowIso;
+            familyRevoked++;
+          }
+        }
+        this.store.saveSessions(sessions);
+        terminal.status = 'DISCONNECTED';
+        terminal.transport = 'NONE';
+        terminal.terminalConnected = false;
+        terminal.disconnectedAtUtc = nowIso;
+        this.store.saveTerminals(terminals);
+        const sock = this.terminalSockets.get(terminal.terminalId);
+        if (sock) {
+          sock.close(4001, 'Session revoked due to refresh token reuse');
+          this.terminalSockets.delete(terminal.terminalId);
+        }
+        this.audit(
+          'CRITICAL',
+          'REFRESH_TOKEN_REUSE_DETECTED',
+          `Revoked refresh token reused for terminal ${terminal.terminalId}; invalidated ${familyRevoked} active session(s) and disconnected terminal.`,
+          { userId: terminal.userId, terminalId: terminal.terminalId, accountId: terminal.accountId }
+        );
+        this.broadcastUiState(terminal.userId);
+        throw new GatewayError(401, 'REFRESH_TOKEN_REUSED', 'Refresh token was already rotated or revoked. All terminal sessions have been invalidated; please re-pair.');
+      }
+
+      // Any invalid refresh must not silently leave the terminal marked CONNECTED
+      terminal.status = 'DISCONNECTED';
+      terminal.transport = 'NONE';
+      terminal.terminalConnected = false;
+      terminal.disconnectedAtUtc = nowIso;
+      this.store.saveTerminals(terminals);
+      this.audit('WARN', 'REFRESH_REJECTED', `Refresh token rejected for terminal ${input.terminalId}.`, {
+        userId: terminal.userId,
+        terminalId: terminal.terminalId
+      });
+      this.broadcastUiState(terminal.userId);
+      throw new GatewayError(401, 'INVALID_REFRESH_TOKEN', 'Invalid or rotated refresh token.');
+    }
+    if (Date.parse(active.refreshExpiresAtUtc) <= this.now()) {
+      const nowIso = this.nowIso();
+      active.revokedAtUtc = nowIso;
+      this.store.saveSessions(sessions);
+      terminal.status = 'DISCONNECTED';
+      terminal.transport = 'NONE';
+      terminal.terminalConnected = false;
+      terminal.disconnectedAtUtc = nowIso;
+      this.store.saveTerminals(terminals);
+      this.broadcastUiState(terminal.userId);
+      throw new GatewayError(401, 'REFRESH_EXPIRED', 'Refresh token expired. Please re-pair terminal.');
+    }
+
+    // Rotate session & tokens
+    const nowMs = this.now();
+    const nowIso = new Date(nowMs).toISOString();
+    active.revokedAtUtc = nowIso;
+
+    const newSessionId = randomId('ses', 10);
+    const newAccessToken = generateOpaqueToken(32);
+    const newRefreshToken = generateOpaqueToken(40);
+    const accessExpiresAtUtc = new Date(nowMs + this.accessTokenTtlSec * 1000).toISOString();
+    const refreshExpiresAtUtc = new Date(nowMs + REFRESH_TOKEN_TTL_MS).toISOString();
+
+    const newSession: TerminalSessionRecord = {
+      sessionId: newSessionId,
+      terminalId: terminal.terminalId,
+      accountId: active.accountId,
+      userId: terminal.userId,
+      accessTokenHash: sha256Hex(newAccessToken),
+      refreshTokenHash: sha256Hex(newRefreshToken),
+      accessExpiresAtUtc,
+      refreshExpiresAtUtc,
+      revokedAtUtc: null,
+      createdAtUtc: nowIso,
+      lastSeenUtc: nowIso
+    };
+    sessions.push(newSession);
+    this.store.saveSessions(sessions);
+
+    if (input.accountMode) {
+      terminal.accountMode = input.accountMode;
+    }
+    terminal.status = 'CONNECTED';
+    terminal.disconnectedAtUtc = null;
+    terminal.lastHeartbeatUtc = nowIso;
+    this.store.saveTerminals(terminals);
+
+    // Reconcile any UNKNOWN commands upon reconnect/re-auth
+    this.reconcileTerminalInternal(terminal.terminalId, terminal.userId, 'RECONNECT');
+
+    this.audit('INFO', 'SESSION_ROTATED', `Rotated session tokens for terminal ${terminal.terminalId}.`, {
+      userId: terminal.userId,
+      terminalId: terminal.terminalId,
+      accountId: active.accountId
+    });
+    this.broadcastUiState(terminal.userId);
+
+    return {
+      protocolVersion: PROTOCOL_VERSION,
+      terminalId: terminal.terminalId,
+      accountId: active.accountId,
+      sessionId: newSessionId,
+      accessToken: newAccessToken,
+      refreshToken: newRefreshToken,
+      expiresInSec: this.accessTokenTtlSec,
+      accessExpiresAtUtc,
+      emergencyStop: this.store.getState().emergencyStop
+    };
+  }
+
+  verifyTerminalAccessToken(rawToken: string | undefined | null): AuthenticatedTerminalContext {
+    if (!rawToken) {
+      throw new GatewayError(401, 'CONNECTOR_AUTH_REQUIRED', 'Connector Bearer access token is required.');
+    }
+    const tokenHash = sha256Hex(rawToken);
+    const sessions = this.store.getSessions();
+    const session = sessions.find((s) => !s.revokedAtUtc && timingSafeEqualHex(s.accessTokenHash, tokenHash));
+    if (!session) {
+      throw new GatewayError(401, 'INVALID_ACCESS_TOKEN', 'Invalid or revoked connector access token.');
+    }
+    if (Date.parse(session.accessExpiresAtUtc) <= this.now()) {
+      throw new GatewayError(401, 'ACCESS_TOKEN_EXPIRED', 'Connector access token expired. Rotate via /connect/refresh.');
+    }
+    const terminal = this.store.getTerminals().find((t) => t.terminalId === session.terminalId);
+    if (!terminal || terminal.status === 'REVOKED') {
+      throw new GatewayError(401, 'TERMINAL_REVOKED', 'Terminal has been revoked or disconnected.');
+    }
+    return { session, terminal };
+  }
+
+  private assertEnvelopeReplay(scopeKey: string, messageId: string, timestampUtc: string) {
+    const res = this.replayGuard.checkAndRecord(scopeKey, messageId, timestampUtc, this.now());
+    if (!res.ok) {
+      throw new GatewayError(409, 'REPLAY_REJECTED', res.reason);
+    }
+  }
+
+  private assertRate(key: string, limit: number, windowMs = 10_000) {
+    if (!this.rateLimiter.allow(key, limit, windowMs, this.now())) {
+      throw new GatewayError(429, 'RATE_LIMITED', 'Rate limit exceeded.');
+    }
+  }
+
+  disconnectTerminal(user: WorkspaceUserSession, terminalId: string) {
+    const terminals = this.store.getTerminals();
+    const terminal = terminals.find((t) => t.terminalId === terminalId);
+    if (!terminal) {
+      throw new GatewayError(404, 'TERMINAL_NOT_FOUND', 'Terminal not found.');
+    }
+    if (terminal.userId !== user.userId && user.role !== 'OWNER') {
+      throw new GatewayError(403, 'FORBIDDEN', 'You do not have permission to disconnect this terminal.');
+    }
+
+    const nowIso = this.nowIso();
+    terminal.status = 'REVOKED';
+    terminal.transport = 'NONE';
+    terminal.terminalConnected = false;
+    terminal.disconnectedAtUtc = nowIso;
+    this.store.saveTerminals(terminals);
+
+    const sessions = this.store.getSessions();
+    for (const s of sessions) {
+      if (s.terminalId === terminalId && !s.revokedAtUtc) {
+        s.revokedAtUtc = nowIso;
+      }
+    }
+    this.store.saveSessions(sessions);
+
+    const sock = this.terminalSockets.get(terminalId);
+    if (sock) {
+      sock.close(4000, 'Terminal revoked by user');
+      this.terminalSockets.delete(terminalId);
+    }
+
+    this.audit('INFO', 'TERMINAL_DISCONNECTED', `Terminal ${terminalId} disconnected and sessions revoked.`, {
+      userId: terminal.userId,
+      terminalId,
+      accountId: terminal.accountId
+    });
+    this.broadcastUiState(terminal.userId);
+    return { success: true, terminalId, status: terminal.status };
+  }
+
+  /**
+   * Explicit connector logout (e.g. EA removed, chart closed, account switched).
+   * Revokes active terminal sessions immediately and marks terminal DISCONNECTED.
+   */
+  logoutTerminal(auth: AuthenticatedTerminalContext) {
+    const nowIso = this.nowIso();
+    const terminalId = auth.terminal.terminalId;
+    const sessions = this.store.getSessions();
+    let revokedCount = 0;
+    for (const s of sessions) {
+      if (s.terminalId === terminalId && !s.revokedAtUtc) {
+        s.revokedAtUtc = nowIso;
+        revokedCount++;
+      }
+    }
+    this.store.saveSessions(sessions);
+
+    const terminals = this.store.getTerminals();
+    const terminal = terminals.find((t) => t.terminalId === terminalId);
+    if (terminal && terminal.status !== 'REVOKED') {
+      terminal.status = 'DISCONNECTED';
+      terminal.transport = 'NONE';
+      terminal.terminalConnected = false;
+      terminal.disconnectedAtUtc = nowIso;
+      this.store.saveTerminals(terminals);
+    }
+
+    const sock = this.terminalSockets.get(terminalId);
+    if (sock) {
+      sock.close(4000, 'Connector logged out');
+      this.terminalSockets.delete(terminalId);
+    }
+
+    this.audit('INFO', 'TERMINAL_LOGGED_OUT', `Connector logged out terminal ${terminalId}; revoked ${revokedCount} active session(s).`, {
+      userId: auth.terminal.userId,
+      terminalId,
+      accountId: auth.session.accountId
+    });
+    this.broadcastUiState(auth.terminal.userId);
+    return { ok: true, terminalId, status: terminal?.status ?? 'DISCONNECTED', revokedSessions: revokedCount };
+  }
+
+  // =========================================================================
+  // Connector Telemetry & State Synchronization
+  // =========================================================================
+  handleHeartbeat(
+    auth: AuthenticatedTerminalContext,
+    rawEnvelope: unknown,
+    transport: 'HTTPS_WEBREQUEST' | 'WEBSOCKET' = 'HTTPS_WEBREQUEST'
+  ) {
+    this.assertRate(`hb:${auth.terminal.terminalId}`, 30, 10_000);
+    const parsed = ProtocolEnvelopeSchema(HeartbeatPayloadSchema).safeParse(rawEnvelope);
+    if (!parsed.success) {
+      throw new GatewayError(400, 'INVALID_ENVELOPE', parsed.error.issues.map((i) => i.message).join('; '));
+    }
+    const env = parsed.data;
+    this.assertEnvelopeReplay(auth.terminal.terminalId, env.messageId, env.timestampUtc);
+
+    const nowIso = this.nowIso();
+    const terminals = this.store.getTerminals();
+    const t = terminals.find((x) => x.terminalId === auth.terminal.terminalId);
+    if (t) {
+      t.broker = env.payload.broker;
+      t.server = env.payload.server;
+      t.accountMode = env.payload.accountMode;
+      t.terminalConnected = env.payload.terminalConnected;
+      t.tradeAllowed = env.payload.tradeAllowed;
+      t.pingMs = env.payload.pingMs;
+      t.brokerOffsetSec = env.payload.brokerOffsetSec;
+      t.connectorVersion = env.payload.connectorVersion;
+      t.status = env.payload.terminalConnected ? 'CONNECTED' : 'DEGRADED';
+      t.transport = transport;
+      t.lastHeartbeatUtc = nowIso;
+      t.disconnectedAtUtc = null;
+      this.store.saveTerminals(terminals);
+    }
+
+    const sessions = this.store.getSessions();
+    const s = sessions.find((x) => x.sessionId === auth.session.sessionId);
+    if (s) {
+      s.lastSeenUtc = nowIso;
+      this.store.saveSessions(sessions);
+    }
+
+    this.broadcastUiState(auth.terminal.userId);
+    return {
+      ok: true,
+      serverTimeUtc: nowIso,
+      emergencyStop: this.store.getState().emergencyStop,
+      realAuthorized: this.store.getState().realAuthorized
+    };
+  }
+
+  handleStateSync(
+    auth: AuthenticatedTerminalContext,
+    rawEnvelope: unknown,
+    transport: 'HTTPS_WEBREQUEST' | 'WEBSOCKET' = 'HTTPS_WEBREQUEST'
+  ) {
+    this.assertRate(`sync:${auth.terminal.terminalId}`, 25, 10_000);
+    const parsed = ProtocolEnvelopeSchema(SyncPayloadSchema).safeParse(rawEnvelope);
+    if (!parsed.success) {
+      throw new GatewayError(400, 'INVALID_SYNC_PAYLOAD', parsed.error.issues.map((i) => i.message).join('; '));
+    }
+    const env = parsed.data;
+    this.assertEnvelopeReplay(auth.terminal.terminalId, env.messageId, env.timestampUtc);
+
+    const nowIso = this.nowIso();
+    const { account, symbols, positions, orders, deals, candleSeries } = env.payload;
+    const { terminalId, userId } = auth.terminal;
+    const accountId = auth.session.accountId;
+
+    // 1. Account snapshot (always genuine MT5_AUTHENTICATED source)
+    const accounts = this.store.getAccounts().filter((a) => a.accountId !== accountId);
+    const snap: AccountSnapshotRecord = {
+      accountId,
+      terminalId,
+      userId,
+      maskedLogin: maskLogin(account.login),
+      broker: account.broker,
+      server: account.server,
+      accountMode: account.accountMode,
+      currency: account.currency,
+      leverage: account.leverage,
+      balance: account.balance,
+      equity: account.equity,
+      margin: account.margin,
+      freeMargin: account.freeMargin,
+      marginLevel: account.marginLevel,
+      profit: account.profit,
+      tradeAllowed: account.tradeAllowed,
+      brokerOffsetSec: account.brokerOffsetSec,
+      source: 'MT5_AUTHENTICATED',
+      updatedAtUtc: nowIso
+    };
+    accounts.push(snap);
+    this.store.saveAccounts(accounts);
+
+    // 2. Symbols & ticks
+    if (symbols.length > 0) {
+      const existing = this.store.getSymbols().filter((s) => s.accountId !== accountId);
+      for (const s of symbols) {
+        existing.push({
+          ...s,
+          accountId,
+          terminalId,
+          userId,
+          source: 'MT5_AUTHENTICATED',
+          updatedAtUtc: nowIso
+        });
+      }
+      this.store.saveSymbols(existing);
+    }
+
+    // 3. Positions (full authoritative replace per account)
+    const otherPositions = this.store.getPositions().filter((p) => p.accountId !== accountId);
+    for (const p of positions) {
+      otherPositions.push({ ...p, accountId, terminalId, userId, updatedAtUtc: nowIso });
+    }
+    this.store.savePositions(otherPositions);
+
+    // 4. Orders (full authoritative replace per account)
+    const otherOrders = this.store.getOrders().filter((o) => o.accountId !== accountId);
+    for (const o of orders) {
+      otherOrders.push({ ...o, accountId, terminalId, userId, updatedAtUtc: nowIso });
+    }
+    this.store.saveOrders(otherOrders);
+
+    // 5. Deals (merge deduplicated by accountId+ticket, capped at 500 per account)
+    if (deals.length > 0) {
+      const otherDeals = this.store.getDeals().filter((d) => d.accountId !== accountId);
+      const myDealsMap = new Map(
+        this.store.getDeals().filter((d) => d.accountId === accountId).map((d) => [d.ticket, d])
+      );
+      for (const d of deals) {
+        myDealsMap.set(d.ticket, { ...d, accountId, terminalId, userId });
+      }
+      const merged = Array.from(myDealsMap.values()).slice(-500);
+      this.store.saveDeals([...otherDeals, ...merged]);
+    }
+
+    // 6. Historical candles (optional per sync)
+    if (candleSeries.length > 0) {
+      const existingCandles = this.store.getCandles();
+      const map = new Map(existingCandles.map((c) => [c.key, c]));
+      for (const cs of candleSeries) {
+        const key = `${accountId}:${cs.symbol.toUpperCase()}:${cs.timeframe}`;
+        map.set(key, {
+          key,
+          accountId,
+          terminalId,
+          userId,
+          symbol: cs.symbol.toUpperCase(),
+          timeframe: cs.timeframe,
+          brokerOffsetSec: cs.brokerOffsetSec,
+          candles: cs.candles,
+          source: 'MT5_AUTHENTICATED',
+          updatedAtUtc: nowIso
+        });
+      }
+      this.store.saveCandles(Array.from(map.values()));
+    }
+
+    // 7. Update terminal metadata
+    const terminals = this.store.getTerminals();
+    const t = terminals.find((x) => x.terminalId === terminalId);
+    if (t) {
+      t.broker = account.broker;
+      t.server = account.server;
+      t.maskedLogin = maskLogin(account.login);
+      t.accountMode = account.accountMode;
+      t.tradeAllowed = account.tradeAllowed;
+      t.brokerOffsetSec = account.brokerOffsetSec;
+      t.status = 'CONNECTED';
+      t.transport = transport;
+      t.terminalConnected = true;
+      t.lastSyncUtc = nowIso;
+      t.lastHeartbeatUtc = nowIso;
+      this.store.saveTerminals(terminals);
+    }
+
+    this.broadcastUiState(userId);
+    return {
+      ok: true,
+      syncedAtUtc: nowIso,
+      emergencyStop: this.store.getState().emergencyStop
+    };
+  }
+
+  // =========================================================================
+  // Commands, Idempotency, Timeout -> UNKNOWN & Reconciliation
+  // =========================================================================
+  createCommand(user: WorkspaceUserSession, input: CreateCommandInput): CommandRecord {
+    this.assertRate(`cmd:${user.userId}`, 20, 10_000);
+
+    // 1. Idempotency check (scoped to userId)
+    const commands = this.store.getCommands();
+    const existing = commands.find(
+      (c) => c.userId === user.userId && c.idempotencyKey === input.idempotencyKey
+    );
+    if (existing) {
+      this.audit('INFO', 'COMMAND_IDEMPOTENT_HIT', `Returned existing command ${existing.commandId} for duplicate idempotencyKey.`, {
+        userId: user.userId,
+        terminalId: existing.terminalId,
+        accountId: existing.accountId
+      });
+      return existing;
+    }
+
+    // 2. Ownership & terminal lookup
+    const account = this.store.getAccounts().find((a) => a.accountId === input.accountId);
+    if (!account) {
+      throw new GatewayError(404, 'ACCOUNT_NOT_FOUND', 'No synchronized MT5 account found for the given accountId.');
+    }
+    if (account.userId !== user.userId && user.role !== 'OWNER') {
+      throw new GatewayError(403, 'FORBIDDEN', 'You do not have permission to trade on this account.');
+    }
+
+    const terminal = this.store.getTerminals().find((t) => t.terminalId === account.terminalId);
+    if (!terminal || terminal.status === 'REVOKED') {
+      throw new GatewayError(409, 'TERMINAL_DISCONNECTED', 'MT5 terminal is not active.');
+    }
+
+    // 3. Authoritative server-side Risk Engine evaluation
+    const positions = this.store.getPositions().filter((p) => p.accountId === account.accountId);
+    const orders = this.store.getOrders().filter((o) => o.accountId === account.accountId);
+    const symbols = this.store.getSymbols().filter((s) => s.accountId === account.accountId);
+    const globalState = this.store.getState();
+
+    const riskEval = evaluateCommandRisk({
+      account,
+      requestedEnvironment: input.requestedEnvironment,
+      action: input.action,
+      symbol: input.symbol,
+      side: input.side,
+      volume: input.volume,
+      price: input.price,
+      stopLoss: input.stopLoss,
+      positions,
+      orders,
+      symbols,
+      globalState
+    });
+
+    const nowMs = this.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const initialState: CommandState = riskEval.allowed ? 'AUTHORIZED' : 'REJECTED';
+
+    const cmd: CommandRecord = {
+      commandId: randomId('cmd', 10),
+      idempotencyKey: input.idempotencyKey,
+      userId: account.userId,
+      terminalId: terminal.terminalId,
+      accountId: account.accountId,
+      expectedAccountMode: account.accountMode,
+      action: input.action,
+      symbol: input.symbol.toUpperCase(),
+      side: input.side,
+      volume: input.volume,
+      price: input.price,
+      stopLoss: input.stopLoss,
+      takeProfit: input.takeProfit,
+      ticket: input.ticket,
+      comment: input.comment,
+      state: initialState,
+      riskEvaluation: riskEval,
+      brokerRetcode: null,
+      brokerMessage: riskEval.allowed ? null : riskEval.reason,
+      orderTicket: null,
+      dealTicket: null,
+      fillPrice: null,
+      fillVolume: null,
+      createdAtUtc: nowIso,
+      dispatchedAtUtc: null,
+      updatedAtUtc: nowIso,
+      expiresAtUtc: new Date(nowMs + this.commandTimeoutMs).toISOString(),
+      history: [
+        { state: 'CREATED', atUtc: nowIso, note: `Command created via API (${input.action} ${input.symbol}).` },
+        {
+          state: initialState,
+          atUtc: nowIso,
+          note: riskEval.allowed ? 'Authorized by immutable server Risk Engine.' : `Blocked by Risk Engine: ${riskEval.reason}`
+        }
+      ]
+    };
+
+    commands.push(cmd);
+    this.store.saveCommands(commands);
+
+    this.audit(
+      riskEval.allowed ? 'INFO' : 'WARN',
+      riskEval.allowed ? 'COMMAND_AUTHORIZED' : 'COMMAND_RISK_REJECTED',
+      `${cmd.commandId} (${cmd.action} ${cmd.symbol}): ${riskEval.reason}`,
+      {
+        userId: cmd.userId,
+        terminalId: cmd.terminalId,
+        accountId: cmd.accountId,
+        meta: {
+          state: cmd.state,
+          projectedCombinedRiskPct: riskEval.projectedCombinedRiskPct,
+          maxCombinedRiskPct: riskEval.maxCombinedRiskPct
+        }
+      }
+    );
+
+    // Push immediately over live terminal WebSocket if connected
+    if (cmd.state === 'AUTHORIZED') {
+      const ws = this.terminalSockets.get(terminal.terminalId);
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        this.markDispatched(cmd.commandId);
+        const envelope: ProtocolEnvelope<CommandRecord> = {
+          protocolVersion: PROTOCOL_VERSION,
+          messageId: randomId('msg', 10),
+          type: 'command.dispatch',
+          sessionId: '',
+          terminalId: terminal.terminalId,
+          accountId: account.accountId,
+          timestampUtc: nowIso,
+          correlationId: cmd.commandId,
+          payload: cmd
+        };
+        ws.send(JSON.stringify(envelope));
+      }
+    }
+
+    this.broadcastUiState(cmd.userId);
+    return cmd;
+  }
+
+  private markDispatched(commandId: string) {
+    const commands = this.store.getCommands();
+    const cmd = commands.find((c) => c.commandId === commandId);
+    if (!cmd || cmd.state !== 'AUTHORIZED') return;
+    const nowIso = this.nowIso();
+    cmd.state = 'DISPATCHED';
+    cmd.dispatchedAtUtc = nowIso;
+    cmd.updatedAtUtc = nowIso;
+    cmd.expiresAtUtc = new Date(this.now() + this.commandTimeoutMs).toISOString();
+    cmd.history.push({ state: 'DISPATCHED', atUtc: nowIso, note: 'Dispatched to authenticated MT5 connector.' });
+    this.store.saveCommands(commands);
+  }
+
+  pollAuthorizedCommands(auth: AuthenticatedTerminalContext, rawEnvelope: unknown) {
+    this.assertRate(`poll:${auth.terminal.terminalId}`, 60, 10_000);
+    const parsed = ProtocolEnvelopeSchema(z.record(z.string(), z.unknown()).optional().default({})).safeParse(rawEnvelope);
+    if (!parsed.success) {
+      throw new GatewayError(400, 'INVALID_ENVELOPE', 'Invalid poll envelope.');
+    }
+    this.assertEnvelopeReplay(auth.terminal.terminalId, parsed.data.messageId, parsed.data.timestampUtc);
+
+    const nowMs = this.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const commands = this.store.getCommands();
+    const globalState = this.store.getState();
+    const ready: Array<Record<string, unknown>> = [];
+
+    for (const cmd of commands) {
+      if (cmd.terminalId !== auth.terminal.terminalId) continue;
+      if (cmd.state !== 'AUTHORIZED') continue;
+
+      // Re-check Emergency Stop at dispatch moment (highest priority)
+      const isSafe = cmd.action === 'CLOSE_POSITION' || cmd.action === 'CANCEL_ORDER';
+      if (globalState.emergencyStop && !isSafe) {
+        cmd.state = 'CANCELLED';
+        cmd.brokerMessage = 'Cancelled prior to dispatch: Emergency Stop is active.';
+        cmd.updatedAtUtc = nowIso;
+        cmd.history.push({ state: 'CANCELLED', atUtc: nowIso, note: cmd.brokerMessage });
+        continue;
+      }
+
+      cmd.state = 'DISPATCHED';
+      cmd.dispatchedAtUtc = nowIso;
+      cmd.updatedAtUtc = nowIso;
+      cmd.expiresAtUtc = new Date(nowMs + this.commandTimeoutMs).toISOString();
+      cmd.history.push({ state: 'DISPATCHED', atUtc: nowIso, note: 'Picked up by MT5 connector via HTTPS poll.' });
+
+      ready.push({
+        commandId: cmd.commandId,
+        action: cmd.action,
+        symbol: cmd.symbol,
+        side: cmd.side || '',
+        expectedAccountMode: cmd.expectedAccountMode,
+        volume: cmd.volume || 0,
+        price: cmd.price || 0,
+        stopLoss: cmd.stopLoss || 0,
+        takeProfit: cmd.takeProfit || 0,
+        ticket: cmd.ticket ? String(cmd.ticket) : '0',
+        comment: cmd.comment || `CABX:${cmd.commandId.slice(0, 12)}`
+      });
+    }
+
+    this.store.saveCommands(commands);
+    if (ready.length > 0) {
+      this.broadcastUiState(auth.terminal.userId);
+    }
+
+    return {
+      ok: true,
+      serverTimeUtc: nowIso,
+      emergencyStop: globalState.emergencyStop,
+      commands: ready
+    };
+  }
+
+  handleCommandAck(auth: AuthenticatedTerminalContext, rawEnvelope: unknown) {
+    this.assertRate(`ack:${auth.terminal.terminalId}`, 60, 10_000);
+    const parsed = ProtocolEnvelopeSchema(CommandAckPayloadSchema).safeParse(rawEnvelope);
+    if (!parsed.success) {
+      throw new GatewayError(400, 'INVALID_ACK', parsed.error.issues.map((i) => i.message).join('; '));
+    }
+    this.assertEnvelopeReplay(auth.terminal.terminalId, parsed.data.messageId, parsed.data.timestampUtc);
+
+    const ack = parsed.data.payload;
+    const commands = this.store.getCommands();
+    const cmd = commands.find((c) => c.commandId === ack.commandId && c.terminalId === auth.terminal.terminalId);
+    if (!cmd) {
+      throw new GatewayError(404, 'COMMAND_NOT_FOUND', 'Command not found for this terminal.');
+    }
+
+    const terminalStates = new Set<CommandState>(['FILLED', 'CANCELLED', 'EXPIRED', 'REJECTED']);
+    if (terminalStates.has(cmd.state) && ack.state !== cmd.state) {
+      this.audit('WARN', 'COMMAND_ACK_IGNORED', `Ignored stale/duplicate ACK (${ack.state}) for finalized command ${cmd.commandId} (state=${cmd.state}).`, {
+        userId: cmd.userId,
+        terminalId: cmd.terminalId,
+        accountId: cmd.accountId
+      });
+      return { ok: true, commandId: cmd.commandId, state: cmd.state, ignored: true };
+    }
+
+    const nowIso = this.nowIso();
+    cmd.state = ack.state;
+    cmd.brokerRetcode = ack.brokerRetcode;
+    cmd.brokerMessage = ack.brokerMessage;
+    if (ack.orderTicket && ack.orderTicket !== '0') cmd.orderTicket = ack.orderTicket;
+    if (ack.dealTicket && ack.dealTicket !== '0') cmd.dealTicket = ack.dealTicket;
+    if (ack.fillPrice > 0) cmd.fillPrice = ack.fillPrice;
+    if (ack.fillVolume > 0) cmd.fillVolume = ack.fillVolume;
+    cmd.updatedAtUtc = nowIso;
+    cmd.history.push({
+      state: ack.state,
+      atUtc: nowIso,
+      note: `Connector ACK (retcode=${ack.brokerRetcode}): ${ack.brokerMessage || 'ok'}`
+    });
+    this.store.saveCommands(commands);
+
+    this.audit(
+      ack.state === 'REJECTED' || ack.state === 'VALIDATION_FAILED' || ack.state === 'UNKNOWN' ? 'WARN' : 'INFO',
+      'COMMAND_ACK',
+      `Command ${cmd.commandId} -> ${ack.state} (retcode=${ack.brokerRetcode}).`,
+      {
+        userId: cmd.userId,
+        terminalId: cmd.terminalId,
+        accountId: cmd.accountId,
+        meta: { brokerMessage: ack.brokerMessage, orderTicket: cmd.orderTicket, dealTicket: cmd.dealTicket }
+      }
+    );
+    this.broadcastUiState(cmd.userId);
+    return { ok: true, commandId: cmd.commandId, state: cmd.state };
+  }
+
+  /**
+   * Sweep stale heartbeats & transition timed-out dispatched commands to UNKNOWN (never blind retry).
+   */
+  sweepStaleAndTimeouts() {
+    const nowMs = this.now();
+    const nowIso = new Date(nowMs).toISOString();
+
+    const terminals = this.store.getTerminals();
+    let tChanged = false;
+    for (const t of terminals) {
+      if (t.status === 'CONNECTED' && t.lastHeartbeatUtc) {
+        const age = nowMs - Date.parse(t.lastHeartbeatUtc);
+        if (age > HEARTBEAT_STALE_MS * 2) {
+          t.status = 'DISCONNECTED';
+          t.transport = 'NONE';
+          t.terminalConnected = false;
+          tChanged = true;
+        } else if (age > HEARTBEAT_STALE_MS) {
+          t.status = 'DEGRADED';
+          tChanged = true;
+        }
+      }
+    }
+    if (tChanged) this.store.saveTerminals(terminals);
+
+    const commands = this.store.getCommands();
+    let cChanged = false;
+    const affectedUsers = new Set<string>();
+    for (const cmd of commands) {
+      if (cmd.state === 'DISPATCHED' || cmd.state === 'RECEIVED' || cmd.state === 'SUBMITTED') {
+        if (Date.parse(cmd.expiresAtUtc) <= nowMs) {
+          cmd.state = 'UNKNOWN';
+          cmd.brokerMessage = 'Command timed out awaiting broker confirmation. Marked UNKNOWN — reconcile before retrying.';
+          cmd.updatedAtUtc = nowIso;
+          cmd.history.push({ state: 'UNKNOWN', atUtc: nowIso, note: cmd.brokerMessage });
+          cChanged = true;
+          affectedUsers.add(cmd.userId);
+          this.audit('CRITICAL', 'COMMAND_TIMEOUT_UNKNOWN', `Command ${cmd.commandId} timed out -> UNKNOWN.`, {
+            userId: cmd.userId,
+            terminalId: cmd.terminalId,
+            accountId: cmd.accountId
+          });
+        }
+      }
+    }
+    if (cChanged) {
+      this.store.saveCommands(commands);
+      for (const uid of affectedUsers) this.broadcastUiState(uid);
+    }
+  }
+
+  reconcileTerminal(user: WorkspaceUserSession, terminalId: string): ReconciliationReport {
+    const terminal = this.store.getTerminals().find((t) => t.terminalId === terminalId);
+    if (!terminal) throw new GatewayError(404, 'TERMINAL_NOT_FOUND', 'Terminal not found.');
+    if (terminal.userId !== user.userId && user.role !== 'OWNER') {
+      throw new GatewayError(403, 'FORBIDDEN', 'You do not have permission to reconcile this terminal.');
+    }
+    return this.reconcileTerminalInternal(terminalId, terminal.userId, 'MANUAL');
+  }
+
+  private reconcileTerminalInternal(
+    terminalId: string,
+    userId: string,
+    triggeredBy: ReconciliationReport['triggeredBy']
+  ): ReconciliationReport {
+    const nowIso = this.nowIso();
+    const terminal = this.store.getTerminals().find((t) => t.terminalId === terminalId);
+    const accountId = terminal?.accountId || '';
+    const positions = this.store.getPositions().filter((p) => p.terminalId === terminalId);
+    const orders = this.store.getOrders().filter((o) => o.terminalId === terminalId);
+    const deals = this.store.getDeals().filter((d) => d.terminalId === terminalId);
+    const commands = this.store.getCommands();
+
+    const resolved: string[] = [];
+    const unresolved: string[] = [];
+
+    for (const cmd of commands) {
+      if (cmd.terminalId !== terminalId || cmd.state !== 'UNKNOWN') continue;
+      const tag = `CABX:${cmd.commandId.slice(0, 12)}`;
+      const matchedDeal = deals.find((d) => (cmd.dealTicket && d.ticket === cmd.dealTicket) || d.comment.includes(tag));
+      const matchedPos = positions.find((p) => p.comment.includes(tag));
+      const matchedOrder = orders.find((o) => (cmd.orderTicket && o.ticket === cmd.orderTicket) || o.comment.includes(tag));
+
+      if (matchedDeal) {
+        cmd.state = 'FILLED';
+        cmd.dealTicket = matchedDeal.ticket;
+        cmd.fillPrice = matchedDeal.price;
+        cmd.fillVolume = matchedDeal.volume;
+        cmd.brokerMessage = `Reconciled against MT5 deal #${matchedDeal.ticket}.`;
+        cmd.updatedAtUtc = nowIso;
+        cmd.history.push({ state: 'FILLED', atUtc: nowIso, note: cmd.brokerMessage });
+        resolved.push(cmd.commandId);
+      } else if (matchedPos) {
+        cmd.state = 'FILLED';
+        cmd.orderTicket = matchedPos.ticket;
+        cmd.fillPrice = matchedPos.openPrice;
+        cmd.fillVolume = matchedPos.volume;
+        cmd.brokerMessage = `Reconciled against open MT5 position #${matchedPos.ticket}.`;
+        cmd.updatedAtUtc = nowIso;
+        cmd.history.push({ state: 'FILLED', atUtc: nowIso, note: cmd.brokerMessage });
+        resolved.push(cmd.commandId);
+      } else if (matchedOrder) {
+        cmd.state = 'ACCEPTED';
+        cmd.orderTicket = matchedOrder.ticket;
+        cmd.brokerMessage = `Reconciled against pending MT5 order #${matchedOrder.ticket}.`;
+        cmd.updatedAtUtc = nowIso;
+        cmd.history.push({ state: 'ACCEPTED', atUtc: nowIso, note: cmd.brokerMessage });
+        resolved.push(cmd.commandId);
+      } else {
+        unresolved.push(cmd.commandId);
+      }
+    }
+
+    if (resolved.length > 0) this.store.saveCommands(commands);
+
+    const report: ReconciliationReport = {
+      id: randomId('rec', 8),
+      userId,
+      terminalId,
+      accountId,
+      triggeredBy,
+      timestampUtc: nowIso,
+      resolvedUnknownCommands: resolved,
+      unresolvedCommands: unresolved,
+      positionCount: positions.length,
+      orderCount: orders.length,
+      dealCount: deals.length,
+      summary: `Reconciled terminal ${terminalId}: ${resolved.length} UNKNOWN resolved, ${unresolved.length} unresolved (${positions.length} positions, ${orders.length} orders, ${deals.length} deals).`
+    };
+    const reports = this.store.getReconciliations();
+    reports.push(report);
+    this.store.saveReconciliations(reports.slice(-100));
+
+    this.audit('INFO', 'RECONCILIATION_COMPLETED', report.summary, {
+      userId,
+      terminalId,
+      accountId,
+      meta: { triggeredBy, resolved, unresolved }
+    });
+    this.broadcastUiState(userId);
+    return report;
+  }
+
+  // =========================================================================
+  // Server-Side Safety Controls (Emergency Stop & REAL Lock)
+  // =========================================================================
+  setEmergencyStop(user: WorkspaceUserSession, enabled: boolean, reason?: string): GatewayGlobalState {
+    const nowIso = this.nowIso();
+    const state = this.store.getState();
+    state.emergencyStop = enabled;
+    state.emergencyStopReason = enabled ? (reason?.trim() || 'Manual Emergency Stop activated') : null;
+    state.emergencyStopUpdatedAtUtc = nowIso;
+    state.emergencyStopUpdatedBy = user.userId;
+    this.store.saveState(state);
+
+    // Cancel any not-yet-dispatched entry commands immediately
+    if (enabled) {
+      const commands = this.store.getCommands();
+      let changed = false;
+      for (const cmd of commands) {
+        const isSafe = cmd.action === 'CLOSE_POSITION' || cmd.action === 'CANCEL_ORDER';
+        if (!isSafe && (cmd.state === 'CREATED' || cmd.state === 'AUTHORIZED')) {
+          cmd.state = 'CANCELLED';
+          cmd.brokerMessage = 'Cancelled by server-side Emergency Stop.';
+          cmd.updatedAtUtc = nowIso;
+          cmd.history.push({ state: 'CANCELLED', atUtc: nowIso, note: cmd.brokerMessage });
+          changed = true;
+        }
+      }
+      if (changed) this.store.saveCommands(commands);
+
+      // Push immediate stop notice to all live WebSocket connectors
+      const notice = JSON.stringify({
+        protocolVersion: PROTOCOL_VERSION,
+        messageId: randomId('msg', 8),
+        type: 'emergency.stop',
+        sessionId: '',
+        terminalId: '',
+        accountId: '',
+        timestampUtc: nowIso,
+        payload: { emergencyStop: true, reason: state.emergencyStopReason }
+      });
+      for (const sock of this.terminalSockets.values()) {
+        if (sock.readyState === WebSocket.OPEN) sock.send(notice);
+      }
+    }
+
+    this.audit(enabled ? 'CRITICAL' : 'INFO', 'EMERGENCY_STOP_CHANGED', `Emergency Stop set to ${enabled ? 'ACTIVE' : 'CLEARED'}.`, {
+      userId: user.userId,
+      meta: { reason: state.emergencyStopReason }
+    });
+    this.broadcastUiState(null);
+    return state;
+  }
+
+  setRealLock(user: WorkspaceUserSession, unlocked: boolean, confirmationPhrase?: string): GatewayGlobalState {
+    if (unlocked && confirmationPhrase !== 'ENABLE REAL TRADING') {
+      throw new GatewayError(
+        400,
+        'CONFIRMATION_REQUIRED',
+        'Unlocking REAL trading requires exact confirmationPhrase: "ENABLE REAL TRADING".'
+      );
+    }
+    const nowIso = this.nowIso();
+    const state = this.store.getState();
+    state.realAuthorized = unlocked;
+    state.realAuthorizedAtUtc = nowIso;
+    state.realAuthorizedBy = user.userId;
+    this.store.saveState(state);
+
+    this.audit(unlocked ? 'CRITICAL' : 'INFO', 'REAL_LOCK_CHANGED', `REAL trading lock set to ${unlocked ? 'UNLOCKED' : 'LOCKED'}.`, {
+      userId: user.userId
+    });
+    this.broadcastUiState(null);
+    return state;
+  }
+
+  // =========================================================================
+  // Tenant-Isolated Read Helpers
+  // =========================================================================
+  listConnections(user: WorkspaceUserSession) {
+    const terminals = this.store.getTerminals();
+    return user.role === 'OWNER' ? terminals : terminals.filter((t) => t.userId === user.userId);
+  }
+
+  getConnection(user: WorkspaceUserSession, terminalId: string) {
+    const t = this.store.getTerminals().find((x) => x.terminalId === terminalId);
+    if (!t) throw new GatewayError(404, 'TERMINAL_NOT_FOUND', 'Terminal not found.');
+    if (t.userId !== user.userId && user.role !== 'OWNER') {
+      throw new GatewayError(403, 'FORBIDDEN', 'Forbidden.');
+    }
+    return t;
+  }
+
+  listAccounts(user: WorkspaceUserSession) {
+    const accounts = this.store.getAccounts();
+    return user.role === 'OWNER' ? accounts : accounts.filter((a) => a.userId === user.userId);
+  }
+
+  getAccountOwned(user: WorkspaceUserSession, accountId: string) {
+    const a = this.store.getAccounts().find((x) => x.accountId === accountId);
+    if (!a) throw new GatewayError(404, 'ACCOUNT_NOT_FOUND', 'Account not found.');
+    if (a.userId !== user.userId && user.role !== 'OWNER') {
+      throw new GatewayError(403, 'FORBIDDEN', 'Forbidden.');
+    }
+    return a;
+  }
+
+  listCommands(user: WorkspaceUserSession) {
+    const commands = this.store.getCommands();
+    const filtered = user.role === 'OWNER' ? commands : commands.filter((c) => c.userId === user.userId);
+    return filtered.slice(-200).reverse();
+  }
+
+  getCommand(user: WorkspaceUserSession, commandId: string) {
+    const cmd = this.store.getCommands().find((c) => c.commandId === commandId);
+    if (!cmd) throw new GatewayError(404, 'COMMAND_NOT_FOUND', 'Command not found.');
+    if (cmd.userId !== user.userId && user.role !== 'OWNER') {
+      throw new GatewayError(403, 'FORBIDDEN', 'Forbidden.');
+    }
+    return cmd;
+  }
+
+  listAudit(user: WorkspaceUserSession, limit = 150) {
+    const logs = this.store.readAuditLogs(limit);
+    return user.role === 'OWNER' ? logs : logs.filter((l) => !l.userId || l.userId === user.userId);
+  }
+
+  buildUiSnapshot(user: WorkspaceUserSession) {
+    return {
+      protocolVersion: PROTOCOL_VERSION,
+      serverTimeUtc: this.nowIso(),
+      state: this.store.getState(),
+      connections: this.listConnections(user),
+      accounts: this.listAccounts(user),
+      positions: this.store.getPositions().filter((p) => user.role === 'OWNER' || p.userId === user.userId),
+      orders: this.store.getOrders().filter((o) => user.role === 'OWNER' || o.userId === user.userId),
+      symbols: this.store.getSymbols().filter((s) => user.role === 'OWNER' || s.userId === user.userId),
+      commands: this.listCommands(user).slice(0, 50),
+      audit: this.listAudit(user, 60)
+    };
+  }
+
+  // =========================================================================
+  // WebSocket Server Attachment (/ws/mt5 and /ws/ui on port 3000)
+  // =========================================================================
+  attachWebSockets(server: HttpServer) {
+    this.wssMt5 = new WebSocketServer({ noServer: true, maxPayload: WS_MAX_PAYLOAD });
+    this.wssUi = new WebSocketServer({ noServer: true, maxPayload: WS_MAX_PAYLOAD });
+
+    server.on('upgrade', (req: IncomingMessage, socket, head) => {
+      try {
+        const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+        if (url.pathname === '/ws/mt5') {
+          this.wssMt5!.handleUpgrade(req, socket, head, (ws) => this.handleMt5Socket(ws, req));
+        } else if (url.pathname === '/ws/ui') {
+          this.wssUi!.handleUpgrade(req, socket, head, (ws) => this.handleUiSocket(ws, req, url));
+        } else {
+          // Leave other upgrade paths (e.g. unrelated middleware) closed safely
+          socket.destroy();
+        }
+      } catch {
+        socket.destroy();
+      }
+    });
+  }
+
+  private handleMt5Socket(ws: WebSocket, req: IncomingMessage) {
+    let auth: AuthenticatedTerminalContext | null = null;
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      try {
+        auth = this.verifyTerminalAccessToken(authHeader.slice(7).trim());
+      } catch {
+        ws.close(4001, 'Unauthorized');
+        return;
+      }
+    }
+
+    if (auth) {
+      this.terminalSockets.set(auth.terminal.terminalId, ws);
+    }
+
+    ws.on('message', (data) => {
+      try {
+        const msg = JSON.parse(data.toString('utf8')) as Record<string, unknown>;
+        // Allow initial in-band auth frame if Authorization header was absent
+        if (!auth) {
+          if (msg.type === 'auth' && typeof msg.accessToken === 'string') {
+            auth = this.verifyTerminalAccessToken(msg.accessToken);
+            this.terminalSockets.set(auth.terminal.terminalId, ws);
+            ws.send(JSON.stringify({
+              protocolVersion: PROTOCOL_VERSION,
+              type: 'auth.ok',
+              terminalId: auth.terminal.terminalId,
+              accountId: auth.session.accountId,
+              emergencyStop: this.store.getState().emergencyStop,
+              timestampUtc: this.nowIso()
+            }));
+            return;
+          }
+          ws.close(4001, 'Authentication required');
+          return;
+        }
+
+        const type = String(msg.type || '');
+        if (type === 'terminal.heartbeat') {
+          const result = this.handleHeartbeat(auth, msg, 'WEBSOCKET');
+          ws.send(JSON.stringify({ type: 'heartbeat.ack', ...result }));
+        } else if (type === 'account.snapshot') {
+          const result = this.handleStateSync(auth, msg, 'WEBSOCKET');
+          ws.send(JSON.stringify({ type: 'sync.ack', ...result }));
+        } else if (type === 'command.ack') {
+          const result = this.handleCommandAck(auth, msg);
+          ws.send(JSON.stringify({ type: 'command.ack.confirmed', ...result }));
+        } else {
+          ws.send(JSON.stringify({ type: 'error', code: 'UNKNOWN_TYPE', message: `Unsupported message type: ${type}` }));
+        }
+      } catch (err) {
+        const message = redactString(err instanceof Error ? err.message : 'Invalid frame');
+        ws.send(JSON.stringify({ type: 'error', code: 'FRAME_ERROR', message }));
+      }
+    });
+
+    ws.on('close', () => {
+      if (auth && this.terminalSockets.get(auth.terminal.terminalId) === ws) {
+        this.terminalSockets.delete(auth.terminal.terminalId);
+      }
+    });
+  }
+
+  private handleUiSocket(ws: WebSocket, req: IncomingMessage, url: URL) {
+    // Allow same-origin / missing-origin (non-browser) check
+    const origin = req.headers.origin;
+    const host = req.headers.host;
+    if (origin && host) {
+      try {
+        const originHost = new URL(origin).host;
+        if (originHost !== host) {
+          ws.close(4003, 'Origin mismatch');
+          return;
+        }
+      } catch {
+        ws.close(4003, 'Invalid origin');
+        return;
+      }
+    }
+
+    const token = url.searchParams.get('token');
+    let user: WorkspaceUserSession;
+    try {
+      user = this.verifyWorkspaceToken(token);
+    } catch {
+      ws.close(4001, 'Unauthorized');
+      return;
+    }
+
+    if (!this.uiSockets.has(user.userId)) this.uiSockets.set(user.userId, new Set());
+    this.uiSockets.get(user.userId)!.add(ws);
+
+    ws.send(JSON.stringify({ type: 'gateway.snapshot', data: this.buildUiSnapshot(user) }));
+
+    ws.on('close', () => {
+      const set = this.uiSockets.get(user.userId);
+      if (set) {
+        set.delete(ws);
+        if (set.size === 0) this.uiSockets.delete(user.userId);
+      }
+    });
+  }
+
+  private broadcastUiState(targetUserId: string | null) {
+    for (const [uid, sockets] of this.uiSockets.entries()) {
+      if (targetUserId && uid !== targetUserId && uid !== 'usr_owner_primary') continue;
+      // Construct minimal role-scoped snapshot for connected user
+      const isOwner = uid === 'usr_owner_primary';
+      const fakeSession: WorkspaceUserSession = {
+        tokenHash: '',
+        userId: uid,
+        displayName: '',
+        role: isOwner ? 'OWNER' : 'TRADER',
+        createdAtMs: 0,
+        expiresAtMs: Number.MAX_SAFE_INTEGER
+      };
+      const payload = JSON.stringify({ type: 'gateway.snapshot', data: this.buildUiSnapshot(fakeSession) });
+      for (const sock of sockets) {
+        if (sock.readyState === WebSocket.OPEN) sock.send(payload);
+      }
+    }
+  }
+
+  private broadcastUiEvent(targetUserId: string | null, type: string, data: unknown) {
+    const payload = JSON.stringify({ type, data });
+    for (const [uid, sockets] of this.uiSockets.entries()) {
+      if (targetUserId && uid !== targetUserId && uid !== 'usr_owner_primary') continue;
+      for (const sock of sockets) {
+        if (sock.readyState === WebSocket.OPEN) sock.send(payload);
+      }
+    }
+  }
+
+  // Expose helper for tests to verify AccountSnapshot schema quickly
+  static validateAccountSnapshot(data: unknown) {
+    return AccountSnapshotPayloadSchema.parse(data);
+  }
+}
