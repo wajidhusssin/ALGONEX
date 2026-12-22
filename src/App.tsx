@@ -73,7 +73,7 @@ const MainContent: React.FC = () => {
       />
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <Navbar onOpenMobileMenu={() => setMobileMenuOpen(true)} />
-        <main className="flex-1 overflow-y-auto bg-white dark:bg-[#0B1220]">
+        <main className="app-main-background flex-1 overflow-y-auto bg-white dark:bg-[#0B1220]">
           <div
             className={
               activeTab === 'charts'
