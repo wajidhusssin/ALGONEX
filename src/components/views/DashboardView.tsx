@@ -68,7 +68,7 @@ export const DashboardView: React.FC = () => {
         <KpiCard
           label="Equity"
           value={mt5FeedLive ? `${account.currency} ${account.equity.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
-          subtext={mt5FeedLive ? `Used margin ${account.margin.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : 'No authenticated account snapshot'}
+          subtext={mt5FeedLive ? `Used margin ${account.currency} ${account.margin.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : 'No authenticated account snapshot'}
           icon={<DollarSign className="w-4 h-4" />}
         />
         <KpiCard
@@ -79,13 +79,12 @@ export const DashboardView: React.FC = () => {
         />
         <KpiCard
           label="Floating P/L"
-          value={mt5FeedLive ? `${totalOpenProfit >= 0 ? '+' : '-'}${Math.abs(totalOpenProfit).toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
+          value={mt5FeedLive ? `${account.currency} ${totalOpenProfit >= 0 ? '+' : '-'}${Math.abs(totalOpenProfit).toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
           subtext={mt5FeedLive ? `${positions.length} open ${positions.length === 1 ? 'position' : 'positions'}` : 'No authenticated position snapshot'}
-          trend={totalOpenProfit >= 0 ? 'positive' : 'negative'}
           valueClassName={
-            totalOpenProfit >= 0
+            mt5FeedLive && totalOpenProfit >= 0
               ? 'text-emerald-600 dark:text-emerald-400'
-              : 'text-red-600 dark:text-red-400'
+              : mt5FeedLive ? 'text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400'
           }
           icon={<Activity className="w-4 h-4" />}
         />
@@ -93,11 +92,10 @@ export const DashboardView: React.FC = () => {
           label="Realized P/L"
           value={tradeHistory.length > 0 ? `${realizedToday >= 0 ? '+' : '-'}${Math.abs(realizedToday).toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
           subtext={tradeHistory.length > 0 ? `${tradeHistory.length} closed trades recorded` : 'No broker trade history available'}
-          trend={realizedToday >= 0 ? 'positive' : 'negative'}
           valueClassName={
-            realizedToday >= 0
+            tradeHistory.length > 0 && realizedToday >= 0
               ? 'text-emerald-600 dark:text-emerald-400'
-              : 'text-red-600 dark:text-red-400'
+              : tradeHistory.length > 0 ? 'text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400'
           }
           icon={<TrendingUp className="w-4 h-4" />}
         />
