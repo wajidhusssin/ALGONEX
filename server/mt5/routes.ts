@@ -38,6 +38,7 @@ function handleError(res: Response, err: unknown) {
 export function createMT5Router(gateway: MT5GatewayService) {
   const router = express.Router();
   const ownerLoginLimiter = new RateLimiter();
+  const workspaceSessionLimiter = new RateLimiter();
 
   const requireUser = (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -117,6 +118,8 @@ export function createMT5Router(gateway: MT5GatewayService) {
   // Workspace Session Issuance (server-side Bearer token held in memory)
   // -------------------------------------------------------------------------
   router.post('/auth/session', (req, res) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!workspaceSessionLimiter.allow('workspace-session:' + clientIp, 20, 60_000)) return res.status(429).json({ error: 'Too many workspace sessions requested. Try again shortly.', code: 'SESSION_RATE_LIMITED' });
     const parsed = SessionIssueRequestSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ error: 'Invalid session request.' });
     // Public issuance is restricted to the low-privilege TRADER role.
@@ -129,7 +132,10 @@ export function createMT5Router(gateway: MT5GatewayService) {
     const parsed = OwnerLoginRequestSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ error: 'Invalid login request.' });
     const configuredHash = process.env.OWNER_PASSWORD_HASH || '';
-    if (!configuredHash || !verifyOwnerPassword(parsed.data.password, configuredHash)) return res.status(401).json({ error: 'Invalid owner credentials.', code: 'INVALID_CREDENTIALS' });
+    if (!configuredHash || !verifyOwnerPassword(parsed.data.password, configuredHash)) {
+      gateway.audit('WARN', 'OWNER_LOGIN_FAILED', 'Owner authentication failed.', { meta: { ipAddress: ip } });
+      return res.status(401).json({ error: 'Invalid owner credentials.', code: 'INVALID_CREDENTIALS' });
+    }
     const issued = gateway.issueWorkspaceSession({ userId: 'usr_owner_primary', displayName: 'Platform Owner', role: 'OWNER', ipAddress: req.ip || req.socket.remoteAddress, userAgent: req.get('user-agent') || 'Unknown browser' });
     gateway.audit('WARN', 'OWNER_LOGIN_SUCCESS', 'Owner authenticated successfully.', { userId: issued.userId });
     res.setHeader('Cache-Control', 'no-store');
