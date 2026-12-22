@@ -162,6 +162,7 @@ export type ActiveTab =
   | 'risk_management'
   | 'notifications'
   | 'market_intelligence'
+  | 'economic_calendar'
   | 'settings'
   | 'owner_dashboard'
   | 'user_management'
