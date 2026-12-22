@@ -14,6 +14,7 @@ import {
   Bot,
   ShieldCheck,
   BellRing,
+  Newspaper,
   Settings,
   Server,
   Users,
@@ -42,6 +43,7 @@ const traderGroups: NavGroup[] = [
   { label: 'Workspace', items: [
     { id: 'dashboard', label: 'Overview', icon: LayoutDashboard },
     { id: 'notifications', label: 'Notifications', icon: BellRing },
+    { id: 'market_intelligence', label: 'Market Intelligence', icon: Newspaper },
   ]},
   { label: 'Trading', items: [
     { id: 'live_trading', label: 'Live Trading', icon: TrendingUp },
