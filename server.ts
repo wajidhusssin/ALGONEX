@@ -359,7 +359,7 @@ app.post('/api/ai/chat', async (req, res) => {
       model: process.env.GEMINI_MODEL || 'gemini-3.8-flash',
       contents: [
         ...messages.slice(0, -1),
-        { role: 'user', parts: [{ text: 'CURRENT ALGONEX MARKET CONTEXT:\n' + marketContext + '\n\nUSER QUESTION:\n' + latestQuestion }, ...(chartImage ? [{ inlineData: chartImage }] : [])] }
+        { role: 'user', parts: [{ text: 'MANDATORY RESPONSE LANGUAGE: ' + requestedLanguage + '. Write the complete answer in ' + requestedLanguage + ' only, including headings and the trade conclusion. Do not answer in English unless the selected language is English.\n\nCURRENT ALGONEX MARKET CONTEXT:\n' + marketContext + '\n\nUSER QUESTION:\n' + latestQuestion }, ...(chartImage ? [{ inlineData: chartImage }] : [])] }
       ],
       config: { systemInstruction, temperature: 0.2 }
     });
