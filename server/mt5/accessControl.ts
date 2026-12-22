@@ -100,7 +100,9 @@ export class AccessControlStore {
     if (this.data.blockedIps.some((rule) => rule.ipAddress === ip)) {
       throw new AccessControlError(403, 'IP_BLOCKED', 'Access from this IP address has been blocked.');
     }
-    if (this.data.trustedIpEnforcement && !this.data.trustedIps.some((rule) => rule.ipAddress === ip)) {
+    const recoveryTrustedIps = (process.env.MT5_RECOVERY_TRUSTED_IPS || '').split(',').map((value) => normalizeClientIp(value)).filter((value) => value !== 'unknown');
+    const isTrusted = this.data.trustedIps.some((rule) => rule.ipAddress === ip) || recoveryTrustedIps.includes(ip);
+    if (this.data.trustedIpEnforcement && !isTrusted) {
       throw new AccessControlError(403, 'IP_NOT_TRUSTED', 'This IP address is not on the trusted access list.');
     }
     return ip;
