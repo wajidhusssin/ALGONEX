@@ -265,14 +265,14 @@ app.post('/api/ai/chat', async (req, res) => {
 
   const body = req.body || {};
   const displayName = typeof body.displayName === 'string' ? body.displayName.trim().replace(/[^\p{L}\p{N} .'-]/gu, '').slice(0, 60) : '';
-  const rawMessages = Array.isArray(body.messages) ? body.messages.slice(-14) : [];
+  const rawMessages = Array.isArray(body.messages) ? body.messages.slice(-8) : [];
   const messages = rawMessages
     .filter((item: any) => item && (item.role === 'user' || item.role === 'assistant') && typeof item.text === 'string')
     .map((item: any) => ({ role: item.role === 'assistant' ? 'model' : 'user', parts: [{ text: item.text.slice(0, 4000) }] }));
   const latestQuestion = [...rawMessages].reverse().find((item: any) => item?.role === 'user' && typeof item.text === 'string')?.text?.trim();
   if (!latestQuestion) return res.status(400).json({ error: 'A user question is required.', code: 'EMPTY_QUESTION' });
 
-  const quoteSnapshot = Array.isArray(body.marketSnapshot) ? body.marketSnapshot.slice(0, 30).map((q: any) => ({
+  const quoteSnapshot = Array.isArray(body.marketSnapshot) ? body.marketSnapshot.slice(0, 12).map((q: any) => ({
     symbol: String(q?.symbol || '').slice(0, 24),
     bid: Number.isFinite(Number(q?.bid)) ? Number(q.bid) : null,
     ask: Number.isFinite(Number(q?.ask)) ? Number(q.ask) : null,
@@ -285,18 +285,18 @@ app.post('/api/ai/chat', async (req, res) => {
   const chartTimeframe = String(rawChart.timeframe || 'M15').slice(0, 8);
   const chartSource = rawChart.source === 'MT5_AUTHENTICATED' ? 'MT5_AUTHENTICATED' : 'UNAVAILABLE';
   const chartUpdatedAt = typeof rawChart.updatedAtUtc === 'string' ? rawChart.updatedAtUtc.slice(0, 40) : null;
-  const candles = Array.isArray(rawChart.candles) ? rawChart.candles.slice(-120).map((c: any) => ({
+  const candles = Array.isArray(rawChart.candles) ? rawChart.candles.slice(-60).map((c: any) => ({
     timeUtc: String(c?.timeUtc || '').slice(0, 40),
     open: Number(c?.open), high: Number(c?.high), low: Number(c?.low), close: Number(c?.close),
     volume: Number.isFinite(Number(c?.volume)) ? Number(c.volume) : 0
   })).filter((c: any) => c.timeUtc && [c.open, c.high, c.low, c.close].every(Number.isFinite)) : [];
 
-  const news = Array.isArray(body.news) ? body.news.slice(0, 12).map((n: any) => ({
+  const news = Array.isArray(body.news) ? body.news.slice(0, 5).map((n: any) => ({
     title: String(n?.title || '').slice(0, 240), source: String(n?.source || '').slice(0, 80),
     publishedAt: typeof n?.publishedAt === 'string' ? n.publishedAt.slice(0, 40) : undefined,
     summary: String(n?.summary || '').slice(0, 500), link: ''
   })) : [];
-  const events = Array.isArray(body.events) ? body.events.slice(0, 20).map((e: any) => ({
+  const events = Array.isArray(body.events) ? body.events.slice(0, 8).map((e: any) => ({
     title: String(e?.title || '').slice(0, 180), country: String(e?.country || '').slice(0, 12),
     date: String(e?.date || '').slice(0, 40), impact: String(e?.impact || '').slice(0, 12),
     actual: String(e?.actual || '').slice(0, 60), forecast: String(e?.forecast || '').slice(0, 60),
@@ -346,7 +346,7 @@ app.post('/api/ai/chat', async (req, res) => {
         ...messages.slice(0, -1),
         { role: 'user', parts: [{ text: 'CURRENT ALGONEX MARKET CONTEXT:\n' + marketContext + '\n\nUSER QUESTION:\n' + latestQuestion }] }
       ],
-      config: { systemInstruction, temperature: 0.2, maxOutputTokens: 550 }
+      config: { systemInstruction, temperature: 0.2, maxOutputTokens: 280 }
     });
     const answer = String(response.text || '').trim();
     if (!answer) return res.status(502).json({ error: 'Gemini returned an empty response. Please try again.', code: 'EMPTY_GEMINI_RESPONSE' });
