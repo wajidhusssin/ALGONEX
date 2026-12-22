@@ -64,28 +64,27 @@ app.use('/api/universal', createUniversalRouter(adapterManager, mt5Gateway, mt4G
 
 
 const decodeXml = (value: string) => value
-  .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')
+  .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
   .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
   .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
-  .replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim();
+  .replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
 const readNewsFeed = (xml: string, source: string) => {
-  // Accept both RSS 2.0 <item> and Atom <entry> records.
   const records = [
-    ...[...xml.matchAll(/<item\\b[^>]*>([\\s\\S]*?)<\\/item>/gi)].map((m) => ({ block: m[1], atom: false })),
-    ...[...xml.matchAll(/<(?:[\\w.-]+:)?entry\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?entry>/gi)].map((m) => ({ block: m[1], atom: true }))
+    ...[...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].map((m) => ({ block: m[1], atom: false })),
+    ...[...xml.matchAll(/<(?:[\w.-]+:)?entry\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?entry>/gi)].map((m) => ({ block: m[1], atom: true }))
   ];
   return records.slice(0, 15).map(({ block, atom }) => {
-    const field = (name: string) => block.match(new RegExp('<(?:[\\w.-]+:)?' + name + '(?:\\\\s[^>]*)?>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?' + name + '>', 'i'))?.[1] || '';
-    const linkTag = block.match(/<(?:[\\w.-]+:)?link\\b([^>]*)>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?link>/i);
-    const linkAttr = block.match(/<(?:[\\w.-]+:)?link\\b([^>]*)\\/?\\s*>/i)?.[1] || '';
+    const field = (name: string) => block.match(new RegExp('<(?:[\\w.-]+:)?' + name + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?' + name + '>', 'i'))?.[1] || '';
+    const linkTag = block.match(/<(?:[\w.-]+:)?link\b([^>]*)>([\s\S]*?)<\/(?:[\w.-]+:)?link>/i);
+    const linkAttr = block.match(/<(?:[\w.-]+:)?link\b([^>]*)\/?\s*>/i)?.[1] || '';
     const href = linkAttr.match(/href=["']([^"']+)["']/i)?.[1];
     const rel = linkAttr.match(/rel=["']([^"']+)["']/i)?.[1];
     const link = (atom ? (rel && rel !== 'alternate' ? '' : href) : '') || field('link').trim() || linkTag?.[2]?.trim() || href || '';
     const published = field('pubDate') || field('published') || field('updated') || field('date') || field('dc:date');
     const summary = field('description') || field('summary') || field('content');
     return { title: decodeXml(field('title')), link: decodeXml(link), source, publishedAt: decodeXml(published), summary: decodeXml(summary).slice(0, 360) };
-  }).filter((item) => item.title && /^https?:\\/\\//i.test(item.link));
+  }).filter((item) => item.title && /^https?:\/\//i.test(item.link));
 };
 
 app.get('/api/market-intelligence/news', async (_req, res) => {
@@ -106,11 +105,7 @@ app.get('/api/market-intelligence/news', async (_req, res) => {
     return items;
   }));
   const items = results.flatMap((result) => result.status === 'fulfilled' ? result.value : []);
-  items.sort((a, b) => {
-    const ta = Date.parse(a.publishedAt || '') || 0;
-    const tb = Date.parse(b.publishedAt || '') || 0;
-    return tb - ta;
-  });
+  items.sort((a, b) => (Date.parse(b.publishedAt || '') || 0) - (Date.parse(a.publishedAt || '') || 0));
   const feedStatus = feeds.map((feed, index) => ({
     name: feed.name,
     status: results[index].status === 'fulfilled' ? 'online' : 'unavailable',
