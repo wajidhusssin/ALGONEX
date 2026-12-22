@@ -58,6 +58,8 @@ export const LiveTradingView: React.FC = () => {
   const [commandMessage, setCommandMessage] = useState('');
   const [commandError, setCommandError] = useState('');
   const [isChartFullscreen, setIsChartFullscreen] = useState(false);
+  const [chartHeight, setChartHeight] = useState(440);
+  const chartResizeStart = useRef<{ pointerY: number; height: number } | null>(null);
   const chartPanelRef = useRef<HTMLDivElement>(null);
 
   const selectedAccount = useMemo(
@@ -284,10 +286,35 @@ export const LiveTradingView: React.FC = () => {
             </div>
           </div>
         </div>
-        <div className={`${isChartFullscreen ? 'h-[calc(100vh-116px)]' : 'h-[440px] min-h-[320px]'} bg-white dark:bg-[#0B1220]`}>
+        <div style={{ height: isChartFullscreen ? 'calc(100vh - 116px)' : `${chartHeight}px` }} className="bg-white dark:bg-[#0B1220]">
           <iframe key={chartUrl} title={`TradingView chart for ${chartSymbol}`} src={chartUrl}
             className="h-full w-full border-0" allow="clipboard-write; fullscreen" loading="eager" />
         </div>
+        {!isChartFullscreen && (
+          <div
+            role="separator"
+            aria-label="Resize chart height"
+            aria-orientation="horizontal"
+            aria-valuemin={320}
+            aria-valuemax={900}
+            aria-valuenow={chartHeight}
+            title="Drag up or down to resize chart"
+            onPointerDown={(event) => {
+              chartResizeStart.current = { pointerY: event.clientY, height: chartHeight };
+              event.currentTarget.setPointerCapture(event.pointerId);
+            }}
+            onPointerMove={(event) => {
+              if (!chartResizeStart.current) return;
+              const delta = event.clientY - chartResizeStart.current.pointerY;
+              setChartHeight(Math.max(320, Math.min(900, chartResizeStart.current.height + delta)));
+            }}
+            onPointerUp={() => { chartResizeStart.current = null; }}
+            onPointerCancel={() => { chartResizeStart.current = null; }}
+            className="group flex h-4 w-full cursor-ns-resize touch-none items-center justify-center border-t border-slate-200 bg-slate-50 hover:bg-slate-100 dark:border-[#1C293B] dark:bg-slate-900/70 dark:hover:bg-slate-800"
+          >
+            <span className="h-1 w-12 rounded-full bg-slate-300 transition-colors group-hover:bg-emerald-500 dark:bg-slate-600" />
+          </div>
+        )}
         <div className="px-4 py-2 border-t border-slate-200 dark:border-[#1C293B] text-[10px] text-slate-500 dark:text-slate-400">
           Chart prices are provided by TradingView and may be delayed. Order execution and risk checks use the authenticated MT5 broker feed, not the chart provider.
         </div>
