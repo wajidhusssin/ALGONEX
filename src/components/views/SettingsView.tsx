@@ -34,7 +34,7 @@ export const SettingsView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 max-w-5xl">
+    <div className="space-y-6 w-full min-w-0">
       <PageHeader title="Settings" description="Personalize your trading workspace with professional display themes and regional preferences." />
 
       <Card padding="lg" className="space-y-5">
