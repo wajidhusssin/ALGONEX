@@ -4,7 +4,7 @@ import { mt5Client } from '../lib/mt5Client';
 import { askGeminiTradingAssistant, needsLiveMarketContext } from '../lib/geminiTradingChat';
 import { X, Send, MessageCircle, Minimize2, ImagePlus } from 'lucide-react';
 
-type ChatMessage = { role: 'user' | 'assistant'; text: string; imageDataUrl?: string; sources?: { title: string; url: string }[] };
+type ChatMessage = { id?: string; role: 'user' | 'assistant'; text: string; imageDataUrl?: string; sources?: { title: string; url: string }[] };
 
 export const ConversationalAiWidget: React.FC = () => {
   const { marketPrices, mt5Snapshot, environment, realUnlocked } = useTrading();
