@@ -311,10 +311,10 @@ app.post('/api/ai/chat', async (req, res) => {
       c.high >= Math.max(c.open, c.close, c.low) && c.low <= Math.min(c.open, c.close, c.high))
   } : null;
   const quoteContext = marketSnapshot.length
-    ? 'BROKER QUOTE SNAPSHOTS from authenticated ALGONEX MT5 stream (check timestamps for freshness):\\n' + marketSnapshot.map((q: any) => `${q.symbol}: bid ${q.bid}, ask ${q.ask}, spread ${q.spread ?? 'not supplied'}, quote timestamp ${q.timestamp || 'unknown'}`).join('\\n')
+    ? 'BROKER QUOTE SNAPSHOTS from authenticated ALGONEX MT5 stream (check timestamps for freshness):\n' + marketSnapshot.map((q: any) => `${q.symbol}: bid ${q.bid}, ask ${q.ask}, spread ${q.spread ?? 'not supplied'}, quote timestamp ${q.timestamp || 'unknown'}`).join('\n')
     : 'NO VERIFIED BROKER QUOTE SNAPSHOT was supplied. Do not invent a current price.';
   const chartContext = chartSnapshot?.source === 'MT5_AUTHENTICATED' && chartSnapshot.candles.length >= 20
-    ? `VERIFIED MT5 OHLC CANDLE SERIES: ${chartSnapshot.symbol} | timeframe ${chartSnapshot.timeframe} | candles ${chartSnapshot.candles.length} | series updated ${chartSnapshot.updatedAtUtc || 'unknown'} UTC. These are broker-authenticated candles, not pixels read from the TradingView iframe. Each row is timeUtc, open, high, low, close, volume.\\n${JSON.stringify(chartSnapshot.candles)}`
+    ? `VERIFIED MT5 OHLC CANDLE SERIES: ${chartSnapshot.symbol} | timeframe ${chartSnapshot.timeframe} | candles ${chartSnapshot.candles.length} | series updated ${chartSnapshot.updatedAtUtc || 'unknown'} UTC. These are broker-authenticated candles, not pixels read from the TradingView iframe. Each row is timeUtc, open, high, low, close, volume.\n${JSON.stringify(chartSnapshot.candles)}`
     : `NO USABLE AUTHENTICATED MT5 CANDLE SERIES is available for the selected chart (${chartSnapshot?.symbol || 'unknown'} / ${chartSnapshot?.timeframe || 'unknown'}). Do not claim to have inspected the chart or calculate technical indicators from quotes alone. Explain that the chart's TradingView embed is not directly readable and ask for an MT5 candle feed / matching symbol if chart analysis is requested.`;
   const conversation = messages.map((message: any) => (message.role === 'assistant' ? 'Assistant' : 'Trader') + ': ' + message.text).join('\n\n');
   const systemInstructions = `You are ALGONEX Institutional Market Intelligence, a rigorous multi-asset research analyst. Be concise, evidence-led, decisive about what is known, and explicit about uncertainty.
