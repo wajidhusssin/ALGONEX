@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useTrading } from '../context/TradingContext';
 import { ActiveTab } from '../types/trading';
 import {
@@ -25,6 +25,7 @@ import {
   AlertOctagon,
   ListOrdered,
   X,
+  ChevronDown,
 } from 'lucide-react';
 import { cn } from './utils/cn';
 
@@ -98,6 +99,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
   const groups = userRole === 'owner' ? ownerGroups : traderGroups;
   const connectedCount = brokerConnections.filter((b) => b.status === 'CONNECTED').length;
   const unreadCount = notifications.filter((n) => !n.read).length;
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const toggleGroup = (label: string) => setCollapsedGroups((current) => ({ ...current, [label]: !current[label] }));
   const handleSelect = (id: ActiveTab) => { setActiveTab(id); onCloseMobile(); };
 
   const sidebarContent = (
@@ -120,9 +123,19 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
         </div>
       </div>
       <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-5" aria-label="Main navigation">
-        {groups.map((group) => <div key={group.label}>
-          <div className="px-2.5 mb-1.5 text-[11px] font-semibold tracking-wider text-slate-400 dark:text-slate-500 uppercase">{group.label}</div>
-          <div className="space-y-0.5">
+        {groups.map((group) => {
+          const isCollapsible = ['Trading', 'Analytics', 'Management'].includes(group.label);
+          const isCollapsed = isCollapsible && !!collapsedGroups[group.label];
+          return <div key={group.label}>
+          {isCollapsible ? (
+            <button type="button" onClick={() => toggleGroup(group.label)} aria-expanded={!isCollapsed} className="w-full flex items-center justify-between px-2.5 mb-1.5 text-[11px] font-semibold tracking-wider text-slate-400 dark:text-slate-500 uppercase hover:text-slate-700 dark:hover:text-slate-300 transition-colors cursor-pointer">
+              <span>{group.label}</span>
+              <ChevronDown className={cn('w-3.5 h-3.5 transition-transform duration-200', isCollapsed && '-rotate-90')} />
+            </button>
+          ) : (
+            <div className="px-2.5 mb-1.5 text-[11px] font-semibold tracking-wider text-slate-400 dark:text-slate-500 uppercase">{group.label}</div>
+          )}
+          {!isCollapsed && <div className="space-y-0.5">
             {group.items.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
@@ -132,8 +145,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
                 {showUnread && <span className="text-[11px] font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-400">{unreadCount}</span>}
               </button>;
             })}
-          </div>
-        </div>)}
+          </div>}
+        </div>})}
       </nav>
       <div className="p-4 border-t border-slate-200 dark:border-[#1C293B] shrink-0">
         <div className="flex items-center justify-between text-xs">
