@@ -81,40 +81,27 @@ export const ForexSessionStrip: React.FC = () => {
     const timer = window.setInterval(() => setNow(new Date()), 15000);
     return () => window.clearInterval(timer);
   }, []);
-  const rows = SESSIONS.map((session) => {
-    const state = sessionState(session, now);
-    const openMinute = regionMinutes(state.open, region);
-    let closeMinute = regionMinutes(state.close, region);
-    if (closeMinute <= openMinute) closeMinute += 1440;
-    return { session, ...state, openMinute, closeMinute };
-  });
+  const rows = SESSIONS.map((session) => ({ session, ...sessionState(session, now) }));
   const active = rows.filter((row) => row.isOpen);
   const next = rows.filter((row) => !row.isOpen).sort((a, b) => a.nextOpen - b.nextOpen)[0];
-  const currentMinute = regionMinutes(now.getTime(), region);
-  const hourLabels = Array.from({ length: 9 }, (_, i) => i * 3);
-  return <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-[#111c2c]">
-    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-700 dark:bg-[#17263a]">
-      <div className="flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-md bg-emerald-100 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300"><Activity className="h-4 w-4"/></span><div><h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">FOREX MARKET SESSIONS</h2><p className="text-[10px] text-slate-500 dark:text-slate-400">Global market hours · Live session clock</p></div></div>
-      <div className="flex flex-wrap items-center justify-end gap-2"><label className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[10px] font-semibold text-slate-600 dark:border-slate-600 dark:bg-[#111c2c] dark:text-slate-300"><Globe2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400"/><span className="sr-only">Select your region</span><select aria-label="Select your region for session times" value={region} onChange={(event) => changeRegion(event.target.value)} className="max-w-[150px] bg-transparent text-[10px] font-semibold outline-none"><option value="Asia/Dubai">Dubai (GST)</option>{REGIONS.filter((item) => item.zone !== 'Asia/Dubai').map((item) => <option key={item.zone} value={item.zone}>{item.label}</option>)}</select></label><div className="text-right"><div className="font-mono text-sm font-bold tabular-nums text-slate-800 dark:text-slate-100">{regionTime(now.getTime(), region)}</div><div className="text-[10px] text-slate-500 dark:text-slate-400">{regionLabel}</div></div></div>
+  return <section className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-slate-200 bg-white px-3 py-2 shadow-sm dark:border-slate-700 dark:bg-[#111c2c]">
+    <div className="flex shrink-0 items-center gap-2">
+      <span className="flex h-7 w-7 items-center justify-center rounded-md bg-emerald-100 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300"><Activity className="h-3.5 w-3.5"/></span>
+      <span className="whitespace-nowrap text-[11px] font-extrabold tracking-wide text-slate-900 dark:text-slate-100">FOREX MARKET SESSIONS</span>
     </div>
-    <div className="px-4 py-3">
-      <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] font-medium text-slate-500 dark:text-slate-400"><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-sm bg-emerald-500"/> Open session</span><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-sm bg-slate-300 dark:bg-slate-600"/> Closed hours</span><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 w-px bg-rose-500"/> Current selected-region time</span></div>
-      <div className="grid grid-cols-[76px_minmax(0,1fr)] gap-x-2">
-        <div className="h-6"/>
-        <div className="relative h-6 border-b border-slate-200 dark:border-slate-700">{hourLabels.map((hour) => <span key={hour} className="absolute top-0 -translate-x-1/2 font-mono text-[9px] text-slate-500 dark:text-slate-400" style={{ left: (hour / 24 * 100) + '%' }}>{String(hour).padStart(2, '0')}:00</span>)}</div>
-        {rows.map((row) => <React.Fragment key={row.session.name}>
-          <div className="flex h-11 items-center text-[11px] font-bold text-slate-700 dark:text-slate-200">{row.session.name}</div>
-          <div className="relative my-1 h-9 overflow-hidden rounded-sm border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800/80">
-            {Array.from({ length: 8 }, (_, i) => <span key={i} className="absolute inset-y-0 border-l border-slate-200/80 dark:border-slate-600/60" style={{ left: (i * 12.5) + '%' }}/>)}
-            <div className={row.isOpen ? 'absolute inset-y-1 rounded-sm border border-emerald-600 bg-emerald-500/90 shadow-sm' : 'absolute inset-y-1 rounded-sm border border-sky-500/40 bg-sky-400/35 dark:border-sky-400/30 dark:bg-sky-400/20'} style={{ left: (row.openMinute / 1440 * 100) + '%', width: (Math.min(row.closeMinute, 1440) - row.openMinute) / 1440 * 100 + '%' }}/>
-            {row.closeMinute > 1440 && <div className={row.isOpen ? 'absolute inset-y-1 left-0 rounded-sm border border-emerald-600 bg-emerald-500/90' : 'absolute inset-y-1 left-0 rounded-sm border border-sky-500/40 bg-sky-400/35 dark:border-sky-400/30 dark:bg-sky-400/20'} style={{ width: ((row.closeMinute - 1440) / 1440 * 100) + '%' }}/>}
-            <div className="absolute inset-y-0 z-10 w-px bg-rose-500 shadow-[0_0_5px_rgba(244,63,94,.7)]" style={{ left: (currentMinute / 1440 * 100) + '%' }}/>
-            <span className="absolute inset-y-0 left-2 z-20 flex items-center text-[9px] font-semibold text-slate-700 dark:text-slate-100">{regionTime(row.open, region)}–{regionTime(row.close, region)}</span>
-          </div>
-        </React.Fragment>)}
-      </div>
-      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">{rows.map((row) => <div key={row.session.name} className="flex items-center justify-between rounded-md border border-slate-200 px-2.5 py-2 dark:border-slate-700 dark:bg-slate-800/35"><span className="text-[10px] font-semibold text-slate-600 dark:text-slate-300">{row.session.name}</span><span className={row.isOpen ? 'text-[9px] font-bold text-emerald-600 dark:text-emerald-400' : 'text-[9px] font-semibold text-slate-400 dark:text-slate-500'}>{row.isOpen ? '● OPEN' : 'CLOSED'}</span></div>)}</div>
-      <p className="mt-3 text-[10px] text-slate-500 dark:text-slate-400">{active.length ? 'Active now: ' + active.map((r) => r.session.name).join(' + ') : 'All main sessions closed'}{next ? ' · Next: ' + next.session.name + ' in ' + countdown(next.nextOpen - now.getTime()) : ''}. Times converted to {regionLabel}; session hours are indicative market-centre hours and broker hours may differ.</p>
+    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1.5">
+      {rows.map((row) => <div key={row.session.name} className="flex items-center gap-1.5 whitespace-nowrap">
+        <span className="text-[10px] font-bold text-slate-700 dark:text-slate-200">{row.session.name}</span>
+        <span className="font-mono text-[9px] text-slate-500 dark:text-slate-400">{regionTime(row.open, region)}–{regionTime(row.close, region)}</span>
+        <span className={row.isOpen ? 'rounded px-1.5 py-0.5 text-[8px] font-extrabold text-emerald-700 bg-emerald-100 dark:bg-emerald-400/15 dark:text-emerald-300' : 'rounded px-1.5 py-0.5 text-[8px] font-bold text-slate-500 bg-slate-100 dark:bg-slate-700 dark:text-slate-300'}>{row.isOpen ? 'OPEN' : 'CLOSED'}</span>
+      </div>)}
+    </div>
+    <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">
+      <label className="flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[9px] font-semibold text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300"><Globe2 className="h-3 w-3 text-emerald-600 dark:text-emerald-400"/><span className="sr-only">Select your region</span><select aria-label="Select your region for session times" value={region} onChange={(event) => changeRegion(event.target.value)} className="max-w-[125px] bg-transparent text-[9px] font-semibold outline-none"><option value="Asia/Dubai">Dubai (GST)</option>{REGIONS.filter((item) => item.zone !== 'Asia/Dubai').map((item) => <option key={item.zone} value={item.zone}>{item.label}</option>)}</select></label>
+      <span className="whitespace-nowrap font-mono text-[11px] font-bold tabular-nums text-slate-800 dark:text-slate-100">{regionTime(now.getTime(), region)} <span className="text-[9px] font-semibold text-slate-500">{regionLabel}</span></span>
+    </div>
+    <div className="w-full border-t border-slate-100 pt-1 text-[9px] text-slate-500 dark:border-slate-700 dark:text-slate-400">
+      {active.length ? 'Active: ' + active.map((r) => r.session.name).join(' + ') : 'All main sessions closed'}{next ? ' · Next: ' + next.session.name + ' in ' + countdown(next.nextOpen - now.getTime()) : ''} · Indicative market hours; broker hours may differ.
     </div>
   </section>;
 };
