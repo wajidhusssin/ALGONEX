@@ -5,10 +5,10 @@ import { cn } from '../utils/cn';
    All classes support pure white Light Mode and preserved Dark Mode via Tailwind `dark:` variants. */
 
 export const surfaceCard =
-  'bg-white dark:bg-[#151F30] border border-slate-200 dark:border-[#1C293B] rounded-xl';
+  'bg-white dark:bg-[#151F30] border border-slate-200/90 dark:border-[#26364D] rounded-2xl shadow-[0_8px_30px_rgba(15,35,65,0.045)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.16)]';
 
 export const surfaceSubtle =
-  'bg-slate-50 dark:bg-[#111A29] border border-slate-200 dark:border-[#1C293B] rounded-xl';
+  'bg-white/80 dark:bg-[#111A29] border border-slate-200/80 dark:border-[#26364D] rounded-2xl';
 
 export const inputBase =
   'w-full h-10 bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-[#2A3B52] rounded-lg px-3 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 transition-colors focus:outline-none focus:border-emerald-600 dark:focus:border-emerald-500 focus:ring-2 focus:ring-emerald-600/15 disabled:bg-slate-50 disabled:dark:bg-[#111A29] disabled:text-slate-500';
@@ -29,10 +29,10 @@ export const tableCell =
   'py-3.5 px-4 text-[13px] text-slate-700 dark:text-slate-300 whitespace-nowrap';
 
 export const btnPrimary =
-  'inline-flex items-center justify-center gap-2 h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-600 text-white text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40';
+  'inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl bg-[#15345F] hover:bg-[#0F294D] dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-sm font-semibold shadow-sm shadow-[#15345F]/15 transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40';
 
 export const btnSecondary =
-  'inline-flex items-center justify-center gap-2 h-9 px-4 rounded-lg bg-white dark:bg-[#1C293B] hover:bg-slate-50 dark:hover:bg-[#243449] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[#2A3B52] text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/30';
+  'inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl bg-white dark:bg-[#1C293B] hover:bg-slate-50 dark:hover:bg-[#243449] text-[#19365E] dark:text-slate-100 border border-slate-200 dark:border-[#2A3B52] text-sm font-semibold shadow-sm transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/30';
 
 export const btnDanger =
   'inline-flex items-center justify-center gap-2 h-9 px-4 rounded-lg bg-white dark:bg-red-950/30 hover:bg-red-50 dark:hover:bg-red-900/40 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-900/60 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/30';
@@ -45,9 +45,9 @@ export const PageHeader: React.FC<{
   description?: string;
   actions?: React.ReactNode;
 }> = ({ title, description, actions }) => (
-  <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-slate-200 dark:border-[#1C293B]">
+  <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-slate-200/80 dark:border-[#26364D]">
     <div className="min-w-0">
-      <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white text-balance">
+      <h1 className="text-[26px] font-extrabold tracking-[-0.035em] text-[#122D52] dark:text-white text-balance">
         {title}
       </h1>
       {description && (
@@ -104,7 +104,7 @@ export const KpiCard: React.FC<{
           {label}
         </span>
         {icon && (
-          <div className="w-8 h-8 rounded-lg bg-slate-50 dark:bg-[#1C293B] text-slate-500 dark:text-slate-400 flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-xl bg-[#F0F5FA] dark:bg-[#1C293B] text-[#355477] dark:text-slate-300 ring-1 ring-slate-200/70 dark:ring-[#33445B] flex items-center justify-center shrink-0">
             {icon}
           </div>
         )}
