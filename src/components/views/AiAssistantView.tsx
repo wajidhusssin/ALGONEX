@@ -70,7 +70,7 @@ export const AiAssistantView: React.FC = () => {
     try {
       const saved = JSON.parse(localStorage.getItem('algonex-chart-selection') || '{}');
       const tvSymbol = String(saved.symbol || 'FX:EURUSD');
-      const timeframeMap: Record<string, string> = { '1': 'M1', '5': 'M5', '15': 'M15', '30': 'M30', '60': 'H1', '240': 'H4', D: 'D1' };
+      const timeframeMap: Record<string, string> = { '1': 'M1', '5': 'M5', '15': 'M15', '30': 'M30', '60': 'H1', '240': 'H4', D: 'D1', W: 'W1', M: 'MN1' };
       const timeframe = timeframeMap[String(saved.interval || '15')] || 'M15';
       const baseSymbol = tvSymbol.split(':').pop()?.replace(/[^A-Z0-9]/gi, '').toUpperCase() || '';
       const mode = realUnlocked && environment === 'REAL' ? 'REAL' : 'DEMO';
