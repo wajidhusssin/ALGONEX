@@ -20,7 +20,7 @@ const SecurityAccessPanel: React.FC = () => {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const load = async () => { try { setData(await mt5Client.getAccessSecurity()); setError(''); } catch (e) { setError(e instanceof Error ? e.message : 'Unable to load access rules.'); } };
-  useEffect(() => { void load(); }, []);
+  useEffect(() => { void load(); const timer = window.setInterval(() => void load(), 15000); return () => window.clearInterval(timer); }, []);
   const run = async (fn: () => Promise<unknown>, message: string) => {
     setBusy(true); setError(''); setNotice('');
     try { await fn(); setNotice(message); await load(); }
@@ -32,7 +32,7 @@ const SecurityAccessPanel: React.FC = () => {
   const currentOwnerIp = data?.sessions.find(x => x.sessionId === mt5Client.getSessionId())?.ipAddress;
   return <div className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-[#26364b] dark:bg-[#111d2e]">
-      <div className="flex items-center gap-3"><ShieldCheck className="h-6 w-6 text-emerald-600" /><div><h2 className="font-bold text-slate-900 dark:text-white">Server-enforced access protection</h2><p className="text-xs text-slate-500">IP rules, active sessions, and immediate revocation.</p></div></div>
+      <div className="flex items-center gap-3"><ShieldCheck className="h-6 w-6 text-emerald-600" /><div><h2 className="font-bold text-slate-900 dark:text-white">Server-enforced access protection</h2><p className="text-xs text-slate-500">IP rules, active sessions, and immediate revocation.</p><p className="mt-1 text-xs font-mono text-slate-600 dark:text-slate-300">Your verified IP: {data?.currentIp || 'Checking…'}</p></div></div>
       <div className="flex gap-2"><button className={btn + ' border border-slate-300 text-slate-700 dark:text-slate-200'} onClick={() => void load()}><RefreshCw className="mr-1 inline h-3 w-3" />Refresh</button><button className={btn + ' bg-rose-600 text-white'} disabled={busy} onClick={() => { if (window.confirm('Revoke all other active sessions? Your current Owner session is kept active.')) void run(() => mt5Client.revokeAllAccessSessions(), 'Other sessions revoked.'); }}>Revoke all other sessions</button></div>
     </div>
     {error && <p className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950/30 dark:text-rose-300">{error}</p>}
