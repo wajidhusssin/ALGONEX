@@ -152,12 +152,28 @@ button, a, input, select, textarea {
 @media (prefers-reduced-motion: reduce) { .news-marquee-track { animation: none; } }
 
 
-/* Distinct premium Market Pulse news terminal. */
+/* Overview Market Pulse: consistent deep-navy panel with crisp white typography in both themes. */
 .news-terminal {
-  background: #ffffff;
+  background: #111c2c !important;
+  color: #f8fafc;
+  border-color: #26374d !important;
 }
-.dark .news-terminal {
+.news-terminal .news-marquee-viewport {
   background: #111c2c;
+}
+.news-terminal .news-marquee-item {
+  color: #f8fafc;
+}
+.news-terminal .news-marquee-item span:nth-of-type(2) {
+  color: #f8fafc;
+}
+.news-terminal .news-marquee-item span:nth-of-type(3) {
+  color: #aebdd0;
+}
+.news-terminal > div > div:last-child {
+  background: #0d1726 !important;
+  border-color: #26374d !important;
+  color: #aebdd0 !important;
 }
 .news-terminal-glow {
   position: absolute;
