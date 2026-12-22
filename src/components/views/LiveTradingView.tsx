@@ -227,7 +227,7 @@ export const LiveTradingView: React.FC = () => {
 
       <Card padding="sm" className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-baseline gap-2"><h2 className="text-sm font-bold text-slate-900 dark:text-white">Order Ticket</h2><span className="text-[10px] text-slate-500 dark:text-slate-400">Market · {environment}</span></div>
+          <div className="flex items-center gap-2"><h2 className="text-sm font-bold text-slate-900 dark:text-white">Order Ticket</h2><span className="inline-flex items-center rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-1.5 py-0.5 text-[9px] leading-3 font-semibold text-slate-600 dark:text-slate-300">Market · {environment}</span></div>
           <div className="flex items-center gap-3 text-[10px] text-slate-500 dark:text-slate-400">
             <span className={terminalReady ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : 'text-amber-600 dark:text-amber-400 font-semibold'}>{terminalReady ? '● Broker connected' : '● Feed offline'}</span>
             <span>Free margin: <strong className="text-slate-700 dark:text-slate-200">{selectedAccount ? selectedAccount.freeMargin.toFixed(2) + ' ' + selectedAccount.currency : '—'}</strong></span><span>Risk cap: <strong className="text-slate-700 dark:text-slate-200">2.00%</strong></span>
