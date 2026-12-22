@@ -86,7 +86,7 @@ const ForexSessionsPanel: React.FC = () => {
 };
 
 
-export const MarketIntelligenceView: React.FC = () => {
+const MarketIntelligenceContent: React.FC = () => {
   const [data, setData] = useState<NewsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -122,3 +122,55 @@ export const MarketIntelligenceView: React.FC = () => {
     </Card>
   </div>;
 };
+
+
+type MarketIntelligenceBoundaryState = { hasError: boolean; message: string };
+class MarketIntelligenceErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  MarketIntelligenceBoundaryState
+> {
+  state: MarketIntelligenceBoundaryState = { hasError: false, message: '' };
+
+  static getDerivedStateFromError(error: unknown): MarketIntelligenceBoundaryState {
+    return {
+      hasError: true,
+      message: error instanceof Error ? error.message : 'An unexpected rendering error occurred.'
+    };
+  }
+
+  componentDidCatch(error: Error, info: React.ErrorInfo) {
+    console.error('Market Intelligence rendering error:', error, info.componentStack);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="space-y-4">
+          <PageHeader
+            title="Market Intelligence"
+            description="Market news and session information."
+          />
+          <Card padding="lg">
+            <div className="flex items-center gap-2 text-red-700 dark:text-red-400 font-semibold">
+              <WifiOff className="w-5 h-5" />
+              Market Intelligence could not render
+            </div>
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+              {this.state.message}
+            </p>
+            <p className="mt-2 text-xs text-slate-500">
+              Other trading sections remain available. Refresh the page after the issue is corrected.
+            </p>
+          </Card>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+export const MarketIntelligenceView: React.FC = () => (
+  <MarketIntelligenceErrorBoundary>
+    <MarketIntelligenceContent />
+  </MarketIntelligenceErrorBoundary>
+);
