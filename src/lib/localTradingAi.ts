@@ -92,7 +92,7 @@ export async function generateLocalTradingReply(
       `EMA20: ${signal.ema20} | EMA50: ${signal.ema50} | RSI14: ${signal.rsi14} | ATR14: ${signal.atr14}`,
       `ENTRY REFERENCE: ${signal.entry ?? 'none'} | STOP REFERENCE: ${signal.stopLoss ?? 'none'} | TARGET REFERENCE: ${signal.takeProfit ?? 'none'}`,
       `WARNINGS: ${signal.warnings.join('; ') || 'none'}`
-    ].join('\\n');
+    ].join('\n');
   } catch {
     // The assistant remains usable with the broker snapshots even when public feeds fail.
   }
