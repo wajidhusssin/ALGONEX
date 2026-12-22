@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useTrading } from '../context/TradingContext';\nimport { mt5Client } from '../lib/mt5Client';
+import { useTrading } from '../context/TradingContext';
+import { mt5Client } from '../lib/mt5Client';
 import { generateLocalTradingReply } from '../lib/localTradingAi';
 import { X, Send, MessageCircle, Minimize2 } from 'lucide-react';
 
