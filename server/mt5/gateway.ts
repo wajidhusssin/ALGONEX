@@ -252,7 +252,8 @@ export class MT5GatewayService {
     return normalizeClientIp(req.socket.remoteAddress);
   }
 
-  assertAccessIp(ip: string | null | undefined) { return this.accessControl.assertIpAllowed(ip); }\n  listAccessSessions() { return this.accessControl.listSessions(); }
+  assertAccessIp(ip: string | null | undefined) { return this.accessControl.assertIpAllowed(ip); }
+  listAccessSessions() { return this.accessControl.listSessions(); }
   listBlockedIps() { return this.accessControl.listBlockedIps(); }
   listTrustedIps() { return this.accessControl.listTrustedIps(); }
   setTrustedIpEnforcement(enabled: boolean) { this.accessControl.setTrustedIpEnforcement(enabled); }
