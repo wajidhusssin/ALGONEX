@@ -149,6 +149,7 @@ export class AccessControlStore {
 
   unblockIp(ipValue: string) {
     const ipAddress = normalizeClientIp(ipValue);
+    if (ipAddress === 'unknown') throw new AccessControlError(400, 'INVALID_IP', 'Enter a valid IPv4 or IPv6 address.');
     this.data.blockedIps = this.data.blockedIps.filter((rule) => rule.ipAddress !== ipAddress);
     this.save();
     return ipAddress;
@@ -156,7 +157,7 @@ export class AccessControlStore {
 
   addTrustedIp(ipValue: string, reason: string, actor: string) {
     const ipAddress = normalizeClientIp(ipValue);
-    if (ipAddress === 'unknown') throw new Error('Enter a valid IPv4 or IPv6 address.');
+    if (ipAddress === 'unknown') throw new AccessControlError(400, 'INVALID_IP', 'Enter a valid IPv4 or IPv6 address.');
     if (!this.data.trustedIps.some((rule) => rule.ipAddress === ipAddress)) {
       this.data.trustedIps.push({ ipAddress, reason: reason.slice(0, 240), createdAtUtc: new Date().toISOString(), createdBy: actor });
       this.save();
@@ -166,6 +167,7 @@ export class AccessControlStore {
 
   removeTrustedIp(ipValue: string) {
     const ipAddress = normalizeClientIp(ipValue);
+    if (ipAddress === 'unknown') throw new AccessControlError(400, 'INVALID_IP', 'Enter a valid IPv4 or IPv6 address.');
     this.data.trustedIps = this.data.trustedIps.filter((rule) => rule.ipAddress !== ipAddress);
     this.save();
     return ipAddress;
@@ -187,6 +189,7 @@ export class AccessControlStore {
 
   revokeByIp(ipValue: string, reason: string, exceptSessionId?: string) {
     const ipAddress = normalizeClientIp(ipValue);
+    if (ipAddress === 'unknown') throw new AccessControlError(400, 'INVALID_IP', 'Enter a valid IPv4 or IPv6 address.');
     const now = new Date().toISOString();
     let count = 0;
     for (const session of this.data.sessions) {
