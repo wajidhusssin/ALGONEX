@@ -301,6 +301,7 @@ export class MT5GatewayService {
     if (!target) throw new GatewayError(404, 'SESSION_NOT_FOUND', 'Active session not found.');
     if (target.sessionId === actor.sessionId) throw new GatewayError(409, 'SELF_REVOKE_BLOCKED', 'You cannot revoke your current Owner session.');
     this.accessControl.revokeSession(sessionId, 'Revoked by Owner');
+    this.closeUiSession(sessionId);
     for (const [hash, session] of this.userSessions.entries()) if (session.sessionId === sessionId) this.userSessions.delete(hash);
     this.audit('WARN', 'SESSION_REVOKED', 'Owner revoked a workspace session.', { userId: actor.userId, meta: { sessionId, targetUserId: target.userId, ipAddress: target.ipAddress } });
     return { sessionId, revoked: true };
