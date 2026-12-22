@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTrading } from '../context/TradingContext';
 import { mt5Client } from '../lib/mt5Client';
-import { askGeminiTradingAssistant } from '../lib/geminiTradingChat';
+import { askGeminiTradingAssistant, needsLiveMarketContext } from '../lib/geminiTradingChat';
 import { X, Send, MessageCircle, Minimize2 } from 'lucide-react';
 
 type ChatMessage = { role: 'user' | 'assistant'; text: string; sources?: { title: string; url: string }[] };
@@ -56,7 +56,7 @@ export const ConversationalAiWidget: React.FC = () => {
     setBusy(true);
     setError('');
     try {
-      const chartSnapshot = await loadSelectedChartSnapshot();
+      const chartSnapshot = needsLiveMarketContext(text) ? await loadSelectedChartSnapshot() : undefined;
       const answer = await askGeminiTradingAssistant(
         next,
         marketPrices.slice(0, 30).map(({ symbol, bid, ask, spread, timestamp }) => ({ symbol, bid, ask, spread, timestamp })),
