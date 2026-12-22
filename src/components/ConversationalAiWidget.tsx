@@ -11,7 +11,6 @@ export const ConversationalAiWidget: React.FC = () => {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [visitorName, setVisitorName] = useState('');
-  const [visitorEmail, setVisitorEmail] = useState('');
   const [profileReady, setProfileReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [aiStatus, setAiStatus] = useState('');
@@ -86,11 +85,11 @@ export const ConversationalAiWidget: React.FC = () => {
             <button type="button" onClick={() => setOpen(false)} aria-label="Close assistant" className="rounded-lg p-2 text-white/80 hover:bg-white/10 hover:text-white"><Minimize2 className="h-4 w-4" /></button>
           </header>
           {!profileReady ? (
-            <form onSubmit={(event) => { event.preventDefault(); if (visitorName.trim() && visitorEmail.trim()) { setProfileReady(true); setVisitorEmail(''); setMessages([{ role: 'assistant', text: `Hello ${visitorName.trim()}! 🤖 I’m your ALGONEX Trading Sidekick. Ask me about trading and the markets.` }]); } }} className="flex-1 space-y-3 bg-slate-50 p-4 dark:bg-[#0c1523]">
+            <form onSubmit={(event) => { event.preventDefault(); if (visitorName.trim()) { setProfileReady(true); setMessages([{ role: 'assistant', text: `Hello ${visitorName.trim()}! 🤖 I’m your ALGONEX Trading Sidekick. Ask me about trading and the markets.` }]); } }} className="flex-1 space-y-3 bg-slate-50 p-4 dark:bg-[#0c1523]">
               <p className="text-sm font-semibold text-slate-800 dark:text-white">Let’s get acquainted</p>
               <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">Your name<input required maxLength={60} value={visitorName} onChange={event => setVisitorName(event.target.value)} placeholder="Your name" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-[#152238] dark:text-white" /></label>
               <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">Email address<input required type="email" maxLength={254} value={visitorEmail} onChange={event => setVisitorEmail(event.target.value)} placeholder="you@example.com" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-[#152238] dark:text-white" /></label>
-              <p className="text-[10px] text-slate-500">For this visit only. Not saved; your email is not sent to Gemini.</p>
+              <p className="text-[10px] text-slate-500">Your name is used for this visit only and is not saved.</p>
               <button type="submit" className="w-full rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700">Start conversation</button>
             </form>
           ) : <>
