@@ -44,11 +44,6 @@ export const AiAssistantView: React.FC = () => {
     },
   ]);
 
-  const appendAssistant = (text: string, sources?: { title: string; url: string }[]) => {
-    setMessages((prev) => [...prev, { id: `a-${Date.now()}`, role: 'assistant', text, sources }]);
-    window.setTimeout(() => feedRef.current?.scrollTo({ top: feedRef.current.scrollHeight, behavior: 'smooth' }), 50);
-  };
-
   const handleAnalyzePerformance = async () => {
     setLoading(true);
     setError(null);
@@ -99,6 +94,8 @@ export const AiAssistantView: React.FC = () => {
     setLoading(true);
     setError(null);
     setMessages(nextMessages);
+    const assistantId = `a-${Date.now()}`;
+    setMessages((prev) => [...prev, { id: assistantId, role: 'assistant', text: '' }]);
     window.setTimeout(() => feedRef.current?.scrollTo({ top: feedRef.current.scrollHeight, behavior: 'smooth' }), 50);
     try {
       const chartSnapshot = needsLiveMarketContext(text) ? await loadSelectedChartSnapshot() : undefined;
@@ -109,10 +106,12 @@ export const AiAssistantView: React.FC = () => {
         setAiStatus,
         visitorName,
         undefined,
-        language
+        language,
+        (chunk) => setMessages((prev) => prev.map((message) => message.id === assistantId ? { ...message, text: message.text + chunk } : message))
       );
-      appendAssistant(answer);
+      setMessages((prev) => prev.map((message) => message.id === assistantId ? { ...message, text: answer } : message));
     } catch (err: any) {
+      setMessages((prev) => prev.filter((message) => message.id !== assistantId || message.text.trim()));
       setError(err.message || 'Unable to reach the trading assistant.');
     } finally {
       setLoading(false);
