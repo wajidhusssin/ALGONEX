@@ -51,6 +51,10 @@ async function getCachedFeeds(): Promise<CachedFeeds> {
   return feedRequest;
 }
 
+export function preloadGeminiMarketFeeds(): void {
+  void getCachedFeeds().catch(() => undefined);
+}
+
 export async function askGeminiTradingAssistant(
   messages: GeminiChatMessage[],
   marketSnapshot: GeminiQuote[] = [],
