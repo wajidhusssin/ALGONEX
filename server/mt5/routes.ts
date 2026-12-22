@@ -37,7 +37,7 @@ export function createMT5Router(gateway: MT5GatewayService) {
 
   const requireUser = (req: Request, res: Response, next: NextFunction) => {
     try {
-      (req as Request & { user?: WorkspaceUserSession }).user = gateway.verifyWorkspaceToken(extractBearer(req));
+      (req as Request & { user?: WorkspaceUserSession }).user = gateway.verifyWorkspaceToken(extractBearer(req), req.ip || req.socket.remoteAddress);
       next();
     } catch (err) {
       handleError(res, err);
@@ -116,7 +116,7 @@ export function createMT5Router(gateway: MT5GatewayService) {
     const parsed = SessionIssueRequestSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ error: 'Invalid session request.' });
     // Public issuance is restricted to the low-privilege TRADER role.
-    res.json(gateway.issueWorkspaceSession({ displayName: parsed.data.displayName, role: 'TRADER' }));
+    res.json(gateway.issueWorkspaceSession({ displayName: parsed.data.displayName, role: 'TRADER', ipAddress: req.ip || req.socket.remoteAddress, userAgent: req.get('user-agent') || 'Unknown browser' }));
   });
 
   router.post('/auth/owner-login', (req, res) => {
@@ -126,10 +126,76 @@ export function createMT5Router(gateway: MT5GatewayService) {
     if (!parsed.success) return res.status(400).json({ error: 'Invalid login request.' });
     const configuredHash = process.env.OWNER_PASSWORD_HASH || '';
     if (!configuredHash || !verifyOwnerPassword(parsed.data.password, configuredHash)) return res.status(401).json({ error: 'Invalid owner credentials.', code: 'INVALID_CREDENTIALS' });
-    const issued = gateway.issueWorkspaceSession({ userId: 'usr_owner_primary', displayName: 'Platform Owner', role: 'OWNER' });
+    const issued = gateway.issueWorkspaceSession({ userId: 'usr_owner_primary', displayName: 'Platform Owner', role: 'OWNER', ipAddress: req.ip || req.socket.remoteAddress, userAgent: req.get('user-agent') || 'Unknown browser' });
     gateway.audit('WARN', 'OWNER_LOGIN_SUCCESS', 'Owner authenticated successfully.', { userId: issued.userId });
     res.setHeader('Cache-Control', 'no-store');
     res.json(issued);
+  });
+
+  // -------------------------------------------------------------------------
+  // Owner-only IP & Session Access Control
+  // -------------------------------------------------------------------------
+  const requireOwner = (req: Request, res: Response, next: NextFunction) => {
+    requireUser(req, res, () => {
+      if (getUser(req).role !== 'OWNER') return res.status(403).json({ error: 'Owner authentication required.', code: 'OWNER_REQUIRED' });
+      next();
+    });
+  };
+
+  router.get('/security/access', requireOwner, (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      sessions: gateway.listAccessSessions(),
+      blockedIps: gateway.listBlockedIps(),
+      trustedIps: gateway.listTrustedIps(),
+      trustedIpEnforcement: gateway.accessControl.isTrustedIpEnforcementEnabled()
+    });
+  });
+
+  router.post('/security/ip/block', requireOwner, (req, res) => {
+    try {
+      const ip = String(req.body?.ipAddress || '');
+      const reason = String(req.body?.reason || 'Blocked by Owner');
+      res.json(gateway.blockAccessIp(ip, reason, getUser(req)));
+    } catch (err) { handleError(res, err); }
+  });
+
+  router.post('/security/ip/unblock', requireOwner, (req, res) => {
+    try { res.json(gateway.unblockAccessIp(String(req.body?.ipAddress || ''), getUser(req))); }
+    catch (err) { handleError(res, err); }
+  });
+
+  router.post('/security/ip/trusted/add', requireOwner, (req, res) => {
+    try {
+      res.json(gateway.addTrustedAccessIp(String(req.body?.ipAddress || ''), String(req.body?.reason || 'Trusted by Owner'), getUser(req)));
+    } catch (err) { handleError(res, err); }
+  });
+
+  router.post('/security/ip/trusted/remove', requireOwner, (req, res) => {
+    try { res.json(gateway.removeTrustedAccessIp(String(req.body?.ipAddress || ''), getUser(req))); }
+    catch (err) { handleError(res, err); }
+  });
+
+  router.post('/security/ip/trusted-policy', requireOwner, (req, res) => {
+    try {
+      if (typeof req.body?.enabled !== 'boolean') return res.status(400).json({ error: 'enabled must be a boolean.' });
+      res.json(gateway.setTrustedIpPolicy(req.body.enabled, getUser(req)));
+    } catch (err) { handleError(res, err); }
+  });
+
+  router.post('/security/sessions/:id/revoke', requireOwner, (req, res) => {
+    try { res.json(gateway.revokeAccessSession(req.params.id, getUser(req))); }
+    catch (err) { handleError(res, err); }
+  });
+
+  router.post('/security/sessions/revoke-ip', requireOwner, (req, res) => {
+    try { res.json(gateway.revokeSessionsByIp(String(req.body?.ipAddress || ''), getUser(req))); }
+    catch (err) { handleError(res, err); }
+  });
+
+  router.post('/security/sessions/revoke-all', requireOwner, (req, res) => {
+    try { res.json(gateway.revokeAllAccessSessions(getUser(req))); }
+    catch (err) { handleError(res, err); }
   });
 
   // -------------------------------------------------------------------------
