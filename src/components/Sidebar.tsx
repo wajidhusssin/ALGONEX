@@ -163,6 +163,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
           <span className="text-white/70 font-semibold">Risk ceiling</span>
           <span className="font-mono font-bold text-white tabular-nums">2.0% max</span>
         </div>
+        <div className="mt-3 pt-3 border-t border-white/10 text-[10px] font-medium tracking-wide text-white/55 text-center">
+          Developed by Wajid Hussain
+        </div>
       </div>
     </div>
   );
