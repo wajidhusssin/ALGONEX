@@ -14,6 +14,7 @@ import {
   Bot,
   ShieldCheck,
   Newspaper,
+  CalendarDays,
   Settings,
   Server,
   Users,
@@ -45,6 +46,7 @@ const traderGroups: NavGroup[] = [
   { label: 'Workspace', items: [
     { id: 'dashboard', label: 'Overview', icon: LayoutDashboard },
     { id: 'market_intelligence', label: 'Market Intelligence', icon: Newspaper },
+    { id: 'economic_calendar', label: 'Economic Calendar', icon: CalendarDays },
   ]},
   { label: 'Trading', items: [
     { id: 'live_trading', label: 'Live Trading', icon: TrendingUp },
