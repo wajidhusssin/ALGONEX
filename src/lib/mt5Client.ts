@@ -189,6 +189,7 @@ export interface AccessIpRule {
   createdBy: string;
 }
 export interface AccessSecuritySnapshot {
+  currentIp: string;
   sessions: AccessSession[];
   blockedIps: AccessIpRule[];
   trustedIps: AccessIpRule[];
