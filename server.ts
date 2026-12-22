@@ -346,12 +346,30 @@ app.post('/api/ai/chat', async (req, res) => {
     if (!answer) return res.status(502).json({ error: 'Gemini returned an empty response. Please try again.', code: 'EMPTY_GEMINI_RESPONSE' });
     return res.json({ answer, provider: 'gemini', model: process.env.GEMINI_MODEL || 'gemini-3.8-flash' });
   } catch (error: any) {
-    const status = Number(error?.status || error?.code);
-    const message = String(error?.message || '');
-    console.error('Gemini chat request failed:', { status: Number.isFinite(status) ? status : undefined, message: message.slice(0, 240) });
-    if (status === 429) return res.status(429).json({ error: 'Gemini rate limit reached. Wait briefly and try again.', code: 'GEMINI_RATE_LIMIT' });
-    if (status === 401 || status === 403) return res.status(502).json({ error: 'Gemini rejected the API key. Check GEMINI_API_KEY in Render.', code: 'GEMINI_AUTH_ERROR' });
-    return res.status(502).json({ error: 'Gemini could not complete the request. Please try again shortly.', code: 'GEMINI_REQUEST_FAILED' });
+    const rawStatus = error?.status ?? error?.statusCode ?? error?.response?.status;
+    const status = Number(rawStatus);
+    const rawCode = String(error?.code || error?.error?.status || '').toUpperCase();
+    const message = String(error?.message || error?.error?.message || 'Unknown Gemini provider error');
+    const diagnostic = {
+      status: Number.isFinite(status) ? status : undefined,
+      providerCode: rawCode.slice(0, 80),
+      errorName: String(error?.name || 'Error').slice(0, 80),
+      message: message.replace(/(key|token|authorization)\\s*[:=]\\s*[^\\s,;]+/ig, '$1=[redacted]').slice(0, 500)
+    };
+    console.error('Gemini chat request failed:', diagnostic);
+    if (status === 429 || rawCode.includes('RESOURCE_EXHAUSTED') || /rate.?limit|quota exceeded/i.test(message)) {
+      return res.status(429).json({ error: 'Gemini usage limit reached. Wait and retry, or check the API key project quota in Google AI Studio.', code: 'GEMINI_RATE_LIMIT' });
+    }
+    if (status === 401 || status === 403 || rawCode.includes('UNAUTHENTICATED') || rawCode.includes('PERMISSION_DENIED')) {
+      return res.status(502).json({ error: 'Gemini rejected the API key or its permissions. Check GEMINI_API_KEY in Render and confirm the key is enabled for the Gemini Developer API.', code: 'GEMINI_AUTH_ERROR' });
+    }
+    if (status === 404 || /model.*(not found|not supported|does not exist)|not found.*model/i.test(message)) {
+      return res.status(502).json({ error: 'The configured Gemini model is unavailable for this API key. Check GEMINI_MODEL in Render or remove it to use the app default.', code: 'GEMINI_MODEL_UNAVAILABLE' });
+    }
+    if (status === 400 || rawCode.includes('INVALID_ARGUMENT')) {
+      return res.status(502).json({ error: 'Gemini rejected the request format. The server has logged the provider diagnostic for correction.', code: 'GEMINI_INVALID_REQUEST' });
+    }
+    return res.status(502).json({ error: 'Gemini provider request failed. Check the ALGONEX server logs for the Gemini diagnostic, then retry.', code: 'GEMINI_REQUEST_FAILED' });
   }
 });
 
