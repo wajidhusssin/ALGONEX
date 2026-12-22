@@ -285,15 +285,9 @@ app.post('/api/ai/chat', async (req, res) => {
   if (!messages.length || messages[messages.length - 1].role !== 'user') {
     return res.status(400).json({ error: 'Send a trading question to start the conversation.' });
   }
-  if (!ai) {
-    return res.status(503).json({ error: 'The AI assistant is not configured yet. Add GEMINI_API_KEY to the server environment and redeploy.' });
-  }
-
-  try {
-    const conversation = messages.map((message: any) => (message.role === 'assistant' ? 'Assistant' : 'Trader') + ': ' + message.text).join('\n\n');
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash-lite',
-      contents: `You are the ALGONEX Trading Sidekick: a sharp, friendly, funny trading-market assistant with light humour, clever analogies and occasional tasteful trading jokes. Be welcoming to beginners and useful to experienced traders. Keep answers clear, practical and appropriately concise.
+  const provider = req.body?.provider === 'openai' ? 'openai' : 'gemini';
+  const conversation = messages.map((message: any) => (message.role === 'assistant' ? 'Assistant' : 'Trader') + ': ' + message.text).join('\n\n');
+  const systemInstructions = `You are the ALGONEX Trading Sidekick: a sharp, friendly, funny trading-market assistant with light humour, clever analogies and occasional tasteful trading jokes. Be welcoming to beginners and useful to experienced traders. Keep answers clear, practical and appropriately concise.
 
 You can discuss forex, crypto, indices, commodities, technical analysis, fundamental analysis, macroeconomics, central banks, economic calendars, sessions, liquidity, spreads, order types, indicators, price action, trading psychology, risk management, strategies, backtesting, brokers and trading-platform concepts.
 
@@ -307,16 +301,52 @@ Rules:
 - Respect conservative risk practices. ALGONEX has a strict combined open-risk ceiling of 2.0% per account; never suggest bypassing platform risk controls.
 - Do not request broker passwords, API secrets, recovery codes or other credentials.
 - Use light humour, not sarcasm at the user's expense. Avoid jokes when discussing losses, distress or serious financial harm.
-- Format longer answers with short headings and bullets. Ask one focused follow-up question when essential.
+- Format longer answers with short headings and bullets. Ask one focused follow-up question when essential.`;
+  if (provider === 'openai') {
+    const openAiKey = process.env.OPENAI_API_KEY;
+    if (!openAiKey) {
+      return res.status(503).json({ error: 'ChatGPT is not connected yet. Add OPENAI_API_KEY to the ALGONEX server environment to enable this provider.' });
+    }
+    try {
+      const response = await fetch('https://api.openai.com/v1/responses', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + openAiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'gpt-6.3-astra',
+          instructions: systemInstructions,
+          input: conversation,
+          max_output_tokens: 1200
+        }),
+        signal: AbortSignal.timeout(45000)
+      });
+      const payload: any = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const code = String(payload?.error?.code || '');
+        console.error('OpenAI chat request failed:', response.status, code || 'provider_error');
+        if (response.status === 429) return res.status(429).json({ error: 'ChatGPT API quota or rate limit reached. Check the OpenAI API billing and limits, then try again.' });
+        if (response.status === 401) return res.status(502).json({ error: 'ChatGPT authentication failed. Check the OPENAI_API_KEY stored on the server.' });
+        return res.status(502).json({ error: 'ChatGPT is temporarily unavailable. Please try again shortly.' });
+      }
+      const answer = String(payload?.output_text || (payload?.output || []).flatMap((item: any) => item?.content || []).filter((item: any) => item?.type === 'output_text').map((item: any) => item.text || '').join('\n') || '').trim();
+      if (!answer) return res.status(502).json({ error: 'ChatGPT returned an empty response. Please try again.' });
+      return res.json({ answer, provider: 'openai' });
+    } catch (error: any) {
+      console.error('OpenAI chat request failed:', error?.name === 'TimeoutError' ? 'timeout' : 'network_error');
+      return res.status(502).json({ error: 'Could not reach ChatGPT right now. Please try again shortly.' });
+    }
+  }
+  if (!ai) {
+    return res.status(503).json({ error: 'Gemini is not connected. Select ChatGPT and configure OPENAI_API_KEY, or add GEMINI_API_KEY for Gemini.' });
+  }
 
-Conversation:
-${conversation}
-
-Reply as the ALGONEX Trading Sidekick.`
+  try {
+    const response = await ai.models.generateContent({
+      model: 'gemini-2.5-flash-lite',
+      contents: `${systemInstructions}\n\nConversation:\n${conversation}\n\nReply as the ALGONEX Trading Sidekick.`
     });
     const answer = (response.text || '').trim();
     if (!answer) throw new Error('The AI returned an empty response. Please try again.');
-    res.json({ answer });
+    res.json({ answer, provider: 'gemini' });
   } catch (error: any) {
     const status = Number(error?.status || error?.code || 0);
     console.error('AI chat request failed:', status === 429 ? 'Free model quota reached' : 'Request failed');
