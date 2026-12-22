@@ -64,10 +64,10 @@ const HistoricalCandleReplay: React.FC<{
   loading: boolean;
   error: string;
   sourceUpdatedAt: string | null;
-  coverageDays?: number | null;
+  serverCoverageDays?: number | null;
   providerLimited?: boolean;
   onReload: () => void;
-}> = ({ candles, symbol, timeframe, isDark, loading, error, sourceUpdatedAt, coverageDays, providerLimited, onReload }) => {
+}> = ({ candles, symbol, timeframe, isDark, loading, error, sourceUpdatedAt, serverCoverageDays, providerLimited, onReload }) => {
   const sixMonthsAgo = Date.now() - 183 * 24 * 60 * 60 * 1000;
   const history = candles.filter(c => Date.parse(c.timeUtc) >= sixMonthsAgo);
   const [cursor, setCursor] = useState(0);
@@ -102,7 +102,7 @@ const HistoricalCandleReplay: React.FC<{
 
   return <div className="space-y-3 p-3 sm:p-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <div><div className="text-sm font-bold text-slate-900 dark:text-white">Historical candle replay · {symbol}</div><div className="text-[11px] text-slate-500 dark:text-slate-400">Live market-data history · {REPLAY_TIMEFRAMES[timeframe] || timeframe} · {replayCoverageDays === null ? 'Loading history range' : replayCoverageDays + ' days available'}</div></div>
+      <div><div className="text-sm font-bold text-slate-900 dark:text-white">Historical candle replay · {symbol}</div><div className="text-[11px] text-slate-500 dark:text-slate-400">Live market-data history · {REPLAY_TIMEFRAMES[timeframe] || timeframe} · {serverCoverageDays == null ? 'Loading history range' : serverCoverageDays + ' days available'}</div></div>
       <button type="button" onClick={onReload} disabled={loading} className="rounded-md border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200">{loading ? 'Loading…' : 'Refresh candles'}</button>
     </div>
     {error && <div role="alert" className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">{error}</div>}
@@ -273,7 +273,7 @@ export const ChartsView: React.FC = () => {
       </div>
 
       <div className="flex-1 min-h-[420px] bg-white dark:bg-[#0B1220]">
-        {replayMode ? <HistoricalCandleReplay candles={replayCandles} symbol={symbol} timeframe={interval} isDark={isDark} loading={replayLoading} error={replayError} sourceUpdatedAt={replayUpdatedAt} coverageDays={replayCoverageDays} providerLimited={replayProviderLimited} onReload={() => void loadReplayCandles()} /> : <iframe
+        {replayMode ? <HistoricalCandleReplay candles={replayCandles} symbol={symbol} timeframe={interval} isDark={isDark} loading={replayLoading} error={replayError} sourceUpdatedAt={replayUpdatedAt} serverCoverageDays={replayCoverageDays} providerLimited={replayProviderLimited} onReload={() => void loadReplayCandles()} /> : <iframe
           key={chartUrl}
           title={`TradingView chart for ${symbol}`}
           src={chartUrl}
