@@ -23,6 +23,7 @@ import { AnalyticsView } from './components/views/AnalyticsView';
 import { AiAssistantView } from './components/views/AiAssistantView';
 import { RiskManagementView } from './components/views/RiskManagementView';
 import { NotificationsView } from './components/views/NotificationsView';
+import { MarketIntelligenceView } from './components/views/MarketIntelligenceView';
 import { SettingsView } from './components/views/SettingsView';
 import { OwnerConsoleView } from './components/views/OwnerConsoleView';
 
@@ -48,6 +49,7 @@ const MainContent: React.FC = () => {
       case 'ai_assistant': return <AiAssistantView />;
       case 'risk_management': return <RiskManagementView />;
       case 'notifications': return <NotificationsView />;
+      case 'market_intelligence': return <MarketIntelligenceView />;
       case 'settings': return <SettingsView />;
       case 'owner_dashboard':
       case 'user_management':
