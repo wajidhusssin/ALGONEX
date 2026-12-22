@@ -201,6 +201,10 @@ export const AiAssistantView: React.FC = () => {
           </form>
         </Card>
       ) : <Card padding="none" className="overflow-hidden flex flex-col">
+        <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-2 dark:border-[#26364b] dark:bg-[#111a29]">
+          <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Response language</span>
+          <select aria-label="Assistant response language" value={language} onChange={event => setLanguage(event.target.value as typeof language)} disabled={loading} className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-[#152238] dark:text-white"><option>English</option><option>Urdu</option><option>Hindi</option><option>Arabic</option></select>
+        </div>
         <div ref={feedRef} className="max-h-[min(58vh,620px)] min-h-[320px] overflow-y-auto bg-slate-50/70 dark:bg-[#0c1523]">
           {messages.map((m) => (
             <div key={m.id} className={m.role === 'user' ? 'flex justify-end px-3 py-3 sm:px-5' : 'flex justify-start px-3 py-3 sm:px-5'}>
