@@ -1,0 +1,82 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Bot, X, Send, MessageCircle, Minimize2 } from 'lucide-react';
+
+type ChatMessage = { role: 'user' | 'assistant'; text: string };
+
+export const ConversationalAiWidget: React.FC = () => {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    { role: 'assistant', text: "Hi! I'm your ALGONEX Trading Sidekick 🤖 Ask me about markets, forex, crypto, charts, strategies or risk. What are we exploring?" }
+  ]);
+  const feedRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (open) feedRef.current?.scrollTo({ top: feedRef.current.scrollHeight, behavior: 'smooth' });
+  }, [messages, open, busy]);
+
+  const send = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const question = draft.trim();
+    if (!question || busy) return;
+    const next = [...messages, { role: 'user' as const, text: question }];
+    setMessages(next);
+    setDraft('');
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch('/api/ai/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: next.slice(-16) })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'The assistant is temporarily unavailable.');
+      setMessages(current => [...current, { role: 'assistant', text: String(data.answer || 'I could not generate a reply. Please try again.') }]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not reach the assistant.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="fixed bottom-4 right-4 z-[70] flex flex-col items-end gap-3">
+      {open && (
+        <section className="flex h-[min( min(620px, calc(100dvh-110px)), 560px)] w-[min( min(390px, calc(100vw-24px)), 390px)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-900/20 dark:border-[#2a3b52] dark:bg-[#101c2d]" aria-label="Conversational AI assistant">
+          <header className="flex items-center gap-3 bg-[#0b3156] px-4 py-3 text-white">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500 text-xl">🤖</span>
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-bold">ALGONEX AI Assistant</div>
+              <div className="text-[11px] text-sky-100">Trading questions · conversational help</div>
+            </div>
+            <button type="button" onClick={() => setOpen(false)} aria-label="Close assistant" className="rounded-lg p-2 text-white/80 hover:bg-white/10 hover:text-white"><Minimize2 className="h-4 w-4" /></button>
+          </header>
+          <div ref={feedRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-slate-50 p-3 dark:bg-[#0c1523]">
+            {messages.map((message, index) => (
+              <div key={index} className={message.role === 'user' ? 'flex justify-end' : 'flex justify-start'}>
+                <div className={message.role === 'user' ? 'max-w-[88%] rounded-2xl rounded-tr-sm bg-[#0b3156] px-3 py-2.5 text-sm leading-relaxed text-white' : 'max-w-[92%] rounded-2xl rounded-tl-sm border border-slate-200 bg-white px-3 py-2.5 text-sm leading-relaxed text-slate-800 dark:border-[#26364b] dark:bg-[#152238] dark:text-slate-100'}>
+                  <p className="whitespace-pre-wrap">{message.text}</p>
+                </div>
+              </div>
+            ))}
+            {busy && <div className="text-xs text-slate-500 dark:text-slate-400">🤖 Checking the trading brain…</div>}
+            {error && <div className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-950/30 dark:text-rose-300">{error}</div>}
+          </div>
+          <form onSubmit={send} className="flex items-end gap-2 border-t border-slate-200 bg-white p-3 dark:border-[#26364b] dark:bg-[#101c2d]">
+            <textarea value={draft} onChange={event => setDraft(event.target.value)} rows={2} maxLength={4000} placeholder="Ask anything about trading…" className="min-h-[42px] min-w-0 flex-1 resize-none rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-[#30445f] dark:bg-[#152238] dark:text-white" />
+            <button type="submit" disabled={!draft.trim() || busy} aria-label="Send message" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"><Send className="h-4 w-4" /></button>
+          </form>
+          <div className="px-3 pb-2 text-[10px] text-slate-500 dark:text-slate-400">Educational only · No live prices guaranteed · Cannot execute trades</div>
+        </section>
+      )}
+      <button type="button" onClick={() => setOpen(value => !value)} aria-label={open ? 'Close AI assistant' : 'Open AI assistant'} aria-expanded={open} className="group flex h-14 items-center gap-2 rounded-full bg-emerald-600 px-4 text-white shadow-lg shadow-emerald-900/25 transition hover:-translate-y-0.5 hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-300">
+        {open ? <X className="h-5 w-5" /> : <span className="text-xl">🤖</span>}
+        <span className="text-sm font-semibold">{open ? 'Close' : 'Ask AI'}</span>
+        {!open && <MessageCircle className="h-4 w-4 opacity-90" />}
+      </button>
+    </div>
+  );
+};
