@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { useTrading } from '../../context/TradingContext';
-import { Send, RefreshCw, CheckCircle2, Bot, UserRound, Sparkles, MessageCircle } from 'lucide-react';
+import { Send, RefreshCw, CheckCircle2, Bot, UserRound, Sparkles, MessageCircle, Paperclip, Mic, Volume2 } from 'lucide-react';
 import { Card, InlineBanner, PageHeader, btnPrimary, btnSecondary, textareaBase } from '../ui';
 
 interface Message {
@@ -25,6 +25,9 @@ export const AiAssistantView: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const feedRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const recognitionRef = useRef<any>(null);
+  const [listening, setListening] = useState(false);
   const [messages, setMessages] = useState<Message[]>([
     {
       id: 'intro',
@@ -86,6 +89,44 @@ export const AiAssistantView: React.FC = () => {
     }
   };
 
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!/\.(txt|md|csv|json|log)$/i.test(file.name)) { setError('Upload TXT, MD, CSV, JSON or LOG files only.'); return; }
+    if (file.size > 1024 * 1024) { setError('Text files must be 1 MB or smaller.'); return; }
+    try {
+      const contents = (await file.text()).slice(0, 3500);
+      if (!contents.trim()) throw new Error('This file is empty.');
+      void sendQuestion('Please review this uploaded trading text file: ' + file.name + '\n\n' + contents);
+    } catch (err: any) { setError(err.message || 'Could not read this text file.'); }
+  };
+
+  const startVoiceInput = () => {
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRecognition) { setError('Voice input is not supported here. Try the latest Chrome or Edge.'); return; }
+    if (listening) { recognitionRef.current?.stop(); setListening(false); return; }
+    const recognition = new SpeechRecognition();
+    recognition.lang = 'en-US';
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    recognition.onresult = (event: any) => setPrompt(Array.from(event.results).map((item: any) => item[0].transcript).join(''));
+    recognition.onerror = () => { setListening(false); setError('Microphone stopped. Check browser microphone permission.'); };
+    recognition.onend = () => setListening(false);
+    recognitionRef.current = recognition;
+    setError(null);
+    setListening(true);
+    try { recognition.start(); } catch { setListening(false); }
+  };
+
+  const speakReply = (text: string) => {
+    if (!('speechSynthesis' in window)) { setError('Voice playback is not supported in this browser.'); return; }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = 'en-US';
+    window.speechSynthesis.speak(utterance);
+  };
+
   const handleSendPrompt = (e: React.FormEvent) => {
     e.preventDefault();
     void sendQuestion(prompt);
@@ -128,6 +169,7 @@ export const AiAssistantView: React.FC = () => {
                 <div className={m.role === 'user' ? 'rounded-2xl rounded-tr-sm bg-[#0b3156] px-4 py-3 text-sm leading-relaxed text-white' : 'rounded-2xl rounded-tl-sm border border-slate-200 bg-white px-4 py-3 text-sm leading-relaxed text-slate-800 shadow-sm dark:border-[#26364b] dark:bg-[#151f30] dark:text-slate-100'}>
                   <div className="mb-1 text-[10px] font-bold uppercase tracking-wide opacity-60">{m.role === 'user' ? 'You' : 'Trading Sidekick'}</div>
                   <p className="whitespace-pre-wrap">{m.text}</p>
+                  {m.role === "assistant" && m.id !== "intro" && <button type="button" onClick={() => speakReply(m.text)} className="mt-2 inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400"><Volume2 className="h-3.5 w-3.5" /> Listen</button>}
                   {m.recommendations && m.recommendations.length > 0 && <div className="mt-3 space-y-2 border-t border-slate-100 pt-3 dark:border-[#26364b]">
                     <div className="text-xs font-semibold">Recommendations</div>
                     {m.recommendations.map((rec, i) => <div key={i} className="flex items-start gap-2 text-xs"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" /><span>{rec}</span></div>)}
@@ -147,10 +189,13 @@ export const AiAssistantView: React.FC = () => {
         </div>}
 
         <form onSubmit={handleSendPrompt} className="flex items-end gap-2 border-t border-slate-200 bg-white p-3 dark:border-[#1c293b] dark:bg-[#111a29] sm:gap-3 sm:p-4">
+          <input ref={fileInputRef} type="file" accept=".txt,.md,.csv,.json,.log" onChange={handleFileUpload} className="hidden" />
+          <button type="button" onClick={() => fileInputRef.current?.click()} disabled={loading} title="Upload text file" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300"><Paperclip className="h-4 w-4" /></button>
+          <button type="button" onClick={startVoiceInput} disabled={loading} title="Voice input" className={"flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border dark:border-slate-700 " + (listening ? "border-rose-400 bg-rose-50 text-rose-700" : "border-slate-200 text-slate-600 dark:text-slate-300")}><Mic className="h-4 w-4" /></button>
           <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={2} maxLength={4000} placeholder="Ask anything about trading… e.g. Why is gold volatile around CPI?" className={textareaBase + ' min-h-[48px] resize-y'} />
           <button type="submit" disabled={loading || !prompt.trim()} className={btnPrimary + ' h-10 shrink-0'}><Send className="h-4 w-4" /><span className="hidden sm:inline">Ask</span></button>
         </form>
-        <div className="border-t border-slate-100 px-4 py-2 text-[10px] text-slate-500 dark:border-[#1c293b] dark:text-slate-400">Educational analysis only. Live market data is not guaranteed in chat. The assistant cannot place trades or override ALGONEX risk controls.</div>
+        <div className="border-t border-slate-100 px-4 py-2 text-[10px] text-slate-500 dark:border-[#1c293b] dark:text-slate-400">Upload TXT/MD/CSV/JSON/LOG files (max 1 MB), use microphone dictation and listen to AI replies where your browser supports these features. Educational analysis only. Live market data is not guaranteed in chat. The assistant cannot place trades or override ALGONEX risk controls.</div>
       </Card>
     </div>
   );
