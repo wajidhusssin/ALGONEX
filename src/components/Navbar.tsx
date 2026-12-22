@@ -61,7 +61,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
 
   const profileRef = useRef<HTMLDivElement>(null);
 
-  const meta = NAV_META[activeTab];
+  const meta = NAV_META[activeTab] ?? NAV_META.dashboard;
   const connected = brokerConnections.some((b) => b.status === 'CONNECTED');
 
   useEffect(() => {
