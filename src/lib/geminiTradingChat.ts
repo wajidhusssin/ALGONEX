@@ -58,7 +58,7 @@ export async function askGeminiTradingAssistant(
 ): Promise<string> {
   const latestQuestion = messages[messages.length - 1]?.text || '';
   const needsMarket = needsLiveMarketContext(latestQuestion);
-  onStatus?.(needsMarket ? 'Checking recent market context…' : 'Gemini is preparing a concise answer…');
+  onStatus?.(needsMarket ? 'Checking recent market context…' : 'Gemini is preparing your answer…');
   const feeds = needsMarket ? await getCachedFeeds() : { news: [], events: [], calendarUpdatedAt: '', calendarStale: true };
   onStatus?.('Gemini is answering…');
   const response = await fetch('/api/ai/chat', {
