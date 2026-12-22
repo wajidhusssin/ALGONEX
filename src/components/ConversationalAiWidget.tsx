@@ -19,6 +19,7 @@ export const ConversationalAiWidget: React.FC = () => {
     { role: 'assistant', text: "Hi! I'm your ALGONEX Market Assistant 🤖 Ask me about markets, forex, crypto, charts, strategies or risk. What are we exploring?" }
   ]);
   const feedRef = useRef<HTMLDivElement>(null);
+  const pendingChartRef = useRef<{ imageDataUrl: string; symbol?: string; timeframe?: string } | null>(null);
 
   useEffect(() => {
     if (open) feedRef.current?.scrollTo({ top: feedRef.current.scrollHeight, behavior: 'smooth' });
@@ -75,13 +76,24 @@ export const ConversationalAiWidget: React.FC = () => {
   useEffect(() => {
     const handleSharedChart = (event: Event) => {
       const detail = (event as CustomEvent<{ imageDataUrl?: string; symbol?: string; timeframe?: string }>).detail;
-      if (!detail?.imageDataUrl || !profileReady || busy) return;
-      void sendQuestion(`Please analyze this posted ${detail.symbol || 'market'} chart image (${detail.timeframe || 'timeframe unknown'}). Describe visible price action, trend, structure, support/resistance and possible scenarios. Distinguish visual observations from verified live data.`, detail.imageDataUrl);
+      if (!detail?.imageDataUrl) return;
       setOpen(true);
+      if (!profileReady || busy) {
+        pendingChartRef.current = detail;
+        return;
+      }
+      void sendQuestion(`Please analyze this posted ${detail.symbol || 'market'} chart image (${detail.timeframe || 'timeframe unknown'}). Describe visible price action, trend, structure, support/resistance and possible scenarios. Distinguish visual observations from verified live data.`, detail.imageDataUrl);
     };
     window.addEventListener('algonex:share-chart', handleSharedChart);
     return () => window.removeEventListener('algonex:share-chart', handleSharedChart);
   }, [profileReady, busy, messages, marketPrices, visitorName]);
+
+  useEffect(() => {
+    if (!profileReady || busy || !pendingChartRef.current) return;
+    const pending = pendingChartRef.current;
+    pendingChartRef.current = null;
+    void sendQuestion(`Please analyze this posted ${pending.symbol || 'market'} chart image (${pending.timeframe || 'timeframe unknown'}). Describe visible price action, trend, structure, support/resistance and possible scenarios. Distinguish visual observations from verified live data.`, pending.imageDataUrl);
+  }, [profileReady, busy]);
 
   const send = (event: React.FormEvent) => {
     event.preventDefault();
