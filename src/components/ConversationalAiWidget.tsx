@@ -51,6 +51,7 @@ export const ConversationalAiWidget: React.FC = () => {
     setBusy(true);
     setError('');
     try {
+      const chartSnapshot = await loadSelectedChartSnapshot();
       const response = await fetch('/api/ai/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
