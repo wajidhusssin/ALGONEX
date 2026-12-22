@@ -128,19 +128,51 @@ app.get('/api/market-intelligence/calendar', async (_req, res) => {
   try {
     if (!calendarFetchInFlight) {
       calendarFetchInFlight = (async () => {
-        const response = await fetch('https://nfs.faireconomy.media/ff_calendar_thisweek.json', {
-          headers: { 'User-Agent': 'ALGONEX Economic Calendar', Accept: 'application/json' },
-          signal: AbortSignal.timeout(10000)
-        });
-        if (!response.ok) {
-          const retryHeader = Number(response.headers.get('retry-after'));
-          if (response.status === 429) {
-            calendarRetryAfter = Date.now() + (Number.isFinite(retryHeader) && retryHeader > 0 ? retryHeader * 1000 : 5 * 60 * 1000);
+        let payload: any[] | null = null;
+        let source = 'Forex Factory calendar feed';
+        let providerError: Error | null = null;
+
+        // Forex Factory's unofficial weekly feed can rate-limit shared hosting IPs.
+        // Fall back to a separately cached public calendar API rather than showing an empty calendar.
+        try {
+          const response = await fetch('https://nfs.faireconomy.media/ff_calendar_thisweek.json', {
+            headers: { 'User-Agent': 'ALGONEX Economic Calendar', Accept: 'application/json' },
+            signal: AbortSignal.timeout(10000)
+          });
+          if (!response.ok) {
+            const retryHeader = Number(response.headers.get('retry-after'));
+            if (response.status === 429) {
+              calendarRetryAfter = Date.now() + (Number.isFinite(retryHeader) && retryHeader > 0 ? retryHeader * 1000 : 15 * 60 * 1000);
+            }
+            throw new Error('Forex Factory returned HTTP ' + response.status);
           }
-          throw new Error('Calendar provider returned HTTP ' + response.status);
+          const primary = await response.json();
+          if (!Array.isArray(primary)) throw new Error('Forex Factory returned an unexpected format');
+          payload = primary;
+        } catch (error) {
+          providerError = error instanceof Error ? error : new Error('Forex Factory feed unavailable');
         }
-        const payload: any = await response.json();
-        if (!Array.isArray(payload)) throw new Error('Calendar provider returned an unexpected format');
+
+        if (!payload) {
+          const fallbackUrl = 'https://showmytrades.com/api/public/calendar/v1?currency=USD%2CEUR%2CGBP%2CJPY%2CAUD%2CNZD%2CCAD%2CCHF%2CCNY&impact=high%2Cmedium%2Clow%2Choliday&days=30&format=json';
+          const fallbackResponse = await fetch(fallbackUrl, {
+            headers: { 'User-Agent': 'ALGONEX Economic Calendar', Accept: 'application/json' },
+            signal: AbortSignal.timeout(12000)
+          });
+          if (!fallbackResponse.ok) throw new Error('Calendar primary and fallback providers are unavailable (' + (providerError?.message || 'primary unavailable') + '; fallback HTTP ' + fallbackResponse.status + ')');
+          const fallbackPayload: any = await fallbackResponse.json();
+          if (!Array.isArray(fallbackPayload?.events)) throw new Error('Fallback calendar returned an unexpected format');
+          source = 'ShowMyTrades public economic calendar (fallback)';
+          payload = fallbackPayload.events.map((item: any) => ({
+            title: item.title,
+            country: item.currency,
+            date: item.time || (typeof item.ts === 'number' ? new Date(item.ts * 1000).toISOString() : null),
+            impact: typeof item.impact === 'string' ? item.impact.charAt(0).toUpperCase() + item.impact.slice(1).toLowerCase() : 'Low',
+            actual: item.actual ?? '', forecast: item.forecast ?? '', previous: item.previous ?? '',
+            url: ''
+          }));
+        }
+
         const events = payload.slice(0, 500).map((item: any) => ({
           title: String(item.title || item.event || 'Economic release').slice(0, 180),
           country: String(item.country || item.currency || '').slice(0, 12).toUpperCase(),
@@ -149,7 +181,8 @@ app.get('/api/market-intelligence/calendar', async (_req, res) => {
           actual: item.actual ?? '', forecast: item.forecast ?? '', previous: item.previous ?? '',
           url: typeof item.url === 'string' && /^https:\/\//i.test(item.url) ? item.url : ''
         })).filter((item: any) => item.title && item.date && item.country);
-        const result: CalendarPayload = { events, updatedAt: new Date().toISOString(), source: 'Forex Factory calendar feed' };
+        if (!events.length) throw new Error('Calendar providers returned no usable events');
+        const result: CalendarPayload = { events, updatedAt: new Date().toISOString(), source };
         calendarCache = { payload: result, fetchedAt: Date.now() };
         calendarRetryAfter = 0;
         return result;
