@@ -361,17 +361,26 @@ app.post('/api/ai/chat', async (req, res) => {
   ].join('\n');
 
   try {
-    const response = await ai.models.generateContent({
+    const stream = await ai.models.generateContentStream({
       model: process.env.GEMINI_MODEL || 'gemini-3.8-flash',
       contents: [
         ...messages.slice(0, -1),
-        { role: 'user', parts: [{ text: 'MANDATORY RESPONSE LANGUAGE: ' + requestedLanguage + '. ' + languageDirective[requestedLanguage] + ' Answer the user's latest question in this selected language, regardless of the language used in previous messages.\n\nCURRENT ALGONEX MARKET CONTEXT:\n' + marketContext + '\n\nUSER QUESTION:\n' + latestQuestion }, ...(chartImage ? [{ inlineData: chartImage }] : [])] }
+        { role: 'user', parts: [{ text: 'MANDATORY RESPONSE LANGUAGE: ' + requestedLanguage + '. ' + languageDirective[requestedLanguage] + ' Answer the user\'s latest question in this selected language, regardless of the language used in previous messages.\\n\\nCURRENT ALGONEX MARKET CONTEXT:\\n' + marketContext + '\\n\\nUSER QUESTION:\\n' + latestQuestion }, ...(chartImage ? [{ inlineData: chartImage }] : [])] }
       ],
       config: { systemInstruction, temperature: 0.2 }
     });
-    const answer = String(response.text || '').trim();
-    if (!answer) return res.status(502).json({ error: 'Gemini returned an empty response. Please try again.', code: 'EMPTY_GEMINI_RESPONSE' });
-    return res.json({ answer, provider: 'gemini', model: process.env.GEMINI_MODEL || 'gemini-3.8-flash' });
+    res.status(200);
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders();
+    for await (const chunk of stream) {
+      const text = String(chunk.text || '');
+      if (text) res.write('data: ' + JSON.stringify({ text }) + '\\n\\n');
+    }
+    res.write('data: [DONE]\\n\\n');
+    return res.end();
   } catch (error: any) {
     const rawStatus = error?.status ?? error?.statusCode ?? error?.response?.status;
     const status = Number(rawStatus);
@@ -381,24 +390,25 @@ app.post('/api/ai/chat', async (req, res) => {
       status: Number.isFinite(status) ? status : undefined,
       providerCode: rawCode.slice(0, 80),
       errorName: String(error?.name || 'Error').slice(0, 80),
-      message: message.replace(/(key|token|authorization)\s*[:=]\s*[^\s,;]+/ig, '$1=[redacted]').slice(0, 500)
+      message: message.replace(/(key|token|authorization)\\s*[:=]\\s*[^\\s,;]+/ig, '$1=[redacted]').slice(0, 500)
     };
     console.error('Gemini chat request failed:', diagnostic);
+    let userError = 'Gemini provider request failed. Check the ALGONEX server logs for the Gemini diagnostic, then retry.';
     if (status === 429 || rawCode.includes('RESOURCE_EXHAUSTED') || /rate.?limit|quota exceeded/i.test(message)) {
-      return res.status(429).json({ error: 'Gemini usage limit reached. Wait and retry, or check the API key project quota in Google AI Studio.', code: 'GEMINI_RATE_LIMIT' });
+      userError = 'Gemini usage limit reached. Wait and retry, or check the API key project quota in Google AI Studio.';
+    } else if (status === 401 || status === 403 || rawCode.includes('UNAUTHENTICATED') || rawCode.includes('PERMISSION_DENIED')) {
+      userError = 'Gemini rejected the API key or its permissions. Check GEMINI_API_KEY in Render and confirm the key is enabled for the Gemini Developer API.';
+    } else if (status === 404 || /model.*(not found|not supported|does not exist)|not found.*model/i.test(message)) {
+      userError = 'The configured Gemini model is unavailable for this API key. Check GEMINI_MODEL in Render or remove it to use the app default.';
+    } else if (status === 400 || rawCode.includes('INVALID_ARGUMENT')) {
+      userError = 'Gemini rejected the request format. The server has logged the provider diagnostic for correction.';
     }
-    if (status === 401 || status === 403 || rawCode.includes('UNAUTHENTICATED') || rawCode.includes('PERMISSION_DENIED')) {
-      return res.status(502).json({ error: 'Gemini rejected the API key or its permissions. Check GEMINI_API_KEY in Render and confirm the key is enabled for the Gemini Developer API.', code: 'GEMINI_AUTH_ERROR' });
+    if (res.headersSent) {
+      res.write('data: ' + JSON.stringify({ error: userError }) + '\\n\\n');
+      return res.end();
     }
-    if (status === 404 || /model.*(not found|not supported|does not exist)|not found.*model/i.test(message)) {
-      return res.status(502).json({ error: 'The configured Gemini model is unavailable for this API key. Check GEMINI_MODEL in Render or remove it to use the app default.', code: 'GEMINI_MODEL_UNAVAILABLE' });
-    }
-    if (status === 400 || rawCode.includes('INVALID_ARGUMENT')) {
-      return res.status(502).json({ error: 'Gemini rejected the request format. The server has logged the provider diagnostic for correction.', code: 'GEMINI_INVALID_REQUEST' });
-    }
-    return res.status(502).json({ error: 'Gemini provider request failed. Check the ALGONEX server logs for the Gemini diagnostic, then retry.', code: 'GEMINI_REQUEST_FAILED' });
-  }
-});
+    return res.status(status === 429 ? 429 : 502).json({ error: userError, code: status === 429 ? 'GEMINI_RATE_LIMIT' : 'GEMINI_REQUEST_FAILED' });
+  }});
 
 // AI Strategy Generation from Natural Language
 app.post('/api/ai/generate-strategy', async (req, res) => {
