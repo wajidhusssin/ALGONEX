@@ -50,7 +50,7 @@ app.get('/api/health', (_req, res) => {
   res.json({
     status: 'ok',
     timestamp: new Date().toISOString(),
-    aiEnabled: true,
+    aiEnabled: Boolean(ai),
     aiProviders: { local: false, chatgpt: false, gemini: Boolean(ai) },
     universalGateway: {
       protocolVersion: '1.0.0',
@@ -335,7 +335,7 @@ app.post('/api/ai/chat', async (req, res) => {
 
   try {
     const response = await ai.models.generateContent({
-      model: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+      model: process.env.GEMINI_MODEL || 'gemini-3.8-flash',
       contents: [
         ...messages.slice(0, -1),
         { role: 'user', parts: [{ text: 'CURRENT ALGONEX MARKET CONTEXT:\n' + marketContext + '\n\nUSER QUESTION:\n' + latestQuestion }] }
@@ -344,7 +344,7 @@ app.post('/api/ai/chat', async (req, res) => {
     });
     const answer = String(response.text || '').trim();
     if (!answer) return res.status(502).json({ error: 'Gemini returned an empty response. Please try again.', code: 'EMPTY_GEMINI_RESPONSE' });
-    return res.json({ answer, provider: 'gemini', model: process.env.GEMINI_MODEL || 'gemini-2.5-flash' });
+    return res.json({ answer, provider: 'gemini', model: process.env.GEMINI_MODEL || 'gemini-3.8-flash' });
   } catch (error: any) {
     const status = Number(error?.status || error?.code);
     const message = String(error?.message || '');
@@ -386,7 +386,7 @@ app.post('/api/ai/generate-strategy', async (req, res) => {
 
   try {
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.8-flash',
       contents: `You are an expert algorithmic trading strategy architect for CABNEXA. Convert this natural language strategy description into a structured JSON strategy object:
 "${prompt}"
 
@@ -425,7 +425,7 @@ app.post('/api/ai/analyze-performance', async (req, res) => {
 
   try {
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.8-flash',
       contents: `You are CABNEXA's elite AI Performance Analyst. Analyze these trading metrics and recent trades:
 Metrics: ${JSON.stringify(metrics)}
 Recent Trades summary: ${JSON.stringify(trades?.slice(-20) || [])}
