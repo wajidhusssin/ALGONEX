@@ -97,6 +97,7 @@ export const AiAssistantView: React.FC = () => {
     setMessages(nextMessages);
     window.setTimeout(() => feedRef.current?.scrollTo({ top: feedRef.current.scrollHeight, behavior: 'smooth' }), 50);
     try {
+      const chartSnapshot = await loadSelectedChartSnapshot();
       const res = await fetch('/api/ai/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
