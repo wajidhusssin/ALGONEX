@@ -8,6 +8,7 @@ interface Message {
   role: 'user' | 'assistant';
   text: string;
   recommendations?: string[];
+  sources?: { title: string; url: string }[];
 }
 
 const QUICK_QUESTIONS = [
@@ -37,8 +38,8 @@ export const AiAssistantView: React.FC = () => {
     },
   ]);
 
-  const appendAssistant = (text: string) => {
-    setMessages((prev) => [...prev, { id: `a-${Date.now()}`, role: 'assistant', text }]);
+  const appendAssistant = (text: string, sources?: { title: string; url: string }[]) => {
+    setMessages((prev) => [...prev, { id: `a-${Date.now()}`, role: 'assistant', text, sources }]);
     window.setTimeout(() => feedRef.current?.scrollTo({ top: feedRef.current.scrollHeight, behavior: 'smooth' }), 50);
   };
 
@@ -82,7 +83,7 @@ export const AiAssistantView: React.FC = () => {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'The assistant could not answer.');
-      appendAssistant(data.answer);
+      appendAssistant(data.answer, Array.isArray(data.sources) ? data.sources.filter((source: any) => source && /^https?:\\/\\//i.test(String(source.url || ''))).slice(0, 8) : []);
     } catch (err: any) {
       setError(err.message || 'Unable to reach the trading assistant.');
     } finally {
@@ -176,6 +177,7 @@ export const AiAssistantView: React.FC = () => {
                 <div className={m.role === 'user' ? 'rounded-2xl rounded-tr-sm bg-[#0b3156] px-4 py-3 text-sm leading-relaxed text-white' : 'rounded-2xl rounded-tl-sm border border-slate-200 bg-white px-4 py-3 text-sm leading-relaxed text-slate-800 shadow-sm dark:border-[#26364b] dark:bg-[#151f30] dark:text-slate-100'}>
                   <div className="mb-1 text-[10px] font-bold uppercase tracking-wide opacity-60">{m.role === 'user' ? 'You' : 'Trading Sidekick'}</div>
                   <p className="whitespace-pre-wrap">{m.text}</p>
+                  {m.sources && m.sources.length > 0 && <div className="mt-3 border-t border-slate-100 pt-2 text-xs dark:border-slate-700"><div className="mb-1 font-semibold text-slate-500">Research sources</div>{m.sources.map((source) => <a key={source.url} href={source.url} target="_blank" rel="noreferrer" className="mb-1 block break-all text-sky-700 underline dark:text-sky-300">{source.title}</a>)}</div>}
                   {m.role === "assistant" && m.id !== "intro" && <button type="button" onClick={() => speakReply(m.text)} className="mt-2 inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400"><Volume2 className="h-3.5 w-3.5" /> Listen</button>}
                   {m.recommendations && m.recommendations.length > 0 && <div className="mt-3 space-y-2 border-t border-slate-100 pt-3 dark:border-[#26364b]">
                     <div className="text-xs font-semibold">Recommendations</div>
