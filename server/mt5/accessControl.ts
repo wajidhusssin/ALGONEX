@@ -162,12 +162,12 @@ export class AccessControlStore {
     return session;
   }
 
-  revokeByIp(ipValue: string, reason: string) {
+  revokeByIp(ipValue: string, reason: string, exceptSessionId?: string) {
     const ipAddress = normalizeClientIp(ipValue);
     const now = new Date().toISOString();
     let count = 0;
     for (const session of this.data.sessions) {
-      if (session.ipAddress === ipAddress && !session.revokedAtUtc) {
+      if (session.ipAddress === ipAddress && session.sessionId !== exceptSessionId && !session.revokedAtUtc) {
         session.revokedAtUtc = now;
         session.revokedReason = reason.slice(0, 240);
         count++;
