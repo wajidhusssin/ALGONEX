@@ -96,7 +96,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
   };
 
   return (
-    <header className="h-16 bg-white dark:bg-[#0A101C] border-b border-slate-200 dark:border-[#1C293B] px-4 lg:px-8 flex items-center justify-between gap-4 sticky top-0 z-30 shrink-0">
+    <header className="h-16 bg-[#101d32] border-b border-[#26384f] px-4 lg:px-8 flex items-center justify-between gap-4 sticky top-0 z-30 shrink-0 shadow-sm">
       {/* Left: Mobile menu + Breadcrumb */}
       <div className="flex items-center gap-3 min-w-0">
         <button
@@ -109,11 +109,11 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
         </button>
 
         <div className="flex items-center gap-2 min-w-0 text-sm">
-          <span className="hidden sm:inline text-slate-400 dark:text-slate-500 whitespace-nowrap">
+          <span className="hidden sm:inline text-slate-300 whitespace-nowrap">
             {meta.section}
           </span>
-          <ChevronRight className="hidden sm:inline w-3.5 h-3.5 text-slate-300 dark:text-slate-600 shrink-0" />
-          <span className="font-semibold text-slate-900 dark:text-white truncate">
+          <ChevronRight className="hidden sm:inline w-3.5 h-3.5 text-slate-500 shrink-0" />
+          <span className="font-semibold text-white truncate">
             {meta.title}
           </span>
         </div>
