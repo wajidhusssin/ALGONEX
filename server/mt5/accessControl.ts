@@ -1,0 +1,207 @@
+import fs from 'fs';
+import path from 'path';
+import { isIP } from 'net';
+
+export interface AccessSessionRecord {
+  sessionId: string;
+  tokenHash: string;
+  userId: string;
+  displayName: string;
+  role: 'OWNER' | 'TRADER';
+  ipAddress: string;
+  userAgent: string;
+  createdAtUtc: string;
+  lastSeenAtUtc: string;
+  expiresAtUtc: string;
+  revokedAtUtc: string | null;
+  revokedReason: string | null;
+}
+
+export interface IpRule {
+  ipAddress: string;
+  reason: string;
+  createdAtUtc: string;
+  createdBy: string;
+}
+
+interface AccessControlData {
+  blockedIps: IpRule[];
+  trustedIps: IpRule[];
+  trustedIpEnforcement: boolean;
+  sessions: AccessSessionRecord[];
+}
+
+const EMPTY: AccessControlData = {
+  blockedIps: [],
+  trustedIps: [],
+  trustedIpEnforcement: false,
+  sessions: []
+};
+
+export function normalizeClientIp(value: string | null | undefined): string {
+  let ip = String(value || '').trim();
+  if (ip.startsWith('::ffff:')) ip = ip.slice(7);
+  if (ip.startsWith('[') && ip.endsWith(']')) ip = ip.slice(1, -1);
+  if (ip.includes('%')) ip = ip.split('%')[0];
+  return isIP(ip) ? ip : 'unknown';
+}
+
+export class AccessControlStore {
+  private readonly filePath: string;
+  private data: AccessControlData;
+
+  constructor(baseDir?: string) {
+    const dir = path.resolve(baseDir || process.env.MT5_GATEWAY_DATA_DIR || path.join(process.cwd(), 'data', 'mt5-gateway'));
+    fs.mkdirSync(dir, { recursive: true });
+    this.filePath = path.join(dir, 'access-control.json');
+    try {
+      const parsed = JSON.parse(fs.readFileSync(this.filePath, 'utf8')) as Partial<AccessControlData>;
+      this.data = {
+        blockedIps: Array.isArray(parsed.blockedIps) ? parsed.blockedIps : [],
+        trustedIps: Array.isArray(parsed.trustedIps) ? parsed.trustedIps : [],
+        trustedIpEnforcement: parsed.trustedIpEnforcement === true,
+        sessions: Array.isArray(parsed.sessions) ? parsed.sessions : []
+      };
+    } catch {
+      this.data = { ...EMPTY, blockedIps: [], trustedIps: [], sessions: [] };
+    }
+  }
+
+  private save() {
+    const tmp = this.filePath + '.' + process.pid + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2), { mode: 0o600 });
+    fs.renameSync(tmp, this.filePath);
+  }
+
+  assertIpAllowed(rawIp: string | null | undefined) {
+    const ip = normalizeClientIp(rawIp);
+    if (ip === 'unknown') throw Object.assign(new Error('Client IP could not be verified.'), { status: 403, code: 'IP_UNVERIFIED' });
+    if (this.data.blockedIps.some((rule) => rule.ipAddress === ip)) {
+      throw Object.assign(new Error('Access from this IP address has been blocked.'), { status: 403, code: 'IP_BLOCKED' });
+    }
+    if (this.data.trustedIpEnforcement && !this.data.trustedIps.some((rule) => rule.ipAddress === ip)) {
+      throw Object.assign(new Error('This IP address is not on the trusted access list.'), { status: 403, code: 'IP_NOT_TRUSTED' });
+    }
+    return ip;
+  }
+
+  registerSession(record: AccessSessionRecord) {
+    this.data.sessions = this.data.sessions.filter((item) => item.sessionId !== record.sessionId);
+    this.data.sessions.push(record);
+    this.save();
+  }
+
+  getSessionByTokenHash(tokenHash: string) {
+    return this.data.sessions.find((item) => item.tokenHash === tokenHash) || null;
+  }
+
+  touchSession(sessionId: string, atUtc: string) {
+    const session = this.data.sessions.find((item) => item.sessionId === sessionId);
+    if (session && !session.revokedAtUtc) {
+      session.lastSeenAtUtc = atUtc;
+      this.save();
+    }
+  }
+
+  listSessions() {
+    return this.data.sessions
+      .filter((item) => !item.revokedAtUtc && Date.parse(item.expiresAtUtc) > Date.now())
+      .sort((a, b) => Date.parse(b.lastSeenAtUtc) - Date.parse(a.lastSeenAtUtc))
+      .map(({ tokenHash, ...safe }) => safe);
+  }
+
+  listBlockedIps() { return this.data.blockedIps; }
+  listTrustedIps() { return this.data.trustedIps; }
+  isTrustedIpEnforcementEnabled() { return this.data.trustedIpEnforcement; }
+
+  blockIp(ipValue: string, reason: string, actor: string) {
+    const ipAddress = normalizeClientIp(ipValue);
+    if (ipAddress === 'unknown') throw new Error('Enter a valid IPv4 or IPv6 address.');
+    if (!this.data.blockedIps.some((rule) => rule.ipAddress === ipAddress)) {
+      this.data.blockedIps.push({ ipAddress, reason: reason.slice(0, 240), createdAtUtc: new Date().toISOString(), createdBy: actor });
+      this.save();
+    }
+    return ipAddress;
+  }
+
+  unblockIp(ipValue: string) {
+    const ipAddress = normalizeClientIp(ipValue);
+    this.data.blockedIps = this.data.blockedIps.filter((rule) => rule.ipAddress !== ipAddress);
+    this.save();
+    return ipAddress;
+  }
+
+  addTrustedIp(ipValue: string, reason: string, actor: string) {
+    const ipAddress = normalizeClientIp(ipValue);
+    if (ipAddress === 'unknown') throw new Error('Enter a valid IPv4 or IPv6 address.');
+    if (!this.data.trustedIps.some((rule) => rule.ipAddress === ipAddress)) {
+      this.data.trustedIps.push({ ipAddress, reason: reason.slice(0, 240), createdAtUtc: new Date().toISOString(), createdBy: actor });
+      this.save();
+    }
+    return ipAddress;
+  }
+
+  removeTrustedIp(ipValue: string) {
+    const ipAddress = normalizeClientIp(ipValue);
+    this.data.trustedIps = this.data.trustedIps.filter((rule) => rule.ipAddress !== ipAddress);
+    this.save();
+    return ipAddress;
+  }
+
+  setTrustedIpEnforcement(enabled: boolean) {
+    this.data.trustedIpEnforcement = enabled;
+    this.save();
+  }
+
+  revokeSession(sessionId: string, reason: string) {
+    const session = this.data.sessions.find((item) => item.sessionId === sessionId);
+    if (!session || session.revokedAtUtc) return null;
+    session.revokedAtUtc = new Date().toISOString();
+    session.revokedReason = reason.slice(0, 240);
+    this.save();
+    return session;
+  }
+
+  revokeByIp(ipValue: string, reason: string) {
+    const ipAddress = normalizeClientIp(ipValue);
+    const now = new Date().toISOString();
+    let count = 0;
+    for (const session of this.data.sessions) {
+      if (session.ipAddress === ipAddress && !session.revokedAtUtc) {
+        session.revokedAtUtc = now;
+        session.revokedReason = reason.slice(0, 240);
+        count++;
+      }
+    }
+    this.save();
+    return { ipAddress, count };
+  }
+
+  revokeAll(reason: string, exceptSessionId?: string) {
+    const now = new Date().toISOString();
+    let count = 0;
+    for (const session of this.data.sessions) {
+      if (session.sessionId !== exceptSessionId && !session.revokedAtUtc) {
+        session.revokedAtUtc = now;
+        session.revokedReason = reason.slice(0, 240);
+        count++;
+      }
+    }
+    this.save();
+    return count;
+  }
+
+  revokeUser(userId: string, reason: string, exceptSessionId?: string) {
+    const now = new Date().toISOString();
+    let count = 0;
+    for (const session of this.data.sessions) {
+      if (session.userId === userId && session.sessionId !== exceptSessionId && !session.revokedAtUtc) {
+        session.revokedAtUtc = now;
+        session.revokedReason = reason.slice(0, 240);
+        count++;
+      }
+    }
+    this.save();
+    return count;
+  }
+}
