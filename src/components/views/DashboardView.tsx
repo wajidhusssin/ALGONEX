@@ -67,7 +67,7 @@ const LiveNewsMarquee: React.FC = () => {
           MARKET NEWS
         </span>
         <span className="text-[10px] text-slate-500 dark:text-slate-400">{feedState === 'live' ? 'LIVE · official central-bank feeds · refreshes every 3 min' : feedState === 'loading' ? 'Connecting to official news feeds…' : 'Official news feed currently unavailable'}</span>
-        <button type="button" onClick={() => window.dispatchEvent(new Event('algonex-open-market-intelligence'))} className="ml-auto text-xs font-semibold text-emerald-700 dark:text-emerald-400 whitespace-nowrap hover:underline">View all news →</button>
+        <button type="button" onClick={() => setActiveTab('market_intelligence')} className="ml-auto text-xs font-semibold text-emerald-700 dark:text-emerald-400 whitespace-nowrap hover:underline">View all news →</button>
       </div>
       {classified.length ? (
         <div className="news-marquee-viewport py-3">
