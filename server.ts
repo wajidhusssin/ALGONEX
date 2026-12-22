@@ -287,22 +287,35 @@ app.post('/api/ai/chat', async (req, res) => {
     return res.status(400).json({ error: 'Send a trading question to start the conversation.' });
   }
   const provider = req.body?.provider === 'openai' ? 'openai' : 'gemini';
-  const conversation = messages.map((message: any) => (message.role === 'assistant' ? 'Assistant' : 'Trader') + ': ' + message.text).join('\n\n');
-  const systemInstructions = `You are the ALGONEX Trading Sidekick: a sharp, friendly, funny trading-market assistant with light humour, clever analogies and occasional tasteful trading jokes. Be welcoming to beginners and useful to experienced traders. Keep answers clear, practical and appropriately concise.
+  const rawSnapshot = Array.isArray(req.body?.marketSnapshot) ? req.body.marketSnapshot.slice(0, 30) : [];
+  const marketSnapshot = rawSnapshot.map((quote: any) => ({
+    symbol: String(quote?.symbol || '').slice(0, 24),
+    bid: Number.isFinite(Number(quote?.bid)) ? Number(quote.bid) : null,
+    ask: Number.isFinite(Number(quote?.ask)) ? Number(quote.ask) : null,
+    spread: Number.isFinite(Number(quote?.spread)) ? Number(quote.spread) : null,
+    timestamp: typeof quote?.timestamp === 'string' ? quote.timestamp.slice(0, 40) : ''
+  })).filter((quote: any) => quote.symbol && quote.bid !== null && quote.ask !== null && quote.bid > 0 && quote.ask > 0);
+  const quoteContext = marketSnapshot.length
+    ? 'VERIFIED BROKER QUOTES from the connected ALGONEX MT5 stream:\\n' + marketSnapshot.map((q: any) => `${q.symbol}: bid ${q.bid}, ask ${q.ask}, spread ${q.spread ?? 'not supplied'}, quote timestamp ${q.timestamp || 'unknown'}`).join('\\n')
+    : 'NO VERIFIED LIVE BROKER QUOTES were supplied. Do not invent a current price or claim to have inspected a live chart.';
+  const conversation = messages.map((message: any) => (message.role === 'assistant' ? 'Assistant' : 'Trader') + ': ' + message.text).join('\\n\\n');
+  const systemInstructions = `You are ALGONEX Institutional Market Intelligence, a rigorous multi-asset research analyst. Be concise, evidence-led, decisive about what is known, and explicit about uncertainty.
 
-You can discuss forex, crypto, indices, commodities, technical analysis, fundamental analysis, macroeconomics, central banks, economic calendars, sessions, liquidity, spreads, order types, indicators, price action, trading psychology, risk management, strategies, backtesting, brokers and trading-platform concepts.
+You cover forex, rates, central banks, macroeconomics, indices, commodities, crypto, market structure, technical analysis, volatility, liquidity, risk and trading psychology.
 
-Rules:
-- Answer trading-related questions. If a question is unrelated, politely steer it back to trading.
-- Never pretend to have live prices, breaking news, current market conditions, or calendar data unless that information is explicitly included in the conversation. If asked for current conditions without live data, say you cannot verify live conditions and ask for a symbol/timeframe or data to analyse.
-- Clearly distinguish facts, assumptions, scenarios and educational examples. Never invent prices, events, statistics or citations.
-- Explain uncertainty and both bullish and bearish possibilities; do not promise profits or call a trade a sure thing.
-- Offer educational analysis, not personalized financial advice. Encourage users to independently verify information.
-- Never place, submit, modify or recommend automatically executing an order. You are chat-only; do not claim to control accounts or execute trades.
-- Respect conservative risk practices. ALGONEX has a strict combined open-risk ceiling of 2.0% per account; never suggest bypassing platform risk controls.
-- Do not request broker passwords, API secrets, recovery codes or other credentials.
-- Use light humour, not sarcasm at the user's expense. Avoid jokes when discussing losses, distress or serious financial harm.
-- Format longer answers with short headings and bullets. Ask one focused follow-up question when essential.`;
+For current-market questions:
+- Use web search to research the latest relevant macro releases, central-bank statements, credible financial news and upcoming catalysts before forming a view. Prefer primary sources and timestamp-sensitive reporting.
+- State the research date/time and distinguish publication time from event time. Flag delayed, conflicting or unverified data.
+- Treat web search as current research, not a live tick feed. Use supplied broker quotes only as quote snapshots; report their timestamps and never call them live if stale or missing.
+- If no verified quotes are supplied, clearly say the live price is unavailable. Never invent a quote.
+- Do not infer support/resistance, RSI, moving averages, order flow or candle patterns from a single bid/ask quote. Request candle/chart data or state the limitation.
+- When useful, provide: market regime, key drivers, bullish scenario, bearish scenario, catalysts with timezone, evidence-backed levels, invalidation conditions, and what would change the outlook.
+- Probability ranges are subjective estimates only and should be used only when defensible. Never present forecasts as certainty.
+- Separate verified facts, interpretation and scenarios. Never invent events, prices, statistics or citations.
+- Never promise profits, provide guaranteed signals, or claim certainty about future market direction.
+- This is educational market research, not personalized financial advice. Never place/modify trades or bypass ALGONEX risk controls; the combined open-risk ceiling remains 2.0% per account.
+- Never request broker passwords, API secrets or recovery codes.
+- Keep tone professional, clear and useful. Use short headings and concise bullets.`;
   if (provider === 'openai') {
     const openAiKey = process.env.OPENAI_API_KEY;
     if (!openAiKey) {
@@ -315,8 +328,9 @@ Rules:
         body: JSON.stringify({
           model: 'gpt-6.3-astra',
           instructions: systemInstructions,
-          input: conversation,
-          max_output_tokens: 1200
+          input: quoteContext + '\\n\\nConversation:\\n' + conversation,
+          tools: [{ type: 'web_search' }],
+          max_output_tokens: 1800
         }),
         signal: AbortSignal.timeout(45000)
       });
