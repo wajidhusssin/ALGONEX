@@ -77,6 +77,7 @@ export const LiveTradingView: React.FC = () => {
   useEffect(() => {
     if (brokerSymbols.length && !brokerSymbols.some((item) => item.symbol === selectedBrokerSymbol)) {
       setSelectedBrokerSymbol(brokerSymbols[0].symbol);
+      setChartSymbol(chartSymbolFor(brokerSymbols[0].symbol));
     }
   }, [brokerSymbols, selectedBrokerSymbol]);
 
