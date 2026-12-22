@@ -71,7 +71,7 @@ export async function generateLocalTradingReply(
       'FEED UPDATE: ' + (newsData?.updatedAt || 'unknown') + ' | CALENDAR UPDATE: ' + (calendarData?.updatedAt || 'unknown'),
       'PUBLIC NEWS HEADLINES:', ...(headlines.length ? headlines : ['No headlines received.']),
       'ECONOMIC CALENDAR:', ...(events.length ? events : ['No calendar events received.'])
-    ].join('\\n');
+    ].join('\n');
     const calendarUpdatedAt = Date.parse(String(calendarData?.updatedAt || ''));
     const calendarAge = Date.now() - calendarUpdatedAt;
     const calendarFresh = Boolean(calendarData && calendarData.stale !== true && Number.isFinite(calendarUpdatedAt) && calendarAge >= -30_000 && calendarAge <= 15 * 60_000);
