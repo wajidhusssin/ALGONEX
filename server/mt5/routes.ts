@@ -155,6 +155,7 @@ export function createMT5Router(gateway: MT5GatewayService) {
   router.get('/security/access', requireOwner, (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.json({
+      currentIp: gateway.assertAccessIp(req.ip || req.socket.remoteAddress),
       sessions: gateway.listAccessSessions(),
       blockedIps: gateway.listBlockedIps(),
       trustedIps: gateway.listTrustedIps(),
