@@ -39,7 +39,7 @@ export const AiAssistantView: React.FC = () => {
     {
       id: 'intro',
       role: 'assistant',
-      text: "Beep boop! 🤖 I’m your ALGONEX Trading Sidekick. Ask me about forex, crypto, gold, market structure, news, indicators, strategies, risk, psychology or pretty much anything trading. I bring charts-and-coffee energy — not crystal-ball predictions. ☕📈"
+      text: "Beep boop! 🤖 I’m your ALGONEX Market Assistant. Ask me about forex, crypto, gold, market structure, news, indicators, strategies, risk, psychology or pretty much anything trading. I bring charts-and-coffee energy — not crystal-ball predictions. ☕📈"
     },
   ]);
 
@@ -163,7 +163,7 @@ export const AiAssistantView: React.FC = () => {
   return (
     <div className="space-y-5 max-w-5xl">
       <PageHeader
-        title="Trading Sidekick"
+        title="Market Assistant"
         description="Your witty AI trading companion — ask about markets, instruments, strategies, news, charts, risk and trading psychology."
         actions={
           <button type="button" onClick={handleAnalyzePerformance} disabled={loading} className={btnSecondary}>
@@ -177,7 +177,7 @@ export const AiAssistantView: React.FC = () => {
         <div className="flex items-center gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm"><span className="text-2xl" aria-hidden="true">🤖</span></div>
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-bold text-slate-900 dark:text-white">ALGONEX Trading Sidekick</span><span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">GEMINI AI</span></div>
+            <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-bold text-slate-900 dark:text-white">ALGONEX Market Assistant</span><span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">GEMINI AI</span></div>
             <p className="text-xs text-slate-600 dark:text-slate-300">Gemini AI · no browser model download. Uses available MT5 quotes, authenticated candles, market headlines and calendar events. No guaranteed predictions or trade execution.</p>
           </div>
           <Sparkles className="hidden h-5 w-5 text-emerald-600 sm:block" />
@@ -188,9 +188,9 @@ export const AiAssistantView: React.FC = () => {
 
       {!profileReady ? (
         <Card className="max-w-xl">
-          <div className="mb-2 text-base font-bold text-slate-900 dark:text-white">Meet your Trading Sidekick 🤖</div>
+          <div className="mb-2 text-base font-bold text-slate-900 dark:text-white">Meet your Market Assistant 🤖</div>
           <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">Please enter your name so Gemini can greet you personally. Your name is used for this visit only.</p>
-          <form onSubmit={(event) => { event.preventDefault(); if (visitorName.trim()) { setProfileReady(true); setMessages([{ id: 'intro', role: 'assistant', text: `Hello ${visitorName.trim()}! 🤖 I’m your ALGONEX Trading Sidekick. Ask me anything about trading and the markets.` }]); } }} className="space-y-3">
+          <form onSubmit={(event) => { event.preventDefault(); if (visitorName.trim()) { setProfileReady(true); setMessages([{ id: 'intro', role: 'assistant', text: `Hello ${visitorName.trim()}! 🤖 I’m your ALGONEX Market Assistant. Ask me anything about trading and the markets.` }]); } }} className="space-y-3">
             <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">Your name<input required maxLength={60} value={visitorName} onChange={event => setVisitorName(event.target.value)} placeholder="Enter your name" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-[#111a29] dark:text-white" /></label>
             <p className="text-[11px] text-slate-500">No account is created. Your name is not saved.</p>
             <button type="submit" className={btnPrimary}>Start conversation</button>
@@ -205,7 +205,7 @@ export const AiAssistantView: React.FC = () => {
                   {m.role === 'user' ? <UserRound className="h-4 w-4" /> : <span className="text-lg" aria-hidden="true">🤖</span>}
                 </div>
                 <div className={m.role === 'user' ? 'rounded-2xl rounded-tr-sm bg-[#0b3156] px-4 py-3 text-sm leading-relaxed text-white' : 'rounded-2xl rounded-tl-sm border border-slate-200 bg-white px-4 py-3 text-sm leading-relaxed text-slate-800 shadow-sm dark:border-[#26364b] dark:bg-[#151f30] dark:text-slate-100'}>
-                  <div className="mb-1 text-[10px] font-bold uppercase tracking-wide opacity-60">{m.role === 'user' ? 'You' : 'Trading Sidekick'}</div>
+                  <div className="mb-1 text-[10px] font-bold uppercase tracking-wide opacity-60">{m.role === 'user' ? 'You' : 'Market Assistant'}</div>
                   <p className="whitespace-pre-wrap">{m.text}</p>
                   {m.sources && m.sources.length > 0 && <div className="mt-3 border-t border-slate-100 pt-2 text-xs dark:border-slate-700"><div className="mb-1 font-semibold text-slate-500">Research sources</div>{m.sources.map((source) => <a key={source.url} href={source.url} target="_blank" rel="noreferrer" className="mb-1 block break-all text-sky-700 underline dark:text-sky-300">{source.title}</a>)}</div>}
                   {m.role === "assistant" && m.id !== "intro" && <button type="button" onClick={() => speakReply(m.text)} className="mt-2 inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400"><Volume2 className="h-3.5 w-3.5" /> Listen</button>}
