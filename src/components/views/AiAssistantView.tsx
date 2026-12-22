@@ -83,7 +83,7 @@ export const AiAssistantView: React.FC = () => {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'The assistant could not answer.');
-      appendAssistant(data.answer, Array.isArray(data.sources) ? data.sources.filter((source: any) => source && /^https?:\\/\\//i.test(String(source.url || ''))).slice(0, 8) : []);
+      appendAssistant(data.answer, Array.isArray(data.sources) ? data.sources.filter((source: any) => source && /^https?:\/\//i.test(String(source.url || ''))).slice(0, 8) : []);
     } catch (err: any) {
       setError(err.message || 'Unable to reach the trading assistant.');
     } finally {
