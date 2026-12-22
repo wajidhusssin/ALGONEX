@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useTrading } from '../../context/TradingContext';
-import { Send, RefreshCw, CheckCircle2 } from 'lucide-react';
+import { Send, RefreshCw, CheckCircle2, Bot, UserRound, Sparkles, MessageCircle } from 'lucide-react';
 import { Card, InlineBanner, PageHeader, btnPrimary, btnSecondary, textareaBase } from '../ui';
 
 interface Message {
@@ -10,163 +10,147 @@ interface Message {
   recommendations?: string[];
 }
 
+const QUICK_QUESTIONS = [
+  'What is moving EUR/USD today?',
+  'Explain support and resistance like I am new.',
+  'How do I read an economic calendar?',
+  'What is a sensible risk-to-reward ratio?',
+  'Compare scalping, day trading and swing trading.',
+  'What should I check before a trade?'
+];
+
 export const AiAssistantView: React.FC = () => {
   const { tradeHistory } = useTrading();
   const [prompt, setPrompt] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const feedRef = useRef<HTMLDivElement>(null);
   const [messages, setMessages] = useState<Message[]>([
     {
       id: 'intro',
       role: 'assistant',
-      text: 'Ready to review your trade history and strategy performance. Run an audit or ask a question about drawdown, sessions, or risk rules.',
+      text: "Hey trader! I’m your ALGONEX Trading Sidekick. Ask me about forex, crypto, gold, market structure, news, indicators, strategies, risk, psychology or pretty much anything trading. I bring charts-and-coffee energy — not crystal-ball predictions. ☕📈"
     },
   ]);
+
+  const appendAssistant = (text: string) => {
+    setMessages((prev) => [...prev, { id: `a-${Date.now()}`, role: 'assistant', text }]);
+    window.setTimeout(() => feedRef.current?.scrollTo({ top: feedRef.current.scrollHeight, behavior: 'smooth' }), 50);
+  };
 
   const handleAnalyzePerformance = async () => {
     setLoading(true);
     setError(null);
-    setMessages((prev) => [
-      ...prev,
-      { id: `u-${Date.now()}`, role: 'user', text: 'Run a full performance audit on my trade history.' },
-    ]);
+    setMessages((prev) => [...prev, { id: `u-${Date.now()}`, role: 'user', text: 'Run a full performance audit on my trade history.' }]);
     try {
       const res = await fetch('/api/ai/analyze-performance', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          trades: tradeHistory,
-          metrics: { totalTrades: tradeHistory.length },
-        }),
+        body: JSON.stringify({ trades: tradeHistory, metrics: { totalTrades: tradeHistory.length } }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Analysis failed.');
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `a-${Date.now()}`,
-          role: 'assistant',
-          text: data.analysis,
-          recommendations: data.recommendations,
-        },
-      ]);
+      setMessages((prev) => [...prev, {
+        id: `a-${Date.now()}`, role: 'assistant', text: data.analysis, recommendations: data.recommendations,
+      }]);
     } catch (err: any) {
       setError(err.message || 'Could not complete performance audit.');
     } finally {
       setLoading(false);
+      window.setTimeout(() => feedRef.current?.scrollTo({ top: feedRef.current.scrollHeight, behavior: 'smooth' }), 80);
     }
   };
 
-  const handleSendPrompt = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!prompt.trim() || loading) return;
-    const text = prompt.trim();
+  const sendQuestion = async (question: string) => {
+    const text = question.trim();
+    if (!text || loading) return;
+    const nextMessages: Message[] = [...messages, { id: `u-${Date.now()}`, role: 'user', text }];
     setPrompt('');
     setLoading(true);
     setError(null);
-    setMessages((prev) => [...prev, { id: `u-${Date.now()}`, role: 'user', text }]);
+    setMessages(nextMessages);
+    window.setTimeout(() => feedRef.current?.scrollTo({ top: feedRef.current.scrollHeight, behavior: 'smooth' }), 50);
     try {
-      const res = await fetch('/api/ai/generate-strategy', {
+      const res = await fetch('/api/ai/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: text }),
+        body: JSON.stringify({ messages: nextMessages.slice(-16).map(({ role, text: messageText }) => ({ role, text: messageText })) }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Request failed.');
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `a-${Date.now()}`,
-          role: 'assistant',
-          text: `${data.name} (${data.instrument} · ${data.timeframe})\n${data.explanation}`,
-        },
-      ]);
+      if (!res.ok) throw new Error(data.error || 'The assistant could not answer.');
+      appendAssistant(data.answer);
     } catch (err: any) {
-      setError(err.message || 'Unable to process request.');
+      setError(err.message || 'Unable to reach the trading assistant.');
     } finally {
       setLoading(false);
     }
   };
 
+  const handleSendPrompt = (e: React.FormEvent) => {
+    e.preventDefault();
+    void sendQuestion(prompt);
+  };
+
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="space-y-5 max-w-5xl">
       <PageHeader
-        title="AI Assistant"
-        description="Analyze trading history and draft structured strategy ideas. AI recommendations never modify active strategies automatically."
+        title="Trading Sidekick"
+        description="Your witty AI trading companion — ask about markets, instruments, strategies, news, charts, risk and trading psychology."
         actions={
-          <button
-            type="button"
-            onClick={handleAnalyzePerformance}
-            disabled={loading}
-            className={btnSecondary}
-          >
-            {loading && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
-            <span>Run Performance Audit</span>
+          <button type="button" onClick={handleAnalyzePerformance} disabled={loading} className={btnSecondary}>
+            {loading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+            <span>Audit My Trades</span>
           </button>
         }
       />
 
-      {error && (
-        <InlineBanner tone="danger" title="Request failed">
-          {error}
-        </InlineBanner>
-      )}
+      <div className="rounded-xl border border-emerald-200 bg-gradient-to-r from-emerald-50 via-white to-sky-50 p-4 dark:border-emerald-900/50 dark:from-[#10251f] dark:via-[#111a29] dark:to-[#102033]">
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm"><Bot className="h-6 w-6" /></div>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-bold text-slate-900 dark:text-white">ALGONEX Trading Sidekick</span><span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">AI CHAT</span></div>
+            <p className="text-xs text-slate-600 dark:text-slate-300">Friendly, curious and market-obsessed. No crystal ball, no trade execution — just useful answers.</p>
+          </div>
+          <Sparkles className="hidden h-5 w-5 text-emerald-600 sm:block" />
+        </div>
+      </div>
+
+      {error && <InlineBanner tone="danger" title="Assistant hiccup">{error}</InlineBanner>}
 
       <Card padding="none" className="overflow-hidden flex flex-col">
-        {/* Clean minimal conversation feed */}
-        <div className="divide-y divide-slate-100 dark:divide-[#1C293B] max-h-[520px] overflow-y-auto">
+        <div ref={feedRef} className="max-h-[min(58vh,620px)] min-h-[320px] overflow-y-auto bg-slate-50/70 dark:bg-[#0c1523]">
           {messages.map((m) => (
-            <div
-              key={m.id}
-              className={
-                m.role === 'user'
-                  ? 'px-6 py-4 bg-slate-50 dark:bg-[#111A29]'
-                  : 'px-6 py-5 bg-white dark:bg-[#151F30]'
-              }
-            >
-              <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">
-                {m.role === 'user' ? 'You' : 'CABNEXA Assistant'}
-              </div>
-              <p className="text-sm text-slate-800 dark:text-slate-200 leading-relaxed whitespace-pre-line max-w-3xl">
-                {m.text}
-              </p>
-              {m.recommendations && m.recommendations.length > 0 && (
-                <div className="mt-4 pt-3 border-t border-slate-100 dark:border-[#1C293B] space-y-2">
-                  <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                    Recommendations
-                  </div>
-                  {m.recommendations.map((rec, i) => (
-                    <div
-                      key={i}
-                      className="flex items-start gap-2 text-xs text-slate-700 dark:text-slate-300"
-                    >
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                      <span>{rec}</span>
-                    </div>
-                  ))}
+            <div key={m.id} className={m.role === 'user' ? 'flex justify-end px-3 py-3 sm:px-5' : 'flex justify-start px-3 py-3 sm:px-5'}>
+              <div className={m.role === 'user' ? 'flex max-w-[88%] flex-row-reverse items-start gap-2.5' : 'flex max-w-[94%] items-start gap-2.5'}>
+                <div className={m.role === 'user' ? 'mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-700 text-white' : 'mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white'}>
+                  {m.role === 'user' ? <UserRound className="h-4 w-4" /> : <Bot className="h-4 w-4" />}
                 </div>
-              )}
+                <div className={m.role === 'user' ? 'rounded-2xl rounded-tr-sm bg-[#0b3156] px-4 py-3 text-sm leading-relaxed text-white' : 'rounded-2xl rounded-tl-sm border border-slate-200 bg-white px-4 py-3 text-sm leading-relaxed text-slate-800 shadow-sm dark:border-[#26364b] dark:bg-[#151f30] dark:text-slate-100'}>
+                  <div className="mb-1 text-[10px] font-bold uppercase tracking-wide opacity-60">{m.role === 'user' ? 'You' : 'Trading Sidekick'}</div>
+                  <p className="whitespace-pre-wrap">{m.text}</p>
+                  {m.recommendations && m.recommendations.length > 0 && <div className="mt-3 space-y-2 border-t border-slate-100 pt-3 dark:border-[#26364b]">
+                    <div className="text-xs font-semibold">Recommendations</div>
+                    {m.recommendations.map((rec, i) => <div key={i} className="flex items-start gap-2 text-xs"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" /><span>{rec}</span></div>)}
+                  </div>}
+                </div>
+              </div>
             </div>
           ))}
+          {loading && <div className="flex items-center gap-2 px-5 pb-4 text-xs text-slate-500"><span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" /> Sidekick is checking its charts…</div>}
         </div>
 
-        {/* Prompt Composer */}
-        <form
-          onSubmit={handleSendPrompt}
-          className="p-4 bg-slate-50 dark:bg-[#111A29] border-t border-slate-200 dark:border-[#1C293B] flex flex-col sm:flex-row gap-3 items-stretch sm:items-end"
-        >
-          <textarea
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-            rows={2}
-            placeholder="Describe a strategy idea or rule to structure..."
-            className={textareaBase}
-          />
-          <button type="submit" disabled={loading || !prompt.trim()} className={`${btnPrimary} h-10`}>
-            <Send className="w-4 h-4" />
-            <span>Send</span>
-          </button>
+        {messages.length <= 1 && <div className="border-t border-slate-200 bg-white px-3 py-3 dark:border-[#1c293b] dark:bg-[#111a29]">
+          <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold text-slate-500"><MessageCircle className="h-3.5 w-3.5" /> TRY ASKING</div>
+          <div className="flex flex-wrap gap-2">
+            {QUICK_QUESTIONS.map((question) => <button key={question} type="button" disabled={loading} onClick={() => void sendQuestion(question)} className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 transition hover:border-emerald-400 hover:text-emerald-700 disabled:opacity-50 dark:border-slate-700 dark:bg-[#151f30] dark:text-slate-200">{question}</button>)}
+          </div>
+        </div>}
+
+        <form onSubmit={handleSendPrompt} className="flex items-end gap-2 border-t border-slate-200 bg-white p-3 dark:border-[#1c293b] dark:bg-[#111a29] sm:gap-3 sm:p-4">
+          <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={2} maxLength={4000} placeholder="Ask anything about trading… e.g. Why is gold volatile around CPI?" className={textareaBase + ' min-h-[48px] resize-y'} />
+          <button type="submit" disabled={loading || !prompt.trim()} className={btnPrimary + ' h-10 shrink-0'}><Send className="h-4 w-4" /><span className="hidden sm:inline">Ask</span></button>
         </form>
+        <div className="border-t border-slate-100 px-4 py-2 text-[10px] text-slate-500 dark:border-[#1c293b] dark:text-slate-400">Educational analysis only. Live market data is not guaranteed in chat. The assistant cannot place trades or override ALGONEX risk controls.</div>
       </Card>
     </div>
   );
