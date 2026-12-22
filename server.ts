@@ -266,6 +266,12 @@ app.post('/api/ai/chat', async (req, res) => {
   const body = req.body || {};
   const displayName = typeof body.displayName === 'string' ? body.displayName.trim().replace(/[^\p{L}\p{N} .'-]/gu, '').slice(0, 60) : '';
   const requestedLanguage = ['English', 'Urdu', 'Hindi', 'Arabic'].includes(body.language) ? body.language : 'English';
+  const languageDirective: Record<string, string> = {
+    English: 'Write all prose in clear English.',
+    Urdu: 'Write all prose in natural Urdu using Urdu script (اردو رسم الخط), not Roman Urdu. Do not write English sentences.',
+    Hindi: 'Write all prose in natural Hindi using Devanagari script (देवनागरी), not Roman Hindi. Do not write English sentences.',
+    Arabic: 'اكتب جميع الإجابات بلغة عربية فصحى واضحة وطبيعية. لا تكتب جُملاً باللغة الإنجليزية.'
+  };
   const rawMessages = Array.isArray(body.messages) ? body.messages.slice(-8) : [];
   const messages = rawMessages
     .filter((item: any) => item && (item.role === 'user' || item.role === 'assistant') && typeof item.text === 'string')
@@ -334,7 +340,7 @@ app.post('/api/ai/chat', async (req, res) => {
 
   const systemInstruction = [
     'You are the ALGONEX Gemini Trading Assistant: a precise, institutional-style market analyst and trading educator.',
-    'RESPONSE LANGUAGE: Reply entirely in ' + requestedLanguage + '. Use natural, fluent, professional language and appropriate financial/trading terminology. Keep instrument symbols, standard indicator names, and market abbreviations recognizable. Do not switch languages unless the user explicitly asks you to.',
+    'MANDATORY RESPONSE LANGUAGE: ' + requestedLanguage + '. ' + languageDirective[requestedLanguage] + ' All explanations, headings, conclusions, and risk notes must follow this language. Preserve only standard market symbols, ticker codes, and commonly used indicator abbreviations where needed. Never default to English because earlier chat messages were in English.',
     'Answer the actual question clearly and conversationally. Use the supplied market context when relevant; explain what is known, unknown, and why.',
     'Your permitted subject is trading and directly related topics only: financial markets, forex, stocks, crypto, commodities, trading tools, charts, strategies, broker connectivity, market news, risk management and trading education.',
     'If the user asks about anything unrelated to trading, do not answer that request. Reply politely and briefly: Sorry, ' + (displayName || 'there') + ', I’m really sorry, but I can only help with trading and market-related questions. Please ask me something about trading.',
@@ -359,7 +365,7 @@ app.post('/api/ai/chat', async (req, res) => {
       model: process.env.GEMINI_MODEL || 'gemini-3.8-flash',
       contents: [
         ...messages.slice(0, -1),
-        { role: 'user', parts: [{ text: 'MANDATORY RESPONSE LANGUAGE: ' + requestedLanguage + '. Write the complete answer in ' + requestedLanguage + ' only, including headings and the trade conclusion. Do not answer in English unless the selected language is English.\n\nCURRENT ALGONEX MARKET CONTEXT:\n' + marketContext + '\n\nUSER QUESTION:\n' + latestQuestion }, ...(chartImage ? [{ inlineData: chartImage }] : [])] }
+        { role: 'user', parts: [{ text: 'MANDATORY RESPONSE LANGUAGE: ' + requestedLanguage + '. ' + languageDirective[requestedLanguage] + ' Answer the user's latest question in this selected language, regardless of the language used in previous messages.\n\nCURRENT ALGONEX MARKET CONTEXT:\n' + marketContext + '\n\nUSER QUESTION:\n' + latestQuestion }, ...(chartImage ? [{ inlineData: chartImage }] : [])] }
       ],
       config: { systemInstruction, temperature: 0.2 }
     });
