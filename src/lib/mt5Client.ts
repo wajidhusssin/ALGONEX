@@ -171,6 +171,30 @@ export interface MT5UiSnapshot {
   audit: MT5AuditEntry[];
 }
 
+export interface AccessSession {
+  sessionId: string;
+  userId: string;
+  displayName: string;
+  role: 'OWNER' | 'TRADER';
+  ipAddress: string;
+  userAgent: string;
+  createdAtUtc: string;
+  lastSeenAtUtc: string;
+  expiresAtUtc: string;
+}
+export interface AccessIpRule {
+  ipAddress: string;
+  reason: string;
+  createdAtUtc: string;
+  createdBy: string;
+}
+export interface AccessSecuritySnapshot {
+  sessions: AccessSession[];
+  blockedIps: AccessIpRule[];
+  trustedIps: AccessIpRule[];
+  trustedIpEnforcement: boolean;
+}
+
 export interface PairingCodeResult {
   pairingId: string;
   pairingCode: string;
@@ -233,6 +257,42 @@ class MT5Client {
       throw new Error(body?.error || `Gateway request failed (HTTP ${res.status})`);
     }
     return body as T;
+  }
+
+  async getAccessSecurity(): Promise<AccessSecuritySnapshot> {
+    return this.request<AccessSecuritySnapshot>('/api/mt5/security/access', { method: 'GET' }, 'OWNER');
+  }
+
+  async blockAccessIp(ipAddress: string, reason: string) {
+    return this.request<{ ipAddress: string; revokedSessions: number }>('/api/mt5/security/ip/block', { method: 'POST', body: JSON.stringify({ ipAddress, reason }) }, 'OWNER');
+  }
+
+  async unblockAccessIp(ipAddress: string) {
+    return this.request('/api/mt5/security/ip/unblock', { method: 'POST', body: JSON.stringify({ ipAddress }) }, 'OWNER');
+  }
+
+  async addTrustedAccessIp(ipAddress: string, reason: string) {
+    return this.request('/api/mt5/security/ip/trusted/add', { method: 'POST', body: JSON.stringify({ ipAddress, reason }) }, 'OWNER');
+  }
+
+  async removeTrustedAccessIp(ipAddress: string) {
+    return this.request('/api/mt5/security/ip/trusted/remove', { method: 'POST', body: JSON.stringify({ ipAddress }) }, 'OWNER');
+  }
+
+  async setTrustedIpPolicy(enabled: boolean) {
+    return this.request('/api/mt5/security/ip/trusted-policy', { method: 'POST', body: JSON.stringify({ enabled }) }, 'OWNER');
+  }
+
+  async revokeAccessSession(sessionId: string) {
+    return this.request('/api/mt5/security/sessions/' + encodeURIComponent(sessionId) + '/revoke', { method: 'POST', body: '{}' }, 'OWNER');
+  }
+
+  async revokeSessionsByIp(ipAddress: string) {
+    return this.request('/api/mt5/security/sessions/revoke-ip', { method: 'POST', body: JSON.stringify({ ipAddress }) }, 'OWNER');
+  }
+
+  async revokeAllAccessSessions() {
+    return this.request('/api/mt5/security/sessions/revoke-all', { method: 'POST', body: '{}' }, 'OWNER');
   }
 
   async getSnapshot(role: 'TRADER' | 'OWNER' = 'TRADER'): Promise<MT5UiSnapshot> {
