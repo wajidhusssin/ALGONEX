@@ -2,9 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useTrading } from '../context/TradingContext';
 import { mt5Client } from '../lib/mt5Client';
 import { askGeminiTradingAssistant, needsLiveMarketContext } from '../lib/geminiTradingChat';
-import { X, Send, MessageCircle, Minimize2, ChartNoAxesCombined } from 'lucide-react';
+import { X, Send, MessageCircle, Minimize2 } from 'lucide-react';
 
-type ChatMessage = { role: 'user' | 'assistant'; text: string; sources?: { title: string; url: string }[] };
+type ChatMessage = { role: 'user' | 'assistant'; text: string; imageDataUrl?: string; sources?: { title: string; url: string }[] };
 
 export const ConversationalAiWidget: React.FC = () => {
   const { marketPrices, mt5Snapshot, environment, realUnlocked } = useTrading();
@@ -45,22 +45,23 @@ export const ConversationalAiWidget: React.FC = () => {
     }
   };
 
-  const sendQuestion = async (question: string, includeChart = false) => {
+  const sendQuestion = async (question: string, imageDataUrl?: string) => {
     const cleanQuestion = question.trim();
     if (!cleanQuestion || busy) return;
-    const next = [...messages, { role: 'user' as const, text: cleanQuestion }];
+    const next = [...messages, { role: 'user' as const, text: cleanQuestion, ...(imageDataUrl ? { imageDataUrl } : {}) }];
     setMessages(next);
     setDraft('');
     setBusy(true);
     setError('');
     try {
-      const chartSnapshot = includeChart || needsLiveMarketContext(cleanQuestion) ? await loadSelectedChartSnapshot() : undefined;
+      const chartSnapshot = needsLiveMarketContext(cleanQuestion) ? await loadSelectedChartSnapshot() : undefined;
       const answer = await askGeminiTradingAssistant(
         next,
         marketPrices.slice(0, 30).map(({ symbol, bid, ask, spread, timestamp }) => ({ symbol, bid, ask, spread, timestamp })),
         chartSnapshot,
         setAiStatus,
-        visitorName
+        visitorName,
+        imageDataUrl
       );
       setMessages(current => [...current, { role: 'assistant', text: answer }]);
     } catch (err) {
@@ -70,6 +71,17 @@ export const ConversationalAiWidget: React.FC = () => {
       setAiStatus('');
     }
   };
+
+  useEffect(() => {
+    const handleSharedChart = (event: Event) => {
+      const detail = (event as CustomEvent<{ imageDataUrl?: string; symbol?: string; timeframe?: string }>).detail;
+      if (!detail?.imageDataUrl || !profileReady || busy) return;
+      void sendQuestion(`Please analyze this posted ${detail.symbol || 'market'} chart image (${detail.timeframe || 'timeframe unknown'}). Describe visible price action, trend, structure, support/resistance and possible scenarios. Distinguish visual observations from verified live data.`, detail.imageDataUrl);
+      setOpen(true);
+    };
+    window.addEventListener('algonex:share-chart', handleSharedChart);
+    return () => window.removeEventListener('algonex:share-chart', handleSharedChart);
+  }, [profileReady, busy, messages, marketPrices, visitorName]);
 
   const send = (event: React.FormEvent) => {
     event.preventDefault();
@@ -100,6 +112,7 @@ export const ConversationalAiWidget: React.FC = () => {
             {messages.map((message, index) => (
               <div key={index} className={message.role === 'user' ? 'flex justify-end' : 'flex justify-start'}>
                 <div className={message.role === 'user' ? 'max-w-[88%] rounded-2xl rounded-tr-sm bg-[#0b3156] px-3 py-2.5 text-sm leading-relaxed text-white' : 'max-w-[92%] rounded-2xl rounded-tl-sm border border-slate-200 bg-white px-3 py-2.5 text-sm leading-relaxed text-slate-800 dark:border-[#26364b] dark:bg-[#152238] dark:text-slate-100'}>
+                  {message.imageDataUrl && <img src={message.imageDataUrl} alt="Posted market chart" className="mb-2 max-h-48 w-full rounded-lg border border-slate-200 object-contain dark:border-slate-700" />}
                   <p className="whitespace-pre-wrap">{message.text}</p>
                   {message.sources && message.sources.length > 0 && <div className="mt-2 border-t border-slate-200 pt-2 text-[11px] dark:border-slate-700"><div className="mb-1 font-semibold opacity-70">Research sources</div>{message.sources.map(source => <a key={source.url} href={source.url} target="_blank" rel="noreferrer" className="mb-1 block break-all text-sky-700 underline dark:text-sky-300">{source.title}</a>)}</div>}
                 </div>
@@ -109,7 +122,6 @@ export const ConversationalAiWidget: React.FC = () => {
             {error && <div className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-950/30 dark:text-rose-300">{error}</div>}
           </div>
           <form onSubmit={send} className="flex flex-wrap items-end gap-2 border-t border-slate-200 bg-white p-3 dark:border-[#26364b] dark:bg-[#101c2d]">
-            <button type="button" onClick={() => void sendQuestion('Please analyze my selected chart. Assess market structure, trend, momentum, key support and resistance, volatility, and possible scenarios. State clearly if verified MT5 candle data is unavailable.', true)} disabled={busy} title="Share selected chart for Gemini analysis" aria-label="Share chart for analysis" className="flex h-10 shrink-0 items-center gap-1 rounded-lg border border-emerald-200 px-2 text-[11px] font-semibold text-emerald-700 disabled:opacity-40 dark:border-emerald-900 dark:text-emerald-300"><ChartNoAxesCombined className="h-4 w-4" /><span>Chart</span></button>
             <textarea value={draft} onChange={event => setDraft(event.target.value)} rows={2} maxLength={4000} placeholder="Ask anything about trading…" className="min-h-[42px] min-w-0 flex-1 resize-none rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-[#30445f] dark:bg-[#152238] dark:text-white" />
             <button type="submit" disabled={!draft.trim() || busy} aria-label="Send message" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"><Send className="h-4 w-4" /></button>
           </form>
