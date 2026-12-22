@@ -141,7 +141,7 @@ export const BacktestingView: React.FC = () => {
               </div>
             </div>
 
-            <button type="submit" disabled={loading} className={`${btnPrimary} w-full h-10`}>
+            <button type="submit" disabled={loading || strategies.length === 0} className={`${btnPrimary} w-full h-10`}>
               {loading ? (
                 <RefreshCw className="w-4 h-4 animate-spin" />
               ) : (
@@ -151,7 +151,9 @@ export const BacktestingView: React.FC = () => {
             </button>
 
             <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-              Simulated results are labeled for strategy testing only and do not guarantee live fills or future performance.
+              {strategies.length === 0
+                ? 'Create a strategy before running a backtest. No sample strategies are preloaded.'
+                : 'Backtest output is simulated from historical data and is not a live broker execution record.'}
             </p>
           </form>
         </Card>
