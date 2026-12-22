@@ -41,7 +41,7 @@ const LiveNewsMarquee: React.FC = () => {
         const payload = await response.json() as DashboardNewsResponse;
         if (!active) return;
         const valid = (Array.isArray(payload.items) ? payload.items : [])
-          .filter((item) => item && item.title && /^https?:\\/\\//i.test(item.link || ''))
+          .filter((item) => item && item.title && /^https?:\/\//i.test(item.link || ''))
           .slice(0, 20);
         setItems(valid);
         setFeedState(valid.length ? 'live' : 'offline');
