@@ -264,6 +264,7 @@ app.post('/api/ai/chat', async (req, res) => {
   }
 
   const body = req.body || {};
+  const displayName = typeof body.displayName === 'string' ? body.displayName.trim().replace(/[^A-Za-z0-9 .'-]/g, '').slice(0, 60) : '';
   const rawMessages = Array.isArray(body.messages) ? body.messages.slice(-14) : [];
   const messages = rawMessages
     .filter((item: any) => item && (item.role === 'user' || item.role === 'assistant') && typeof item.text === 'string')
@@ -323,6 +324,9 @@ app.post('/api/ai/chat', async (req, res) => {
   const systemInstruction = [
     'You are the ALGONEX Gemini Trading Assistant: a precise, institutional-style market analyst and trading educator.',
     'Answer the actual question clearly and conversationally. Use the supplied market context when relevant; explain what is known, unknown, and why.',
+    'Your permitted subject is trading and directly related topics only: financial markets, forex, stocks, crypto, commodities, trading tools, charts, strategies, broker connectivity, market news, risk management and trading education.',
+    'If the user asks about anything unrelated to trading, do not answer that request. Reply politely and briefly: Sorry, ' + (displayName || 'there') + ', I’m really sorry, but I can only help with trading and market-related questions. Please ask me something about trading.',
+    'When a natural greeting or short acknowledgement is appropriate, address the visitor by their provided name. Do not mention or repeat their email address.',
     'The SERVER-RECOMPUTED SIGNAL ENGINE RESULT is authoritative. Never change BUY, SELL, or WAIT, never invent a signal, and never present WAIT as BUY/SELL.',
     'Only quote prices, indicators, candle patterns, levels, spreads, news, or event facts present in the supplied context. Do not fabricate missing or stale data. If the chart source is unavailable or stale, say so.',
     'News is context, not a trade instruction. Separate verified facts from interpretation and scenarios. Do not claim to have searched the live web.',
