@@ -76,71 +76,6 @@ const emptyAccount = (env: TradingEnvironment): AccountInfo => ({
   environment: env
 });
 
-const referenceMarketCatalog: MarketPrice[] = [
-  { symbol: 'EURUSD', name: 'Euro vs US Dollar', category: 'Forex', bid: 1.08452, ask: 1.08465, spread: 1.3, high24h: 1.08920, low24h: 1.08150, change24h: 0.0, timestamp: '' },
-  { symbol: 'GBPUSD', name: 'British Pound vs US Dollar', category: 'Forex', bid: 1.27120, ask: 1.27138, spread: 1.8, high24h: 1.27650, low24h: 1.26800, change24h: 0.0, timestamp: '' },
-  { symbol: 'XAUUSD', name: 'Gold vs US Dollar', category: 'Metals', bid: 2654.80, ask: 2655.20, spread: 4.0, high24h: 2668.50, low24h: 2640.10, change24h: 0.0, timestamp: '' },
-  { symbol: 'BTCUSD', name: 'Bitcoin vs US Dollar', category: 'Crypto', bid: 95420.0, ask: 95460.0, spread: 40.0, high24h: 96800.0, low24h: 94100.0, change24h: 0.0, timestamp: '' },
-  { symbol: 'US30', name: 'Wall Street 30 Index', category: 'Indices', bid: 43620.5, ask: 43624.5, spread: 4.0, high24h: 43850.0, low24h: 43400.0, change24h: 0.0, timestamp: '' }
-];
-
-const initialStrategies: Strategy[] = [
-  {
-    id: 'strat-1',
-    name: 'EMA Crossover & RSI Trend Momentum',
-    description: 'Enters BUY when 20 EMA crosses above 50 EMA and RSI is above 50 on M15 timeframe.',
-    instrument: 'EURUSD',
-    timeframe: 'M15',
-    state: 'Draft',
-    rules: {
-      entry: [
-        { indicator: 'EMA 20', condition: 'crosses_above', compareTo: 'EMA 50' },
-        { indicator: 'RSI 14', condition: 'greater_than', value: 50 }
-      ],
-      exit: [
-        { indicator: 'Stop Loss', value: 30 },
-        { indicator: 'Take Profit', value: 60 }
-      ],
-      riskPercent: 1.0
-    },
-    performance: {
-      netProfit: 0,
-      winRate: 0,
-      totalTrades: 0,
-      profitFactor: 0,
-      maxDrawdown: 0
-    },
-    createdAt: new Date(Date.now() - 86400000 * 14).toISOString()
-  },
-  {
-    id: 'strat-2',
-    name: 'Gold Breakout & Liquidity Sweep',
-    description: 'Trades London session breakouts on XAUUSD using support and resistance confirmation.',
-    instrument: 'XAUUSD',
-    timeframe: 'H1',
-    state: 'Draft',
-    rules: {
-      entry: [
-        { indicator: 'Resistance Level', condition: 'breakout', value: 2660 },
-        { indicator: 'ATR 14', condition: 'less_than', value: 15 }
-      ],
-      exit: [
-        { indicator: 'Stop Loss', value: 45 },
-        { indicator: 'Take Profit', value: 90 }
-      ],
-      riskPercent: 0.8
-    },
-    performance: {
-      netProfit: 0,
-      winRate: 0,
-      totalTrades: 0,
-      profitFactor: 0,
-      maxDrawdown: 0
-    },
-    createdAt: new Date(Date.now() - 86400000 * 3).toISOString()
-  }
-];
-
 export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     const saved = localStorage.getItem('cabnexa_theme');
@@ -173,8 +108,8 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const [account, setAccount] = useState<AccountInfo>(emptyAccount('DEMO'));
   const [brokerConnections, setBrokerConnections] = useState<BrokerConnection[]>([]);
-  const [marketPrices, setMarketPrices] = useState<MarketPrice[]>(referenceMarketCatalog);
-  const [strategies, setStrategies] = useState<Strategy[]>(initialStrategies);
+  const [marketPrices, setMarketPrices] = useState<MarketPrice[]>([]);
+  const [strategies, setStrategies] = useState<Strategy[]>([]);
   const [positions, setPositions] = useState<Position[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [tradeHistory, setTradeHistory] = useState<TradeRecord[]>([]);
@@ -188,27 +123,8 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     emergencyStop: false
   });
 
-  const [notifications, setNotifications] = useState<NotificationItem[]>([
-    {
-      id: 'notif-boot',
-      title: 'MT5 Gateway Ready',
-      message: 'No MT5 terminal connected yet. Pair CABNEXA_Connector.mq5 from Broker Connections.',
-      type: 'info',
-      timestamp: new Date().toISOString(),
-      read: false
-    }
-  ]);
-
-  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([
-    {
-      id: 'aud-boot',
-      action: 'GATEWAY_READY',
-      user: 'system',
-      details: 'CABNEXA Proprietary MT5 Gateway initialized. Awaiting authenticated terminal connection.',
-      environment: 'DEMO',
-      timestamp: new Date().toISOString()
-    }
-  ]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
 
   const applySnapshot = useCallback((snap: MT5UiSnapshot) => {
     setMt5Snapshot(snap);
@@ -293,29 +209,32 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }))
     );
 
-    // Overlay genuine MT5 ticks onto market catalog (never fabricate live prices)
-    if (snap.symbols.length > 0) {
-      setMarketPrices((prev) => {
-        const bySym = new Map(prev.map((m) => [m.symbol.toUpperCase(), m]));
-        for (const s of snap.symbols) {
-          const existing = bySym.get(s.symbol.toUpperCase());
-          const spreadPips = s.point > 0 ? Number(((s.ask - s.bid) / (s.digits === 5 || s.digits === 3 ? s.point * 10 : s.point)).toFixed(1)) : s.spread;
-          bySym.set(s.symbol.toUpperCase(), {
-            symbol: s.symbol,
-            name: existing?.name || `${s.symbol} (MT5)`,
-            category: existing?.category || 'Forex',
-            bid: s.bid,
-            ask: s.ask,
-            spread: spreadPips,
-            high24h: Math.max(existing?.high24h || s.ask, s.ask),
-            low24h: existing ? Math.min(existing.low24h, s.bid) : s.bid,
-            change24h: existing?.change24h || 0,
-            timestamp: s.tickTimeUtc || s.updatedAtUtc
-          });
-        }
-        return Array.from(bySym.values());
-      });
-    }
+    // Only show symbols and quotes received in the authenticated MT5 snapshot.
+    setMarketPrices(
+      snap.symbols.map((s) => {
+        const symbol = s.symbol.toUpperCase();
+        const category: MarketPrice['category'] =
+          /XAU|XAG|GOLD|SILVER|PLATINUM|PALLADIUM/.test(symbol) ? 'Metals' :
+          /BTC|ETH|USDT|LTC|XRP/.test(symbol) ? 'Crypto' :
+          /US30|NAS100|SPX500|GER40|UK100|JP225/.test(symbol) ? 'Indices' :
+          'Forex';
+        const spreadPips = s.point > 0
+          ? Number(((s.ask - s.bid) / (s.digits === 5 || s.digits === 3 ? s.point * 10 : s.point)).toFixed(1))
+          : s.spread;
+        return {
+          symbol: s.symbol,
+          name: s.symbol,
+          category,
+          bid: s.bid,
+          ask: s.ask,
+          spread: spreadPips,
+          high24h: s.ask,
+          low24h: s.bid,
+          change24h: 0,
+          timestamp: s.tickTimeUtc || s.updatedAtUtc
+        };
+      })
+    );
 
     // Mirror server audit logs
     if (snap.audit.length > 0) {
