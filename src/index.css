@@ -108,3 +108,23 @@
 .dark ::-webkit-scrollbar-thumb:hover {
   background: #3B4F6B;
 }
+
+
+/* CABNEXA signature workspace canvas: quiet, premium light surfaces. */
+.app-main-background {
+  background-color: #f7f9fc;
+  background-image:
+    radial-gradient(ellipse at 4% 0%, rgba(16, 185, 129, 0.075), transparent 34rem),
+    radial-gradient(ellipse at 96% 8%, rgba(59, 130, 246, 0.055), transparent 32rem),
+    linear-gradient(rgba(148, 163, 184, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.035) 1px, transparent 1px);
+  background-size: auto, auto, 32px 32px, 32px 32px;
+  background-attachment: local;
+}
+
+.dark .app-main-background {
+  background-color: #0b1220;
+  background-image:
+    radial-gradient(ellipse at 4% 0%, rgba(16, 185, 129, 0.075), transparent 34rem),
+    radial-gradient(ellipse at 96% 8%, rgba(59, 130, 246, 0.045), transparent 32rem);
+}
