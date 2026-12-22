@@ -58,7 +58,8 @@ export async function askGeminiTradingAssistant(
   onStatus?: (message: string) => void,
   displayName?: string,
   chartImageDataUrl?: string,
-  language: 'English' | 'Urdu' | 'Hindi' | 'Arabic' = 'English'
+  language: 'English' | 'Urdu' | 'Hindi' | 'Arabic' = 'English',
+  onChunk?: (chunk: string) => void
 ): Promise<string> {
   const latestQuestion = messages[messages.length - 1]?.text || '';
   const needsMarket = needsLiveMarketContext(latestQuestion);
@@ -84,14 +85,36 @@ export async function askGeminiTradingAssistant(
       calendarStale: feeds.calendarStale
     })
   });
-  const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
+    const payload = await response.json().catch(() => ({}));
     const error = new Error(payload?.error || 'Gemini assistant request failed.');
     (error as any).code = payload?.code;
     throw error;
   }
-  if (typeof payload?.answer !== 'string' || !payload.answer.trim()) {
-    throw new Error('Gemini returned an empty response. Please try again.');
+  if (!response.body) throw new Error('Streaming response is unavailable in this browser.');
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let answer = '';
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const events = buffer.split('\\n\\n');
+    buffer = events.pop() || '';
+    for (const event of events) {
+      const dataLine = event.split('\\n').find(line => line.startsWith('data: '));
+      if (!dataLine) continue;
+      const data = dataLine.slice(6);
+      if (data === '[DONE]') continue;
+      const payload = JSON.parse(data);
+      if (payload.error) throw new Error(payload.error);
+      if (typeof payload.text === 'string' && payload.text) {
+        answer += payload.text;
+        onChunk?.(payload.text);
+      }
+    }
   }
-  return payload.answer.trim();
+  if (!answer.trim()) throw new Error('Gemini returned an empty response. Please try again.');
+  return answer.trim();
 }
