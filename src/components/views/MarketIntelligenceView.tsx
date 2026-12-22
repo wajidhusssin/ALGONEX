@@ -50,6 +50,8 @@ const MarketIntelligenceContent: React.FC = () => {
         title: item.title, source: item.source, publishedAt: item.publishedAt, summary: item.summary, link: item.link
       })) : [];
       const events: SignalCalendarEvent[] = Array.isArray(calendarPayload?.events) ? calendarPayload.events : [];
+      const calendarUpdatedAt = Date.parse(String(calendarPayload?.updatedAt || ''));
+      const calendarFresh = Boolean(calendarPayload && calendarPayload.stale !== true && Number.isFinite(calendarUpdatedAt) && Date.now() - calendarUpdatedAt <= 15 * 60_000);
 
       try {
         const role = userRole === 'owner' ? 'OWNER' : 'TRADER';
@@ -60,7 +62,7 @@ const MarketIntelligenceContent: React.FC = () => {
         if (!account || !terminal) {
           setSignal(buildMarketSignal({
             symbol: baseSymbol, timeframe, candles: [], source: 'UNAVAILABLE', updatedAtUtc: null,
-            news, events
+            news, events, calendarFresh
           }));
           setSignalError(`Connect an authenticated ${mode} MT5 terminal to analyse ${baseSymbol}.`);
         } else {
@@ -68,13 +70,13 @@ const MarketIntelligenceContent: React.FC = () => {
           const matched = candidates.find(item => item.symbol.toUpperCase() === baseSymbol)
             || candidates.find(item => item.symbol.toUpperCase().replace(/[^A-Z0-9]/g, '').startsWith(baseSymbol));
           if (!matched) {
-            setSignal(buildMarketSignal({ symbol: baseSymbol, timeframe, candles: [], source: 'UNAVAILABLE', updatedAtUtc: null, news, events }));
+            setSignal(buildMarketSignal({ symbol: baseSymbol, timeframe, candles: [], source: 'UNAVAILABLE', updatedAtUtc: null, news, events, calendarFresh }));
             setSignalError(`${baseSymbol} is not available in the connected MT5 account's Market Watch. Add the symbol in MT5 and sync again.`);
           } else {
             const market = await mt5Client.getMarketData(account.accountId, matched.symbol, timeframe, role);
             const nextSignal = buildMarketSignal({
               symbol: matched.symbol, timeframe, candles: market.candles,
-              source: market.source, updatedAtUtc: market.updatedAtUtc, news, events
+              source: market.source, updatedAtUtc: market.updatedAtUtc, news, events, calendarFresh
             });
             setSignal(nextSignal);
             if (market.source !== 'MT5_AUTHENTICATED') setSignalError('MT5 has not supplied authenticated candle history for this symbol and timeframe.');
