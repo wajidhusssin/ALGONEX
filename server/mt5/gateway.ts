@@ -247,7 +247,7 @@ export class MT5GatewayService {
     const forwarded = req.headers['x-forwarded-for'];
     const isRenderProxy = Boolean(process.env.RENDER || process.env.RENDER_SERVICE_ID);
     if (isRenderProxy && typeof forwarded === 'string' && forwarded.trim()) {
-      return normalizeClientIp(forwarded.split(',')[0].trim());
+      return normalizeClientIp(forwarded.split(',').pop()?.trim());
     }
     return normalizeClientIp(req.socket.remoteAddress);
   }
