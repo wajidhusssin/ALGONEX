@@ -87,27 +87,87 @@ const readNewsFeed = (xml: string, source: string) => {
   }).filter((item) => item.title && /^https?:\/\//i.test(item.link));
 };
 
+// Cache calendar responses in-process to avoid repeatedly hitting the upstream feed.
+// A successful response is fresh for 10 minutes and may be served stale for up to 24 hours.
+type CalendarPayload = { events: any[]; updatedAt: string; source: string };
+let calendarCache: { payload: CalendarPayload; fetchedAt: number } | null = null;
+let calendarFetchInFlight: Promise<CalendarPayload> | null = null;
+let calendarRetryAfter = 0;
+
 app.get('/api/market-intelligence/calendar', async (_req, res) => {
-  res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=120');
-  try {
-    const response = await fetch('https://nfs.faireconomy.media/ff_calendar_thisweek.json', {
-      headers: { 'User-Agent': 'ALGONEX Economic Calendar', Accept: 'application/json' },
-      signal: AbortSignal.timeout(10000)
+  const now = Date.now();
+  const freshForMs = 10 * 60 * 1000;
+  const staleForMs = 24 * 60 * 60 * 1000;
+  res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+
+  const sendCached = (stale: boolean) => {
+    if (!calendarCache) return false;
+    res.setHeader('X-Calendar-Cache', stale ? 'stale' : 'fresh');
+    return res.json({
+      ...calendarCache.payload,
+      stale,
+      ...(stale ? { warning: 'Showing the last available calendar data because the provider is temporarily rate-limiting requests.' } : {})
     });
-    if (!response.ok) throw new Error('Calendar provider returned HTTP ' + response.status);
-    const payload: any = await response.json();
-    if (!Array.isArray(payload)) throw new Error('Calendar provider returned an unexpected format');
-    const events = payload.slice(0, 500).map((item: any) => ({
-      title: String(item.title || item.event || 'Economic release').slice(0, 180),
-      country: String(item.country || item.currency || '').slice(0, 12).toUpperCase(),
-      date: item.date || item.datetime || null,
-      impact: ['High', 'Medium', 'Low', 'Holiday'].includes(item.impact) ? item.impact : 'Low',
-      actual: item.actual ?? '', forecast: item.forecast ?? '', previous: item.previous ?? '',
-      url: typeof item.url === 'string' && /^https:\/\//i.test(item.url) ? item.url : ''
-    })).filter((item: any) => item.title && item.date && item.country);
-    res.json({ events, updatedAt: new Date().toISOString(), source: 'Forex Factory calendar feed' });
+  };
+
+  if (calendarCache && now - calendarCache.fetchedAt < freshForMs) {
+    return sendCached(false);
+  }
+
+  if (now < calendarRetryAfter) {
+    if (calendarCache && now - calendarCache.fetchedAt < staleForMs) return sendCached(true);
+    const retryAfterSeconds = Math.max(1, Math.ceil((calendarRetryAfter - now) / 1000));
+    res.setHeader('Retry-After', String(retryAfterSeconds));
+    return res.status(503).json({
+      events: [], updatedAt: new Date().toISOString(),
+      error: 'The calendar provider is temporarily rate-limiting requests. Please try again shortly.',
+      retryAfterSeconds
+    });
+  }
+
+  try {
+    if (!calendarFetchInFlight) {
+      calendarFetchInFlight = (async () => {
+        const response = await fetch('https://nfs.faireconomy.media/ff_calendar_thisweek.json', {
+          headers: { 'User-Agent': 'ALGONEX Economic Calendar', Accept: 'application/json' },
+          signal: AbortSignal.timeout(10000)
+        });
+        if (!response.ok) {
+          const retryHeader = Number(response.headers.get('retry-after'));
+          if (response.status === 429) {
+            calendarRetryAfter = Date.now() + (Number.isFinite(retryHeader) && retryHeader > 0 ? retryHeader * 1000 : 5 * 60 * 1000);
+          }
+          throw new Error('Calendar provider returned HTTP ' + response.status);
+        }
+        const payload: any = await response.json();
+        if (!Array.isArray(payload)) throw new Error('Calendar provider returned an unexpected format');
+        const events = payload.slice(0, 500).map((item: any) => ({
+          title: String(item.title || item.event || 'Economic release').slice(0, 180),
+          country: String(item.country || item.currency || '').slice(0, 12).toUpperCase(),
+          date: item.date || item.datetime || null,
+          impact: ['High', 'Medium', 'Low', 'Holiday'].includes(item.impact) ? item.impact : 'Low',
+          actual: item.actual ?? '', forecast: item.forecast ?? '', previous: item.previous ?? '',
+          url: typeof item.url === 'string' && /^https:\/\//i.test(item.url) ? item.url : ''
+        })).filter((item: any) => item.title && item.date && item.country);
+        const result: CalendarPayload = { events, updatedAt: new Date().toISOString(), source: 'Forex Factory calendar feed' };
+        calendarCache = { payload: result, fetchedAt: Date.now() };
+        calendarRetryAfter = 0;
+        return result;
+      })();
+    }
+    const result = await calendarFetchInFlight;
+    res.setHeader('X-Calendar-Cache', 'miss');
+    return res.json(result);
   } catch (error) {
-    res.status(503).json({ events: [], updatedAt: new Date().toISOString(), error: error instanceof Error ? error.message : 'Calendar feed unavailable' });
+    if (calendarCache && Date.now() - calendarCache.fetchedAt < staleForMs) return sendCached(true);
+    const message = error instanceof Error ? error.message : 'Calendar feed unavailable';
+    res.status(503).json({
+      events: [], updatedAt: new Date().toISOString(),
+      error: message,
+      ...(calendarRetryAfter > Date.now() ? { retryAfterSeconds: Math.ceil((calendarRetryAfter - Date.now()) / 1000) } : {})
+    });
+  } finally {
+    calendarFetchInFlight = null;
   }
 });
 
