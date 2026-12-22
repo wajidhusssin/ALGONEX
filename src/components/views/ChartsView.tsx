@@ -188,8 +188,20 @@ export const ChartsView: React.FC = () => {
     setReplayLoading(true);
     setReplayError('');
     try {
-      const response = await fetch('/api/market-data/history?' + params.toString(), { cache: 'no-store' });
-      const result = await response.json();
+      const response = await fetch('/api/market-data/history?' + params.toString(), {
+        cache: 'no-store',
+        headers: { Accept: 'application/json' }
+      });
+      const responseText = await response.text();
+      let result: any;
+      try {
+        result = JSON.parse(responseText);
+      } catch {
+        const isHtml = /<!doctype html|<html[\\s>]/i.test(responseText.slice(0, 500));
+        throw new Error(isHtml
+          ? 'The live server is returning the app page instead of the historical-data API. Render is still running an older deployment. Deploy the latest GitHub main commit (51fd511) and try Refresh candles again.'
+          : 'The historical-data service returned an invalid response. Please try Refresh candles again.');
+      }
       if (!response.ok) throw new Error(result.error || 'Historical market data is unavailable.');
       if (!Array.isArray(result.candles) || !result.candles.length) {
         setReplayCandles([]);
