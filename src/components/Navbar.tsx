@@ -110,7 +110,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
   };
 
   return (
-    <header className="h-16 bg-[#101d32] border-b border-[#26384f] px-4 lg:px-8 flex items-center justify-between gap-4 sticky top-0 z-30 shrink-0 shadow-sm">
+    <header className="h-16 bg-[#071a33] border-b border-[#193657] px-4 lg:px-8 flex items-center justify-between gap-4 sticky top-0 z-30 shrink-0 shadow-sm">
       {/* Left: Mobile menu + Breadcrumb */}
       <div className="flex items-center gap-3 min-w-0">
         <button
@@ -136,7 +136,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
       {/* Right: Connection · Environment · Emergency Stop · Notifications · Theme · Profile */}
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
         {/* Regional timezone selector and synchronized live clock */}
-        <div className="hidden sm:flex items-center gap-2 pr-2 border-r border-[#34465d] text-slate-100 whitespace-nowrap">
+        <div className="hidden sm:flex items-center gap-2 pr-2 border-r border-[#294767] text-slate-100 whitespace-nowrap">
           <select aria-label="Select regional timezone" value={clockRegion}
             onChange={(event) => {
               const zone = event.target.value;
@@ -144,7 +144,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
               window.localStorage.setItem('algonex-session-region', zone);
               window.dispatchEvent(new CustomEvent('algonex-region-change', { detail: zone }));
             }}
-            className="max-w-[132px] bg-[#17263a] border border-[#344b66] rounded-md px-1.5 py-1 text-[10px] text-slate-200 outline-none focus:border-sky-400">
+            className="max-w-[132px] bg-[#0d2747] border border-[#315477] rounded-md px-1.5 py-1 text-[10px] text-slate-200 outline-none focus:border-sky-400">
             <option value="Asia/Dubai">Dubai · GST</option>
             <option value="Europe/London">London · UK</option>
             <option value="America/New_York">New York · ET</option>
