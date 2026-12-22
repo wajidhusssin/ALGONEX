@@ -27,6 +27,7 @@ import { MarketIntelligenceView } from './components/views/MarketIntelligenceVie
 import { EconomicCalendarView } from './components/views/EconomicCalendarView';
 import { SettingsView } from './components/views/SettingsView';
 import { OwnerConsoleView } from './components/views/OwnerConsoleView';
+import { ConversationalAiWidget } from './components/ConversationalAiWidget';
 
 const MainContent: React.FC = () => {
   const { activeTab } = useTrading();
@@ -89,6 +90,7 @@ const MainContent: React.FC = () => {
           </div>
         </main>
       </div>
+      <ConversationalAiWidget />
     </div>
   );
 };
