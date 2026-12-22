@@ -61,8 +61,18 @@ app.get('/api/health', (_req, res) => {
 });
 
 // Mount Proprietary MT5 Gateway + Universal Multi-Broker Gateway routes
-app.use('/api/mt5', createMT5Router(mt5Gateway));
-app.use('/api/universal', createUniversalRouter(adapterManager, mt5Gateway, mt4Gateway));
+const enforceGatewayIpAccess: express.RequestHandler = (req, res, next) => {
+  try {
+    mt5Gateway.assertAccessIp(req.ip || req.socket.remoteAddress);
+    next();
+  } catch (error) {
+    const status = typeof (error as any)?.status === 'number' ? (error as any).status : 403;
+    const code = typeof (error as any)?.code === 'string' ? (error as any).code : 'IP_ACCESS_DENIED';
+    res.status(status).json({ error: error instanceof Error ? error.message : 'IP access denied.', code });
+  }
+};
+app.use('/api/mt5', enforceGatewayIpAccess, createMT5Router(mt5Gateway));
+app.use('/api/universal', enforceGatewayIpAccess, createUniversalRouter(adapterManager, mt5Gateway, mt4Gateway));
 
 
 const decodeXml = (value: string) => value
