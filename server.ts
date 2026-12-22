@@ -354,7 +354,7 @@ app.post('/api/ai/chat', async (req, res) => {
       status: Number.isFinite(status) ? status : undefined,
       providerCode: rawCode.slice(0, 80),
       errorName: String(error?.name || 'Error').slice(0, 80),
-      message: message.replace(/(key|token|authorization)\\s*[:=]\\s*[^\\s,;]+/ig, '$1=[redacted]').slice(0, 500)
+      message: message.replace(/(key|token|authorization)\s*[:=]\s*[^\s,;]+/ig, '$1=[redacted]').slice(0, 500)
     };
     console.error('Gemini chat request failed:', diagnostic);
     if (status === 429 || rawCode.includes('RESOURCE_EXHAUSTED') || /rate.?limit|quota exceeded/i.test(message)) {
