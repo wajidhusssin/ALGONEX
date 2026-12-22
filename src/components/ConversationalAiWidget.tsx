@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTrading } from '../context/TradingContext';\nimport { mt5Client } from '../lib/mt5Client';
+import { generateLocalTradingReply } from '../lib/localTradingAi';
 import { X, Send, MessageCircle, Minimize2 } from 'lucide-react';
 
 type ChatMessage = { role: 'user' | 'assistant'; text: string; sources?: { title: string; url: string }[] };
@@ -9,7 +10,7 @@ export const ConversationalAiWidget: React.FC = () => {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
-  const [provider, setProvider] = useState<'gemini' | 'openai'>('openai');
+  const [aiStatus, setAiStatus] = useState('');
   const [error, setError] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([
     { role: 'assistant', text: "Hi! I'm your ALGONEX Trading Sidekick 🤖 Ask me about markets, forex, crypto, charts, strategies or risk. What are we exploring?" }
@@ -52,18 +53,18 @@ export const ConversationalAiWidget: React.FC = () => {
     setError('');
     try {
       const chartSnapshot = await loadSelectedChartSnapshot();
-      const response = await fetch('/api/ai/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: next.slice(-16), provider, chartSnapshot, marketSnapshot: marketPrices.slice(0, 30).map(({ symbol, bid, ask, spread, timestamp }) => ({ symbol, bid, ask, spread, timestamp })) })
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'The assistant is temporarily unavailable.');
-      setMessages(current => [...current, { role: 'assistant', text: String(data.answer || 'I could not generate a reply. Please try again.'), sources: Array.isArray(data.sources) ? data.sources.filter((source: any) => source && /^https?:\/\//i.test(String(source.url || ''))).slice(0, 8) : [] }]);
+      const answer = await generateLocalTradingReply(
+        next,
+        marketPrices.slice(0, 30).map(({ symbol, bid, ask, spread, timestamp }) => ({ symbol, bid, ask, spread, timestamp })),
+        chartSnapshot,
+        setAiStatus
+      );
+      setMessages(current => [...current, { role: 'assistant', text: answer }]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not reach the assistant.');
     } finally {
       setBusy(false);
+      setAiStatus('');
     }
   };
 
@@ -75,13 +76,7 @@ export const ConversationalAiWidget: React.FC = () => {
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500 text-xl">🤖</span>
             <div className="min-w-0 flex-1">
               <div className="text-sm font-bold">ALGONEX AI Assistant</div>
-              <div className="text-[11px] text-sky-100">{provider === 'openai' ? 'ChatGPT live web research' : 'Gemini AI analysis'} · MT5 quotes when connected</div>
-              <label className="mt-1 flex items-center gap-2 text-[10px] text-sky-100">AI provider
-                <select value={provider} onChange={event => setProvider(event.target.value as 'gemini' | 'openai')} disabled={busy} className="rounded-md border border-white/20 bg-[#123d65] px-2 py-1 text-[11px] text-white outline-none">
-                  <option value="openai">ChatGPT</option>
-                  <option value="gemini">Gemini</option>
-                </select>
-              </label>
+              <div className="text-[11px] text-sky-100">Free on-device AI · no API key or usage charges</div>
             </div>
             <button type="button" onClick={() => setOpen(false)} aria-label="Close assistant" className="rounded-lg p-2 text-white/80 hover:bg-white/10 hover:text-white"><Minimize2 className="h-4 w-4" /></button>
           </header>
@@ -94,7 +89,7 @@ export const ConversationalAiWidget: React.FC = () => {
                 </div>
               </div>
             ))}
-            {busy && <div className="text-xs text-slate-500 dark:text-slate-400">🤖 Checking the trading brain…</div>}
+            {busy && <div className="text-xs text-slate-500 dark:text-slate-400">{aiStatus || '🤖 Analysing locally…'}</div>}
             {error && <div className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-950/30 dark:text-rose-300">{error}</div>}
           </div>
           <form onSubmit={send} className="flex items-end gap-2 border-t border-slate-200 bg-white p-3 dark:border-[#26364b] dark:bg-[#101c2d]">
