@@ -287,6 +287,7 @@ app.post('/api/ai/chat', async (req, res) => {
     return res.status(400).json({ error: 'Send a trading question to start the conversation.' });
   }
   const provider = req.body?.provider === 'openai' ? 'openai' : 'gemini';
+  const analysisRequestedAt = new Date().toISOString();
   const rawSnapshot = Array.isArray(req.body?.marketSnapshot) ? req.body.marketSnapshot.slice(0, 30) : [];
   const marketSnapshot = rawSnapshot.map((quote: any) => ({
     symbol: String(quote?.symbol || '').slice(0, 24),
@@ -296,9 +297,9 @@ app.post('/api/ai/chat', async (req, res) => {
     timestamp: typeof quote?.timestamp === 'string' ? quote.timestamp.slice(0, 40) : ''
   })).filter((quote: any) => quote.symbol && quote.bid !== null && quote.ask !== null && quote.bid > 0 && quote.ask > 0);
   const quoteContext = marketSnapshot.length
-    ? 'VERIFIED BROKER QUOTES from the connected ALGONEX MT5 stream:\\n' + marketSnapshot.map((q: any) => `${q.symbol}: bid ${q.bid}, ask ${q.ask}, spread ${q.spread ?? 'not supplied'}, quote timestamp ${q.timestamp || 'unknown'}`).join('\\n')
+    ? 'VERIFIED BROKER QUOTES from the connected ALGONEX MT5 stream:\n' + marketSnapshot.map((q: any) => `${q.symbol}: bid ${q.bid}, ask ${q.ask}, spread ${q.spread ?? 'not supplied'}, quote timestamp ${q.timestamp || 'unknown'}`).join('\n')
     : 'NO VERIFIED LIVE BROKER QUOTES were supplied. Do not invent a current price or claim to have inspected a live chart.';
-  const conversation = messages.map((message: any) => (message.role === 'assistant' ? 'Assistant' : 'Trader') + ': ' + message.text).join('\\n\\n');
+  const conversation = messages.map((message: any) => (message.role === 'assistant' ? 'Assistant' : 'Trader') + ': ' + message.text).join('\n\n');
   const systemInstructions = `You are ALGONEX Institutional Market Intelligence, a rigorous multi-asset research analyst. Be concise, evidence-led, decisive about what is known, and explicit about uncertainty.
 
 You cover forex, rates, central banks, macroeconomics, indices, commodities, crypto, market structure, technical analysis, volatility, liquidity, risk and trading psychology.
@@ -328,13 +329,13 @@ For current-market questions:
         body: JSON.stringify({
           model: 'gpt-6.3-astra',
           instructions: systemInstructions,
-          input: quoteContext + '\\n\\nConversation:\\n' + conversation,
+          input: 'Analysis request time (UTC): ' + analysisRequestedAt + '\n\n' + quoteContext + '\n\nConversation:\n' + conversation,
           reasoning: { effort: 'high' },
           tools: [{ type: 'web_search', search_context_size: 'high' }],
           max_tool_calls: 3,
           max_output_tokens: 1800
         }),
-        signal: AbortSignal.timeout(45000)
+        signal: AbortSignal.timeout(90000)
       });
       const payload: any = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -344,9 +345,21 @@ For current-market questions:
         if (response.status === 401) return res.status(502).json({ error: 'ChatGPT authentication failed. Check the OPENAI_API_KEY stored on the server.' });
         return res.status(502).json({ error: 'ChatGPT is temporarily unavailable. Please try again shortly.' });
       }
-      const answer = String(payload?.output_text || (payload?.output || []).flatMap((item: any) => item?.content || []).filter((item: any) => item?.type === 'output_text').map((item: any) => item.text || '').join('\n') || '').trim();
+      const outputItems = Array.isArray(payload?.output) ? payload.output : [];
+      const answer = String(payload?.output_text || outputItems.flatMap((item: any) => item?.content || []).filter((item: any) => item?.type === 'output_text').map((item: any) => item.text || '').join('\n') || '').trim();
+      const sourceMap = new Map<string, { title: string; url: string }>();
+      for (const item of outputItems) {
+        for (const content of item?.content || []) {
+          for (const annotation of content?.annotations || []) {
+            if (annotation?.type === 'url_citation' && /^https?:\/\//i.test(String(annotation.url || ''))) {
+              sourceMap.set(annotation.url, { title: String(annotation.title || annotation.url).slice(0, 180), url: annotation.url });
+            }
+          }
+        }
+      }
+      const sources = [...sourceMap.values()].slice(0, 8);
       if (!answer) return res.status(502).json({ error: 'ChatGPT returned an empty response. Please try again.' });
-      return res.json({ answer, provider: 'openai' });
+      return res.json({ answer, sources, provider: 'openai', researchedAt: analysisRequestedAt });
     } catch (error: any) {
       console.error('OpenAI chat request failed:', error?.name === 'TimeoutError' ? 'timeout' : 'network_error');
       return res.status(502).json({ error: 'Could not reach ChatGPT right now. Please try again shortly.' });
