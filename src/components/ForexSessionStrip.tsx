@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { Activity } from 'lucide-react';
-import { Card } from './ui';
 
 type Session = { name: string; zone: string; openHour: number; closeHour: number };
 const SESSIONS: Session[] = [
@@ -59,18 +58,18 @@ export const ForexSessionStrip: React.FC = () => {
   const rows = SESSIONS.map((session) => ({ session, ...sessionState(session, now) }));
   const active = rows.filter((row) => row.isOpen);
   const next = rows.filter((row) => !row.isOpen).sort((a, b) => a.nextOpen - b.nextOpen)[0];
-  return <Card padding="md">
+  return <section className="overflow-hidden rounded-xl border border-slate-200 bg-gradient-to-br from-white via-slate-50 to-emerald-50/70 p-4 shadow-sm dark:border-slate-700/80 dark:bg-gradient-to-br dark:from-[#111d2e] dark:via-[#142238] dark:to-[#10312f] dark:shadow-black/20">
     <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-      <div className="flex items-center gap-2"><Activity className="w-4 h-4 text-emerald-600"/><h2 className="text-sm font-semibold text-slate-900 dark:text-white">Forex session times</h2></div>
+      <div className="flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300"><Activity className="h-4 w-4"/></span><h2 className="text-sm font-semibold text-slate-900 dark:text-white">Forex session times</h2></div>
       <span className="text-xs font-mono text-slate-500 dark:text-slate-400">Dubai time {dubaiTime(now.getTime())} GST</span>
     </div>
     <div className="grid grid-cols-2 xl:grid-cols-4 gap-2">
-      {rows.map((row) => <div key={row.session.name} className="rounded-lg border border-slate-200 dark:border-[#29364A] px-3 py-2">
-        <div className="flex items-center justify-between gap-1"><span className="text-xs font-semibold text-slate-900 dark:text-white">{row.session.name}</span><span className={row.isOpen ? 'text-[9px] font-bold text-emerald-600 dark:text-emerald-400' : 'text-[9px] font-semibold text-slate-400'}>{row.isOpen ? '● OPEN' : 'CLOSED'}</span></div>
+      {rows.map((row) => <div key={row.session.name} className="rounded-lg border border-slate-200/90 bg-white/85 px-3 py-3 shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition-colors hover:border-emerald-300 dark:border-slate-600/70 dark:bg-slate-900/45 dark:hover:border-emerald-700">
+        <div className="flex items-center justify-between gap-1"><span className="text-xs font-semibold tracking-wide text-slate-900 dark:text-slate-100">{row.session.name}</span><span className={row.isOpen ? 'rounded-full bg-emerald-100 px-2 py-0.5 text-[9px] font-bold text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300' : 'rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-semibold text-slate-500 dark:bg-slate-700/60 dark:text-slate-300'}>{row.isOpen ? '● OPEN' : 'CLOSED'}</span></div>
         <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{dubaiTime(row.open)} – {dubaiTime(row.close)}</div>
         {!row.isOpen && <div className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">Opens in {countdown(row.nextOpen - now.getTime())}</div>}
       </div>)}
     </div>
     <p className="mt-2 text-[10px] text-slate-500 dark:text-slate-400">{active.length ? 'Active now: ' + active.map((r) => r.session.name).join(' + ') : 'All main sessions closed'}{next ? ' · Next: ' + next.session.name + ' in ' + countdown(next.nextOpen - now.getTime()) : ''}. Indicative market-centre hours; broker hours may differ.</p>
-  </Card>;
+  </section>;
 };
