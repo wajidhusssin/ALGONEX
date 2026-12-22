@@ -48,7 +48,7 @@ const traderGroups: NavGroup[] = [
   ]},
   { label: 'Trading', items: [
     { id: 'live_trading', label: 'Live Trading', icon: TrendingUp },
-    { id: 'charts', label: 'Charts', icon: LineChart },
+    { id: 'charts', label: 'Charts Analysis', icon: LineChart },
     { id: 'open_positions', label: 'Open Positions', icon: Activity },
     { id: 'orders', label: 'Orders', icon: ListOrdered },
     { id: 'strategy_builder', label: 'Strategy Builder', icon: Cpu },
