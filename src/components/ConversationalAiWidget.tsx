@@ -129,11 +129,11 @@ export const ConversationalAiWidget: React.FC = () => {
       context.drawImage(img, 0, 0, canvas.width, canvas.height);
       let quality = 0.82;
       let dataUrl = canvas.toDataURL('image/jpeg', quality);
-      while (dataUrl.length > 1_900_000 && quality > 0.45) {
+      while (dataUrl.length > 1_450_000 && quality > 0.45) {
         quality -= 0.08;
         dataUrl = canvas.toDataURL('image/jpeg', quality);
       }
-      if (dataUrl.length > 1_900_000) throw new Error('Image is too large. Please choose a smaller picture.');
+      if (dataUrl.length > 1_450_000) throw new Error('Image is too large. Please choose a smaller picture.');
       setImageAttachment(dataUrl);
     } catch (error) {
       setImageError(error instanceof Error ? error.message : 'Unable to load this image.');
