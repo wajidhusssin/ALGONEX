@@ -173,8 +173,8 @@ export const AiAssistantView: React.FC = () => {
         <div className="flex items-center gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm"><span className="text-2xl" aria-hidden="true">🤖</span></div>
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-bold text-slate-900 dark:text-white">ALGONEX Trading Sidekick</span><span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">AI CHAT</span></div>
-            <p className="text-xs text-slate-600 dark:text-slate-300">Free on-device AI · no API key or usage charges. Uses authenticated MT5 quotes and candles when connected. No guaranteed predictions or trade execution.</p>
+            <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-bold text-slate-900 dark:text-white">ALGONEX Trading Sidekick</span><span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">FREE LOCAL AI</span></div>
+            <p className="text-xs text-slate-600 dark:text-slate-300">Free Local AI · runs on this device. Uses authenticated MT5 quotes and candles when connected. No guaranteed predictions or trade execution.</p>
           </div>
           <Sparkles className="hidden h-5 w-5 text-emerald-600 sm:block" />
         </div>
