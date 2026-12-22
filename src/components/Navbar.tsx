@@ -39,7 +39,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
     realUnlocked,
     unlockRealEnvironment,
     brokerConnections,
-    mt5FeedLive,
     riskSettings,
     toggleEmergencyStop,
     notifications,
@@ -211,15 +210,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
           <span className="text-[10px] text-slate-400">{clockRegion === 'Asia/Dubai' ? 'GST' : (new Intl.DateTimeFormat('en', { timeZone: clockRegion, timeZoneName: 'short' }).formatToParts(clockNow).find((part) => part.type === 'timeZoneName')?.value || clockRegion)}</span>
           </div>
         </div>
-        {/* Subtle unboxed connection state */}
-        <div className="hidden xl:flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 pr-2 border-r border-slate-200 dark:border-[#1C293B] whitespace-nowrap">
-          <span>{mt5FeedLive ? 'Market Feed: Live (MT5)' : 'Market Feed: Offline'}</span>
-          <span aria-hidden="true">·</span>
-          <span className={connected ? 'text-emerald-600 dark:text-emerald-400 font-medium' : 'text-slate-500 dark:text-slate-400 font-medium'}>
-            {connected ? 'MT5 Connected' : 'No Terminal'}
-          </span>
-        </div>
-
         {/* Environment Switcher */}
         <div className="hidden sm:flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-[#111A29] border border-slate-200 dark:border-[#1C293B]">
           <button
