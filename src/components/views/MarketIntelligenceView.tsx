@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Activity, Newspaper, RefreshCw, ExternalLink, WifiOff } from 'lucide-react';
 import { Card, PageHeader } from '../ui';
+import { LiveNewsMarquee } from '../LiveNewsMarquee';
 
 type NewsItem = { title: string; link: string; source: string; publishedAt: string; summary: string };
 type NewsResponse = { items: NewsItem[]; sources: string[]; updatedAt: string; warning?: string; feedStatus?: { name: string; status: string; message?: string }[] };
@@ -102,6 +103,7 @@ const MarketIntelligenceContent: React.FC = () => {
   useEffect(() => { void load(); }, []);
   return <div className="space-y-6">
     <PageHeader title="Market Intelligence" description="Market-moving headlines and transparent analysis from free, primary-source feeds." actions={<button onClick={() => void load()} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-[#29364A] px-3 py-2 text-sm">{loading ? <RefreshCw className="w-4 h-4 animate-spin"/> : <RefreshCw className="w-4 h-4"/>} Refresh</button>} />
+    <LiveNewsMarquee />
     <ForexSessionsPanel />
     <Card padding="lg">
       <div className="flex items-center gap-2 mb-2"><Activity className="w-5 h-5 text-emerald-600"/><h2 className="font-semibold">Market analysis & signal status</h2></div>
