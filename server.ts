@@ -261,6 +261,8 @@ app.get('/api/market-data/history', async (req, res) => {
   if (!symbol || !yahooInterval) return res.status(400).json({ error: 'A supported chart symbol and timeframe are required.' });
 
   const cryptoMatch = symbol.match(/^BINANCE:([A-Z0-9]+)$/);
+  const requestedDays = 183;
+  const providerMaxDays = interval === '1' ? 7 : ['5','15','30','60','240'].includes(interval) ? 60 : 183;
   try {
     let candles: any[] = [];
     let source = '';
@@ -283,8 +285,6 @@ app.get('/api/market-data/history', async (req, res) => {
       const period2 = Math.floor(Date.now() / 1000);
       // Yahoo limits intraday lookback: 1m is about 7 days; other intraday intervals are about 60 days.
       // Request only the provider-supported range instead of sending a 183-day intraday query (HTTP 422).
-      const requestedDays = 183;
-      const providerMaxDays = interval === '1' ? 7 : ['5','15','30','60','240'].includes(interval) ? 60 : 183;
       const period1 = period2 - Math.min(requestedDays, providerMaxDays) * 24 * 60 * 60;
       const url = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(ticker) + '?period1=' + period1 + '&period2=' + period2 + '&interval=' + yahooInterval + '&events=history';
       const response = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 ALGONEX Market Chart', Accept: 'application/json' }, signal: AbortSignal.timeout(12000) });
