@@ -8,6 +8,47 @@ export type GeminiChartSnapshot = {
   candles?: { timeUtc: string; open: number; high: number; low: number; close: number; volume?: number }[];
 };
 
+type CachedFeeds = { at: number; news: any[]; events: any[]; calendarUpdatedAt: string; calendarStale: boolean };
+let feedCache: CachedFeeds | null = null;
+let feedRequest: Promise<CachedFeeds> | null = null;
+
+export function needsLiveMarketContext(question: string): boolean {
+  return /\\b(price|quote|chart|technical|signal|buy|sell|eur|usd|gbp|jpy|aud|cad|chf|nzd|xau|gold|silver|btc|bitcoin|eth|crypto|forex|market|news|today|now|trend|support|resistance|spread|volatility|cpi|fomc|nfp|interest rate|economic calendar)\\b/i.test(question);
+}
+
+async function getCachedFeeds(): Promise<CachedFeeds> {
+  if (feedCache && Date.now() - feedCache.at < 120_000) return feedCache;
+  if (!feedRequest) {
+    feedRequest = (async () => {
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 1800);
+      try {
+        const [newsResponse, calendarResponse] = await Promise.all([
+          fetch('/api/market-intelligence/news', { cache: 'no-store', signal: controller.signal }).catch(() => null),
+          fetch('/api/market-intelligence/calendar', { cache: 'no-store', signal: controller.signal }).catch(() => null)
+        ]);
+        const [newsData, calendarData] = await Promise.all([
+          newsResponse?.ok ? newsResponse.json().catch(() => null) : Promise.resolve(null),
+          calendarResponse?.ok ? calendarResponse.json().catch(() => null) : Promise.resolve(null)
+        ]);
+        const result: CachedFeeds = {
+          at: Date.now(),
+          news: Array.isArray(newsData?.items) ? newsData.items.slice(0, 5) : [],
+          events: Array.isArray(calendarData?.events) ? calendarData.events.slice(0, 8) : [],
+          calendarUpdatedAt: calendarData?.updatedAt || '',
+          calendarStale: calendarData?.stale === true
+        };
+        feedCache = result;
+        return result;
+      } finally {
+        window.clearTimeout(timeout);
+        feedRequest = null;
+      }
+    })();
+  }
+  return feedRequest;
+}
+
 export async function askGeminiTradingAssistant(
   messages: GeminiChatMessage[],
   marketSnapshot: GeminiQuote[] = [],
@@ -15,32 +56,26 @@ export async function askGeminiTradingAssistant(
   onStatus?: (message: string) => void,
   displayName?: string
 ): Promise<string> {
-  onStatus?.('Checking current market headlines and calendar…');
-  const [newsResponse, calendarResponse] = await Promise.all([
-    fetch('/api/market-intelligence/news', { cache: 'no-store' }).catch(() => null),
-    fetch('/api/market-intelligence/calendar', { cache: 'no-store' }).catch(() => null)
-  ]);
-  const [newsData, calendarData] = await Promise.all([
-    newsResponse?.ok ? newsResponse.json().catch(() => null) : Promise.resolve(null),
-    calendarResponse?.ok ? calendarResponse.json().catch(() => null) : Promise.resolve(null)
-  ]);
-
-  onStatus?.('Gemini is analysing your question and available market data…');
+  const latestQuestion = messages[messages.length - 1]?.text || '';
+  const needsMarket = needsLiveMarketContext(latestQuestion);
+  onStatus?.(needsMarket ? 'Checking recent market context…' : 'Gemini is preparing a concise answer…');
+  const feeds = needsMarket ? await getCachedFeeds() : { news: [], events: [], calendarUpdatedAt: '', calendarStale: true };
+  onStatus?.('Gemini is answering…');
   const response = await fetch('/api/ai/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      messages: messages.slice(-14),
+      messages: messages.slice(-8),
       displayName: (displayName || '').slice(0, 60),
       marketSnapshot: marketSnapshot.slice(0, 30),
       chartSnapshot: chartSnapshot ? {
         ...chartSnapshot,
-        candles: (chartSnapshot.candles || []).slice(-120)
+        candles: (chartSnapshot.candles || []).slice(-60)
       } : undefined,
-      news: Array.isArray(newsData?.items) ? newsData.items.slice(0, 12) : [],
-      events: Array.isArray(calendarData?.events) ? calendarData.events.slice(0, 20) : [],
-      calendarUpdatedAt: calendarData?.updatedAt || '',
-      calendarStale: calendarData?.stale === true
+      news: feeds.news,
+      events: feeds.events,
+      calendarUpdatedAt: feeds.calendarUpdatedAt,
+      calendarStale: feeds.calendarStale
     })
   });
   const payload = await response.json().catch(() => ({}));
