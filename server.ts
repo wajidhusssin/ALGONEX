@@ -7,6 +7,7 @@ import { MT5GatewayService } from './server/mt5/gateway.ts';
 import { createMT5Router } from './server/mt5/routes.ts';
 import { createDefaultAdapterManager } from './server/universal/adapterManager.ts';
 import { createUniversalRouter } from './server/universal/routes.ts';
+import { buildMarketSignal } from './src/lib/marketSignalEngine.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -50,7 +51,7 @@ app.get('/api/health', (_req, res) => {
     status: 'ok',
     timestamp: new Date().toISOString(),
     aiEnabled: true,
-    aiProviders: { local: true, chatgpt: false, gemini: false },
+    aiProviders: { local: false, chatgpt: false, gemini: Boolean(ai) },
     universalGateway: {
       protocolVersion: '1.0.0',
       registeredAdapters: adapterManager.listDescriptors().map((a) => a.adapterId),
@@ -253,13 +254,105 @@ app.get('/api/market-intelligence/news', async (_req, res) => {
   });
 });
 
-// The conversational assistant runs entirely in the user's browser with an open-source model.
-// This endpoint is intentionally disabled so no Gemini or paid API is used for chat.
-app.post('/api/ai/chat', (_req, res) => {
-  res.status(410).json({
-    error: 'The server-based AI chat has been disabled. Use the free on-device ALGONEX assistant.',
-    code: 'LOCAL_AI_ONLY'
+// Gemini-powered trading assistant. The API key remains server-side only.
+app.post('/api/ai/chat', async (req, res) => {
+  if (!ai) {
+    return res.status(503).json({
+      error: 'Gemini is not configured. Add GEMINI_API_KEY to the Render service environment and redeploy.',
+      code: 'GEMINI_NOT_CONFIGURED'
+    });
+  }
+
+  const body = req.body || {};
+  const rawMessages = Array.isArray(body.messages) ? body.messages.slice(-14) : [];
+  const messages = rawMessages
+    .filter((item: any) => item && (item.role === 'user' || item.role === 'assistant') && typeof item.text === 'string')
+    .map((item: any) => ({ role: item.role === 'assistant' ? 'model' : 'user', parts: [{ text: item.text.slice(0, 4000) }] }));
+  const latestQuestion = [...rawMessages].reverse().find((item: any) => item?.role === 'user' && typeof item.text === 'string')?.text?.trim();
+  if (!latestQuestion) return res.status(400).json({ error: 'A user question is required.', code: 'EMPTY_QUESTION' });
+
+  const quoteSnapshot = Array.isArray(body.marketSnapshot) ? body.marketSnapshot.slice(0, 30).map((q: any) => ({
+    symbol: String(q?.symbol || '').slice(0, 24),
+    bid: Number.isFinite(Number(q?.bid)) ? Number(q.bid) : null,
+    ask: Number.isFinite(Number(q?.ask)) ? Number(q.ask) : null,
+    spread: Number.isFinite(Number(q?.spread)) ? Number(q.spread) : null,
+    timestamp: typeof q?.timestamp === 'string' ? q.timestamp.slice(0, 40) : null
+  })) : [];
+
+  const rawChart = body.chartSnapshot && typeof body.chartSnapshot === 'object' ? body.chartSnapshot : {};
+  const chartSymbol = String(rawChart.symbol || 'selected instrument').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 24);
+  const chartTimeframe = String(rawChart.timeframe || 'M15').slice(0, 8);
+  const chartSource = rawChart.source === 'MT5_AUTHENTICATED' ? 'MT5_AUTHENTICATED' : 'UNAVAILABLE';
+  const chartUpdatedAt = typeof rawChart.updatedAtUtc === 'string' ? rawChart.updatedAtUtc.slice(0, 40) : null;
+  const candles = Array.isArray(rawChart.candles) ? rawChart.candles.slice(-120).map((c: any) => ({
+    timeUtc: String(c?.timeUtc || '').slice(0, 40),
+    open: Number(c?.open), high: Number(c?.high), low: Number(c?.low), close: Number(c?.close),
+    volume: Number.isFinite(Number(c?.volume)) ? Number(c.volume) : 0
+  })).filter((c: any) => c.timeUtc && [c.open, c.high, c.low, c.close].every(Number.isFinite)) : [];
+
+  const news = Array.isArray(body.news) ? body.news.slice(0, 12).map((n: any) => ({
+    title: String(n?.title || '').slice(0, 240), source: String(n?.source || '').slice(0, 80),
+    publishedAt: typeof n?.publishedAt === 'string' ? n.publishedAt.slice(0, 40) : undefined,
+    summary: String(n?.summary || '').slice(0, 500), link: ''
+  })) : [];
+  const events = Array.isArray(body.events) ? body.events.slice(0, 20).map((e: any) => ({
+    title: String(e?.title || '').slice(0, 180), country: String(e?.country || '').slice(0, 12),
+    date: String(e?.date || '').slice(0, 40), impact: String(e?.impact || '').slice(0, 12),
+    actual: String(e?.actual || '').slice(0, 60), forecast: String(e?.forecast || '').slice(0, 60),
+    previous: String(e?.previous || '').slice(0, 60)
+  })) : [];
+  const calendarUpdatedAt = Date.parse(String(body.calendarUpdatedAt || ''));
+  const calendarFresh = body.calendarStale !== true && Number.isFinite(calendarUpdatedAt)
+    && Date.now() - calendarUpdatedAt >= -30_000 && Date.now() - calendarUpdatedAt <= 15 * 60_000;
+
+  const signal = buildMarketSignal({
+    symbol: chartSymbol, timeframe: chartTimeframe, candles: candles as any,
+    source: chartSource, updatedAtUtc: chartUpdatedAt, news, events, calendarFresh
   });
+
+  const marketContext = [
+    'SERVER TIME UTC: ' + new Date().toISOString(),
+    'BROKER QUOTE SNAPSHOT (may be empty; timestamps must be checked): ' + JSON.stringify(quoteSnapshot),
+    'CHART SNAPSHOT: ' + JSON.stringify({ symbol: chartSymbol, timeframe: chartTimeframe, source: chartSource, updatedAtUtc: chartUpdatedAt, candleCount: candles.length }),
+    'SERVER-RECOMPUTED SIGNAL ENGINE RESULT: ' + JSON.stringify(signal),
+    'LATEST PUBLIC NEWS HEADLINES: ' + JSON.stringify(news),
+    'ECONOMIC CALENDAR EVENTS: ' + JSON.stringify(events),
+    'CALENDAR FRESH: ' + String(calendarFresh)
+  ].join('\n');
+
+  const systemInstruction = [
+    'You are the ALGONEX Gemini Trading Assistant: a precise, institutional-style market analyst and trading educator.',
+    'Answer the actual question clearly and conversationally. Use the supplied market context when relevant; explain what is known, unknown, and why.',
+    'The SERVER-RECOMPUTED SIGNAL ENGINE RESULT is authoritative. Never change BUY, SELL, or WAIT, never invent a signal, and never present WAIT as BUY/SELL.',
+    'Only quote prices, indicators, candle patterns, levels, spreads, news, or event facts present in the supplied context. Do not fabricate missing or stale data. If the chart source is unavailable or stale, say so.',
+    'News is context, not a trade instruction. Separate verified facts from interpretation and scenarios. Do not claim to have searched the live web.',
+    'Do not promise outcomes or give certainty. Do not execute trades or recommend bypassing safeguards.',
+    'ALGONEX safety rules are immutable: REAL remains locked unless separately owner-authorized; never suggest bypassing REAL authorization, Emergency Stop, or the combined 2.0% open-risk ceiling. Do not calculate or authorize trades that violate these controls.',
+    'Never request broker passwords, API secrets, access tokens, or account credentials. Avoid repeating account identifiers.',
+    'For educational questions, give a useful explanation even when live market data is absent.',
+    'Keep the response concise but substantive, with headings or bullets when useful.'
+  ].join('\n');
+
+  try {
+    const response = await ai.models.generateContent({
+      model: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+      contents: [
+        ...messages.slice(0, -1),
+        { role: 'user', parts: [{ text: 'CURRENT ALGONEX MARKET CONTEXT:\n' + marketContext + '\n\nUSER QUESTION:\n' + latestQuestion }] }
+      ],
+      config: { systemInstruction, temperature: 0.25, maxOutputTokens: 1400 }
+    });
+    const answer = String(response.text || '').trim();
+    if (!answer) return res.status(502).json({ error: 'Gemini returned an empty response. Please try again.', code: 'EMPTY_GEMINI_RESPONSE' });
+    return res.json({ answer, provider: 'gemini', model: process.env.GEMINI_MODEL || 'gemini-2.5-flash' });
+  } catch (error: any) {
+    const status = Number(error?.status || error?.code);
+    const message = String(error?.message || '');
+    console.error('Gemini chat request failed:', { status: Number.isFinite(status) ? status : undefined, message: message.slice(0, 240) });
+    if (status === 429) return res.status(429).json({ error: 'Gemini rate limit reached. Wait briefly and try again.', code: 'GEMINI_RATE_LIMIT' });
+    if (status === 401 || status === 403) return res.status(502).json({ error: 'Gemini rejected the API key. Check GEMINI_API_KEY in Render.', code: 'GEMINI_AUTH_ERROR' });
+    return res.status(502).json({ error: 'Gemini could not complete the request. Please try again shortly.', code: 'GEMINI_REQUEST_FAILED' });
+  }
 });
 
 // AI Strategy Generation from Natural Language
