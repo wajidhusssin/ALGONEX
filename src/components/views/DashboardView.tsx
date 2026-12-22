@@ -50,7 +50,7 @@ const LiveNewsMarquee: React.FC = () => {
       }
     };
     void load();
-    const timer = window.setInterval(() => void load(), 180000);
+    const timer = window.setInterval(() => void load(), 120000);
     return () => { active = false; window.clearInterval(timer); };
   }, []);
 
@@ -67,7 +67,7 @@ const LiveNewsMarquee: React.FC = () => {
           <span className={feedState === 'live' ? 'h-2 w-2 rounded-full bg-emerald-500 animate-pulse' : 'h-2 w-2 rounded-full bg-slate-400'} />
           MARKET NEWS
         </span>
-        <span className="text-[10px] text-slate-500 dark:text-slate-400">{feedState === 'live' ? 'LIVE · official central-bank feeds · refreshes every 3 min' : feedState === 'loading' ? 'Connecting to official news feeds…' : 'Official news feed currently unavailable'}</span>
+        <span className="text-[10px] text-slate-500 dark:text-slate-400">{feedState === 'live' ? 'LIVE · official central-bank feeds · refreshes every 2 min' : feedState === 'loading' ? 'Connecting to official news feeds…' : 'Official news feed currently unavailable'}</span>
         <button type="button" onClick={() => setActiveTab('market_intelligence')} className="ml-auto text-xs font-semibold text-emerald-700 dark:text-emerald-400 whitespace-nowrap hover:underline">View all news →</button>
       </div>
       {classified.length ? (
@@ -118,7 +118,7 @@ export const DashboardView: React.FC = () => {
     `${account.currency} ${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto w-full space-y-5 lg:space-y-6">
       <PageHeader
         title="Overview"
         description="Verified account activity and platform status"
@@ -158,7 +158,7 @@ export const DashboardView: React.FC = () => {
         </button>
       </Card>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6 gap-3 lg:gap-4">
         <KpiCard label="Balance" value={accountReady ? money(account.balance) : '—'} subtext={accountReady ? `Verified ${account.currency} account balance` : 'Waiting for broker snapshot'} icon={<Wallet className="w-4 h-4" />} />
         <KpiCard label="Equity" value={accountReady ? money(account.equity) : '—'} subtext={accountReady ? 'Live broker account equity' : 'Unavailable while disconnected'} icon={<DollarSign className="w-4 h-4" />} />
         <KpiCard label="Free Margin" value={accountReady ? money(account.freeMargin) : '—'} subtext={accountReady ? `Used margin: ${money(account.margin)}` : 'Unavailable while disconnected'} icon={<ShieldCheck className="w-4 h-4" />} />
@@ -167,7 +167,7 @@ export const DashboardView: React.FC = () => {
         <KpiCard label="Strategies" value={`${activeStrategiesCount} running / ${strategies.length} saved`} subtext="Strategy status only; no simulated performance" icon={<Layers className="w-4 h-4" />} />
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 lg:gap-5">
         <Card padding="lg" className="xl:col-span-2">
           <div className="mb-4">
             <h2 className="text-base font-semibold text-slate-900 dark:text-white">Account history</h2>
