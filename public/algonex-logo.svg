@@ -1,17 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 160" fill="none">
-<defs>
- <linearGradient id="navy" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#173B70"/><stop offset="1" stop-color="#07152F"/></linearGradient>
- <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#FFF0B3"/><stop offset=".5" stop-color="#C99B39"/><stop offset="1" stop-color="#F7D77C"/></linearGradient>
- <linearGradient id="green" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#059669"/><stop offset="1" stop-color="#4ADE80"/></linearGradient>
-</defs>
-<g transform="translate(5 5)">
- <rect width="150" height="150" rx="34" fill="url(#navy)"/><rect x="1" y="1" width="148" height="148" rx="33" stroke="url(#gold)" stroke-width="2"/>
- <path d="M29 112V83h17v29M58 112V65h17v47M87 112V48h17v64" fill="#DCE8F7" fill-opacity=".94"/>
- <path d="m24 75 31-23 23 8 35-35" stroke="url(#green)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
- <path d="M94 25h19v19" stroke="#4ADE80" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
- <path d="M25 124h100" stroke="url(#gold)" stroke-opacity=".8" stroke-width="3" stroke-linecap="round"/>
-</g>
-<text x="178" y="83" font-family="Arial, Helvetica, sans-serif" font-size="68" font-weight="800" letter-spacing="-3" fill="url(#navy)">ALGONEX</text>
-<path d="M183 104h440" stroke="url(#gold)" stroke-width="3" stroke-linecap="round"/>
-<text x="185" y="139" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="700" letter-spacing="6" fill="#405776">ALGORITHMIC TRADING</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 176" fill="none">
+  <defs>
+    <linearGradient id="a" x1="20" y1="150" x2="145" y2="18" gradientUnits="userSpaceOnUse"><stop stop-color="#12366B"/><stop offset="1" stop-color="#2878D0"/></linearGradient>
+    <linearGradient id="rise" x1="48" y1="125" x2="132" y2="35" gradientUnits="userSpaceOnUse"><stop stop-color="#10B981"/><stop offset="1" stop-color="#34D399"/></linearGradient>
+  </defs>
+  <g transform="translate(8 8)">
+    <rect width="160" height="160" rx="38" fill="#F4F8FD"/>
+    <path d="M29 128 77 28c2-5 9-5 12 0l48 100h-27L83 60 55 128H29Z" fill="url(#a)"/>
+    <path d="m54 103 27-27 18 12 34-36" stroke="url(#rise)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M112 52h21v21" stroke="#10B981" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M68 128h48" stroke="#2878D0" stroke-width="8" stroke-linecap="round"/>
+  </g>
+  <text x="194" y="91" font-family="Arial, Helvetica, sans-serif" font-size="72" font-weight="800" letter-spacing="-3.5" fill="#102D57">ALGONEX</text>
+  <text x="199" y="132" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="700" letter-spacing="6.2" fill="#55708F">ALGORITHMIC TRADING</text>
+  <path d="M199 145h424" stroke="#D8E5F3" stroke-width="2" stroke-linecap="round"/>
 </svg>
