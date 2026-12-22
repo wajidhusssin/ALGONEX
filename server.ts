@@ -88,7 +88,7 @@ const readNewsFeed = (xml: string, source: string) => {
 };
 
 app.get('/api/market-intelligence/news', async (_req, res) => {
-  res.setHeader('Cache-Control', 'public, max-age=180, stale-while-revalidate=300');
+  res.setHeader('Cache-Control', 'public, max-age=120, stale-while-revalidate=60');
   const feeds = [
     { name: 'Federal Reserve', url: 'https://www.federalreserve.gov/feeds/press_all.xml' },
     { name: 'European Central Bank', url: 'https://www.ecb.europa.eu/rss/press.html' }
