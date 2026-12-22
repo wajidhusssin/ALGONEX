@@ -49,8 +49,8 @@ app.get('/api/health', (_req, res) => {
   res.json({
     status: 'ok',
     timestamp: new Date().toISOString(),
-    aiEnabled: !!ai || !!process.env.OPENAI_API_KEY,
-    aiProviders: { chatgpt: !!process.env.OPENAI_API_KEY, gemini: !!ai },
+    aiEnabled: true,
+    aiProviders: { local: true, chatgpt: false, gemini: false },
     universalGateway: {
       protocolVersion: '1.0.0',
       registeredAdapters: adapterManager.listDescriptors().map((a) => a.adapterId),
@@ -253,156 +253,13 @@ app.get('/api/market-intelligence/news', async (_req, res) => {
   });
 });
 
-// General-purpose trading chat assistant. Free-tier model only; no paid-model fallback.
-const aiChatRate = new Map<string, { minuteCount: number; minuteResetAt: number; dayCount: number; dayResetAt: number }>();
-app.post('/api/ai/chat', async (req, res) => {
-  const ip = String(req.ip || req.socket.remoteAddress || 'unknown').slice(0, 100);
-  const now = Date.now();
-  const rate = aiChatRate.get(ip);
-  const dayWindow = 24 * 60 * 60 * 1000;
-  if (rate && rate.dayResetAt > now && rate.dayCount >= 100) {
-    return res.status(429).json({ error: 'The free daily chat allowance for this connection has been reached. Please try again tomorrow.' });
-  }
-  if (rate && rate.minuteResetAt > now && rate.minuteCount >= 10) {
-    return res.status(429).json({ error: 'Please slow down. The free assistant allows up to 10 messages per minute from this connection.' });
-  }
-  if (!rate) {
-    aiChatRate.set(ip, { minuteCount: 1, minuteResetAt: now + 60_000, dayCount: 1, dayResetAt: now + dayWindow });
-  } else {
-    if (rate.minuteResetAt <= now) { rate.minuteCount = 1; rate.minuteResetAt = now + 60_000; }
-    else rate.minuteCount += 1;
-    if (rate.dayResetAt <= now) { rate.dayCount = 1; rate.dayResetAt = now + dayWindow; }
-    else rate.dayCount += 1;
-  }
-  if (aiChatRate.size > 5000) {
-    for (const [key, value] of aiChatRate) if (value.minuteResetAt <= now && value.dayResetAt <= now) aiChatRate.delete(key);
-  }
-
-  const rawMessages = Array.isArray(req.body?.messages) ? req.body.messages : [];
-  const messages = rawMessages.slice(-16).map((item: any) => ({
-    role: item?.role === 'assistant' ? 'assistant' : 'user',
-    text: typeof item?.text === 'string' ? item.text.trim().slice(0, 4000) : ''
-  })).filter((item: any) => item.text);
-  if (!messages.length || messages[messages.length - 1].role !== 'user') {
-    return res.status(400).json({ error: 'Send a trading question to start the conversation.' });
-  }
-  const provider = req.body?.provider === 'openai' ? 'openai' : 'gemini';
-  const analysisRequestedAt = new Date().toISOString();
-  const rawSnapshot = Array.isArray(req.body?.marketSnapshot) ? req.body.marketSnapshot.slice(0, 30) : [];
-  const marketSnapshot = rawSnapshot.map((quote: any) => ({
-    symbol: String(quote?.symbol || '').slice(0, 24),
-    bid: Number.isFinite(Number(quote?.bid)) ? Number(quote.bid) : null,
-    ask: Number.isFinite(Number(quote?.ask)) ? Number(quote.ask) : null,
-    spread: Number.isFinite(Number(quote?.spread)) ? Number(quote.spread) : null,
-    timestamp: typeof quote?.timestamp === 'string' ? quote.timestamp.slice(0, 40) : ''
-  })).filter((quote: any) => quote.symbol && quote.bid !== null && quote.ask !== null && quote.bid > 0 && quote.ask > 0);
-  const rawChart = req.body?.chartSnapshot && typeof req.body.chartSnapshot === 'object' ? req.body.chartSnapshot : null;
-  const chartSnapshot = rawChart ? {
-    symbol: String(rawChart.symbol || '').slice(0, 32),
-    timeframe: String(rawChart.timeframe || '').slice(0, 8),
-    source: rawChart.source === 'MT5_AUTHENTICATED' ? 'MT5_AUTHENTICATED' : 'UNAVAILABLE',
-    updatedAtUtc: typeof rawChart.updatedAtUtc === 'string' ? rawChart.updatedAtUtc.slice(0, 40) : '',
-    candles: (Array.isArray(rawChart.candles) ? rawChart.candles.slice(-120) : []).map((c: any) => ({
-      timeUtc: typeof c?.timeUtc === 'string' ? c.timeUtc.slice(0, 40) : '',
-      open: Number(c?.open), high: Number(c?.high), low: Number(c?.low), close: Number(c?.close),
-      volume: Number.isFinite(Number(c?.volume)) ? Number(c.volume) : 0
-    })).filter((c: any) => c.timeUtc && [c.open, c.high, c.low, c.close].every(Number.isFinite) &&
-      c.open > 0 && c.high > 0 && c.low > 0 && c.close > 0 &&
-      c.high >= Math.max(c.open, c.close, c.low) && c.low <= Math.min(c.open, c.close, c.high))
-  } : null;
-  const quoteContext = marketSnapshot.length
-    ? 'BROKER QUOTE SNAPSHOTS from authenticated ALGONEX MT5 stream (check timestamps for freshness):\n' + marketSnapshot.map((q: any) => `${q.symbol}: bid ${q.bid}, ask ${q.ask}, spread ${q.spread ?? 'not supplied'}, quote timestamp ${q.timestamp || 'unknown'}`).join('\n')
-    : 'NO VERIFIED BROKER QUOTE SNAPSHOT was supplied. Do not invent a current price.';
-  const chartContext = chartSnapshot?.source === 'MT5_AUTHENTICATED' && chartSnapshot.candles.length >= 20
-    ? `VERIFIED MT5 OHLC CANDLE SERIES: ${chartSnapshot.symbol} | timeframe ${chartSnapshot.timeframe} | candles ${chartSnapshot.candles.length} | series updated ${chartSnapshot.updatedAtUtc || 'unknown'} UTC. These are broker-authenticated candles, not pixels read from the TradingView iframe. Each row is timeUtc, open, high, low, close, volume.\n${JSON.stringify(chartSnapshot.candles)}`
-    : `NO USABLE AUTHENTICATED MT5 CANDLE SERIES is available for the selected chart (${chartSnapshot?.symbol || 'unknown'} / ${chartSnapshot?.timeframe || 'unknown'}). Do not claim to have inspected the chart or calculate technical indicators from quotes alone. Explain that the chart's TradingView embed is not directly readable and ask for an MT5 candle feed / matching symbol if chart analysis is requested.`;
-  const conversation = messages.map((message: any) => (message.role === 'assistant' ? 'Assistant' : 'Trader') + ': ' + message.text).join('\n\n');
-  const systemInstructions = `You are ALGONEX Institutional Market Intelligence, a rigorous multi-asset research analyst. Be concise, evidence-led, decisive about what is known, and explicit about uncertainty.
-
-You cover forex, rates, central banks, macroeconomics, indices, commodities, crypto, market structure, technical analysis, volatility, liquidity, risk and trading psychology.
-
-For current-market questions:
-- Use web search to research the latest relevant macro releases, central-bank statements, credible financial news and upcoming catalysts before forming a view. Prefer primary sources and timestamp-sensitive reporting.
-- State the research date/time and distinguish publication time from event time. Flag delayed, conflicting or unverified data.
-- Treat web search as current research, not a live tick feed. Use supplied broker quotes only as quote snapshots; report their timestamps and never call them live if stale or missing.
-- If no verified broker quote is supplied, search for the latest indicative public spot quote for the requested instrument from a reputable financial source and state its source and timestamp. Clearly label it indicative and non-executable, not a broker live quote. If no reliable quote is found, say the live price is unavailable. Never invent a quote.
-- Compare each supplied quote timestamp with the analysis request time. If it is more than 30 seconds old or cannot be parsed, label it stale/unverified rather than live.
-- When an authenticated OHLC series is supplied, inspect the full sequence and calculate/estimate EMA 20, EMA 50, RSI 14, ATR 14, swing highs/lows, trend structure, candle bodies/wicks, momentum and volatility from those candles. State the number of candles and timeframe used; distinguish calculated values from visual interpretations. Derive support/resistance from repeated swing reactions, not arbitrary round numbers.\n- If candles are supplied, structure the chart read as: data quality/freshness, trend and market regime, structure (HH/HL or LH/LL/range), momentum/volatility, nearby support/resistance zones, bullish and bearish scenarios, invalidation and next confirmation trigger.\n- Never claim to see the TradingView iframe itself. The candle payload is the chart evidence; without it, clearly state the limitation.
-- When useful, provide: market regime, key drivers, bullish scenario, bearish scenario, catalysts with timezone, evidence-backed levels, invalidation conditions, and what would change the outlook.
-- Probability ranges are subjective estimates only and should be used only when defensible. Never present forecasts as certainty.
-- Separate verified facts, interpretation and scenarios. Never invent events, prices, statistics or citations.
-- Never promise profits, provide guaranteed signals, or claim certainty about future market direction.
-- This is educational market research, not personalized financial advice. Never place/modify trades or bypass ALGONEX risk controls; the combined open-risk ceiling remains 2.0% per account.
-- Never request broker passwords, API secrets or recovery codes.
-- Keep tone professional, clear and useful. Use short headings and concise bullets.`;
-  if (provider === 'openai') {
-    const openAiKey = process.env.OPENAI_API_KEY;
-    if (!openAiKey) {
-      return res.status(503).json({ error: 'ChatGPT is not connected yet. Add OPENAI_API_KEY to the ALGONEX server environment to enable this provider.' });
-    }
-    try {
-      const response = await fetch('https://api.openai.com/v1/responses', {
-        method: 'POST',
-        headers: { Authorization: 'Bearer ' + openAiKey, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: 'gpt-6.3-astra',
-          instructions: systemInstructions,
-          input: 'Analysis request time (UTC): ' + analysisRequestedAt + '\n\n' + quoteContext + '\n\n' + chartContext + '\n\nConversation:\n' + conversation,
-          reasoning: { effort: 'high' },
-          tools: [{ type: 'web_search', search_context_size: 'high' }],
-          max_tool_calls: 3,
-          max_output_tokens: 1800
-        }),
-        signal: AbortSignal.timeout(90000)
-      });
-      const payload: any = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        const code = String(payload?.error?.code || '');
-        console.error('OpenAI chat request failed:', response.status, code || 'provider_error');
-        if (response.status === 429) return res.status(429).json({ error: 'ChatGPT API quota or rate limit reached. Check the OpenAI API billing and limits, then try again.' });
-        if (response.status === 401) return res.status(502).json({ error: 'ChatGPT authentication failed. Check the OPENAI_API_KEY stored on the server.' });
-        return res.status(502).json({ error: 'ChatGPT is temporarily unavailable. Please try again shortly.' });
-      }
-      const outputItems = Array.isArray(payload?.output) ? payload.output : [];
-      const answer = String(payload?.output_text || outputItems.flatMap((item: any) => item?.content || []).filter((item: any) => item?.type === 'output_text').map((item: any) => item.text || '').join('\n') || '').trim();
-      const sourceMap = new Map<string, { title: string; url: string }>();
-      for (const item of outputItems) {
-        for (const content of item?.content || []) {
-          for (const annotation of content?.annotations || []) {
-            if (annotation?.type === 'url_citation' && /^https?:\/\//i.test(String(annotation.url || ''))) {
-              sourceMap.set(annotation.url, { title: String(annotation.title || annotation.url).slice(0, 180), url: annotation.url });
-            }
-          }
-        }
-      }
-      const sources = [...sourceMap.values()].slice(0, 8);
-      if (!answer) return res.status(502).json({ error: 'ChatGPT returned an empty response. Please try again.' });
-      return res.json({ answer, sources, provider: 'openai', researchedAt: analysisRequestedAt });
-    } catch (error: any) {
-      console.error('OpenAI chat request failed:', error?.name === 'TimeoutError' ? 'timeout' : 'network_error');
-      return res.status(502).json({ error: 'Could not reach ChatGPT right now. Please try again shortly.' });
-    }
-  }
-  if (!ai) {
-    return res.status(503).json({ error: 'Gemini is not connected. Select ChatGPT and configure OPENAI_API_KEY, or add GEMINI_API_KEY for Gemini.' });
-  }
-
-  try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash-lite',
-      contents: `${systemInstructions}\n\n${quoteContext}\n\n${chartContext}\n\nConversation:\n${conversation}\n\nReply with a rigorous, uncertainty-aware market brief.`
-    });
-    const answer = (response.text || '').trim();
-    if (!answer) throw new Error('The AI returned an empty response. Please try again.');
-    res.json({ answer, provider: 'gemini' });
-  } catch (error: any) {
-    const status = Number(error?.status || error?.code || 0);
-    console.error('AI chat request failed:', status === 429 ? 'Free model quota reached' : 'Request failed');
-    if (status === 429 || /429|resource.?exhausted|quota/i.test(String(error?.message || ''))) {
-      return res.status(429).json({ error: 'The free AI provider limit has been reached for now. No paid model will be used. Please try again after the provider quota resets.' });
-    }
-    res.status(502).json({ error: 'The free trading assistant could not answer just now. Please try again shortly.' });
-  }
+// The conversational assistant runs entirely in the user's browser with an open-source model.
+// This endpoint is intentionally disabled so no Gemini or paid API is used for chat.
+app.post('/api/ai/chat', (_req, res) => {
+  res.status(410).json({
+    error: 'The server-based AI chat has been disabled. Use the free on-device ALGONEX assistant.',
+    code: 'LOCAL_AI_ONLY'
+  });
 });
 
 // AI Strategy Generation from Natural Language
