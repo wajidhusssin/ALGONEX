@@ -21,14 +21,13 @@ import {
 } from '../ui';
 
 export const DashboardView: React.FC = () => {
-  const { account, positions, strategies, marketPrices, tradeHistory, theme, setActiveTab, mt5FeedLive } =
+  const { account, positions, strategies, marketPrices, tradeHistory, setActiveTab, mt5FeedLive } =
     useTrading();
 
   const activeStrategiesCount = strategies.filter((s) => s.state.includes('Running')).length;
   const totalOpenProfit = positions.reduce((acc, p) => acc + p.profit, 0);
   const realizedToday = tradeHistory.reduce((acc, t) => acc + t.pnl, 0);
 
-  const isDark = theme === 'dark';
 
 
 
