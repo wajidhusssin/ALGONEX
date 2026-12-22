@@ -23,12 +23,14 @@ export const EconomicCalendarView: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [impact, setImpact] = useState('All');
   const [currency, setCurrency] = useState('All');
-  const [period, setPeriod] = useState('Today');
+  const [period, setPeriod] = useState('This Week');
   const [query, setQuery] = useState('');
   const [now, setNow] = useState(Date.now());
+  const [loadError, setLoadError] = useState('');
 
   const load = async () => {
     setLoading(true);
+    setLoadError('');
     try {
       const [calendarResponse, newsResponse] = await Promise.all([
         fetch('/api/market-intelligence/calendar', { cache: 'no-store' }),
@@ -36,13 +38,16 @@ export const EconomicCalendarView: React.FC = () => {
       ]);
       const calendar = await calendarResponse.json();
       if (!calendarResponse.ok) throw new Error(calendar.error || 'Economic calendar is temporarily unavailable.');
+      if (!Array.isArray(calendar.events)) throw new Error('Calendar provider returned invalid event data.');
       setData(calendar);
       if (newsResponse?.ok) {
         const newsData = await newsResponse.json();
         setNews(newsData.items?.[0] || null);
       }
     } catch (error) {
-      setData({ events: [], updatedAt: new Date().toISOString(), error: error instanceof Error ? error.message : 'Unable to load calendar.' });
+      const message = error instanceof Error ? error.message : 'Unable to load calendar.';
+      setLoadError(message);
+      setData({ events: [], updatedAt: new Date().toISOString(), error: message });
     } finally { setLoading(false); }
   };
 
@@ -88,7 +93,7 @@ export const EconomicCalendarView: React.FC = () => {
           <select value={impact} onChange={(e) => setImpact(e.target.value)} className="rounded-lg border border-slate-200 dark:border-[#29364A] bg-white dark:bg-[#0B1422] px-3 py-2 text-sm"><option>All</option><option>High</option><option>Medium</option><option>Low</option><option>Holiday</option></select>
         </div>
       </div>
-      {loading && !data ? <div className="p-10 text-center text-sm text-slate-500"><RefreshCw className="mx-auto mb-2 h-5 w-5 animate-spin"/>Loading economic events…</div> : data?.error && !data.events.length ? <div className="p-8 text-center"><AlertTriangle className="mx-auto mb-2 h-6 w-6 text-amber-500"/><p className="text-sm text-slate-600 dark:text-slate-300">{data.error}</p><button onClick={() => void load()} className="mt-3 text-sm font-semibold text-emerald-600">Try again</button></div> : Object.keys(grouped).length === 0 ? <div className="p-8 text-center text-sm text-slate-500">No events match these filters.</div> :
+      {loading && !data ? <div className="p-10 text-center text-sm text-slate-500"><RefreshCw className="mx-auto mb-2 h-5 w-5 animate-spin"/>Loading economic events…</div> : (loadError || (data?.error && !data.events.length)) ? <div className="p-8 text-center"><AlertTriangle className="mx-auto mb-2 h-6 w-6 text-amber-500"/><p className="text-sm text-slate-600 dark:text-slate-300">{loadError || data?.error}</p><button onClick={() => void load()} className="mt-3 text-sm font-semibold text-emerald-600">Try again</button></div> : Object.keys(grouped).length === 0 ? <div className="p-8 text-center text-sm text-slate-500">No events match these filters.</div> :
       <div className="space-y-2 p-2 sm:hidden">{Object.entries(grouped).flatMap(([day, events]) => events.map((event, index) => <article key={event.title + event.date + index} className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-[#29364A] dark:bg-[#111B2B]"><div className="flex items-start justify-between gap-2"><div className="min-w-0"><div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{day} · {eventTime(event.date)}</div><div className="mt-1 break-words text-sm font-semibold text-slate-900 dark:text-white">{event.url ? <a href={event.url} target="_blank" rel="noreferrer">{event.title} <ExternalLink className="inline h-3 w-3"/></a> : event.title}</div></div><span className={"shrink-0 rounded px-2 py-1 text-[10px] font-bold " + impactStyle[event.impact]}>{event.impact}</span></div><div className="mt-3 grid grid-cols-4 gap-2 border-t border-slate-100 pt-2 dark:border-[#253247]"><div><div className="text-[9px] uppercase text-slate-400">Currency</div><div className="text-xs font-bold text-slate-800 dark:text-slate-100">{event.country}</div></div><div><div className="text-[9px] uppercase text-slate-400">Actual</div><div className="break-words text-xs font-semibold text-slate-900 dark:text-white">{event.actual || "—"}</div></div><div><div className="text-[9px] uppercase text-slate-400">Forecast</div><div className="break-words text-xs text-slate-600 dark:text-slate-300">{event.forecast || "—"}</div></div><div><div className="text-[9px] uppercase text-slate-400">Previous</div><div className="break-words text-xs text-slate-600 dark:text-slate-300">{event.previous || "—"}</div></div></div></article>))}</div>
       <div className="hidden sm:block overflow-x-auto"><table className="w-full min-w-[760px] text-sm">
         <thead className="bg-[#10233F] text-white"><tr className="text-left text-[11px] uppercase tracking-wide"><th className="px-4 py-3">Time</th><th className="px-3 py-3">Currency</th><th className="px-3 py-3">Impact</th><th className="px-3 py-3 min-w-[250px]">Event</th><th className="px-3 py-3">Actual</th><th className="px-3 py-3">Forecast</th><th className="px-3 py-3">Previous</th></tr></thead>
