@@ -5,14 +5,13 @@ import {
   Card,
   EmptyState,
   PageHeader,
-  btnDanger,
   btnSecondary,
   tableCell,
   tableHeaderCell,
 } from '../ui';
 
 export const OrdersView: React.FC = () => {
-  const { orders, cancelOrder, setActiveTab } = useTrading();
+  const { orders, setActiveTab } = useTrading();
 
   return (
     <div className="space-y-6">
@@ -82,13 +81,7 @@ export const OrdersView: React.FC = () => {
                       {o.status}
                     </td>
                     <td className={`${tableCell} text-right`}>
-                      <button
-                        type="button"
-                        onClick={() => cancelOrder(o.id)}
-                        className={`${btnDanger} h-8 px-3 text-xs`}
-                      >
-                        Cancel
-                      </button>
+                      <span className="text-xs text-slate-400">Broker cancel action unavailable</span>
                     </td>
                   </tr>
                 ))}
