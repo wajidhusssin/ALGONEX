@@ -334,9 +334,8 @@ app.post('/api/ai/chat', async (req, res) => {
     'ALGONEX safety rules are immutable: REAL remains locked unless separately owner-authorized; never suggest bypassing REAL authorization, Emergency Stop, or the combined 2.0% open-risk ceiling. Do not calculate or authorize trades that violate these controls.',
     'Never request broker passwords, API secrets, access tokens, or account credentials. Avoid repeating account identifiers.',
     'For educational questions, answer directly even when live market data is absent.',
-    'Be concise and strictly relevant to the exact question. Give the answer first, then only the minimum explanation needed.',
-    'Default to 1-3 short sentences or at most 3 brief bullets. Use more detail only when the user explicitly asks for it or when a safety-critical clarification is necessary.',
-    'Do not add generic introductions, repeated disclaimers, unrelated market summaries, lengthy background, or unsolicited suggestions. Do not restate the question.'
+    'Choose the depth and length yourself based on the complexity of the question. Give complete, thoughtful answers when useful; explain market structure, evidence, assumptions, scenarios, calculations, and uncertainty clearly. Keep simple questions simple, but never truncate a useful answer merely to be brief.',
+    'Do not add generic introductions, unrelated market summaries, or unsolicited suggestions. Do not restate the question.'
   ].join('\n');
 
   try {
@@ -346,7 +345,7 @@ app.post('/api/ai/chat', async (req, res) => {
         ...messages.slice(0, -1),
         { role: 'user', parts: [{ text: 'CURRENT ALGONEX MARKET CONTEXT:\n' + marketContext + '\n\nUSER QUESTION:\n' + latestQuestion }] }
       ],
-      config: { systemInstruction, temperature: 0.2, maxOutputTokens: 280 }
+      config: { systemInstruction, temperature: 0.2 }
     });
     const answer = String(response.text || '').trim();
     if (!answer) return res.status(502).json({ error: 'Gemini returned an empty response. Please try again.', code: 'EMPTY_GEMINI_RESPONSE' });
