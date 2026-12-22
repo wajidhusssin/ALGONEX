@@ -160,7 +160,10 @@ app.get('/api/market-intelligence/calendar', async (_req, res) => {
     return res.json(result);
   } catch (error) {
     if (calendarCache && Date.now() - calendarCache.fetchedAt < staleForMs) return sendCached(true);
-    const message = error instanceof Error ? error.message : 'Calendar feed unavailable';
+    const rawMessage = error instanceof Error ? error.message : 'Calendar feed unavailable';
+    const message = rawMessage.includes('HTTP 429')
+      ? 'The calendar provider is temporarily rate-limiting requests. Please wait a few minutes and try again.'
+      : rawMessage;
     res.status(503).json({
       events: [], updatedAt: new Date().toISOString(),
       error: message,
