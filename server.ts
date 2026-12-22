@@ -49,7 +49,8 @@ app.get('/api/health', (_req, res) => {
   res.json({
     status: 'ok',
     timestamp: new Date().toISOString(),
-    aiEnabled: !!ai,
+    aiEnabled: !!ai || !!process.env.OPENAI_API_KEY,
+    aiProviders: { chatgpt: !!process.env.OPENAI_API_KEY, gemini: !!ai },
     universalGateway: {
       protocolVersion: '1.0.0',
       registeredAdapters: adapterManager.listDescriptors().map((a) => a.adapterId),
