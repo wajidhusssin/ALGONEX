@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bot, X, Send, MessageCircle, Minimize2 } from 'lucide-react';
+import { X, Send, MessageCircle, Minimize2 } from 'lucide-react';
 
 type ChatMessage = { role: 'user' | 'assistant'; text: string };
 
@@ -45,7 +45,7 @@ export const ConversationalAiWidget: React.FC = () => {
   return (
     <div className="fixed bottom-4 right-4 z-[70] flex flex-col items-end gap-3">
       {open && (
-        <section className="flex h-[min( min(620px, calc(100dvh-110px)), 560px)] w-[min( min(390px, calc(100vw-24px)), 390px)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-900/20 dark:border-[#2a3b52] dark:bg-[#101c2d]" aria-label="Conversational AI assistant">
+        <section className="flex h-[min(560px,calc(100dvh-110px))] w-[min(390px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-900/20 dark:border-[#2a3b52] dark:bg-[#101c2d]" aria-label="Conversational AI assistant">
           <header className="flex items-center gap-3 bg-[#0b3156] px-4 py-3 text-white">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500 text-xl">🤖</span>
             <div className="min-w-0 flex-1">
