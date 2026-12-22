@@ -54,6 +54,8 @@ export const ConversationalAiWidget: React.FC = () => {
     if (!cleanQuestion || busy) return;
     const next = [...messages, { role: 'user' as const, text: cleanQuestion, ...(imageDataUrl ? { imageDataUrl } : {}) }];
     setMessages(next);
+    const assistantId = `a-${Date.now()}`;
+    setMessages(current => [...current, { role: 'assistant', text: '', id: assistantId }]);
     setDraft('');
     setImageAttachment(null);
     setImageError('');
@@ -68,10 +70,12 @@ export const ConversationalAiWidget: React.FC = () => {
         setAiStatus,
         visitorName,
         imageDataUrl,
-        language
+        language,
+        (chunk) => setMessages(current => current.map(message => message.id === assistantId ? { ...message, text: message.text + chunk } : message))
       );
-      setMessages(current => [...current, { role: 'assistant', text: answer }]);
+      setMessages(current => current.map(message => message.id === assistantId ? { ...message, text: answer } : message));
     } catch (err) {
+      setMessages(current => current.filter(message => message.id !== assistantId || message.text.trim()));
       setError(err instanceof Error ? err.message : 'Could not reach the assistant.');
     } finally {
       setBusy(false);
