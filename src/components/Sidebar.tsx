@@ -61,7 +61,7 @@ const traderGroups: NavGroup[] = [
     { id: 'backtesting', label: 'Backtesting', icon: SlidersHorizontal },
     { id: 'trade_history', label: 'Trade History', icon: History },
     { id: 'analytics', label: 'Analytics', icon: BarChart3 },
-    { id: 'ai_assistant', label: 'AI Assistant', icon: Bot },
+    { id: 'ai_assistant', label: 'Trading Sidekick', icon: Bot },
   ]},
   { label: 'Management', items: [
     { id: 'broker_connections', label: 'Broker Connections', icon: Link2 },
