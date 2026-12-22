@@ -70,8 +70,13 @@ const countdown = (ms: number) => {
 
 export const ForexSessionStrip: React.FC = () => {
   const [now, setNow] = useState(() => new Date());
-  const [region, setRegion] = useState('Asia/Dubai');
+  const [region, setRegion] = useState(() => window.localStorage.getItem('algonex-session-region') || 'Asia/Dubai');
   const regionLabel = REGIONS.find((item) => item.zone === region)?.label || 'Selected region';
+  const changeRegion = (zone: string) => {
+    setRegion(zone);
+    window.localStorage.setItem('algonex-session-region', zone);
+    window.dispatchEvent(new CustomEvent('algonex-region-change', { detail: zone }));
+  };
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 15000);
     return () => window.clearInterval(timer);
@@ -90,7 +95,7 @@ export const ForexSessionStrip: React.FC = () => {
   return <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-[#111c2c]">
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-700 dark:bg-[#17263a]">
       <div className="flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-md bg-emerald-100 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300"><Activity className="h-4 w-4"/></span><div><h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">FOREX MARKET SESSIONS</h2><p className="text-[10px] text-slate-500 dark:text-slate-400">Global market hours · Live session clock</p></div></div>
-      <div className="flex flex-wrap items-center justify-end gap-2"><label className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[10px] font-semibold text-slate-600 dark:border-slate-600 dark:bg-[#111c2c] dark:text-slate-300"><Globe2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400"/><span className="sr-only">Select your region</span><select aria-label="Select your region for session times" value={region} onChange={(event) => setRegion(event.target.value)} className="max-w-[150px] bg-transparent text-[10px] font-semibold outline-none"><option value="Asia/Dubai">Dubai (GST)</option>{REGIONS.filter((item) => item.zone !== 'Asia/Dubai').map((item) => <option key={item.zone} value={item.zone}>{item.label}</option>)}</select></label><div className="text-right"><div className="font-mono text-sm font-bold tabular-nums text-slate-800 dark:text-slate-100">{regionTime(now.getTime(), region)}</div><div className="text-[10px] text-slate-500 dark:text-slate-400">{regionLabel}</div></div></div>
+      <div className="flex flex-wrap items-center justify-end gap-2"><label className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[10px] font-semibold text-slate-600 dark:border-slate-600 dark:bg-[#111c2c] dark:text-slate-300"><Globe2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400"/><span className="sr-only">Select your region</span><select aria-label="Select your region for session times" value={region} onChange={(event) => changeRegion(event.target.value)} className="max-w-[150px] bg-transparent text-[10px] font-semibold outline-none"><option value="Asia/Dubai">Dubai (GST)</option>{REGIONS.filter((item) => item.zone !== 'Asia/Dubai').map((item) => <option key={item.zone} value={item.zone}>{item.label}</option>)}</select></label><div className="text-right"><div className="font-mono text-sm font-bold tabular-nums text-slate-800 dark:text-slate-100">{regionTime(now.getTime(), region)}</div><div className="text-[10px] text-slate-500 dark:text-slate-400">{regionLabel}</div></div></div>
     </div>
     <div className="px-4 py-3">
       <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] font-medium text-slate-500 dark:text-slate-400"><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-sm bg-emerald-500"/> Open session</span><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-sm bg-slate-300 dark:bg-slate-600"/> Closed hours</span><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 w-px bg-rose-500"/> Current selected-region time</span></div>
