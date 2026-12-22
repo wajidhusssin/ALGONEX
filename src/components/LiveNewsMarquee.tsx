@@ -2,13 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { Activity, ArrowUpRight, Radio, Zap } from 'lucide-react';
 
 type NewsItem = { title: string; link: string; source: string; summary?: string };
-type NewsResponse = { items?: NewsItem[] };
+type NewsResponse = { items?: NewsItem[]; updatedAt?: string };
 
 const HOT_TERMS = /rate decision|interest rate|inflation|consumer price|cpi|employment|payroll|unemployment|recession|gdp|monetary policy|emergency|financial stability|banking crisis|sanction|default/i;
 
 export const LiveNewsMarquee: React.FC = () => {
   const [items, setItems] = useState<NewsItem[]>([]);
   const [status, setStatus] = useState<'loading' | 'live' | 'offline'>('loading');
+  const [updatedAt, setUpdatedAt] = useState<string>('');
 
   useEffect(() => {
     let active = true;
@@ -22,6 +23,7 @@ export const LiveNewsMarquee: React.FC = () => {
           .filter((item) => item && item.title && /^https?:\/\//i.test(item.link || ''))
           .slice(0, 20);
         setItems(valid);
+        setUpdatedAt(typeof payload.updatedAt === 'string' && Number.isFinite(Date.parse(payload.updatedAt)) ? payload.updatedAt : new Date().toISOString());
         setStatus(valid.length ? 'live' : 'offline');
       } catch {
         if (active) setStatus('offline');
@@ -53,6 +55,7 @@ export const LiveNewsMarquee: React.FC = () => {
                 <span className="rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-[9px] font-bold tracking-wider text-emerald-200">NEWSWIRE</span>
               </div>
               <div className="mt-0.5 text-[10px] text-slate-300">Verified primary-source headlines · auto refresh every 2 minutes</div>
+              <div className="mt-1 text-[10px] font-semibold tabular-nums text-emerald-200">Last updated: {updatedAt ? new Date(updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' }) : 'Waiting for first feed update'} · Local time</div>
             </div>
           </div>
           <div className="flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.07] px-3 py-1.5">
