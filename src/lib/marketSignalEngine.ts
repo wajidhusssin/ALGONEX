@@ -73,6 +73,11 @@ const currencyTokens = (symbol: string) => {
     if (currencies.includes('EUR')) currencies.push('ECB', 'EUROPEAN CENTRAL BANK', 'EURO');
     if (currencies.includes('GBP')) currencies.push('BANK OF ENGLAND', 'BOE', 'POUND');
     if (currencies.includes('JPY')) currencies.push('BANK OF JAPAN', 'BOJ', 'YEN');
+    if (currencies.includes('AUD')) currencies.push('RESERVE BANK OF AUSTRALIA', 'RBA', 'AUSSIE');
+    if (currencies.includes('CAD')) currencies.push('BANK OF CANADA', 'BOC', 'LOONIE');
+    if (currencies.includes('CHF')) currencies.push('SWISS NATIONAL BANK', 'SNB', 'FRANC');
+    if (currencies.includes('NZD')) currencies.push('RESERVE BANK OF NEW ZEALAND', 'RBNZ', 'KIWI');
+    if (currencies.includes('CNY')) currencies.push('PEOPLE\'S BANK OF CHINA', 'PBOC', 'YUAN');
     return currencies;
   }
   if (base.includes('BTC') || base.includes('ETH')) return ['USD', 'USDT', 'CRYPTO', 'BITCOIN', 'ETHEREUM', 'FED', 'FOMC'];
