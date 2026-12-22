@@ -118,7 +118,7 @@ export class AccessControlStore {
 
   touchSession(sessionId: string, atUtc: string) {
     const session = this.data.sessions.find((item) => item.sessionId === sessionId);
-    if (session && !session.revokedAtUtc) {
+    if (session && !session.revokedAtUtc && Date.parse(atUtc) - Date.parse(session.lastSeenAtUtc) >= 60_000) {
       session.lastSeenAtUtc = atUtc;
       this.save();
     }
