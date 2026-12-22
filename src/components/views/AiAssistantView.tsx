@@ -23,6 +23,7 @@ export const AiAssistantView: React.FC = () => {
   const { tradeHistory } = useTrading();
   const [prompt, setPrompt] = useState('');
   const [loading, setLoading] = useState(false);
+  const [provider, setProvider] = useState<'gemini' | 'openai'>('openai');
   const [error, setError] = useState<string | null>(null);
   const feedRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -77,7 +78,7 @@ export const AiAssistantView: React.FC = () => {
       const res = await fetch('/api/ai/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: nextMessages.slice(-16).map(({ role, text: messageText }) => ({ role, text: messageText })) }),
+        body: JSON.stringify({ provider, messages: nextMessages.slice(-16).map(({ role, text: messageText }) => ({ role, text: messageText })) }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'The assistant could not answer.');
@@ -151,6 +152,12 @@ export const AiAssistantView: React.FC = () => {
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-bold text-slate-900 dark:text-white">ALGONEX Trading Sidekick</span><span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">AI CHAT</span></div>
             <p className="text-xs text-slate-600 dark:text-slate-300">Friendly, curious and market-obsessed. No crystal ball, no trade execution — just useful answers.</p>
+            <label className="mt-2 inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">AI provider
+              <select value={provider} onChange={(event) => setProvider(event.target.value as 'gemini' | 'openai')} disabled={loading} className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-800 outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-[#152238] dark:text-slate-100">
+                <option value="openai">ChatGPT</option>
+                <option value="gemini">Gemini</option>
+              </select>
+            </label>
           </div>
           <Sparkles className="hidden h-5 w-5 text-emerald-600 sm:block" />
         </div>
