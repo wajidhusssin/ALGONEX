@@ -75,6 +75,17 @@ export class AccessControlStore {
     } catch {
       this.data = { ...EMPTY, blockedIps: [], trustedIps: [], sessions: [] };
     }
+    // Workspace bearer tokens are intentionally memory-only. Mark their metadata inactive on restart.
+    const restartedAt = new Date().toISOString();
+    let invalidated = false;
+    for (const session of this.data.sessions) {
+      if (!session.revokedAtUtc && Date.parse(session.expiresAtUtc) > Date.now()) {
+        session.revokedAtUtc = restartedAt;
+        session.revokedReason = 'Server restart invalidated memory-only session';
+        invalidated = true;
+      }
+    }
+    if (invalidated) this.save();
   }
 
   private save() {
