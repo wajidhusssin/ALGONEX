@@ -12,10 +12,16 @@ const impactStyle: Record<string, string> = {
   Low: 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300',
   Holiday: 'bg-slate-100 text-slate-600 dark:bg-slate-700/50 dark:text-slate-300'
 };
-const eventTime = (value: string) => {
+const eventTime = (value: string, timeZone: string) => {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleTimeString([], { timeZone, hour: '2-digit', minute: '2-digit' });
 };
+const dateKeyInZone = (value: Date | number, timeZone: string) => {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(value);
+  const part = (type: string) => parts.find((item) => item.type === type)?.value || '';
+  return part('year') + '-' + part('month') + '-' + part('day');
+};
+const dateLabelInZone = (value: string, timeZone: string) => new Date(value).toLocaleDateString([], { timeZone, weekday: 'long', month: 'short', day: 'numeric' });
 
 export const EconomicCalendarView: React.FC = () => {
   const [data, setData] = useState<CalendarResponse | null>(null);
@@ -26,6 +32,7 @@ export const EconomicCalendarView: React.FC = () => {
   const [period, setPeriod] = useState('This Week');
   const [query, setQuery] = useState('');
   const [now, setNow] = useState(Date.now());
+  const [clockRegion, setClockRegion] = useState(() => typeof window !== 'undefined' ? window.localStorage.getItem('algonex-session-region') || 'Asia/Dubai' : 'Asia/Dubai');
   const [loadError, setLoadError] = useState('');
   const [alertsEnabled, setAlertsEnabled] = useState(() => typeof window !== 'undefined' && window.localStorage.getItem('algonex-calendar-alerts') === 'enabled');
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | 'unsupported'>(() => typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported');
@@ -68,7 +75,21 @@ export const EconomicCalendarView: React.FC = () => {
     } finally { setLoading(false); }
   };
 
-  useEffect(() => { void load(); const timer = window.setInterval(() => setNow(Date.now()), 15000); return () => window.clearInterval(timer); }, []);
+  useEffect(() => {
+    void load();
+    const timer = window.setInterval(() => setNow(Date.now()), 15000);
+    const syncRegion = (event?: Event) => {
+      const selected = (event as CustomEvent<string> | undefined)?.detail || window.localStorage.getItem('algonex-session-region') || 'Asia/Dubai';
+      setClockRegion(selected);
+    };
+    window.addEventListener('algonex-region-change', syncRegion);
+    window.addEventListener('storage', syncRegion);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('algonex-region-change', syncRegion);
+      window.removeEventListener('storage', syncRegion);
+    };
+  }, []);
 
   // Browser alerts fire once per event, when a high/medium release is within 10 minutes.
   // The browser must remain open and notification permission must be granted.
@@ -87,7 +108,7 @@ export const EconomicCalendarView: React.FC = () => {
       if (!Number.isFinite(eventAt) || remaining <= 0 || remaining > 10 * 60 * 1000 || sentSet.has(key)) continue;
       const minutes = Math.max(1, Math.ceil(remaining / 60000));
       new Notification(event.impact + ' impact news in ' + minutes + ' min', {
-        body: event.country + ' · ' + event.title + ' · ' + eventTime(event.date),
+        body: event.country + ' · ' + event.title + ' · ' + eventTime(event.date, clockRegion),
         tag: 'algonex-' + key,
         requireInteraction: event.impact === 'High'
       });
@@ -95,28 +116,32 @@ export const EconomicCalendarView: React.FC = () => {
       newlySent.push(key);
     }
     if (newlySent.length) window.localStorage.setItem(sentKey, JSON.stringify([...sentSet].slice(-500)));
-  }, [data, alertsEnabled, notificationPermission, now]);
+  }, [data, alertsEnabled, notificationPermission, now, clockRegion]);
 
   const currencies = useMemo(() => ['All', ...Array.from(new Set((data?.events || []).map((event) => event.country))).sort()], [data]);
   const filtered = useMemo(() => (data?.events || []).filter((event) => {
-    const date = new Date(event.date).getTime();
-    const start = new Date(now); start.setHours(0, 0, 0, 0);
-    const end = new Date(start);
-    if (period === 'Tomorrow') end.setDate(end.getDate() + 2);
-    else if (period === 'This Week') end.setDate(end.getDate() + 7);
-    else end.setDate(end.getDate() + 1);
-    const afterStart = period === 'Tomorrow' ? date >= start.getTime() + 86400000 : date >= start.getTime();
-    const beforeEnd = date < end.getTime();
+    const eventDay = dateKeyInZone(new Date(event.date), clockRegion);
+    const today = dateKeyInZone(now, clockRegion);
+    const dayParts = today.split('-').map(Number);
+    const nextDay = (offset: number) => {
+      const d = new Date(Date.UTC(dayParts[0], dayParts[1] - 1, dayParts[2] + offset));
+      return d.toISOString().slice(0, 10);
+    };
+    const tomorrow = nextDay(1);
+    const dayAfterTomorrow = nextDay(2);
+    const weekEnd = nextDay(7);
+    const afterStart = period === 'Tomorrow' ? eventDay >= tomorrow : eventDay >= today;
+    const beforeEnd = period === 'Tomorrow' ? eventDay < dayAfterTomorrow : period === 'This Week' ? eventDay < weekEnd : eventDay < tomorrow;
     return (period === 'All' || (afterStart && beforeEnd)) &&
       (impact === 'All' || event.impact === impact) &&
       (currency === 'All' || event.country === currency) &&
       (!query || (event.title + ' ' + event.country).toLowerCase().includes(query.toLowerCase()));
-  }).sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()), [data, impact, currency, period, query, now]);
+  }).sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()), [data, impact, currency, period, query, now, clockRegion]);
 
   const grouped = useMemo(() => filtered.reduce<Record<string, EventItem[]>>((acc, event) => {
-    const key = new Date(event.date).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
+    const key = dateLabelInZone(event.date, clockRegion);
     (acc[key] ||= []).push(event); return acc;
-  }, {}), [filtered]);
+  }, {}), [filtered, clockRegion]);
 
   return <div className="space-y-5">
     <PageHeader title="Economic Calendar" description="Forex Factory-style event schedule · central banks, inflation, employment and growth releases" actions={<div className="flex flex-wrap items-center gap-2"><button onClick={() => void load()} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-[#29364A] px-3 py-2 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-[#172235]">{loading ? <RefreshCw className="w-4 h-4 animate-spin"/> : <RefreshCw className="w-4 h-4"/>} Refresh</button>{alertsEnabled ? <button onClick={disableNewsAlerts} className="inline-flex items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700 dark:border-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">Alerts ON · 10 min</button> : <button onClick={() => void enableNewsAlerts()} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold hover:bg-slate-50 dark:border-[#29364A] dark:hover:bg-[#172235]">Enable 10-min alerts</button>}</div>} />
@@ -130,7 +155,7 @@ export const EconomicCalendarView: React.FC = () => {
     </div>
     <Card padding="none" className="overflow-hidden">
       <div className="flex flex-col gap-3 border-b border-slate-200 dark:border-[#29364A] p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><CalendarDays className="w-5 h-5 text-emerald-600"/><h2 className="font-bold">Economic Events</h2><span className="text-xs text-slate-500">{filtered.length} results</span></div><div className="flex items-center gap-1 text-xs text-slate-500"><Clock3 className="w-3.5 h-3.5"/> Times shown in your browser timezone</div></div>
+        <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><CalendarDays className="w-5 h-5 text-emerald-600"/><h2 className="font-bold">Economic Events</h2><span className="text-xs text-slate-500">{filtered.length} results</span></div><div className="flex items-center gap-1 text-xs text-slate-500"><Clock3 className="w-3.5 h-3.5"/> Times shown in selected zone: {clockRegion}</div></div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
           <div className="relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400"/><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search event or currency" className="w-full rounded-lg border border-slate-200 dark:border-[#29364A] bg-white dark:bg-[#0B1422] pl-9 pr-3 py-2 text-sm outline-none focus:border-emerald-500"/></div>
           <select value={period} onChange={(e) => setPeriod(e.target.value)} className="rounded-lg border border-slate-200 dark:border-[#29364A] bg-white dark:bg-[#0B1422] px-3 py-2 text-sm"><option>Today</option><option>Tomorrow</option><option>This Week</option><option>All</option></select>
@@ -144,7 +169,7 @@ export const EconomicCalendarView: React.FC = () => {
         <thead className="bg-[#10233F] text-white"><tr className="text-left text-[11px] uppercase tracking-wide"><th className="px-4 py-3">Time</th><th className="px-3 py-3">Currency</th><th className="px-3 py-3">Impact</th><th className="px-3 py-3 min-w-[250px]">Event</th><th className="px-3 py-3">Actual</th><th className="px-3 py-3">Forecast</th><th className="px-3 py-3">Previous</th></tr></thead>
         {Object.entries(grouped).map(([day, events]) => <tbody key={day} className="divide-y divide-slate-100 dark:divide-[#253247]"><tr className="bg-slate-100 dark:bg-[#172337]"><td colSpan={7} className="px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-200">{day}</td></tr>{events.map((event, index) => <tr key={event.title + event.date + index} className="hover:bg-slate-50 dark:hover:bg-[#142033]"><td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-300">{eventTime(event.date)}</td><td className="px-3 py-3 font-bold text-slate-800 dark:text-slate-100">{event.country}</td><td className="px-3 py-3"><span className={`rounded px-2 py-1 text-[10px] font-bold ${impactStyle[event.impact]}`}>{event.impact}</span></td><td className="px-3 py-3 font-medium text-slate-800 dark:text-slate-100">{event.url ? <a href={event.url} target="_blank" rel="noreferrer" className="hover:text-emerald-600">{event.title} <ExternalLink className="inline h-3 w-3"/></a> : event.title}</td><td className="px-3 py-3 font-semibold text-slate-900 dark:text-white">{event.actual || '—'}</td><td className="px-3 py-3 text-slate-600 dark:text-slate-300">{event.forecast || '—'}</td><td className="px-3 py-3 text-slate-600 dark:text-slate-300">{event.previous || '—'}</td></tr>)}</tbody>)}
       </table></div></>}
-      <div className="border-t border-slate-200 dark:border-[#29364A] px-4 py-3 text-[11px] text-slate-500">Source: {data?.source || 'Forex Factory calendar feed'} · Updated {data?.updatedAt ? new Date(data.updatedAt).toLocaleTimeString() : '—'}. Event times follow your browser timezone. Data may be revised; verify high-impact releases with the original source before trading.</div>
+      <div className="border-t border-slate-200 dark:border-[#29364A] px-4 py-3 text-[11px] text-slate-500">Source: {data?.source || 'Forex Factory calendar feed'} · Updated {data?.updatedAt ? new Date(data.updatedAt).toLocaleTimeString([], { timeZone: clockRegion }) : '—'}. Event times follow your selected regional timezone ({clockRegion}). Data may be revised; verify high-impact releases with the original source before trading.</div>
     </Card>
   </div>;
 };
