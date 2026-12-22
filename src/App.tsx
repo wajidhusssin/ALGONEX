@@ -80,7 +80,7 @@ const MainContent: React.FC = () => {
             className={
               activeTab === 'charts'
                 ? 'w-full h-full px-2 sm:px-3 py-2 sm:py-3'
-                : 'w-full max-w-[1600px] mx-auto px-3 sm:px-5 xl:px-8 2xl:px-10 py-5 sm:py-6 lg:py-7'
+                : 'w-full min-w-0 px-3 sm:px-4 lg:px-5 2xl:px-6 py-4 sm:py-5'
             }
           >
             {renderView()}
