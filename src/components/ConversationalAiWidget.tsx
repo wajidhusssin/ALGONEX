@@ -53,7 +53,7 @@ export const ConversationalAiWidget: React.FC = () => {
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500 text-xl">🤖</span>
             <div className="min-w-0 flex-1">
               <div className="text-sm font-bold">ALGONEX AI Assistant</div>
-              <div className="text-[11px] text-sky-100">ChatGPT web research · MT5 quotes when connected</div>
+              <div className="text-[11px] text-sky-100">{provider === 'openai' ? 'ChatGPT live web research' : 'Gemini AI analysis'} · MT5 quotes when connected</div>
               <label className="mt-1 flex items-center gap-2 text-[10px] text-sky-100">AI provider
                 <select value={provider} onChange={event => setProvider(event.target.value as 'gemini' | 'openai')} disabled={busy} className="rounded-md border border-white/20 bg-[#123d65] px-2 py-1 text-[11px] text-white outline-none">
                   <option value="openai">ChatGPT</option>
