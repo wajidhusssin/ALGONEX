@@ -135,11 +135,35 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
 
       {/* Right: Connection · Environment · Emergency Stop · Notifications · Theme · Profile */}
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-        {/* Live clock follows the Forex Sessions region selector */}
-        <div className="hidden md:flex items-center gap-1.5 pr-2 border-r border-[#34465d] text-slate-100 whitespace-nowrap" title={clockRegion}>
+        {/* Regional timezone selector and synchronized live clock */}
+        <div className="hidden sm:flex items-center gap-2 pr-2 border-r border-[#34465d] text-slate-100 whitespace-nowrap">
+          <select aria-label="Select regional timezone" value={clockRegion}
+            onChange={(event) => {
+              const zone = event.target.value;
+              setClockRegion(zone);
+              window.localStorage.setItem('algonex-session-region', zone);
+              window.dispatchEvent(new CustomEvent('algonex-region-change', { detail: zone }));
+            }}
+            className="max-w-[132px] bg-[#17263a] border border-[#344b66] rounded-md px-1.5 py-1 text-[10px] text-slate-200 outline-none focus:border-sky-400">
+            <option value="Asia/Dubai">Dubai · GST</option>
+            <option value="Europe/London">London · UK</option>
+            <option value="America/New_York">New York · ET</option>
+            <option value="America/Los_Angeles">Los Angeles · PT</option>
+            <option value="Asia/Tokyo">Tokyo · JST</option>
+            <option value="Asia/Singapore">Singapore · SGT</option>
+            <option value="Asia/Hong_Kong">Hong Kong · HKT</option>
+            <option value="Australia/Sydney">Sydney · AEDT</option>
+            <option value="Asia/Karachi">Karachi · PKT</option>
+            <option value="Asia/Kolkata">Mumbai · IST</option>
+            <option value="Europe/Berlin">Frankfurt · CET</option>
+            <option value="America/Toronto">Toronto · ET</option>
+            <option value="UTC">UTC</option>
+          </select>
+          <div className="flex items-center gap-1.5 text-slate-100" title={clockRegion}>
           <Clock3 className="w-3.5 h-3.5 text-sky-300" />
           <span className="font-mono text-xs font-semibold tabular-nums">{new Intl.DateTimeFormat('en-GB', { timeZone: clockRegion, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(clockNow)}</span>
           <span className="text-[10px] text-slate-400">{clockRegion === 'Asia/Dubai' ? 'GST' : (new Intl.DateTimeFormat('en', { timeZone: clockRegion, timeZoneName: 'short' }).formatToParts(clockNow).find((part) => part.type === 'timeZoneName')?.value || clockRegion)}</span>
+          </div>
         </div>
         {/* Subtle unboxed connection state */}
         <div className="hidden xl:flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 pr-2 border-r border-slate-200 dark:border-[#1C293B] whitespace-nowrap">
