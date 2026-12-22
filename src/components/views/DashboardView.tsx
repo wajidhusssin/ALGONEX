@@ -69,7 +69,6 @@ export const DashboardView: React.FC = () => {
           label="Equity"
           value={`$${account.equity.toLocaleString('en-US', { minimumFractionDigits: 2 })}`}
           subtext={`Used margin $${account.margin.toLocaleString('en-US', { minimumFractionDigits: 2 })}`}
-          trend="positive"
           icon={<DollarSign className="w-4 h-4" />}
         />
         <KpiCard
