@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTrading } from '../../context/TradingContext';
-import { mt5Client, type MT5CandleBar } from '../../lib/mt5Client';
+type ReplayCandle = { timeUtc: string; open: number; high: number; low: number; close: number; volume: number };
 
 type MarketCategory = 'Forex Majors' | 'Forex Crosses' | 'Crypto' | 'Metals' | 'Energy';
 
@@ -57,7 +57,7 @@ const REPLAY_TIMEFRAMES: Record<string, string> = {
 };
 
 const HistoricalCandleReplay: React.FC<{
-  candles: MT5CandleBar[];
+  candles: ReplayCandle[];
   symbol: string;
   timeframe: string;
   isDark: boolean;
@@ -100,11 +100,11 @@ const HistoricalCandleReplay: React.FC<{
 
   return <div className="space-y-3 p-3 sm:p-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <div><div className="text-sm font-bold text-slate-900 dark:text-white">Historical candle replay · {symbol}</div><div className="text-[11px] text-slate-500 dark:text-slate-400">MT5 authenticated broker candles · {REPLAY_TIMEFRAMES[timeframe] || timeframe} · Last 6 months</div></div>
+      <div><div className="text-sm font-bold text-slate-900 dark:text-white">Historical candle replay · {symbol}</div><div className="text-[11px] text-slate-500 dark:text-slate-400">Live market-data history · {REPLAY_TIMEFRAMES[timeframe] || timeframe} · Last 6 months</div></div>
       <button type="button" onClick={onReload} disabled={loading} className="rounded-md border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200">{loading ? 'Loading…' : 'Refresh candles'}</button>
     </div>
     {error && <div role="alert" className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">{error}</div>}
-    {!loading && !error && history.length === 0 && <div className="rounded-lg border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500 dark:border-slate-700">No historical candles are available for this symbol and timeframe. Connect MT5 and allow the connector to synchronize candle history.</div>}
+    {!loading && !error && history.length === 0 && <div className="rounded-lg border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500 dark:border-slate-700">No historical candles are available for this symbol and timeframe. Historical data is fetched independently of MT5.</div>}
     {history.length > 0 && <>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <div className="rounded-md bg-slate-50 p-2 dark:bg-slate-900"><div className="text-[10px] text-slate-500">Replay date</div><div className="text-xs font-semibold text-slate-900 dark:text-white">{lastDate ? new Date(lastDate).toLocaleString() : '—'}</div></div>
@@ -136,7 +136,7 @@ const HistoricalCandleReplay: React.FC<{
       </div>
       <input aria-label="Historical candle position" type="range" min={0} max={Math.max(0,history.length-1)} value={cursor} onChange={e => { setPlaying(false); setCursor(Number(e.target.value)); }} className="w-full accent-emerald-600" />
       <div className="flex justify-between text-[10px] text-slate-500"><span>{firstDate ? new Date(firstDate).toLocaleDateString() : '—'}</span><span>{lastDate ? new Date(lastDate).toLocaleDateString() : '—'}</span></div>
-      <div className="text-[10px] text-slate-500">Source: MT5 authenticated OHLC candles. {sourceUpdatedAt ? 'Last synchronized ' + new Date(sourceUpdatedAt).toLocaleString() + '.' : ''} Replay is read-only and does not place broker orders.</div>
+      <div className="text-[10px] text-slate-500">Source: public market-data OHLC feed. {sourceUpdatedAt ? 'Last synchronized ' + new Date(sourceUpdatedAt).toLocaleString() + '.' : ''} Replay is read-only and does not place broker orders.</div>
     </>}
   </div>;
 };
@@ -149,7 +149,7 @@ export const ChartsView: React.FC = () => {
   const [interval, setInterval] = useState('15');
   const [search, setSearch] = useState('');
   const [replayMode, setReplayMode] = useState(false);
-  const [replayCandles, setReplayCandles] = useState<MT5CandleBar[]>([]);
+  const [replayCandles, setReplayCandles] = useState<ReplayCandle[]>([]);
   const [replayLoading, setReplayLoading] = useState(false);
   const [replayError, setReplayError] = useState('');
   const [replayUpdatedAt, setReplayUpdatedAt] = useState<string | null>(null);
@@ -182,46 +182,31 @@ export const ChartsView: React.FC = () => {
     return `https://s.tradingview.com/widgetembed/?${params.toString()}`;
   }, [symbol, interval, isDark]);
 
-  const selectedMt5Account = mt5Snapshot?.accounts.find(account => account.accountMode === environment && !(environment === 'REAL' && !realUnlocked)) || null;
-  const replaySymbolBase = symbol.split(':').pop()?.toUpperCase() || '';
-  const replayBrokerSymbol = selectedMt5Account
-    ? mt5Snapshot?.symbols.find(item => item.accountId === selectedMt5Account.accountId && item.symbol.toUpperCase() === replaySymbolBase)?.symbol
-      || mt5Snapshot?.symbols.find(item => item.accountId === selectedMt5Account.accountId && item.symbol.toUpperCase().startsWith(replaySymbolBase))?.symbol
-      || ''
-    : '';
-
+  const replaySymbol = symbol;
   const loadReplayCandles = async () => {
-    if (!selectedMt5Account || !replayBrokerSymbol) {
-      setReplayCandles([]);
-      setReplayError('Connect an MT5 terminal and ensure this instrument is enabled in Market Watch.');
-      return;
-    }
-    const brokerTimeframe = REPLAY_TIMEFRAMES[interval];
-    if (!brokerTimeframe) {
-      setReplayCandles([]);
-      setReplayError('Historical replay supports M1, M5, M15, M30, H1, H4 and D1. Select one of these timeframes.');
-      return;
-    }
+    const params = new URLSearchParams({ symbol: replaySymbol, interval });
     setReplayLoading(true);
     setReplayError('');
     try {
-      const result = await mt5Client.getMarketData(selectedMt5Account.accountId, replayBrokerSymbol, brokerTimeframe);
-      if (result.source !== 'MT5_AUTHENTICATED' || !result.candles.length) {
+      const response = await fetch('/api/market-data/history?' + params.toString(), { cache: 'no-store' });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Historical market data is unavailable.');
+      if (!Array.isArray(result.candles) || !result.candles.length) {
         setReplayCandles([]);
-        setReplayError('No authenticated MT5 candle history is stored for this symbol and timeframe yet.');
+        setReplayError('No historical candles were returned for this symbol and timeframe.');
       } else {
-        setReplayCandles([...result.candles].sort((a,b) => Date.parse(a.timeUtc) - Date.parse(b.timeUtc)));
-        setReplayUpdatedAt(result.updatedAtUtc);
+        setReplayCandles(result.candles);
+        setReplayUpdatedAt(result.updatedAt || new Date().toISOString());
       }
     } catch (error) {
       setReplayCandles([]);
-      setReplayError(error instanceof Error ? error.message : 'Unable to load broker candle history.');
+      setReplayError(error instanceof Error ? error.message : 'Unable to load historical market candles.');
     } finally { setReplayLoading(false); }
   };
 
   useEffect(() => {
     if (replayMode) void loadReplayCandles();
-  }, [replayMode, selectedMt5Account?.accountId, replayBrokerSymbol, interval]);
+  }, [replayMode, symbol, interval]);
 
   const realLocked = environment === 'REAL' && !realUnlocked;
 
@@ -268,7 +253,7 @@ export const ChartsView: React.FC = () => {
       </div>
 
       <div className="flex-1 min-h-[420px] bg-white dark:bg-[#0B1220]">
-        {replayMode ? <HistoricalCandleReplay candles={replayCandles} symbol={replayBrokerSymbol || symbol} timeframe={interval} isDark={isDark} loading={replayLoading} error={replayError} sourceUpdatedAt={replayUpdatedAt} onReload={() => void loadReplayCandles()} /> : <iframe
+        {replayMode ? <HistoricalCandleReplay candles={replayCandles} symbol={symbol} timeframe={interval} isDark={isDark} loading={replayLoading} error={replayError} sourceUpdatedAt={replayUpdatedAt} onReload={() => void loadReplayCandles()} /> : <iframe
           key={chartUrl}
           title={`TradingView chart for ${symbol}`}
           src={chartUrl}
