@@ -352,6 +352,26 @@ class MT5Client {
     );
   }
 
+  async createCommand(input: {
+    accountId: string;
+    idempotencyKey: string;
+    requestedEnvironment: MT5AccountMode;
+    action: 'PLACE_MARKET_ORDER' | 'PLACE_PENDING_ORDER' | 'MODIFY_POSITION' | 'CLOSE_POSITION' | 'CANCEL_ORDER';
+    symbol: string;
+    side?: 'BUY' | 'SELL' | 'BUY_LIMIT' | 'SELL_LIMIT' | 'BUY_STOP' | 'SELL_STOP';
+    volume?: number;
+    price?: number;
+    stopLoss?: number;
+    takeProfit?: number;
+    ticket?: string;
+    comment?: string;
+  }) {
+    return this.request<Record<string, any>>('/api/mt5/commands', {
+      method: 'POST',
+      body: JSON.stringify(input)
+    });
+  }
+
   // Universal Multi-Broker Gateway endpoints
   async getUniversalAdapters() {
     const res = await fetch('/api/universal/adapters');
