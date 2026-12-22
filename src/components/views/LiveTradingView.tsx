@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTrading } from '../../context/TradingContext';
 import { mt5Client } from '../../lib/mt5Client';
 import { Card, InlineBanner, PageHeader } from '../ui';
+import { LiveNewsMarquee } from '../LiveNewsMarquee';
 
 const CHART_INSTRUMENTS = [
   { symbol: 'FX:EURUSD', label: 'EURUSD · Euro / US Dollar' },
@@ -208,6 +209,8 @@ export const LiveTradingView: React.FC = () => {
         title="Live Trading"
         description={`Broker account: ${account.login} · ${account.server} · ${environment} environment`}
       />
+
+      <LiveNewsMarquee />
 
       {riskSettings.emergencyStop && (
         <InlineBanner tone="danger" title="Emergency Stop is active">
