@@ -134,7 +134,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
           onClick={() => handleSelect(userRole === 'owner' ? 'owner_dashboard' : 'dashboard')}
           className="flex items-center gap-3 text-left cursor-pointer focus-visible:outline-none"
         >
-          <img src="/cabnexa-logo.svg" alt="CABNEXA Algo Trading" className="w-[205px] max-w-full h-auto shrink-0 drop-shadow-sm" />
+          <span className="rounded-lg bg-white px-1.5 py-1 shadow-sm ring-1 ring-slate-200/70 dark:ring-slate-700/50">
+            <img src="/cabnexa-logo.svg" alt="CABNEXA Algo Trading" className="w-[190px] max-w-full h-auto shrink-0" />
+          </span>
         </button>
 
         <button
