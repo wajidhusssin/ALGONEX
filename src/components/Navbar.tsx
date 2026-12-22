@@ -320,8 +320,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
                 </div>
                 {avatarError && <p className="mt-2 text-[10px] text-red-600 dark:text-red-400">{avatarError}</p>}
               </div>
-              <div className="sr-only">
-              </div>
               <button
                 type="button"
                 onClick={() => {
