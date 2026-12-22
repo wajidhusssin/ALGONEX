@@ -1,6 +1,7 @@
+import { buildMarketSignal } from './marketSignalEngine';
 type ChatTurn = { role: 'user' | 'assistant'; text: string };
 type Quote = { symbol: string; bid?: number; ask?: number; spread?: number; timestamp?: string };
-type Candle = { timeUtc: string; open: number; high: number; low: number; close: number; volume?: number };
+type Candle = { timeUtc: string; open: number; high: number; low: number; close: number; volume: number };
 type ChartSnapshot = { symbol?: string; timeframe?: string; source?: string; updatedAtUtc?: string; candles?: Candle[] };
 
 let modelPromise: Promise<any> | null = null;
@@ -50,6 +51,7 @@ export async function generateLocalTradingReply(
     ? `${chartSnapshot.symbol || 'Selected instrument'} | ${chartSnapshot.timeframe || 'Unknown timeframe'} | updated ${chartSnapshot.updatedAtUtc || 'unknown'} UTC | ${JSON.stringify(chartSnapshot.candles?.slice(-100))}`
     : 'No authenticated MT5 candle series available. Do not claim to inspect chart or invent indicators.';
   let publicMarketBrief = 'Public market news and economic calendar are unavailable right now.';
+  let verifiedSignalContext = 'SIGNAL: WAIT — no verified chart and current event-risk data were supplied.';
   try {
     const [newsResponse, calendarResponse] = await Promise.all([
       fetch('/api/market-intelligence/news').catch(() => null),
@@ -69,6 +71,27 @@ export async function generateLocalTradingReply(
       'FEED UPDATE: ' + (newsData?.updatedAt || 'unknown') + ' | CALENDAR UPDATE: ' + (calendarData?.updatedAt || 'unknown'),
       'PUBLIC NEWS HEADLINES:', ...(headlines.length ? headlines : ['No headlines received.']),
       'ECONOMIC CALENDAR:', ...(events.length ? events : ['No calendar events received.'])
+    ].join('\\n');
+    const calendarUpdatedAt = Date.parse(String(calendarData?.updatedAt || ''));
+    const calendarAge = Date.now() - calendarUpdatedAt;
+    const calendarFresh = Boolean(calendarData && calendarData.stale !== true && Number.isFinite(calendarUpdatedAt) && calendarAge >= -30_000 && calendarAge <= 15 * 60_000);
+    const signal = buildMarketSignal({
+      symbol: chartSnapshot?.symbol || 'selected instrument',
+      timeframe: chartSnapshot?.timeframe || 'M15',
+      candles: (chartSnapshot?.candles || []) as Candle[],
+      source: chartSnapshot?.source || 'UNAVAILABLE',
+      updatedAtUtc: chartSnapshot?.updatedAtUtc || null,
+      news: Array.isArray(newsData?.items) ? newsData.items.map((item: any) => ({ title: String(item.title || ''), source: String(item.source || ''), publishedAt: item.publishedAt, summary: item.summary, link: item.link })) : [],
+      events: Array.isArray(calendarData?.events) ? calendarData.events : [],
+      calendarFresh
+    });
+    verifiedSignalContext = [
+      `STATUS: ${signal.status} | SETUP STRENGTH: ${signal.setupStrength}/100`,
+      `REASON: ${signal.reason}`,
+      `INSTRUMENT: ${signal.symbol} | TIMEFRAME: ${signal.timeframe} | LAST CLOSE: ${signal.lastPrice}`,
+      `EMA20: ${signal.ema20} | EMA50: ${signal.ema50} | RSI14: ${signal.rsi14} | ATR14: ${signal.atr14}`,
+      `ENTRY REFERENCE: ${signal.entry ?? 'none'} | STOP REFERENCE: ${signal.stopLoss ?? 'none'} | TARGET REFERENCE: ${signal.takeProfit ?? 'none'}`,
+      `WARNINGS: ${signal.warnings.join('; ') || 'none'}`
     ].join('\\n');
   } catch {
     // The assistant remains usable with the broker snapshots even when public feeds fail.
