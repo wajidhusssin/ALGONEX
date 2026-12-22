@@ -1,40 +1,58 @@
 import { buildMarketSignal } from './marketSignalEngine';
+
 type ChatTurn = { role: 'user' | 'assistant'; text: string };
 type Quote = { symbol: string; bid?: number; ask?: number; spread?: number; timestamp?: string };
 type Candle = { timeUtc: string; open: number; high: number; low: number; close: number; volume: number };
 type ChartSnapshot = { symbol?: string; timeframe?: string; source?: string; updatedAtUtc?: string; candles?: Candle[] };
+type FeedItem = { title?: string; source?: string; publishedAt?: string; summary?: string; link?: string };
+type CalendarEvent = { title?: string; country?: string; date?: string; impact?: string; actual?: string; forecast?: string; previous?: string };
+type FeedCache = { at: number; news: FeedItem[]; events: CalendarEvent[]; newsUpdatedAt?: string; calendarUpdatedAt?: string; calendarStale: boolean };
 
-let modelPromise: Promise<any> | null = null;
+let feedCache: FeedCache | null = null;
+const CACHE_MS = 30_000;
 
-async function loadModel(onStatus?: (message: string) => void) {
-  if (!modelPromise) {
-    modelPromise = (async () => {
-      onStatus?.('Loading the free AI model for this browser. The first download may be large…');
-      const moduleUrl = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2';
-      const transformers = await import(/* @vite-ignore */ moduleUrl);
-      const progress_callback = (progress: any) => {
-        if (progress?.status === 'progress' && Number.isFinite(progress.progress)) {
-          onStatus?.('Downloading free AI model… ' + Math.round(progress.progress) + '%');
-        } else if (progress?.status === 'done') {
-          onStatus?.('Preparing the local AI model…');
-        }
-      };
-      const model = 'onnx-community/Qwen2.5-0.5B-Instruct';
-      if (typeof navigator !== 'undefined' && 'gpu' in navigator) {
-        try {
-          onStatus?.('Starting the AI model with browser GPU acceleration…');
-          return await transformers.pipeline('text-generation', model, { device: 'webgpu', dtype: 'q4', progress_callback });
-        } catch {
-          onStatus?.('GPU acceleration is unavailable. Switching to browser CPU mode…');
-        }
-      }
-      return await transformers.pipeline('text-generation', model, { device: 'wasm', dtype: 'q4', progress_callback });
-    })().catch((error) => {
-      modelPromise = null;
-      throw error;
-    });
-  }
-  return modelPromise;
+async function getMarketFeeds(): Promise<FeedCache> {
+  if (feedCache && Date.now() - feedCache.at < CACHE_MS) return feedCache;
+  const responses = await Promise.all([
+    fetch('/api/market-intelligence/news').catch(() => null),
+    fetch('/api/market-intelligence/calendar').catch(() => null)
+  ]);
+  const data = await Promise.all([
+    responses[0]?.ok ? responses[0].json().catch(() => null) : Promise.resolve(null),
+    responses[1]?.ok ? responses[1].json().catch(() => null) : Promise.resolve(null)
+  ]);
+  const newsData = data[0];
+  const calendarData = data[1];
+  const calendarUpdatedAt = Date.parse(String(calendarData?.updatedAt || ''));
+  const calendarAge = Date.now() - calendarUpdatedAt;
+  feedCache = {
+    at: Date.now(),
+    news: Array.isArray(newsData?.items) ? newsData.items.slice(0, 12) : [],
+    events: Array.isArray(calendarData?.events) ? calendarData.events.slice(0, 20) : [],
+    newsUpdatedAt: newsData?.updatedAt,
+    calendarUpdatedAt: calendarData?.updatedAt,
+    calendarStale: !calendarData || calendarData.stale === true || !Number.isFinite(calendarUpdatedAt) || calendarAge < -30_000 || calendarAge > 15 * 60_000
+  };
+  return feedCache;
+}
+
+const fmt = (value: number | undefined, digits = 5) =>
+  typeof value === 'number' && Number.isFinite(value) ? value.toFixed(digits) : 'unavailable';
+
+function educationalAnswer(question: string): string | null {
+  const q = question.toLowerCase();
+  if (/\b(rsi|relative strength)\b/.test(q)) return 'RSI measures momentum from 0 to 100. Traders often watch above 70 as potentially overbought and below 30 as potentially oversold, but these are not automatic reversal signals. In a strong trend RSI can remain elevated or depressed. Look for divergence, price structure and confirmation.';
+  if (/\b(ema|moving average|sma)\b/.test(q)) return 'A moving average smooths price data. EMA gives more weight to recent prices; SMA weights observations evenly. A faster average above a slower one can be a trend clue, but moving-average crosses lag and can give false signals in sideways markets.';
+  if (/\b(support|resistance)\b/.test(q)) return 'Support is an area where demand has previously slowed a decline; resistance is an area where supply has slowed a rise. Treat them as zones, not guaranteed prices. Look for repeated reactions, candle closes and a clear invalidation level.';
+  if (/\b(atr|average true range|volatility)\b/.test(q)) return 'ATR estimates recent price movement, not direction. A higher ATR means wider typical movement and may require smaller position size or a wider stop. Interpret it against the instrument and timeframe.';
+  if (/\b(leverage|margin)\b/.test(q)) return 'Leverage lets a smaller margin control a larger position, magnifying both gains and losses. Check margin requirements, broker stop-out rules and the cash loss at your stop before entering. Never size a trade from leverage alone.';
+  if (/\b(risk.?reward|risk to reward|position siz|lot siz|stop.?loss)\b/.test(q)) return 'Start with the maximum cash amount you are willing to lose, then calculate position size from the entry-to-stop distance and instrument contract value. A 2:1 reward-to-risk target means planned reward is twice planned risk; it does not make a win more likely. ALGONEX account open risk must remain within its 2.0% ceiling.';
+  if (/\b(cpi|inflation|interest rate|central bank|fomc|federal reserve|ecb|rate decision)\b/.test(q)) return 'Inflation and central-bank expectations can move currencies through changes in expected interest-rate paths. Compare the actual release with expectations, assess the statement and guidance, and watch the market reaction. The first price move can reverse; do not assume a headline has a simple bullish or bearish meaning.';
+  if (/\b(spread|bid|ask)\b/.test(q)) return 'Bid is generally the price at which you can sell; ask is generally the price at which you can buy. The spread is ask minus bid and is an immediate transaction cost. Spreads can widen around news, rollover and thin liquidity.';
+  if (/\b(scalp|scalping|day trad|swing trad)\b/.test(q)) return 'Scalping targets small moves and requires tight execution and cost control. Day trading closes positions within a session. Swing trading holds for multi-session moves and needs wider stops and patience. Choose based on available time, costs, volatility tolerance and a tested process.';
+  if (/\b(fibonacci|fib)\b/.test(q)) return 'Fibonacci retracement levels are reference zones drawn across a meaningful price swing. Traders commonly monitor 38.2%, 50% and 61.8%, but these levels are not predictive on their own. Combine them with structure and a defined invalidation point.';
+  if (/\b(hedg|correlation)\b/.test(q)) return 'Correlated positions can concentrate risk even when they use different symbols. Several USD pairs may share the same underlying currency exposure. Assess combined account exposure rather than treating every trade as independent.';
+  return null;
 }
 
 export async function generateLocalTradingReply(
@@ -43,74 +61,101 @@ export async function generateLocalTradingReply(
   chartSnapshot?: ChartSnapshot,
   onStatus?: (message: string) => void
 ): Promise<string> {
-  const generator = await loadModel(onStatus);
-  const quotes = marketSnapshot.slice(0, 20).map((q) =>
-    `${q.symbol}: bid ${q.bid ?? 'n/a'}, ask ${q.ask ?? 'n/a'}, spread ${q.spread ?? 'n/a'}, timestamp ${q.timestamp || 'unknown'}`
-  ).join('\n') || 'No verified broker quote snapshot supplied.';
-  const candles = chartSnapshot?.source === 'MT5_AUTHENTICATED' && (chartSnapshot.candles?.length || 0) >= 20
-    ? `${chartSnapshot.symbol || 'Selected instrument'} | ${chartSnapshot.timeframe || 'Unknown timeframe'} | updated ${chartSnapshot.updatedAtUtc || 'unknown'} UTC | ${JSON.stringify(chartSnapshot.candles?.slice(-100))}`
-    : 'No authenticated MT5 candle series available. Do not claim to inspect chart or invent indicators.';
-  let publicMarketBrief = 'Public market news and economic calendar are unavailable right now.';
-  let verifiedSignalContext = 'SIGNAL: WAIT — no verified chart and current event-risk data were supplied.';
-  try {
-    const [newsResponse, calendarResponse] = await Promise.all([
-      fetch('/api/market-intelligence/news').catch(() => null),
-      fetch('/api/market-intelligence/calendar').catch(() => null)
-    ]);
-    const [newsData, calendarData] = await Promise.all([
-      newsResponse?.ok ? newsResponse.json().catch(() => null) : Promise.resolve(null),
-      calendarResponse?.ok ? calendarResponse.json().catch(() => null) : Promise.resolve(null)
-    ]);
-    const headlines = Array.isArray(newsData?.items) ? newsData.items.slice(0, 8).map((item: any) =>
-      `[${item.source || 'News'} | ${item.publishedAt || 'time unavailable'}] ${item.title}: ${String(item.summary || '').slice(0, 220)}`
-    ) : [];
-    const events = Array.isArray(calendarData?.events) ? calendarData.events.slice(0, 12).map((item: any) =>
-      `[${item.date || 'time unavailable'} | ${item.country || 'N/A'} | ${item.impact || 'Unknown'} impact] ${item.title}; forecast ${item.forecast ?? 'n/a'}, previous ${item.previous ?? 'n/a'}`
-    ) : [];
-    publicMarketBrief = [
-      'FEED UPDATE: ' + (newsData?.updatedAt || 'unknown') + ' | CALENDAR UPDATE: ' + (calendarData?.updatedAt || 'unknown'),
-      'PUBLIC NEWS HEADLINES:', ...(headlines.length ? headlines : ['No headlines received.']),
-      'ECONOMIC CALENDAR:', ...(events.length ? events : ['No calendar events received.'])
-    ].join('\n');
-    const calendarUpdatedAt = Date.parse(String(calendarData?.updatedAt || ''));
-    const calendarAge = Date.now() - calendarUpdatedAt;
-    const calendarFresh = Boolean(calendarData && calendarData.stale !== true && Number.isFinite(calendarUpdatedAt) && calendarAge >= -30_000 && calendarAge <= 15 * 60_000);
-    const signal = buildMarketSignal({
-      symbol: chartSnapshot?.symbol || 'selected instrument',
-      timeframe: chartSnapshot?.timeframe || 'M15',
-      candles: (chartSnapshot?.candles || []) as Candle[],
-      source: chartSnapshot?.source || 'UNAVAILABLE',
-      updatedAtUtc: chartSnapshot?.updatedAtUtc || null,
-      news: Array.isArray(newsData?.items) ? newsData.items.map((item: any) => ({ title: String(item.title || ''), source: String(item.source || ''), publishedAt: item.publishedAt, summary: item.summary, link: item.link })) : [],
-      events: Array.isArray(calendarData?.events) ? calendarData.events : [],
-      calendarFresh
-    });
-    verifiedSignalContext = [
-      `STATUS: ${signal.status} | SETUP STRENGTH: ${signal.setupStrength}/100`,
-      `REASON: ${signal.reason}`,
-      `INSTRUMENT: ${signal.symbol} | TIMEFRAME: ${signal.timeframe} | LAST CLOSE: ${signal.lastPrice}`,
-      `EMA20: ${signal.ema20} | EMA50: ${signal.ema50} | RSI14: ${signal.rsi14} | ATR14: ${signal.atr14}`,
-      `ENTRY REFERENCE: ${signal.entry ?? 'none'} | STOP REFERENCE: ${signal.stopLoss ?? 'none'} | TARGET REFERENCE: ${signal.takeProfit ?? 'none'}`,
-      `WARNINGS: ${signal.warnings.join('; ') || 'none'}`
-    ].join('\n');
-  } catch {
-    // The assistant remains usable with the broker snapshots even when public feeds fail.
-  }
-  const system = `You are ALGONEX Trading Sidekick, a knowledgeable, careful trading education and market-analysis assistant. Cover forex, macroeconomics, central banks, technical analysis, indicators, strategies, risk management and trading psychology.
-Be concise, structured and explain reasoning. Separate supplied facts from interpretation and scenarios. Never invent current prices, news, chart patterns, indicator values or economic events. Quote snapshots are only as current as their timestamps; call them stale if older than 30 seconds or timestamp is missing. The candle data, if present, is authenticated MT5 OHLC; analyse trend structure, EMA20/50, RSI14 and ATR14 only when calculable from enough candles, and give bullish/bearish scenarios with invalidation. Without candles, say chart data is unavailable; never pretend to see a TradingView embed.
-This local model has no built-in internet search. You may use only the public news and economic-calendar feed excerpts supplied in the prompt; cite their feed timestamp in prose and do not imply broader web research. Do not claim to know breaking news beyond those excerpts. If asked about current conditions without reliable data, state that limitation and identify what data is needed. Treat the supplied deterministic signal-engine result as authoritative for BUY/SELL/WAIT: never upgrade WAIT to a directional call or contradict the engine. Explain the evidence and limitations. Never promise profits or certainty. Educational only; do not place trades or bypass account controls. The combined open-risk ceiling remains 2.0% per account.`;
-  const history = messages.slice(-10).map(m => (m.role === 'assistant' ? 'Assistant: ' : 'Trader: ') + m.text).join('\n');
-  const prompt = `<|im_start|>system\n${system}\n\nPUBLIC MARKET RESEARCH:\n${publicMarketBrief}\n\nVERIFIED SIGNAL ENGINE RESULT:\n${verifiedSignalContext}\n\nMARKET QUOTES:\n${quotes}\n\nSELECTED CHART:\n${candles}\n<|im_end|>\n${history}\n<|im_start|>assistant\n`;
-  onStatus?.('Analysing with the free on-device model…');
-  const output = await generator(prompt, {
-    max_new_tokens: 550,
-    temperature: 0.35,
-    do_sample: true,
-    repetition_penalty: 1.08,
-    return_full_text: false
+  const question = [...messages].reverse().find(message => message.role === 'user')?.text?.trim() || '';
+  if (!question) return 'Ask me a trading question and I will help using the data available in ALGONEX.';
+  onStatus?.('Checking recent market data…');
+
+  let feeds: FeedCache = { at: Date.now(), news: [], events: [], calendarStale: true };
+  try { feeds = await getMarketFeeds(); } catch { /* Continue with cached chart and broker data. */ }
+
+  const signal = buildMarketSignal({
+    symbol: chartSnapshot?.symbol || 'selected instrument',
+    timeframe: chartSnapshot?.timeframe || 'M15',
+    candles: (chartSnapshot?.candles || []) as any,
+    source: chartSnapshot?.source || 'UNAVAILABLE',
+    updatedAtUtc: chartSnapshot?.updatedAtUtc || null,
+    news: feeds.news.map(item => ({
+      title: String(item.title || ''), source: String(item.source || ''),
+      publishedAt: item.publishedAt, summary: item.summary, link: item.link
+    })),
+    events: feeds.events.map(item => ({
+      title: String(item.title || ''), country: String(item.country || ''),
+      date: String(item.date || ''), impact: String(item.impact || ''),
+      actual: item.actual, forecast: item.forecast, previous: item.previous
+    })),
+    calendarFresh: !feeds.calendarStale
   });
-  const generated = output?.[0]?.generated_text;
-  const answer = typeof generated === 'string' ? generated.trim() : '';
-  if (!answer) throw new Error('The local AI model returned an empty answer. Please try again.');
-  return answer.replace(/<\|im_end\|>[\s\S]*$/, '').trim();
+
+  const q = question.toLowerCase();
+  const current = /\b(today|now|currently|right now|latest|live|market condition|what is happening|what's happening|what will happen|outlook)\b/.test(q);
+  const asksSignal = /\b(signal|buy|sell|entry|trade setup|should i enter)\b/.test(q);
+  const asksChart = /\b(chart|technical|trend|candles|candle|ema|rsi|support|resistance|analyse|analyze)\b/.test(q);
+  const asksNews = /\b(news|headline|economic calendar|events|cpi|nfp|fomc|rate decision)\b/.test(q);
+  const symbolMatch = question.match(/\b(EURUSD|GBPUSD|USDJPY|AUDUSD|USDCAD|USDCHF|NZDUSD|XAUUSD|XAGUSD|BTCUSD|ETHUSD)\b/i);
+  const requestedSymbol = symbolMatch ? symbolMatch[0].toUpperCase() : '';
+
+  if (asksNews || (current && !asksSignal && !asksChart)) {
+    const lines = ['MARKET NEWS AND EVENT BRIEF'];
+    if (feeds.news.length) {
+      lines.push('Recent feed headlines:');
+      feeds.news.slice(0, 6).forEach(item => lines.push('• ' + (item.title || 'Untitled') + (item.source ? ' — ' + item.source : '') + (item.publishedAt ? ' (' + item.publishedAt + ')' : '')));
+    } else lines.push('The public news feed is not returning headlines right now.');
+    if (feeds.events.length) {
+      lines.push('', 'Economic calendar:');
+      feeds.events.slice(0, 8).forEach(item => lines.push('• ' + (item.date || 'Time unavailable') + ' | ' + (item.impact || 'Impact unknown') + ' | ' + (item.country || 'Market') + ' — ' + (item.title || 'Event') + ' (forecast: ' + (item.forecast ?? 'n/a') + ', previous: ' + (item.previous ?? 'n/a') + ')'));
+    } else lines.push('', 'No calendar events are currently available from the feed.');
+    lines.push('', 'Feed timestamps — news: ' + (feeds.newsUpdatedAt || 'unavailable') + '; calendar: ' + (feeds.calendarUpdatedAt || 'unavailable') + '.');
+    lines.push('Headlines are context, not trade instructions. Verify original releases and market reaction before acting.');
+    return lines.join('\n');
+  }
+
+  if (asksSignal || asksChart || current) {
+    const quote = marketSnapshot.find(item => !requestedSymbol || item.symbol.toUpperCase().includes(requestedSymbol));
+    const digits = signal.lastPrice > 0 && signal.lastPrice < 10 ? 5 : 2;
+    const lines = [signal.symbol + ' ' + signal.timeframe + ' — ' + signal.status, signal.reason];
+    if (signal.lastPrice > 0) {
+      lines.push('', 'Last candle close: ' + fmt(signal.lastPrice, digits));
+      lines.push('EMA20: ' + fmt(signal.ema20, digits) + ' | EMA50: ' + fmt(signal.ema50, digits));
+      lines.push('RSI14: ' + fmt(signal.rsi14, 2) + ' | ATR14: ' + fmt(signal.atr14, digits));
+    }
+    if (signal.status !== 'WAIT' && signal.entry !== null) {
+      lines.push('', 'Entry reference: ' + fmt(signal.entry, digits));
+      lines.push('Stop reference: ' + fmt(signal.stopLoss ?? undefined, digits));
+      lines.push('Target reference: ' + fmt(signal.takeProfit ?? undefined, digits));
+      lines.push('These are analytical reference levels, not an instruction or an executed order.');
+    }
+    if (quote) {
+      const age = quote.timestamp ? Date.now() - Date.parse(quote.timestamp) : Infinity;
+      lines.push('', 'Broker quote: ' + quote.symbol + ' bid ' + fmt(quote.bid) + ', ask ' + fmt(quote.ask) + ', spread ' + fmt(quote.spread) + (age >= 0 && age <= 30_000 ? ' (recent timestamp).' : ' (timestamp stale or unavailable).'));
+    } else if (requestedSymbol) lines.push('', 'No matching broker quote for ' + requestedSymbol + ' was supplied in this chat snapshot.');
+    if (signal.news.length) {
+      lines.push('', 'Relevant headlines:');
+      signal.news.forEach(item => lines.push('• ' + item.title + (item.source ? ' — ' + item.source : '')));
+    }
+    if (signal.events.length) {
+      lines.push('', 'Relevant calendar events:');
+      signal.events.forEach(item => lines.push('• ' + item.date + ' | ' + item.impact + ' | ' + item.title));
+    }
+    if (signal.warnings.length) lines.push('', 'Data warnings:', ...signal.warnings.map(warning => '• ' + warning));
+    lines.push('', 'WAIT is intentional when verified candles, fresh calendar data or sufficient technical confirmation are missing.');
+    return lines.join('\n');
+  }
+
+  const educational = educationalAnswer(question);
+  if (educational) return educational;
+
+  if (/\b(price|quote|spread)\b/.test(q) && marketSnapshot.length) {
+    return 'Available broker quote snapshot:\n' + marketSnapshot.slice(0, 8).map(item => {
+      const age = item.timestamp ? Date.now() - Date.parse(item.timestamp) : Infinity;
+      return '• ' + item.symbol + ': bid ' + fmt(item.bid) + ', ask ' + fmt(item.ask) + ', spread ' + fmt(item.spread) + (age >= 0 && age <= 30_000 ? ' (recent)' : ' (stale/unverified timestamp)');
+    }).join('\n');
+  }
+
+  return [
+    'I can help with forex, gold, crypto, market structure, indicators, economic news, strategies and trading risk.',
+    '',
+    'For live analysis, ask: “Analyse EURUSD M15”, “What is moving gold today?” or “Show the current signal for GBPUSD”. I will use the latest broker, chart and feed data available and identify missing data.',
+    '',
+    'For learning, try: “Explain RSI”, “How do I calculate lot size?” or “What is a sensible risk-to-reward process?”'
+  ].join('\n');
 }
