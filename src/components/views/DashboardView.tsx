@@ -28,6 +28,7 @@ type DashboardNewsResponse = { items?: DashboardNewsItem[] };
 const HOT_NEWS_TERMS = /rate decision|interest rate|inflation|consumer price|cpi|employment|payroll|unemployment|recession|gdp|monetary policy|emergency|financial stability|banking crisis|sanction|default/i;
 
 const LiveNewsMarquee: React.FC = () => {
+  const { setActiveTab } = useTrading();
   const [items, setItems] = useState<DashboardNewsItem[]>([]);
   const [feedState, setFeedState] = useState<'loading' | 'live' | 'offline'>('loading');
 
