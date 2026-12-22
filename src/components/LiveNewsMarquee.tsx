@@ -28,7 +28,7 @@ export const LiveNewsMarquee: React.FC = () => {
       }
     };
     void load();
-    const timer = window.setInterval(() => void load(), 180000);
+    const timer = window.setInterval(() => void load(), 120000);
     return () => { active = false; window.clearInterval(timer); };
   }, []);
 
@@ -52,7 +52,7 @@ export const LiveNewsMarquee: React.FC = () => {
                 <span className="text-[11px] font-extrabold tracking-[0.18em] text-white">MARKET PULSE</span>
                 <span className="rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-[9px] font-bold tracking-wider text-emerald-200">NEWSWIRE</span>
               </div>
-              <div className="mt-0.5 text-[10px] text-slate-300">Official central-bank headlines · refreshed every 3 minutes</div>
+              <div className="mt-0.5 text-[10px] text-slate-300">Official central-bank headlines · refreshed every 2 minutes</div>
             </div>
           </div>
           <div className="flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.07] px-3 py-1.5">
