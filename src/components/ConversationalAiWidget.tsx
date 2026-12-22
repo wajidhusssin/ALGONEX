@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useTrading } from '../context/TradingContext';
+import { useTrading } from '../context/TradingContext';\nimport { mt5Client } from '../lib/mt5Client';
 import { X, Send, MessageCircle, Minimize2 } from 'lucide-react';
 
 type ChatMessage = { role: 'user' | 'assistant'; text: string; sources?: { title: string; url: string }[] };
 
 export const ConversationalAiWidget: React.FC = () => {
-  const { marketPrices } = useTrading();
+  const { marketPrices, mt5Snapshot, environment, realUnlocked } = useTrading();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
@@ -20,6 +20,27 @@ export const ConversationalAiWidget: React.FC = () => {
     if (open) feedRef.current?.scrollTo({ top: feedRef.current.scrollHeight, behavior: 'smooth' });
   }, [messages, open, busy]);
 
+  const loadSelectedChartSnapshot = async () => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('algonex-chart-selection') || '{}');
+      const tvSymbol = String(saved.symbol || 'FX:EURUSD');
+      const timeframeMap: Record<string, string> = { '1': 'M1', '5': 'M5', '15': 'M15', '30': 'M30', '60': 'H1', '240': 'H4', D: 'D1' };
+      const timeframe = timeframeMap[String(saved.interval || '15')] || 'M15';
+      const baseSymbol = tvSymbol.split(':').pop()?.replace(/[^A-Z0-9]/gi, '').toUpperCase() || '';
+      const mode = realUnlocked && environment === 'REAL' ? 'REAL' : 'DEMO';
+      const account = mt5Snapshot?.accounts.find(item => item.accountMode === mode);
+      if (!account || !baseSymbol) return { symbol: baseSymbol || tvSymbol, timeframe, source: 'UNAVAILABLE', candles: [] };
+      const candidates = mt5Snapshot?.symbols.filter(item => item.accountId === account.accountId) || [];
+      const matched = candidates.find(item => item.symbol.toUpperCase() === baseSymbol)
+        || candidates.find(item => item.symbol.toUpperCase().replace(/[^A-Z0-9]/g, '').startsWith(baseSymbol));
+      if (!matched) return { symbol: baseSymbol, timeframe, source: 'UNAVAILABLE', candles: [] };
+      const result = await mt5Client.getMarketData(account.accountId, matched.symbol, timeframe);
+      return { symbol: matched.symbol, timeframe, source: result.source, updatedAtUtc: result.updatedAtUtc, candles: result.candles.slice(-120) };
+    } catch {
+      return { symbol: 'selected chart', timeframe: 'unknown', source: 'UNAVAILABLE', candles: [] };
+    }
+  };
+
   const send = async (event: React.FormEvent) => {
     event.preventDefault();
     const question = draft.trim();
@@ -33,7 +54,7 @@ export const ConversationalAiWidget: React.FC = () => {
       const response = await fetch('/api/ai/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: next.slice(-16), provider, marketSnapshot: marketPrices.slice(0, 30).map(({ symbol, bid, ask, spread, timestamp }) => ({ symbol, bid, ask, spread, timestamp })) })
+        body: JSON.stringify({ messages: next.slice(-16), provider, chartSnapshot, marketSnapshot: marketPrices.slice(0, 30).map(({ symbol, bid, ask, spread, timestamp }) => ({ symbol, bid, ask, spread, timestamp })) })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'The assistant is temporarily unavailable.');
