@@ -22,7 +22,6 @@ export const ConversationalAiWidget: React.FC = () => {
     { role: 'assistant', text: "Hi! I'm your ALGONEX Market Assistant 🤖 Ask me about markets, forex, crypto, charts, strategies or risk. What are we exploring?" }
   ]);
   const feedRef = useRef<HTMLDivElement>(null);
-  const pendingChartRef = useRef<{ imageDataUrl: string; symbol?: string; timeframe?: string } | null>(null);
 
   useEffect(() => {
     if (open) feedRef.current?.scrollTo({ top: feedRef.current.scrollHeight, behavior: 'smooth' });
@@ -78,28 +77,6 @@ export const ConversationalAiWidget: React.FC = () => {
     }
   };
 
-  useEffect(() => {
-    const handleSharedChart = (event: Event) => {
-      const detail = (event as CustomEvent<{ imageDataUrl?: string; symbol?: string; timeframe?: string }>).detail;
-      if (!detail?.imageDataUrl) return;
-      setOpen(true);
-      if (!profileReady || busy) {
-        pendingChartRef.current = detail;
-        return;
-      }
-      void sendQuestion(`Please analyze this posted ${detail.symbol || 'market'} chart image (${detail.timeframe || 'timeframe unknown'}). Describe visible price action, trend, structure, support/resistance and possible scenarios. Distinguish visual observations from verified live data.`, detail.imageDataUrl);
-    };
-    window.addEventListener('algonex:share-chart', handleSharedChart);
-    return () => window.removeEventListener('algonex:share-chart', handleSharedChart);
-  }, [profileReady, busy, messages, marketPrices, visitorName]);
-
-  useEffect(() => {
-    if (!profileReady || busy || !pendingChartRef.current) return;
-    const pending = pendingChartRef.current;
-    pendingChartRef.current = null;
-    void sendQuestion('Analyze this captured market chart image automatically. Identify the instrument and timeframe only if visible; describe the current market condition (bullish, bearish, sideways, or unclear), trend and market structure, visible support/resistance, momentum and any readable indicators or candle patterns. Give plausible bullish and bearish scenarios, explain what would confirm or invalidate each, and clearly distinguish visual observations from verified live market data. Do not invent prices or indicators and do not give a guaranteed prediction.', pending.imageDataUrl);
-  }, [profileReady, busy]);
-
   const handleImageSelection = async (file?: File) => {
     if (!file) return;
     setImageError('');
@@ -136,12 +113,6 @@ export const ConversationalAiWidget: React.FC = () => {
       if (dataUrl.length > 1_450_000) throw new Error('Image is too large. Please choose a smaller picture.');
       setImageAttachment(dataUrl);
       const analysisPrompt = 'Analyze this captured market chart image automatically. Identify the instrument and timeframe only if visible; describe the current market condition (bullish, bearish, sideways, or unclear), trend and market structure, visible support/resistance, momentum and any readable indicators or candle patterns. Give plausible bullish and bearish scenarios, explain what would confirm or invalidate each, and clearly distinguish visual observations from verified live market data. Do not invent prices or indicators and do not give a guaranteed prediction.';
-      if (!profileReady || busy) {
-        pendingChartRef.current = { imageDataUrl: dataUrl, symbol: 'captured market chart', timeframe: 'as shown in image' };
-        setOpen(true);
-        setImageAttachment(null);
-        return;
-      }
       void sendQuestion(analysisPrompt, dataUrl);
     } catch (error) {
       setImageError(error instanceof Error ? error.message : 'Unable to load this image.');
@@ -190,7 +161,7 @@ export const ConversationalAiWidget: React.FC = () => {
           {imageError && <div role="alert" className="px-3 pt-2 text-xs text-rose-600 dark:text-rose-300">{imageError}</div>}
           <form onSubmit={send} className="flex flex-wrap items-end gap-2 border-t border-slate-200 bg-white p-3 dark:border-[#26364b] dark:bg-[#101c2d]">
             <input ref={imageInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={event => { void handleImageSelection(event.target.files?.[0]); event.currentTarget.value = ''; }} />
-            <button type="button" onClick={() => imageInputRef.current?.click()} disabled={busy} title="Capture or upload a picture for Gemini analysis" aria-label="Capture or upload picture" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-[#30445f] dark:text-slate-200 dark:hover:bg-[#152238]"><ImagePlus className="h-4 w-4" /></button>
+            <button type="button" onClick={() => imageInputRef.current?.click()} disabled={busy} title="Upload a chart picture for Gemini analysis" aria-label="Upload chart picture" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-[#30445f] dark:text-slate-200 dark:hover:bg-[#152238]"><ImagePlus className="h-4 w-4" /></button>
             <textarea value={draft} onChange={event => setDraft(event.target.value)} rows={2} maxLength={4000} placeholder={imageAttachment ? "Ask Gemini to analyze this picture…" : "Ask anything about trading…"} className="min-h-[42px] min-w-0 flex-1 resize-none rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-[#30445f] dark:bg-[#152238] dark:text-white" />
             <button type="submit" disabled={(!draft.trim() && !imageAttachment) || busy} aria-label="Send message" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"><Send className="h-4 w-4" /></button>
           </form>
