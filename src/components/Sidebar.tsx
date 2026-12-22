@@ -128,20 +128,20 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
   const sidebarContent = (
     <div className="flex flex-col h-full bg-white dark:bg-[#0A101C]">
       {/* Brand */}
-      <div className="h-16 px-5 border-b border-slate-200 dark:border-[#1C293B] flex items-center justify-between shrink-0">
+      <div className="h-[76px] px-4 border-b border-slate-200/80 dark:border-[#1C293B] flex items-center justify-between shrink-0 bg-gradient-to-r from-white via-slate-50 to-emerald-50/50 dark:from-[#0A101C] dark:via-[#0A101C] dark:to-emerald-950/20">
         <button
           type="button"
           onClick={() => handleSelect(userRole === 'owner' ? 'owner_dashboard' : 'dashboard')}
-          className="flex items-center gap-2.5 text-left cursor-pointer focus-visible:outline-none"
+          className="flex items-center gap-3 text-left cursor-pointer focus-visible:outline-none"
         >
-          <div className="w-8 h-8 rounded-lg bg-emerald-600 dark:bg-emerald-500 flex items-center justify-center shrink-0">
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path d="M2.5 11.5L6.5 7.5L9.5 10.5L13.5 4.5" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-              <path d="M10.5 4.5H13.5V7.5" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </div>
-          <span className="text-[15px] font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
-            CABNEXA
+          <img src="/cabnexa-mark.svg" alt="CABNEXA" className="w-10 h-10 shrink-0 drop-shadow-sm" />
+          <span className="flex flex-col leading-none">
+            <span className="text-[17px] font-extrabold tracking-[-0.04em] text-[#102B59] dark:text-white whitespace-nowrap">
+              CABNE<span className="text-emerald-600 dark:text-emerald-400">X</span>A
+            </span>
+            <span className="mt-1.5 text-[9px] font-bold tracking-[0.24em] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+              ALGO TRADING
+            </span>
           </span>
         </button>
 
