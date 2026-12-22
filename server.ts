@@ -296,9 +296,26 @@ app.post('/api/ai/chat', async (req, res) => {
     spread: Number.isFinite(Number(quote?.spread)) ? Number(quote.spread) : null,
     timestamp: typeof quote?.timestamp === 'string' ? quote.timestamp.slice(0, 40) : ''
   })).filter((quote: any) => quote.symbol && quote.bid !== null && quote.ask !== null && quote.bid > 0 && quote.ask > 0);
+  const rawChart = req.body?.chartSnapshot && typeof req.body.chartSnapshot === 'object' ? req.body.chartSnapshot : null;
+  const chartSnapshot = rawChart ? {
+    symbol: String(rawChart.symbol || '').slice(0, 32),
+    timeframe: String(rawChart.timeframe || '').slice(0, 8),
+    source: rawChart.source === 'MT5_AUTHENTICATED' ? 'MT5_AUTHENTICATED' : 'UNAVAILABLE',
+    updatedAtUtc: typeof rawChart.updatedAtUtc === 'string' ? rawChart.updatedAtUtc.slice(0, 40) : '',
+    candles: (Array.isArray(rawChart.candles) ? rawChart.candles.slice(-120) : []).map((c: any) => ({
+      timeUtc: typeof c?.timeUtc === 'string' ? c.timeUtc.slice(0, 40) : '',
+      open: Number(c?.open), high: Number(c?.high), low: Number(c?.low), close: Number(c?.close),
+      volume: Number.isFinite(Number(c?.volume)) ? Number(c.volume) : 0
+    })).filter((c: any) => c.timeUtc && [c.open, c.high, c.low, c.close].every(Number.isFinite) &&
+      c.open > 0 && c.high > 0 && c.low > 0 && c.close > 0 &&
+      c.high >= Math.max(c.open, c.close, c.low) && c.low <= Math.min(c.open, c.close, c.high))
+  } : null;
   const quoteContext = marketSnapshot.length
-    ? 'VERIFIED BROKER QUOTES from the connected ALGONEX MT5 stream:\n' + marketSnapshot.map((q: any) => `${q.symbol}: bid ${q.bid}, ask ${q.ask}, spread ${q.spread ?? 'not supplied'}, quote timestamp ${q.timestamp || 'unknown'}`).join('\n')
-    : 'NO VERIFIED LIVE BROKER QUOTES were supplied. Do not invent a current price or claim to have inspected a live chart.';
+    ? 'BROKER QUOTE SNAPSHOTS from authenticated ALGONEX MT5 stream (check timestamps for freshness):\\n' + marketSnapshot.map((q: any) => `${q.symbol}: bid ${q.bid}, ask ${q.ask}, spread ${q.spread ?? 'not supplied'}, quote timestamp ${q.timestamp || 'unknown'}`).join('\\n')
+    : 'NO VERIFIED BROKER QUOTE SNAPSHOT was supplied. Do not invent a current price.';
+  const chartContext = chartSnapshot?.source === 'MT5_AUTHENTICATED' && chartSnapshot.candles.length >= 20
+    ? `VERIFIED MT5 OHLC CANDLE SERIES: ${chartSnapshot.symbol} | timeframe ${chartSnapshot.timeframe} | candles ${chartSnapshot.candles.length} | series updated ${chartSnapshot.updatedAtUtc || 'unknown'} UTC. These are broker-authenticated candles, not pixels read from the TradingView iframe. Each row is timeUtc, open, high, low, close, volume.\\n${JSON.stringify(chartSnapshot.candles)}`
+    : `NO USABLE AUTHENTICATED MT5 CANDLE SERIES is available for the selected chart (${chartSnapshot?.symbol || 'unknown'} / ${chartSnapshot?.timeframe || 'unknown'}). Do not claim to have inspected the chart or calculate technical indicators from quotes alone. Explain that the chart's TradingView embed is not directly readable and ask for an MT5 candle feed / matching symbol if chart analysis is requested.`;
   const conversation = messages.map((message: any) => (message.role === 'assistant' ? 'Assistant' : 'Trader') + ': ' + message.text).join('\n\n');
   const systemInstructions = `You are ALGONEX Institutional Market Intelligence, a rigorous multi-asset research analyst. Be concise, evidence-led, decisive about what is known, and explicit about uncertainty.
 
@@ -310,7 +327,7 @@ For current-market questions:
 - Treat web search as current research, not a live tick feed. Use supplied broker quotes only as quote snapshots; report their timestamps and never call them live if stale or missing.
 - If no verified broker quote is supplied, search for the latest indicative public spot quote for the requested instrument from a reputable financial source and state its source and timestamp. Clearly label it indicative and non-executable, not a broker live quote. If no reliable quote is found, say the live price is unavailable. Never invent a quote.
 - Compare each supplied quote timestamp with the analysis request time. If it is more than 30 seconds old or cannot be parsed, label it stale/unverified rather than live.
-- Do not infer support/resistance, RSI, moving averages, order flow or candle patterns from a single bid/ask quote. Request candle/chart data or state the limitation.
+- When an authenticated OHLC series is supplied, inspect the full sequence and calculate/estimate EMA 20, EMA 50, RSI 14, ATR 14, swing highs/lows, trend structure, candle bodies/wicks, momentum and volatility from those candles. State the number of candles and timeframe used; distinguish calculated values from visual interpretations. Derive support/resistance from repeated swing reactions, not arbitrary round numbers.\n- If candles are supplied, structure the chart read as: data quality/freshness, trend and market regime, structure (HH/HL or LH/LL/range), momentum/volatility, nearby support/resistance zones, bullish and bearish scenarios, invalidation and next confirmation trigger.\n- Never claim to see the TradingView iframe itself. The candle payload is the chart evidence; without it, clearly state the limitation.
 - When useful, provide: market regime, key drivers, bullish scenario, bearish scenario, catalysts with timezone, evidence-backed levels, invalidation conditions, and what would change the outlook.
 - Probability ranges are subjective estimates only and should be used only when defensible. Never present forecasts as certainty.
 - Separate verified facts, interpretation and scenarios. Never invent events, prices, statistics or citations.
@@ -330,7 +347,7 @@ For current-market questions:
         body: JSON.stringify({
           model: 'gpt-6.3-astra',
           instructions: systemInstructions,
-          input: 'Analysis request time (UTC): ' + analysisRequestedAt + '\n\n' + quoteContext + '\n\nConversation:\n' + conversation,
+          input: 'Analysis request time (UTC): ' + analysisRequestedAt + '\n\n' + quoteContext + '\n\n' + chartContext + '\n\nConversation:\n' + conversation,
           reasoning: { effort: 'high' },
           tools: [{ type: 'web_search', search_context_size: 'high' }],
           max_tool_calls: 3,
@@ -373,7 +390,7 @@ For current-market questions:
   try {
     const response = await ai.models.generateContent({
       model: 'gemini-2.5-flash-lite',
-      contents: `${systemInstructions}\n\n${quoteContext}\n\nConversation:\n${conversation}\n\nReply with a rigorous, uncertainty-aware market brief.`
+      contents: `${systemInstructions}\n\n${quoteContext}\n\n${chartContext}\n\nConversation:\n${conversation}\n\nReply with a rigorous, uncertainty-aware market brief.`
     });
     const answer = (response.text || '').trim();
     if (!answer) throw new Error('The AI returned an empty response. Please try again.');
