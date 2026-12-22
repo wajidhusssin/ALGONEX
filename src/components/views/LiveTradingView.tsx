@@ -4,7 +4,6 @@ import { mt5Client } from '../../lib/mt5Client';
 import { Card, InlineBanner, PageHeader } from '../ui';
 import { LiveNewsMarquee } from '../LiveNewsMarquee';
 import { ForexSessionStrip } from '../ForexSessionStrip';
-import { Share2 } from 'lucide-react';
 
 const CHART_INSTRUMENTS = [
   { symbol: 'FX:EURUSD', label: 'EURUSD · Euro / US Dollar' },
@@ -60,8 +59,6 @@ export const LiveTradingView: React.FC = () => {
   const [commandError, setCommandError] = useState('');
   const [isChartFullscreen, setIsChartFullscreen] = useState(false);
   const [chartHeight, setChartHeight] = useState(440);
-  const [sharingChart, setSharingChart] = useState(false);
-  const [chartShareMessage, setChartShareMessage] = useState('');
   const chartResizeStart = useRef<{ pointerY: number; height: number } | null>(null);
   const chartPanelRef = useRef<HTMLDivElement>(null);
 
@@ -133,87 +130,6 @@ export const LiveTradingView: React.FC = () => {
     });
     return `https://s.tradingview.com/widgetembed/?${params.toString()}`;
   }, [chartSymbol, timeframe, isDark]);
-
-  const postChartToChat = async () => {
-    if (!selectedAccount || !selectedBrokerSymbol || sharingChart) {
-      setChartShareMessage('Connect an MT5 account and select a broker symbol before posting a chart.');
-      return;
-    }
-    setSharingChart(true);
-    setChartShareMessage('');
-    try {
-      const timeframeMap: Record<string, string> = { '1': 'M1', '5': 'M5', '15': 'M15', '30': 'M30', '60': 'H1', '240': 'H4', D: 'D1', W: 'W1' };
-      const tf = timeframeMap[timeframe] || 'M15';
-      const result = await mt5Client.getMarketData(selectedAccount.accountId, selectedBrokerSymbol, tf);
-      const candles = (result.candles || []).filter((bar: any) =>
-        [bar.open, bar.high, bar.low, bar.close].every((value: any) => Number.isFinite(Number(value)))
-      ).slice(-80);
-      if (result.source !== 'MT5_AUTHENTICATED' || candles.length < 20) {
-        throw new Error('Verified MT5 candle history is unavailable for this symbol and timeframe.');
-      }
-
-      const canvas = document.createElement('canvas');
-      canvas.width = 1200;
-      canvas.height = 680;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('Chart image could not be created in this browser.');
-      const dark = isDark;
-      const bg = dark ? '#0B1220' : '#FFFFFF';
-      const fg = dark ? '#E2E8F0' : '#172033';
-      const grid = dark ? '#26364B' : '#E2E8F0';
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.fillStyle = fg;
-      ctx.font = 'bold 27px Arial';
-      ctx.fillText(`${selectedBrokerSymbol} · ${tf}`, 54, 54);
-      ctx.font = '15px Arial';
-      ctx.fillStyle = dark ? '#94A3B8' : '#64748B';
-      ctx.fillText(`Authenticated MT5 candles · ${candles.length} bars · ${new Date(result.updatedAtUtc || Date.now()).toLocaleString()}`, 54, 82);
-
-      const left = 82, right = 1125, top = 120, bottom = 590;
-      const highs = candles.map((bar: any) => Number(bar.high));
-      const lows = candles.map((bar: any) => Number(bar.low));
-      const max = Math.max(...highs), min = Math.min(...lows);
-      const pad = (max - min) * 0.08 || Math.abs(max) * 0.001 || 0.001;
-      const hi = max + pad, lo = min - pad;
-      const y = (price: number) => bottom - ((price - lo) / (hi - lo)) * (bottom - top);
-      ctx.strokeStyle = grid;
-      ctx.lineWidth = 1;
-      ctx.font = '13px Arial';
-      ctx.fillStyle = dark ? '#94A3B8' : '#64748B';
-      for (let i = 0; i <= 5; i++) {
-        const gy = top + ((bottom - top) / 5) * i;
-        const price = hi - ((hi - lo) / 5) * i;
-        ctx.beginPath(); ctx.moveTo(left, gy); ctx.lineTo(right, gy); ctx.stroke();
-        ctx.textAlign = 'right'; ctx.fillText(price.toFixed(5), 1165, gy + 4);
-      }
-      const slot = (right - left) / candles.length;
-      const bodyW = Math.max(3, Math.min(10, slot * 0.58));
-      candles.forEach((bar: any, i: number) => {
-        const x = left + slot * (i + 0.5);
-        const open = Number(bar.open), close = Number(bar.close);
-        const color = close >= open ? '#10B981' : '#F05252';
-        ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(x, y(Number(bar.high))); ctx.lineTo(x, y(Number(bar.low))); ctx.stroke();
-        const topY = Math.min(y(open), y(close));
-        const height = Math.max(2, Math.abs(y(open) - y(close)));
-        ctx.fillRect(x - bodyW / 2, topY, bodyW, height);
-      });
-      ctx.textAlign = 'left';
-      ctx.fillStyle = dark ? '#94A3B8' : '#64748B';
-      ctx.font = '13px Arial';
-      ctx.fillText(String(candles[0].timeUtc || ''), left, 625);
-      ctx.textAlign = 'right';
-      ctx.fillText(String(candles[candles.length - 1].timeUtc || ''), right, 625);
-      const imageDataUrl = canvas.toDataURL('image/jpeg', 0.82);
-      window.dispatchEvent(new CustomEvent('algonex:share-chart', { detail: { imageDataUrl, symbol: selectedBrokerSymbol, timeframe: tf } }));
-      setChartShareMessage('Chart picture posted to the ALGONEX chat.');
-    } catch (error) {
-      setChartShareMessage(error instanceof Error ? error.message : 'Unable to post chart image.');
-    } finally {
-      setSharingChart(false);
-    }
-  };
 
   const terminalReady = Boolean(
     mt5FeedLive &&
@@ -350,11 +266,6 @@ export const LiveTradingView: React.FC = () => {
                 <button type="button" onClick={() => setSide('SELL')} aria-pressed={side === 'SELL'} className={"rounded-md px-3 py-1.5 text-xs font-bold " + (side === 'SELL' ? 'bg-rose-600 text-white' : 'text-slate-600 hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-800')}>SELL</button>
               </div>
             )}
-            <button type="button" onClick={postChartToChat} disabled={sharingChart || !selectedAccount || !selectedBrokerSymbol}
-              className="inline-flex items-center gap-2 rounded-md border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/30 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300 disabled:opacity-50"
-              title="Post an authenticated MT5 chart picture to the chatbot">
-              <Share2 className="h-3.5 w-3.5" />{sharingChart ? 'Posting…' : 'Post chart to chat'}
-            </button>
             <button type="button" onClick={toggleChartFullscreen}
               className="inline-flex items-center gap-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
               aria-label={isChartFullscreen ? 'Exit full screen chart' : 'Open full screen chart'}>
@@ -405,8 +316,7 @@ export const LiveTradingView: React.FC = () => {
           </div>
         )}
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 border-t border-slate-200 dark:border-[#1C293B] text-[10px] text-slate-500 dark:text-slate-400">
-          <span>Chart prices are provided by TradingView and may be delayed. Posted chart pictures are recreated from authenticated MT5 candle history.</span>
-          {chartShareMessage && <span role="status" className="text-emerald-700 dark:text-emerald-300">{chartShareMessage}</span>}
+          <span>Chart prices are provided by TradingView and may be delayed. Capture a screenshot and upload it in the ALGONEX AI Assistant for analysis.</span>
         </div>
       </Card>
       </div>
