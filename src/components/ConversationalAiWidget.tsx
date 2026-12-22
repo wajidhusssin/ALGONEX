@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTrading } from '../context/TradingContext';
 import { mt5Client } from '../lib/mt5Client';
-import { generateLocalTradingReply } from '../lib/localTradingAi';
+import { askGeminiTradingAssistant } from '../lib/geminiTradingChat';
 import { X, Send, MessageCircle, Minimize2 } from 'lucide-react';
 
 type ChatMessage = { role: 'user' | 'assistant'; text: string; sources?: { title: string; url: string }[] };
@@ -54,7 +54,7 @@ export const ConversationalAiWidget: React.FC = () => {
     setError('');
     try {
       const chartSnapshot = await loadSelectedChartSnapshot();
-      const answer = await generateLocalTradingReply(
+      const answer = await askGeminiTradingAssistant(
         next,
         marketPrices.slice(0, 30).map(({ symbol, bid, ask, spread, timestamp }) => ({ symbol, bid, ask, spread, timestamp })),
         chartSnapshot,
@@ -77,7 +77,7 @@ export const ConversationalAiWidget: React.FC = () => {
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500 text-xl">🤖</span>
             <div className="min-w-0 flex-1">
               <div className="text-sm font-bold">ALGONEX AI Assistant</div>
-              <div className="text-[11px] text-sky-100">Instant assistant · no model download</div>
+              <div className="text-[11px] text-sky-100">Gemini AI · no browser download</div>
             </div>
             <button type="button" onClick={() => setOpen(false)} aria-label="Close assistant" className="rounded-lg p-2 text-white/80 hover:bg-white/10 hover:text-white"><Minimize2 className="h-4 w-4" /></button>
           </header>
@@ -90,7 +90,7 @@ export const ConversationalAiWidget: React.FC = () => {
                 </div>
               </div>
             ))}
-            {busy && <div className="text-xs text-slate-500 dark:text-slate-400">{aiStatus || '🤖 Analysing locally…'}</div>}
+            {busy && <div className="text-xs text-slate-500 dark:text-slate-400">{aiStatus || '🤖 Gemini is analysing…'}</div>}
             {error && <div className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-950/30 dark:text-rose-300">{error}</div>}
           </div>
           <form onSubmit={send} className="flex items-end gap-2 border-t border-slate-200 bg-white p-3 dark:border-[#26364b] dark:bg-[#101c2d]">
