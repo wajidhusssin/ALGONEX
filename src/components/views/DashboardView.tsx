@@ -24,6 +24,7 @@ export const DashboardView: React.FC = () => {
   const { account, positions, strategies, marketPrices, tradeHistory, setActiveTab, mt5FeedLive } =
     useTrading();
 
+  const accountReady = mt5FeedLive && account.login !== 'No Terminal';
   const activeStrategiesCount = strategies.filter((s) => s.state.includes('Running')).length;
   const totalOpenProfit = positions.reduce((acc, p) => acc + p.profit, 0);
   const realizedToday = tradeHistory.reduce((acc, t) => acc + t.pnl, 0);
@@ -61,30 +62,30 @@ export const DashboardView: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <KpiCard
           label="Balance"
-          value={mt5FeedLive ? `${account.currency} ${account.balance.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
-          subtext={mt5FeedLive ? `Account currency · ${account.currency}` : 'No authenticated broker account'}
+          value={accountReady ? `${account.currency} ${account.balance.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
+          subtext={accountReady ? `Account currency · ${account.currency}` : 'No authenticated broker account'}
           icon={<Wallet className="w-4 h-4" />}
         />
         <KpiCard
           label="Equity"
-          value={mt5FeedLive ? `${account.currency} ${account.equity.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
-          subtext={mt5FeedLive ? `Used margin ${account.currency} ${account.margin.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : 'No authenticated account snapshot'}
+          value={accountReady ? `${account.currency} ${account.equity.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
+          subtext={accountReady ? `Used margin ${account.currency} ${account.margin.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : 'No authenticated account snapshot'}
           icon={<DollarSign className="w-4 h-4" />}
         />
         <KpiCard
           label="Free Margin"
           value={mt5FeedLive ? `${account.currency} ${account.freeMargin.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
-          subtext={mt5FeedLive ? "Verified open-risk calculation unavailable" : "No authenticated account snapshot"}
+          subtext={accountReady ? "Verified open-risk calculation unavailable" : "No authenticated account snapshot"}
           icon={<ShieldCheck className="w-4 h-4" />}
         />
         <KpiCard
           label="Floating P/L"
           value={mt5FeedLive ? `${account.currency} ${totalOpenProfit >= 0 ? '+' : '-'}${Math.abs(totalOpenProfit).toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
-          subtext={mt5FeedLive ? `${positions.length} open ${positions.length === 1 ? 'position' : 'positions'}` : 'No authenticated position snapshot'}
+          subtext={accountReady ? `${positions.length} open ${positions.length === 1 ? 'position' : 'positions'}` : 'No authenticated position snapshot'}
           valueClassName={
-            mt5FeedLive && totalOpenProfit >= 0
+            accountReady && totalOpenProfit >= 0
               ? 'text-emerald-600 dark:text-emerald-400'
-              : mt5FeedLive ? 'text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400'
+              : accountReady ? 'text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400'
           }
           icon={<Activity className="w-4 h-4" />}
         />
