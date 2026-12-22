@@ -58,6 +58,7 @@ interface TradingContextType {
   toggleEmergencyStop: () => Promise<void>;
   notifications: NotificationItem[];
   markNotificationRead: (id: string) => void;
+  addNotification: (item: Omit<NotificationItem, 'id' | 'timestamp' | 'read'>) => void;
   auditLogs: AuditLog[];
   addAuditLog: (action: string, details: string) => void;
 }
@@ -456,6 +457,10 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   };
 
+  const addNotification = (item: Omit<NotificationItem, 'id' | 'timestamp' | 'read'>) => {
+    setNotifications((prev) => [{ ...item, id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, timestamp: new Date().toISOString(), read: false }, ...prev].slice(0, 200));
+  };
+
   const markNotificationRead = (id: string) => {
     setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
   };
@@ -514,6 +519,7 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       toggleEmergencyStop,
       notifications,
       markNotificationRead,
+      addNotification,
       auditLogs,
       addAuditLog
     }}>
