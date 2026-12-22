@@ -13,7 +13,7 @@ let feedCache: CachedFeeds | null = null;
 let feedRequest: Promise<CachedFeeds> | null = null;
 
 export function needsLiveMarketContext(question: string): boolean {
-  return /\b(price|quote|chart|technical|signal|buy|sell|eur|usd|gbp|jpy|aud|cad|chf|nzd|xau|gold|silver|btc|bitcoin|eth|crypto|forex|market|news|today|now|trend|support|resistance|spread|volatility|cpi|fomc|nfp|interest rate|economic calendar)\b/i.test(question);
+  return /\b(price|quote|chart|technical|signal|buy|sell|trade|trading|position|entry|exit|hold|setup|opportunity|eur|usd|gbp|jpy|aud|cad|chf|nzd|xau|gold|silver|btc|bitcoin|eth|crypto|forex|market|news|today|now|trend|support|resistance|spread|volatility|cpi|fomc|nfp|interest rate|economic calendar)\b/i.test(question);
 }
 
 async function getCachedFeeds(): Promise<CachedFeeds> {
