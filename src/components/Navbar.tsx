@@ -15,6 +15,7 @@ import {
   User,
   LogOut,
   Settings,
+  Clock3,
 } from 'lucide-react';
 import { cn } from './utils/cn';
 import { btnDanger, btnPrimary, btnSecondary, inputBase } from './ui';
@@ -53,6 +54,8 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
   const [realError, setRealError] = useState<string | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [clockNow, setClockNow] = useState(() => new Date());
+  const [clockRegion, setClockRegion] = useState(() => window.localStorage.getItem('algonex-session-region') || 'Asia/Dubai');
 
   const notifRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
@@ -60,6 +63,17 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
   const unreadCount = notifications.filter((n) => !n.read).length;
   const meta = NAV_META[activeTab];
   const connected = brokerConnections.some((b) => b.status === 'CONNECTED');
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setClockNow(new Date()), 1000);
+    const syncRegion = (event?: Event) => {
+      const selected = (event as CustomEvent<string> | undefined)?.detail || window.localStorage.getItem('algonex-session-region') || 'Asia/Dubai';
+      setClockRegion(selected);
+    };
+    window.addEventListener('algonex-region-change', syncRegion);
+    window.addEventListener('storage', syncRegion);
+    return () => { window.clearInterval(timer); window.removeEventListener('algonex-region-change', syncRegion); window.removeEventListener('storage', syncRegion); };
+  }, []);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -121,6 +135,12 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
 
       {/* Right: Connection · Environment · Emergency Stop · Notifications · Theme · Profile */}
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        {/* Live clock follows the Forex Sessions region selector */}
+        <div className="hidden md:flex items-center gap-1.5 pr-2 border-r border-[#34465d] text-slate-100 whitespace-nowrap" title={clockRegion}>
+          <Clock3 className="w-3.5 h-3.5 text-sky-300" />
+          <span className="font-mono text-xs font-semibold tabular-nums">{new Intl.DateTimeFormat('en-GB', { timeZone: clockRegion, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(clockNow)}</span>
+          <span className="text-[10px] text-slate-400">{clockRegion === 'Asia/Dubai' ? 'GST' : (new Intl.DateTimeFormat('en', { timeZone: clockRegion, timeZoneName: 'short' }).formatToParts(clockNow).find((part) => part.type === 'timeZoneName')?.value || clockRegion)}</span>
+        </div>
         {/* Subtle unboxed connection state */}
         <div className="hidden xl:flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 pr-2 border-r border-slate-200 dark:border-[#1C293B] whitespace-nowrap">
           <span>{mt5FeedLive ? 'Market Feed: Live (MT5)' : 'Market Feed: Offline'}</span>
