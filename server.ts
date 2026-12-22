@@ -164,75 +164,12 @@ app.post('/api/broker/connect', (_req, res) => {
   });
 });
 
-// Backtest Simulation Engine (explicitly SIMULATED)
-app.post('/api/strategies/backtest', (req, res) => {
-  const { instrument, initialBalance = 10000 } = req.body;
-
-  const tradesCount = Math.floor(Math.random() * 40) + 20;
-  let balance = Number(initialBalance);
-  const equityCurve = [{ date: 'Start', equity: balance }];
-  const trades = [];
-  let wins = 0;
-  let grossProfit = 0;
-  let grossLoss = 0;
-  let peak = balance;
-  let maxDrawdown = 0;
-
-  const basePrice = instrument === 'XAUUSD' ? 2650 : instrument === 'BTCUSD' ? 95000 : instrument === 'US30' ? 43500 : 1.0850;
-
-  for (let i = 1; i <= tradesCount; i++) {
-    const isWin = Math.random() > 0.42;
-    const pnlPercent = isWin ? (Math.random() * 2.5 + 0.5) / 100 : -(Math.random() * 1.8 + 0.4) / 100;
-    const pnl = balance * pnlPercent;
-    balance += pnl;
-
-    if (isWin) {
-      wins++;
-      grossProfit += pnl;
-    } else {
-      grossLoss += Math.abs(pnl);
-    }
-
-    if (balance > peak) peak = balance;
-    const dd = peak > 0 ? ((peak - balance) / peak) * 100 : 0;
-    if (dd > maxDrawdown) maxDrawdown = dd;
-
-    equityCurve.push({
-      date: `Trade ${i}`,
-      equity: Number(balance.toFixed(2))
-    });
-
-    trades.push({
-      id: `TRD-${1000 + i}`,
-      type: Math.random() > 0.5 ? 'BUY' : 'SELL',
-      entryPrice: Number((basePrice * (1 + (Math.random() - 0.5) * 0.02)).toFixed(4)),
-      exitPrice: Number((basePrice * (1 + (Math.random() - 0.5) * 0.02)).toFixed(4)),
-      lotSize: 0.5,
-      pnl: Number(pnl.toFixed(2)),
-      result: isWin ? 'WIN' : 'LOSS',
-      timestamp: new Date(Date.now() - (tradesCount - i) * 3600000 * 4).toISOString()
-    });
-  }
-
-  const winRate = (wins / tradesCount) * 100;
-  const profitFactor = grossLoss > 0 ? grossProfit / grossLoss : grossProfit > 0 ? 99 : 0;
-  const netProfit = balance - Number(initialBalance);
-
-  res.json({
-    dataSource: 'SIMULATED',
-    metrics: {
-      initialBalance: Number(initialBalance),
-      finalBalance: Number(balance.toFixed(2)),
-      netProfit: Number(netProfit.toFixed(2)),
-      winRate: Number(winRate.toFixed(1)),
-      profitFactor: Number(profitFactor.toFixed(2)),
-      maxDrawdown: Number(maxDrawdown.toFixed(2)),
-      totalTrades: tradesCount,
-      grossProfit: Number(grossProfit.toFixed(2)),
-      grossLoss: Number(grossLoss.toFixed(2))
-    },
-    equityCurve,
-    trades
+// Backtesting is unavailable until a verified historical market-data source
+// and deterministic strategy execution engine are connected. Never return random results.
+app.post('/api/strategies/backtest', (_req, res) => {
+  res.status(503).json({
+    error: 'Backtesting is unavailable: verified historical market data and a deterministic execution engine are not configured.',
+    code: 'BACKTEST_DATA_SOURCE_UNAVAILABLE'
   });
 });
 

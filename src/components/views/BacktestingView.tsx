@@ -29,15 +29,18 @@ export const BacktestingView: React.FC = () => {
   const [selectedStratId, setSelectedStratId] = useState(strategies[0]?.id || '');
   const [instrument, setInstrument] = useState('EURUSD');
   const [timeframe, setTimeframe] = useState('M15');
-  const [initialBalance, setInitialBalance] = useState(10000);
+  const [initialBalance, setInitialBalance] = useState(0);
   const [loading, setLoading] = useState(false);
   const [backtestResult, setBacktestResult] = useState<any>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const isDark = theme === 'dark';
 
   const handleRunBacktest = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    setErrorMessage(null);
+    setBacktestResult(null);
     try {
       const strat = strategies.find((s) => s.id === selectedStratId);
       const res = await fetch('/api/strategies/backtest', {
@@ -51,9 +54,10 @@ export const BacktestingView: React.FC = () => {
         }),
       });
       const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `Backtest request failed (HTTP ${res.status})`);
       setBacktestResult(data);
     } catch (err) {
-      console.error(err);
+      setErrorMessage(err instanceof Error ? err.message : 'Backtest could not be completed.');
     } finally {
       setLoading(false);
     }
@@ -65,6 +69,8 @@ export const BacktestingView: React.FC = () => {
         title="Backtesting"
         description="Simulate strategy rules across historical candles before enabling automated execution."
       />
+
+      {errorMessage && <InlineBanner tone="warning" title="Backtest unavailable">{errorMessage}</InlineBanner>}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         {/* Parameters */}
@@ -134,14 +140,16 @@ export const BacktestingView: React.FC = () => {
                   id="bt-bal"
                   type="number"
                   min="100"
-                  value={initialBalance}
-                  onChange={(e) => setInitialBalance(parseInt(e.target.value, 10) || 10000)}
+                  required
+                  placeholder="Enter starting balance"
+                  value={initialBalance || ''}
+                  onChange={(e) => setInitialBalance(parseInt(e.target.value, 10) || 0)}
                   className={`${inputBase} font-mono tabular-nums`}
                 />
               </div>
             </div>
 
-            <button type="submit" disabled={loading} className={`${btnPrimary} w-full h-10`}>
+            <button type="submit" disabled={loading || strategies.length === 0 || initialBalance < 100} className={`${btnPrimary} w-full h-10`}>
               {loading ? (
                 <RefreshCw className="w-4 h-4 animate-spin" />
               ) : (
@@ -151,7 +159,9 @@ export const BacktestingView: React.FC = () => {
             </button>
 
             <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-              Simulated results are labeled for strategy testing only and do not guarantee live fills or future performance.
+              {strategies.length === 0
+                ? 'Create a strategy before running a backtest. No sample strategies are preloaded.'
+                : 'Backtest output is simulated from historical data and is not a live broker execution record.'}
             </p>
           </form>
         </Card>
@@ -249,7 +259,7 @@ export const BacktestingView: React.FC = () => {
               <Card padding="none" className="overflow-hidden">
                 <div className="px-5 py-3.5 border-b border-slate-200 dark:border-[#1C293B]">
                   <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                    Sample Simulated Trades (Latest 10)
+                    Backtest Trades (Latest 10)
                   </h3>
                 </div>
                 <div className="overflow-x-auto">
