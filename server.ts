@@ -89,7 +89,7 @@ const readNewsFeed = (xml: string, source: string) => {
     ...[...xml.matchAll(/<(?:[\w.-]+:)?entry\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?entry>/gi)].map((m) => ({ block: m[1], atom: true }))
   ];
   return records.slice(0, 15).map(({ block, atom }) => {
-    const field = (name: string) => block.match(new RegExp('<(?:[\\w.-]+:)?' + name + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?' + name + '>', 'i'))?.[1] || '';
+    const field = (name: string) => block.match(new RegExp('<(?:[\\w.-]+:)?' + name + '(?:\s[^>]*)?>([\s\\S]*?)<\\/(?:[\\w.-]+:)?' + name + '>', 'i'))?.[1] || '';
     const linkTag = block.match(/<(?:[\w.-]+:)?link\b([^>]*)>([\s\S]*?)<\/(?:[\w.-]+:)?link>/i);
     const linkAttr = block.match(/<(?:[\w.-]+:)?link\b([^>]*)\/?\s*>/i)?.[1] || '';
     const href = linkAttr.match(/href=["']([^"']+)["']/i)?.[1];
@@ -377,7 +377,7 @@ app.post('/api/ai/chat', async (req, res) => {
     res.flushHeaders();
     for await (const chunk of stream) {
       const text = String(chunk.text || '');
-      if (text) res.write('data: ' + JSON.stringify({ text }) + '\\n\\n');
+      if (text) res.write('data: ' + JSON.stringify({ text }) + '\n\n');
     }
     res.write('data: [DONE]\\n\\n');
     return res.end();
@@ -390,7 +390,7 @@ app.post('/api/ai/chat', async (req, res) => {
       status: Number.isFinite(status) ? status : undefined,
       providerCode: rawCode.slice(0, 80),
       errorName: String(error?.name || 'Error').slice(0, 80),
-      message: message.replace(/(key|token|authorization)\\s*[:=]\\s*[^\\s,;]+/ig, '$1=[redacted]').slice(0, 500)
+      message: message.replace(/(key|token|authorization)\s*[:=]\s*[^\s,;]+/ig, '$1=[redacted]').slice(0, 500)
     };
     console.error('Gemini chat request failed:', diagnostic);
     let userError = 'Gemini provider request failed. Check the ALGONEX server logs for the Gemini diagnostic, then retry.';
@@ -404,7 +404,7 @@ app.post('/api/ai/chat', async (req, res) => {
       userError = 'Gemini rejected the request format. The server has logged the provider diagnostic for correction.';
     }
     if (res.headersSent) {
-      res.write('data: ' + JSON.stringify({ error: userError }) + '\\n\\n');
+      res.write('data: ' + JSON.stringify({ error: userError }) + '\n\n');
       return res.end();
     }
     return res.status(status === 429 ? 429 : 502).json({ error: userError, code: status === 429 ? 'GEMINI_RATE_LIMIT' : 'GEMINI_REQUEST_FAILED' });
