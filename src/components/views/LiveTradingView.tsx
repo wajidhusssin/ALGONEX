@@ -257,6 +257,13 @@ export const LiveTradingView: React.FC = () => {
             <p className="text-xs text-slate-500 dark:text-slate-400">TradingView external market feed · Analysis chart</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {isChartFullscreen && (
+              <div className="flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-1" aria-label="Order side">
+                <span className="px-2 text-[10px] font-semibold text-slate-500 dark:text-slate-400">TRADE SIDE</span>
+                <button type="button" onClick={() => setSide('BUY')} aria-pressed={side === 'BUY'} className={"rounded-md px-3 py-1.5 text-xs font-bold " + (side === 'BUY' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-800')}>BUY</button>
+                <button type="button" onClick={() => setSide('SELL')} aria-pressed={side === 'SELL'} className={"rounded-md px-3 py-1.5 text-xs font-bold " + (side === 'SELL' ? 'bg-rose-600 text-white' : 'text-slate-600 hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-800')}>SELL</button>
+              </div>
+            )}
             <button type="button" onClick={toggleChartFullscreen}
               className="inline-flex items-center gap-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
               aria-label={isChartFullscreen ? 'Exit full screen chart' : 'Open full screen chart'}>
