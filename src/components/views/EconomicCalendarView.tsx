@@ -1,0 +1,99 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { CalendarDays, RefreshCw, Search, Newspaper, ExternalLink, Clock3, AlertTriangle } from 'lucide-react';
+import { Card, PageHeader } from '../ui';
+
+type EventItem = { title: string; country: string; date: string; impact: 'High' | 'Medium' | 'Low' | 'Holiday'; actual: string; forecast: string; previous: string; url?: string };
+type CalendarResponse = { events: EventItem[]; updatedAt: string; source?: string; error?: string };
+type NewsItem = { title: string; link: string; source: string; publishedAt: string; summary: string };
+
+const impactStyle: Record<string, string> = {
+  High: 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300',
+  Medium: 'bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300',
+  Low: 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300',
+  Holiday: 'bg-slate-100 text-slate-600 dark:bg-slate-700/50 dark:text-slate-300'
+};
+const eventTime = (value: string) => {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+};
+
+export const EconomicCalendarView: React.FC = () => {
+  const [data, setData] = useState<CalendarResponse | null>(null);
+  const [news, setNews] = useState<NewsItem | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [impact, setImpact] = useState('All');
+  const [currency, setCurrency] = useState('All');
+  const [period, setPeriod] = useState('Today');
+  const [query, setQuery] = useState('');
+  const [now, setNow] = useState(Date.now());
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const [calendarResponse, newsResponse] = await Promise.all([
+        fetch('/api/market-intelligence/calendar', { cache: 'no-store' }),
+        fetch('/api/market-intelligence/news', { cache: 'no-store' }).catch(() => null)
+      ]);
+      const calendar = await calendarResponse.json();
+      if (!calendarResponse.ok) throw new Error(calendar.error || 'Economic calendar is temporarily unavailable.');
+      setData(calendar);
+      if (newsResponse?.ok) {
+        const newsData = await newsResponse.json();
+        setNews(newsData.items?.[0] || null);
+      }
+    } catch (error) {
+      setData({ events: [], updatedAt: new Date().toISOString(), error: error instanceof Error ? error.message : 'Unable to load calendar.' });
+    } finally { setLoading(false); }
+  };
+
+  useEffect(() => { void load(); const timer = window.setInterval(() => setNow(Date.now()), 30000); return () => window.clearInterval(timer); }, []);
+
+  const currencies = useMemo(() => ['All', ...Array.from(new Set((data?.events || []).map((event) => event.country))).sort()], [data]);
+  const filtered = useMemo(() => (data?.events || []).filter((event) => {
+    const date = new Date(event.date).getTime();
+    const start = new Date(now); start.setHours(0, 0, 0, 0);
+    const end = new Date(start);
+    if (period === 'Tomorrow') end.setDate(end.getDate() + 2);
+    else if (period === 'This Week') end.setDate(end.getDate() + 7);
+    else end.setDate(end.getDate() + 1);
+    const afterStart = period === 'Tomorrow' ? date >= start.getTime() + 86400000 : date >= start.getTime();
+    const beforeEnd = date < end.getTime();
+    return (period === 'All' || (afterStart && beforeEnd)) &&
+      (impact === 'All' || event.impact === impact) &&
+      (currency === 'All' || event.country === currency) &&
+      (!query || (event.title + ' ' + event.country).toLowerCase().includes(query.toLowerCase()));
+  }).sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()), [data, impact, currency, period, query, now]);
+
+  const grouped = useMemo(() => filtered.reduce<Record<string, EventItem[]>>((acc, event) => {
+    const key = new Date(event.date).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
+    (acc[key] ||= []).push(event); return acc;
+  }, {}), [filtered]);
+
+  return <div className="space-y-5">
+    <PageHeader title="Economic Calendar" description="Forex Factory-style event schedule · central banks, inflation, employment and growth releases" actions={<button onClick={() => void load()} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-[#29364A] px-3 py-2 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-[#172235]">{loading ? <RefreshCw className="w-4 h-4 animate-spin"/> : <RefreshCw className="w-4 h-4"/>} Refresh</button>} />
+    {news && <Card padding="none" className="overflow-hidden">
+      <div className="flex items-center gap-2 bg-[#10233F] px-4 py-2 text-white"><Newspaper className="w-4 h-4"/><span className="text-xs font-bold uppercase tracking-wider">More News / Hot Story</span><span className="ml-auto text-[10px] text-slate-300">{news.source}</span></div>
+      <div className="p-4"><a href={news.link} target="_blank" rel="noreferrer" className="font-bold text-slate-900 dark:text-white hover:text-emerald-600">{news.title} <ExternalLink className="inline w-3 h-3"/></a><p className="mt-1 text-xs text-slate-500">{news.summary}</p></div>
+    </Card>}
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {(['High', 'Medium', 'Low', 'All'] as const).map((level) => <button key={level} onClick={() => setImpact(level)} className={`rounded-xl border p-3 text-left transition-colors ${impact === level ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-500/10' : 'border-slate-200 dark:border-[#29364A] bg-white dark:bg-[#111B2B]'}`}><div className="text-[11px] font-semibold text-slate-500">{level === 'All' ? 'ALL EVENTS' : level.toUpperCase() + ' IMPACT'}</div><div className="mt-1 text-xl font-bold tabular-nums text-slate-900 dark:text-white">{level === 'All' ? (data?.events.length || 0) : (data?.events.filter((event) => event.impact === level).length || 0)}</div></button>)}
+    </div>
+    <Card padding="none" className="overflow-hidden">
+      <div className="flex flex-col gap-3 border-b border-slate-200 dark:border-[#29364A] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><CalendarDays className="w-5 h-5 text-emerald-600"/><h2 className="font-bold">Economic Events</h2><span className="text-xs text-slate-500">{filtered.length} results</span></div><div className="flex items-center gap-1 text-xs text-slate-500"><Clock3 className="w-3.5 h-3.5"/> Times shown in your browser timezone</div></div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+          <div className="relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400"/><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search event or currency" className="w-full rounded-lg border border-slate-200 dark:border-[#29364A] bg-white dark:bg-[#0B1422] pl-9 pr-3 py-2 text-sm outline-none focus:border-emerald-500"/></div>
+          <select value={period} onChange={(e) => setPeriod(e.target.value)} className="rounded-lg border border-slate-200 dark:border-[#29364A] bg-white dark:bg-[#0B1422] px-3 py-2 text-sm"><option>Today</option><option>Tomorrow</option><option>This Week</option><option>All</option></select>
+          <select value={currency} onChange={(e) => setCurrency(e.target.value)} className="rounded-lg border border-slate-200 dark:border-[#29364A] bg-white dark:bg-[#0B1422] px-3 py-2 text-sm">{currencies.map((item) => <option key={item}>{item}</option>)}</select>
+          <select value={impact} onChange={(e) => setImpact(e.target.value)} className="rounded-lg border border-slate-200 dark:border-[#29364A] bg-white dark:bg-[#0B1422] px-3 py-2 text-sm"><option>All</option><option>High</option><option>Medium</option><option>Low</option><option>Holiday</option></select>
+        </div>
+      </div>
+      {loading && !data ? <div className="p-10 text-center text-sm text-slate-500"><RefreshCw className="mx-auto mb-2 h-5 w-5 animate-spin"/>Loading economic events…</div> : data?.error && !data.events.length ? <div className="p-8 text-center"><AlertTriangle className="mx-auto mb-2 h-6 w-6 text-amber-500"/><p className="text-sm text-slate-600 dark:text-slate-300">{data.error}</p><button onClick={() => void load()} className="mt-3 text-sm font-semibold text-emerald-600">Try again</button></div> : Object.keys(grouped).length === 0 ? <div className="p-8 text-center text-sm text-slate-500">No events match these filters.</div> :
+      <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-sm">
+        <thead className="bg-[#10233F] text-white"><tr className="text-left text-[11px] uppercase tracking-wide"><th className="px-4 py-3">Time</th><th className="px-3 py-3">Currency</th><th className="px-3 py-3">Impact</th><th className="px-3 py-3 min-w-[250px]">Event</th><th className="px-3 py-3">Actual</th><th className="px-3 py-3">Forecast</th><th className="px-3 py-3">Previous</th></tr></thead>
+        {Object.entries(grouped).map(([day, events]) => <tbody key={day} className="divide-y divide-slate-100 dark:divide-[#253247]"><tr className="bg-slate-100 dark:bg-[#172337]"><td colSpan={7} className="px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-200">{day}</td></tr>{events.map((event, index) => <tr key={event.title + event.date + index} className="hover:bg-slate-50 dark:hover:bg-[#142033]"><td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-300">{eventTime(event.date)}</td><td className="px-3 py-3 font-bold text-slate-800 dark:text-slate-100">{event.country}</td><td className="px-3 py-3"><span className={`rounded px-2 py-1 text-[10px] font-bold ${impactStyle[event.impact]}`}>{event.impact}</span></td><td className="px-3 py-3 font-medium text-slate-800 dark:text-slate-100">{event.url ? <a href={event.url} target="_blank" rel="noreferrer" className="hover:text-emerald-600">{event.title} <ExternalLink className="inline h-3 w-3"/></a> : event.title}</td><td className="px-3 py-3 font-semibold text-slate-900 dark:text-white">{event.actual || '—'}</td><td className="px-3 py-3 text-slate-600 dark:text-slate-300">{event.forecast || '—'}</td><td className="px-3 py-3 text-slate-600 dark:text-slate-300">{event.previous || '—'}</td></tr>)}</tbody>)}
+      </table></div>}
+      <div className="border-t border-slate-200 dark:border-[#29364A] px-4 py-3 text-[11px] text-slate-500">Source: {data?.source || 'Forex Factory calendar feed'} · Updated {data?.updatedAt ? new Date(data.updatedAt).toLocaleTimeString() : '—'}. Event times follow your browser timezone. Data may be revised; verify high-impact releases with the original source before trading.</div>
+    </Card>
+  </div>;
+};
