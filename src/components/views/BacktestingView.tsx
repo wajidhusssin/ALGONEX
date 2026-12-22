@@ -29,7 +29,7 @@ export const BacktestingView: React.FC = () => {
   const [selectedStratId, setSelectedStratId] = useState(strategies[0]?.id || '');
   const [instrument, setInstrument] = useState('EURUSD');
   const [timeframe, setTimeframe] = useState('M15');
-  const [initialBalance, setInitialBalance] = useState(10000);
+  const [initialBalance, setInitialBalance] = useState(0);
   const [loading, setLoading] = useState(false);
   const [backtestResult, setBacktestResult] = useState<any>(null);
 
@@ -134,14 +134,16 @@ export const BacktestingView: React.FC = () => {
                   id="bt-bal"
                   type="number"
                   min="100"
-                  value={initialBalance}
-                  onChange={(e) => setInitialBalance(parseInt(e.target.value, 10) || 10000)}
+                  required
+                  placeholder="Enter starting balance"
+                  value={initialBalance || ''}
+                  onChange={(e) => setInitialBalance(parseInt(e.target.value, 10) || 0)}
                   className={`${inputBase} font-mono tabular-nums`}
                 />
               </div>
             </div>
 
-            <button type="submit" disabled={loading || strategies.length === 0} className={`${btnPrimary} w-full h-10`}>
+            <button type="submit" disabled={loading || strategies.length === 0 || initialBalance < 100} className={`${btnPrimary} w-full h-10`}>
               {loading ? (
                 <RefreshCw className="w-4 h-4 animate-spin" />
               ) : (
