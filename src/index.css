@@ -146,7 +146,7 @@ button, a, input, select, textarea {
 
 /* Live official-news ticker on the overview dashboard. */
 .news-marquee-viewport { overflow: hidden; }
-.news-marquee-track { display: flex; width: max-content; animation: algonex-news-scroll 100s linear infinite; }
+.news-marquee-track { display: flex; width: max-content; animation: algonex-news-scroll 180s linear infinite; }
 .news-marquee-viewport:hover .news-marquee-track { animation-play-state: paused; }
 @keyframes algonex-news-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 @media (prefers-reduced-motion: reduce) { .news-marquee-track { animation: none; } }
@@ -183,7 +183,7 @@ button, a, input, select, textarea {
 .news-marquee-track {
   display: flex;
   width: max-content;
-  animation: algonex-news-scroll 100s linear infinite;
+  animation: algonex-news-scroll 180s linear infinite;
 }
 .news-marquee-viewport:hover .news-marquee-track { animation-play-state: paused; }
 .news-marquee-item { min-height: 36px; }
