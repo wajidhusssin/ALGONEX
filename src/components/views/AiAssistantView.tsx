@@ -20,7 +20,7 @@ const QUICK_QUESTIONS = [
 ];
 
 export const AiAssistantView: React.FC = () => {
-  const { tradeHistory } = useTrading();
+  const { tradeHistory, marketPrices } = useTrading();
   const [prompt, setPrompt] = useState('');
   const [loading, setLoading] = useState(false);
   const [provider, setProvider] = useState<'gemini' | 'openai'>('openai');
@@ -78,7 +78,7 @@ export const AiAssistantView: React.FC = () => {
       const res = await fetch('/api/ai/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider, messages: nextMessages.slice(-16).map(({ role, text: messageText }) => ({ role, text: messageText })) }),
+        body: JSON.stringify({ provider, marketSnapshot: marketPrices.slice(0, 30).map(({ symbol, bid, ask, spread, timestamp }) => ({ symbol, bid, ask, spread, timestamp })), messages: nextMessages.slice(-16).map(({ role, text: messageText }) => ({ role, text: messageText })) }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'The assistant could not answer.');
