@@ -256,7 +256,7 @@ app.get('/api/market-intelligence/news', async (_req, res) => {
 app.get('/api/market-data/history', async (req, res) => {
   const symbol = String(req.query.symbol || '').slice(0, 40);
   const interval = String(req.query.interval || 'D');
-  const intervalMap: Record<string, string> = { '1': '1m', '5': '5m', '15': '15m', '30': '30m', '60': '60m', '240': '1h', D: '1d', W: '1wk', M: '1mo' };
+  const intervalMap: Record<string, string> = { '1': '1m', '5': '5m', '15': '15m', '30': '30m', '60': '60m', '240': '60m', D: '1d', W: '1wk', M: '1mo' };
   const yahooInterval = intervalMap[interval];
   if (!symbol || !yahooInterval) return res.status(400).json({ error: 'A supported chart symbol and timeframe are required.' });
 
@@ -281,7 +281,11 @@ app.get('/api/market-data/history', async (req, res) => {
       const ticker = tickerMap[symbol];
       if (!ticker) return res.status(400).json({ error: 'This instrument is not mapped to a supported public historical data feed yet.' });
       const period2 = Math.floor(Date.now() / 1000);
-      const period1 = period2 - 183 * 24 * 60 * 60;
+      // Yahoo limits intraday lookback: 1m is about 7 days; other intraday intervals are about 60 days.
+      // Request only the provider-supported range instead of sending a 183-day intraday query (HTTP 422).
+      const requestedDays = 183;
+      const providerMaxDays = interval === '1' ? 7 : ['5','15','30','60','240'].includes(interval) ? 60 : 183;
+      const period1 = period2 - Math.min(requestedDays, providerMaxDays) * 24 * 60 * 60;
       const url = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(ticker) + '?period1=' + period1 + '&period2=' + period2 + '&interval=' + yahooInterval + '&events=history';
       const response = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 ALGONEX Market Chart', Accept: 'application/json' }, signal: AbortSignal.timeout(12000) });
       if (!response.ok) throw new Error('Historical market-data provider returned HTTP ' + response.status);
@@ -293,10 +297,24 @@ app.get('/api/market-data/history', async (req, res) => {
         timeUtc: new Date(timestamp * 1000).toISOString(),
         open: quote?.open?.[index], high: quote?.high?.[index], low: quote?.low?.[index], close: quote?.close?.[index], volume: quote?.volume?.[index] || 0
       })).filter((bar: any) => [bar.open,bar.high,bar.low,bar.close].every((value: any) => Number.isFinite(value)));
+      // Yahoo supplies hourly bars for H4; aggregate four consecutive UTC hours into true 4-hour candles.
+      if (interval === '240') {
+        const buckets = new Map<number, any[]>();
+        for (const candle of candles) {
+          const bucket = Math.floor(Date.parse(candle.timeUtc) / (4 * 60 * 60 * 1000));
+          buckets.set(bucket, [...(buckets.get(bucket) || []), candle]);
+        }
+        candles = Array.from(buckets.entries()).sort((a, b) => a[0] - b[0]).map(([bucket, bars]) => ({
+          timeUtc: new Date(bucket * 4 * 60 * 60 * 1000).toISOString(), open: bars[0].open,
+          high: Math.max(...bars.map(bar => bar.high)), low: Math.min(...bars.map(bar => bar.low)),
+          close: bars[bars.length - 1].close, volume: bars.reduce((sum, bar) => sum + (bar.volume || 0), 0)
+        }));
+      }
       source = 'Yahoo Finance public OHLC';
     }
     res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
-    res.json({ symbol, interval, source, candles, updatedAt: new Date().toISOString() });
+    const coverageDays = candles.length > 1 ? Math.max(0, (Date.parse(candles[candles.length - 1].timeUtc) - Date.parse(candles[0].timeUtc)) / 86400000) : 0;
+    res.json({ symbol, interval, source, candles, requestedDays: 183, coverageDays: Math.floor(coverageDays), coverageStart: candles[0]?.timeUtc || null, coverageEnd: candles[candles.length - 1]?.timeUtc || null, providerLimited: !cryptoMatch && providerMaxDays < 183, updatedAt: new Date().toISOString() });
   } catch (error) {
     res.status(502).json({ error: error instanceof Error ? error.message : 'Historical market data is temporarily unavailable.' });
   }
