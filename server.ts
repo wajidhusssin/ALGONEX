@@ -252,6 +252,56 @@ app.get('/api/market-intelligence/news', async (_req, res) => {
   });
 });
 
+// Public historical OHLC for the Live Market Chart replay. No broker session is required.
+app.get('/api/market-data/history', async (req, res) => {
+  const symbol = String(req.query.symbol || '').slice(0, 40);
+  const interval = String(req.query.interval || 'D');
+  const intervalMap: Record<string, string> = { '1': '1m', '5': '5m', '15': '15m', '30': '30m', '60': '60m', '240': '1h', D: '1d', W: '1wk', M: '1mo' };
+  const yahooInterval = intervalMap[interval];
+  if (!symbol || !yahooInterval) return res.status(400).json({ error: 'A supported chart symbol and timeframe are required.' });
+
+  const cryptoMatch = symbol.match(/^BINANCE:([A-Z0-9]+)$/);
+  try {
+    let candles: any[] = [];
+    let source = '';
+    if (cryptoMatch) {
+      const pair = cryptoMatch[1];
+      const binanceInterval = interval === '60' ? '1h' : interval === '240' ? '4h' : interval === 'D' ? '1d' : interval === 'W' ? '1w' : interval === 'M' ? '1M' : intervalMap[interval];
+      const response = await fetch('https://api.binance.com/api/v3/klines?symbol=' + encodeURIComponent(pair) + '&interval=' + encodeURIComponent(binanceInterval) + '&limit=1000', { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(12000) });
+      if (!response.ok) throw new Error('Crypto history provider returned HTTP ' + response.status);
+      const rows: any[] = await response.json();
+      candles = rows.map(row => ({ timeUtc: new Date(Number(row[0])).toISOString(), open: Number(row[1]), high: Number(row[2]), low: Number(row[3]), close: Number(row[4]), volume: Number(row[5]) }));
+      source = 'Binance public OHLC';
+    } else {
+      const tickerMap: Record<string, string> = {
+        'FX:EURUSD':'EURUSD=X','FX:GBPUSD':'GBPUSD=X','FX:USDJPY':'USDJPY=X','FX:USDCHF':'USDCHF=X','FX:AUDUSD':'AUDUSD=X','FX:USDCAD':'USDCAD=X','FX:NZDUSD':'NZDUSD=X',
+        'FX:EURGBP':'EURGBP=X','FX:EURJPY':'EURJPY=X','FX:GBPJPY':'GBPJPY=X','FX:AUDJPY':'AUDJPY=X','FX:EURCHF':'EURCHF=X',
+        'OANDA:XAUUSD':'GC=F','OANDA:XAGUSD':'SI=F','TVC:PLATINUM':'PL=F','TVC:PALLADIUM':'PA=F','TVC:USOIL':'CL=F','TVC:UKOIL':'BZ=F','NYMEX:NG1!':'NG=F'
+      };
+      const ticker = tickerMap[symbol];
+      if (!ticker) return res.status(400).json({ error: 'This instrument is not mapped to a supported public historical data feed yet.' });
+      const period2 = Math.floor(Date.now() / 1000);
+      const period1 = period2 - 183 * 24 * 60 * 60;
+      const url = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(ticker) + '?period1=' + period1 + '&period2=' + period2 + '&interval=' + yahooInterval + '&events=history';
+      const response = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 ALGONEX Market Chart', Accept: 'application/json' }, signal: AbortSignal.timeout(12000) });
+      if (!response.ok) throw new Error('Historical market-data provider returned HTTP ' + response.status);
+      const payload: any = await response.json();
+      const result = payload?.chart?.result?.[0];
+      if (payload?.chart?.error || !result) throw new Error(payload?.chart?.error?.description || 'Historical data provider returned no candles.');
+      const quote = result.indicators?.quote?.[0];
+      candles = (result.timestamp || []).map((timestamp: number, index: number) => ({
+        timeUtc: new Date(timestamp * 1000).toISOString(),
+        open: quote?.open?.[index], high: quote?.high?.[index], low: quote?.low?.[index], close: quote?.close?.[index], volume: quote?.volume?.[index] || 0
+      })).filter((bar: any) => [bar.open,bar.high,bar.low,bar.close].every((value: any) => Number.isFinite(value)));
+      source = 'Yahoo Finance public OHLC';
+    }
+    res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+    res.json({ symbol, interval, source, candles, updatedAt: new Date().toISOString() });
+  } catch (error) {
+    res.status(502).json({ error: error instanceof Error ? error.message : 'Historical market data is temporarily unavailable.' });
+  }
+});
+
 // AI Strategy Generation from Natural Language
 app.post('/api/ai/generate-strategy', async (req, res) => {
   const { prompt } = req.body;
