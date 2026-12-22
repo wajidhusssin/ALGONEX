@@ -108,3 +108,38 @@
 .dark ::-webkit-scrollbar-thumb:hover {
   background: #3B4F6B;
 }
+
+
+/* CABNEXA premium workspace: bright porcelain surfaces, deep navy structure and quiet emerald accents. */
+.app-main-background {
+  background-color: #f7f9fc;
+  background-image:
+    radial-gradient(ellipse at 0% 0%, rgba(16, 185, 129, 0.065), transparent 34rem),
+    radial-gradient(ellipse at 100% 0%, rgba(201, 155, 57, 0.055), transparent 30rem),
+    linear-gradient(rgba(148, 163, 184, 0.028) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.028) 1px, transparent 1px);
+  background-size: auto, auto, 36px 36px, 36px 36px;
+  background-attachment: local;
+}
+
+.dark .app-main-background {
+  background-color: #0b1220;
+  background-image:
+    radial-gradient(ellipse at 0% 0%, rgba(16, 185, 129, 0.07), transparent 34rem),
+    radial-gradient(ellipse at 100% 0%, rgba(201, 155, 57, 0.035), transparent 30rem);
+}
+
+/* Consistent premium interaction details across all workspaces. */
+button, a, input, select, textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: 2px solid rgba(5, 150, 105, 0.55);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: rgba(5, 150, 105, 0.18);
+  color: #102B59;
+}

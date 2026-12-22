@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 160" fill="none">
+<defs>
+ <linearGradient id="navy" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#173B70"/><stop offset="1" stop-color="#07152F"/></linearGradient>
+ <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#FFF0B3"/><stop offset=".5" stop-color="#C99B39"/><stop offset="1" stop-color="#F7D77C"/></linearGradient>
+ <linearGradient id="green" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#059669"/><stop offset="1" stop-color="#4ADE80"/></linearGradient>
+</defs>
+<g transform="translate(5 5)">
+ <rect width="150" height="150" rx="34" fill="url(#navy)"/><rect x="1" y="1" width="148" height="148" rx="33" stroke="url(#gold)" stroke-width="2"/>
+ <circle cx="75" cy="72" r="58" stroke="#D8B45B" stroke-opacity=".5" stroke-width="2"/>
+ <path d="M38 52C25 43 22 30 26 19c9 12 20 16 34 15M112 52c13-9 16-22 12-33-9 12-20 16-34 15" stroke="url(#gold)" stroke-width="8" stroke-linecap="round"/>
+ <path d="M43 49c7-10 19-15 32-15s25 5 32 15l-6 29c-3 15-13 27-26 33-13-6-23-18-26-33l-6-29Z" fill="#102B59" stroke="#6FA8E8" stroke-width="3"/>
+ <path d="m55 65 13 5-10 7-9-3m45-9-13 5 10 7 9-3" stroke="#4ADE80" stroke-width="3" stroke-linejoin="round"/>
+ <path d="M61 91c5-5 23-5 28 0l-5 13c-6 5-12 5-18 0l-5-13Z" fill="#E8EEF8"/>
+ <path d="M20 130h44l21-15 15 6 29-34" stroke="url(#green)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+ <path d="M116 87h14v14" stroke="#4ADE80" stroke-width="6" stroke-linecap="round"/>
+</g>
+<text x="178" y="83" font-family="Arial, Helvetica, sans-serif" font-size="68" font-weight="800" letter-spacing="-3" fill="url(#navy)">CABNEXA</text>
+<path d="M183 104h440" stroke="url(#gold)" stroke-width="3" stroke-linecap="round"/>
+<text x="185" y="139" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="700" letter-spacing="8" fill="#405776">ALGO TRADING</text>
+</svg>
