@@ -207,6 +207,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
           <div className="flex items-center gap-1.5 text-slate-100" title={clockRegion}>
           <Clock3 className="w-3.5 h-3.5 text-sky-300" />
           <span className="font-mono text-xs font-semibold tabular-nums">{new Intl.DateTimeFormat('en-GB', { timeZone: clockRegion, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(clockNow)}</span>
+          <span className="text-[10px] text-slate-300">{new Intl.DateTimeFormat('en-GB', { timeZone: clockRegion, weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }).format(clockNow)}</span>
           <span className="text-[10px] text-slate-400">{clockRegion === 'Asia/Dubai' ? 'GST' : (new Intl.DateTimeFormat('en', { timeZone: clockRegion, timeZoneName: 'short' }).formatToParts(clockNow).find((part) => part.type === 'timeZoneName')?.value || clockRegion)}</span>
           </div>
         </div>
