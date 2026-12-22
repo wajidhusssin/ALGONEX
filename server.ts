@@ -329,7 +329,9 @@ For current-market questions:
           model: 'gpt-6.3-astra',
           instructions: systemInstructions,
           input: quoteContext + '\\n\\nConversation:\\n' + conversation,
-          tools: [{ type: 'web_search' }],
+          reasoning: { effort: 'high' },
+          tools: [{ type: 'web_search', search_context_size: 'high' }],
+          max_tool_calls: 3,
           max_output_tokens: 1800
         }),
         signal: AbortSignal.timeout(45000)
@@ -357,7 +359,7 @@ For current-market questions:
   try {
     const response = await ai.models.generateContent({
       model: 'gemini-2.5-flash-lite',
-      contents: `${systemInstructions}\n\nConversation:\n${conversation}\n\nReply as the ALGONEX Trading Sidekick.`
+      contents: `${systemInstructions}\n\n${quoteContext}\n\nConversation:\n${conversation}\n\nReply with a rigorous, uncertainty-aware market brief.`
     });
     const answer = (response.text || '').trim();
     if (!answer) throw new Error('The AI returned an empty response. Please try again.');
