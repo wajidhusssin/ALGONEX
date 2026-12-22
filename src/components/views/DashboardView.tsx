@@ -74,13 +74,13 @@ export const DashboardView: React.FC = () => {
         />
         <KpiCard
           label="Free Margin"
-          value={mt5FeedLive ? `${account.currency} ${account.freeMargin.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
+          value={accountReady ? `${account.currency} ${account.freeMargin.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
           subtext={accountReady ? "Verified open-risk calculation unavailable" : "No authenticated account snapshot"}
           icon={<ShieldCheck className="w-4 h-4" />}
         />
         <KpiCard
           label="Floating P/L"
-          value={mt5FeedLive ? `${account.currency} ${totalOpenProfit >= 0 ? '+' : '-'}${Math.abs(totalOpenProfit).toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
+          value={accountReady ? `${account.currency} ${totalOpenProfit >= 0 ? '+' : '-'}${Math.abs(totalOpenProfit).toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
           subtext={accountReady ? `${positions.length} open ${positions.length === 1 ? 'position' : 'positions'}` : 'No authenticated position snapshot'}
           valueClassName={
             accountReady && totalOpenProfit >= 0
@@ -91,7 +91,7 @@ export const DashboardView: React.FC = () => {
         />
         <KpiCard
           label="Realized P/L"
-          value={tradeHistory.length > 0 ? `${realizedToday >= 0 ? '+' : '-'}${Math.abs(realizedToday).toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
+          value={tradeHistory.length > 0 ? `${account.currency} ${realizedToday >= 0 ? '+' : '-'}${Math.abs(realizedToday).toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
           subtext={tradeHistory.length > 0 ? `${tradeHistory.length} closed trades recorded` : 'No broker trade history available'}
           valueClassName={
             tradeHistory.length > 0 && realizedToday >= 0
