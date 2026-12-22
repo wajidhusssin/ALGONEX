@@ -51,7 +51,8 @@ const MarketIntelligenceContent: React.FC = () => {
       })) : [];
       const events: SignalCalendarEvent[] = Array.isArray(calendarPayload?.events) ? calendarPayload.events : [];
       const calendarUpdatedAt = Date.parse(String(calendarPayload?.updatedAt || ''));
-      const calendarFresh = Boolean(calendarPayload && calendarPayload.stale !== true && Number.isFinite(calendarUpdatedAt) && Date.now() - calendarUpdatedAt <= 15 * 60_000);
+      const calendarAge = Date.now() - calendarUpdatedAt;
+      const calendarFresh = Boolean(calendarPayload && calendarPayload.stale !== true && Number.isFinite(calendarUpdatedAt) && calendarAge >= -30_000 && calendarAge <= 15 * 60_000);
 
       try {
         const role = userRole === 'owner' ? 'OWNER' : 'TRADER';
@@ -67,8 +68,12 @@ const MarketIntelligenceContent: React.FC = () => {
           setSignalError(`Connect an authenticated ${mode} MT5 terminal to analyse ${baseSymbol}.`);
         } else {
           const candidates = snapshot.symbols.filter(item => item.accountId === account.accountId);
-          const matched = candidates.find(item => item.symbol.toUpperCase() === baseSymbol)
-            || candidates.find(item => item.symbol.toUpperCase().replace(/[^A-Z0-9]/g, '').startsWith(baseSymbol));
+          const brokerSymbol = baseSymbol.endsWith('USDT') ? baseSymbol.slice(0, -4) + 'USD' : baseSymbol;
+          const matched = candidates.find(item => item.symbol.toUpperCase() === baseSymbol || item.symbol.toUpperCase() === brokerSymbol)
+            || candidates.find(item => {
+              const normalized = item.symbol.toUpperCase().replace(/[^A-Z0-9]/g, '');
+              return normalized.startsWith(baseSymbol) || normalized.startsWith(brokerSymbol);
+            });
           if (!matched) {
             setSignal(buildMarketSignal({ symbol: baseSymbol, timeframe, candles: [], source: 'UNAVAILABLE', updatedAtUtc: null, news, events, calendarFresh }));
             setSignalError(`${baseSymbol} is not available in the connected MT5 account's Market Watch. Add the symbol in MT5 and sync again.`);
