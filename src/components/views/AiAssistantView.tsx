@@ -27,7 +27,6 @@ export const AiAssistantView: React.FC = () => {
   const { tradeHistory, marketPrices, mt5Snapshot, environment, realUnlocked } = useTrading();
   const [prompt, setPrompt] = useState('');
   const [visitorName, setVisitorName] = useState('');
-  const [visitorEmail, setVisitorEmail] = useState('');
   const [profileReady, setProfileReady] = useState(false);
   const [loading, setLoading] = useState(false);
   const [aiStatus, setAiStatus] = useState('');
@@ -190,11 +189,11 @@ export const AiAssistantView: React.FC = () => {
       {!profileReady ? (
         <Card className="max-w-xl">
           <div className="mb-2 text-base font-bold text-slate-900 dark:text-white">Meet your Trading Sidekick 🤖</div>
-          <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">Please introduce yourself before we begin. Your details are used only during this visit and are not saved.</p>
-          <form onSubmit={(event) => { event.preventDefault(); if (visitorName.trim() && visitorEmail.trim()) { setProfileReady(true); setVisitorEmail(''); setMessages([{ id: 'intro', role: 'assistant', text: `Hello ${visitorName.trim()}! 🤖 I’m your ALGONEX Trading Sidekick. Ask me anything about trading and the markets.` }]); } }} className="space-y-3">
+          <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">Please enter your name so Gemini can greet you personally. Your name is used for this visit only.</p>
+          <form onSubmit={(event) => { event.preventDefault(); if (visitorName.trim()) { setProfileReady(true); setMessages([{ id: 'intro', role: 'assistant', text: `Hello ${visitorName.trim()}! 🤖 I’m your ALGONEX Trading Sidekick. Ask me anything about trading and the markets.` }]); } }} className="space-y-3">
             <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">Your name<input required maxLength={60} value={visitorName} onChange={event => setVisitorName(event.target.value)} placeholder="Enter your name" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-[#111a29] dark:text-white" /></label>
             <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">Email address<input required type="email" maxLength={254} value={visitorEmail} onChange={event => setVisitorEmail(event.target.value)} placeholder="you@example.com" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-[#111a29] dark:text-white" /></label>
-            <p className="text-[11px] text-slate-500">No account is created. Name and email are not stored; your email is not sent to Gemini.</p>
+            <p className="text-[11px] text-slate-500">No account is created. Your name is not saved.</p>
             <button type="submit" className={btnPrimary}>Start conversation</button>
           </form>
         </Card>
