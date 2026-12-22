@@ -13,7 +13,9 @@ let feedCache: CachedFeeds | null = null;
 let feedRequest: Promise<CachedFeeds> | null = null;
 
 export function needsLiveMarketContext(question: string): boolean {
-  return /\b(price|quote|chart|technical|signal|buy|sell|trade|trading|position|entry|exit|hold|setup|opportunity|eur|usd|gbp|jpy|aud|cad|chf|nzd|xau|gold|silver|btc|bitcoin|eth|crypto|forex|market|news|today|now|trend|support|resistance|spread|volatility|cpi|fomc|nfp|interest rate|economic calendar)\b/i.test(question);
+  // Only fetch live feeds/candles for questions that actually need current market evidence.
+  // General trading education should go straight to Gemini without feed or MT5 lookup delays.
+  return /\\b(price|quote|chart|technical analysis|signal|buy|sell|trade setup|enter|entry|exit|hold|open position|close position|eurusd|gbpusd|usdjpy|xauusd|gold price|silver price|btc|bitcoin|eth|crypto price|forex market|market today|market now|latest news|economic news|trend now|support|resistance|spread|volatility|cpi|fomc|nfp|interest rate|economic calendar)\\b/i.test(question);
 }
 
 async function getCachedFeeds(): Promise<CachedFeeds> {
