@@ -4,7 +4,6 @@ import { NAV_META } from '../lib/navigation';
 import {
   Sun,
   Moon,
-  Bell,
   Lock,
   Unlock,
   CheckCircle2,
@@ -42,8 +41,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
     riskSettings,
     toggleEmergencyStop,
     notifications,
-    markNotificationRead,
-  } = useTrading();
+    } = useTrading();
 
   const [showRealModal, setShowRealModal] = useState(false);
   const [showOwnerLogin, setShowOwnerLogin] = useState(false);
@@ -52,15 +50,12 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
   const [ownerLoginBusy, setOwnerLoginBusy] = useState(false);
   const [confirmText, setConfirmText] = useState('');
   const [realError, setRealError] = useState<string | null>(null);
-  const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [clockNow, setClockNow] = useState(() => new Date());
   const [clockRegion, setClockRegion] = useState(() => window.localStorage.getItem('algonex-session-region') || 'Asia/Dubai');
 
-  const notifRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
 
-  const unreadCount = notifications.filter((n) => !n.read).length;
   const meta = NAV_META[activeTab];
   const connected = brokerConnections.some((b) => b.status === 'CONNECTED');
 
@@ -77,9 +72,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
-        setNotifOpen(false);
-      }
       if (profileRef.current && !profileRef.current.contains(e.target as Node)) {
         setProfileOpen(false);
       }
@@ -227,66 +219,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
             {riskSettings.emergencyStop ? 'Resume Trading' : 'Emergency Stop'}
           </span>
         </button>
-
-        {/* Notifications */}
-        <div className="relative" ref={notifRef}>
-          <button
-            type="button"
-            onClick={() => setNotifOpen((o) => !o)}
-            aria-label="Notifications"
-            className="relative w-8 h-8 rounded-lg flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1C293B] border border-transparent hover:border-slate-200 dark:hover:border-[#2A3B52] transition-colors cursor-pointer"
-          >
-            <Bell className="w-4 h-4" />
-            {unreadCount > 0 && (
-              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400" />
-            )}
-          </button>
-
-          {notifOpen && (
-            <div className="absolute right-0 mt-2 w-80 bg-white dark:bg-[#151F30] border border-slate-200 dark:border-[#1C293B] rounded-xl shadow-lg p-2 z-50">
-              <div className="flex items-center justify-between px-2.5 py-2 border-b border-slate-100 dark:border-[#1C293B]">
-                <span className="text-xs font-semibold text-slate-900 dark:text-white">
-                  Notifications
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNotifOpen(false);
-                    setActiveTab('notifications');
-                  }}
-                  className="text-xs text-emerald-600 dark:text-emerald-400 hover:underline font-medium cursor-pointer"
-                >
-                  View all
-                </button>
-              </div>
-              <div className="max-h-72 overflow-y-auto py-1 space-y-1">
-                {notifications.length === 0 ? (
-                  <p className="text-xs text-slate-500 text-center py-6">No notifications</p>
-                ) : (
-                  notifications.slice(0, 6).map((n) => (
-                    <button
-                      key={n.id}
-                      type="button"
-                      onClick={() => markNotificationRead(n.id)}
-                      className={cn(
-                        'w-full text-left p-2.5 rounded-lg text-xs transition-colors cursor-pointer',
-                        n.read
-                          ? 'hover:bg-slate-50 dark:hover:bg-[#1C293B]/60 text-slate-500 dark:text-slate-400'
-                          : 'bg-emerald-50/70 dark:bg-emerald-500/10 text-slate-800 dark:text-slate-100'
-                      )}
-                    >
-                      <div className="font-semibold text-slate-900 dark:text-white">{n.title}</div>
-                      <div className="mt-0.5 leading-relaxed">{n.message}</div>
-                      <div className="text-[11px] text-slate-400 dark:text-slate-500 mt-1 tabular-nums">
-                        {new Date(n.timestamp).toLocaleTimeString()}
-                      </div>
-                    </button>
-                  ))
-                )}
-              </div>
-            </div>
-          )}
-        </div>
 
         {/* Theme Toggle — Moon in Light Mode, Sun in Dark Mode */}
         <button
