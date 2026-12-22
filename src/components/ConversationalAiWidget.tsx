@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useTrading } from '../context/TradingContext';
 import { mt5Client } from '../lib/mt5Client';
 import { askGeminiTradingAssistant, needsLiveMarketContext } from '../lib/geminiTradingChat';
-import { X, Send, MessageCircle, Minimize2 } from 'lucide-react';
+import { X, Send, MessageCircle, Minimize2, ImagePlus } from 'lucide-react';
 
 type ChatMessage = { role: 'user' | 'assistant'; text: string; imageDataUrl?: string; sources?: { title: string; url: string }[] };
 
@@ -10,6 +10,9 @@ export const ConversationalAiWidget: React.FC = () => {
   const { marketPrices, mt5Snapshot, environment, realUnlocked } = useTrading();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
+  const [imageAttachment, setImageAttachment] = useState<string | null>(null);
+  const [imageError, setImageError] = useState('');
+  const imageInputRef = useRef<HTMLInputElement>(null);
   const [visitorName, setVisitorName] = useState('');
   const [profileReady, setProfileReady] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -47,11 +50,13 @@ export const ConversationalAiWidget: React.FC = () => {
   };
 
   const sendQuestion = async (question: string, imageDataUrl?: string) => {
-    const cleanQuestion = question.trim();
+    const cleanQuestion = question.trim() || (imageDataUrl ? 'Please analyze the attached image in a trading and market context. Describe only what is visible, identify any chart structure or indicators that can be read, explain possible scenarios and clearly state any limitations.' : '');
     if (!cleanQuestion || busy) return;
     const next = [...messages, { role: 'user' as const, text: cleanQuestion, ...(imageDataUrl ? { imageDataUrl } : {}) }];
     setMessages(next);
     setDraft('');
+    setImageAttachment(null);
+    setImageError('');
     setBusy(true);
     setError('');
     try {
@@ -95,9 +100,49 @@ export const ConversationalAiWidget: React.FC = () => {
     void sendQuestion(`Please analyze this posted ${pending.symbol || 'market'} chart image (${pending.timeframe || 'timeframe unknown'}). Describe visible price action, trend, structure, support/resistance and possible scenarios. Distinguish visual observations from verified live data.`, pending.imageDataUrl);
   }, [profileReady, busy]);
 
+  const handleImageSelection = async (file?: File) => {
+    if (!file) return;
+    setImageError('');
+    if (!file.type.startsWith('image/')) {
+      setImageError('Please choose an image file.');
+      return;
+    }
+    try {
+      const source = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Image could not be read.'));
+        reader.onerror = () => reject(new Error('Image could not be read.'));
+        reader.readAsDataURL(file);
+      });
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = () => reject(new Error('This image format could not be opened.'));
+        image.src = source;
+      });
+      const scale = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('Image processing is unavailable in this browser.');
+      context.drawImage(img, 0, 0, canvas.width, canvas.height);
+      let quality = 0.82;
+      let dataUrl = canvas.toDataURL('image/jpeg', quality);
+      while (dataUrl.length > 1_900_000 && quality > 0.45) {
+        quality -= 0.08;
+        dataUrl = canvas.toDataURL('image/jpeg', quality);
+      }
+      if (dataUrl.length > 1_900_000) throw new Error('Image is too large. Please choose a smaller picture.');
+      setImageAttachment(dataUrl);
+    } catch (error) {
+      setImageError(error instanceof Error ? error.message : 'Unable to load this image.');
+    }
+  };
+
   const send = (event: React.FormEvent) => {
     event.preventDefault();
-    void sendQuestion(draft);
+    void sendQuestion(draft, imageAttachment || undefined);
   };
 
   return (
@@ -133,9 +178,13 @@ export const ConversationalAiWidget: React.FC = () => {
             {busy && <div className="text-xs text-slate-500 dark:text-slate-400">{aiStatus || '🤖 Gemini is analysing…'}</div>}
             {error && <div className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-950/30 dark:text-rose-300">{error}</div>}
           </div>
+          {imageAttachment && <div className="flex items-center gap-2 border-t border-slate-200 bg-white px-3 pt-2 dark:border-[#26364b] dark:bg-[#101c2d]"><img src={imageAttachment} alt="Image ready for Gemini analysis" className="h-14 w-20 rounded-lg border border-slate-200 object-contain dark:border-slate-700" /><span className="min-w-0 flex-1 text-xs text-slate-600 dark:text-slate-300">Image ready for Gemini analysis</span><button type="button" onClick={() => setImageAttachment(null)} aria-label="Remove attached image" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"><X className="h-4 w-4" /></button></div>}
+          {imageError && <div role="alert" className="px-3 pt-2 text-xs text-rose-600 dark:text-rose-300">{imageError}</div>}
           <form onSubmit={send} className="flex flex-wrap items-end gap-2 border-t border-slate-200 bg-white p-3 dark:border-[#26364b] dark:bg-[#101c2d]">
-            <textarea value={draft} onChange={event => setDraft(event.target.value)} rows={2} maxLength={4000} placeholder="Ask anything about trading…" className="min-h-[42px] min-w-0 flex-1 resize-none rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-[#30445f] dark:bg-[#152238] dark:text-white" />
-            <button type="submit" disabled={!draft.trim() || busy} aria-label="Send message" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"><Send className="h-4 w-4" /></button>
+            <input ref={imageInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={event => { void handleImageSelection(event.target.files?.[0]); event.currentTarget.value = ''; }} />
+            <button type="button" onClick={() => imageInputRef.current?.click()} disabled={busy} title="Capture or upload a picture for Gemini analysis" aria-label="Capture or upload picture" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-[#30445f] dark:text-slate-200 dark:hover:bg-[#152238]"><ImagePlus className="h-4 w-4" /></button>
+            <textarea value={draft} onChange={event => setDraft(event.target.value)} rows={2} maxLength={4000} placeholder={imageAttachment ? "Ask Gemini to analyze this picture…" : "Ask anything about trading…"} className="min-h-[42px] min-w-0 flex-1 resize-none rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-[#30445f] dark:bg-[#152238] dark:text-white" />
+            <button type="submit" disabled={(!draft.trim() && !imageAttachment) || busy} aria-label="Send message" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"><Send className="h-4 w-4" /></button>
           </form>
           <div className="px-3 pb-2 text-[10px] text-slate-500 dark:text-slate-400">Educational only · No live prices guaranteed · Cannot execute trades</div></>}
         </section>
