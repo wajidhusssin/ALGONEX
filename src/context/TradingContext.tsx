@@ -179,7 +179,7 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     // Map genuine MT5 open positions
     setPositions(
-      snap.positions.map((p) => ({
+      snap.positions.filter((p) => matchingAccount && p.accountId === matchingAccount.accountId).map((p) => ({
         id: p.ticket,
         symbol: p.symbol,
         type: p.side,
@@ -196,7 +196,7 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     // Map genuine MT5 pending orders
     setOrders(
-      snap.orders.map((o) => ({
+      snap.orders.filter((o) => matchingAccount && o.accountId === matchingAccount.accountId).map((o) => ({
         id: o.ticket,
         symbol: o.symbol,
         type: (o.orderType.replace('ORDER_TYPE_', '') as Order['type']) || 'BUY_LIMIT',
@@ -211,7 +211,7 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     // Only show symbols and quotes received in the authenticated MT5 snapshot.
     setMarketPrices(
-      snap.symbols.map((s) => {
+      snap.symbols.filter((s) => matchingAccount && s.accountId === matchingAccount.accountId).map((s) => {
         const symbol = s.symbol.toUpperCase();
         const category: MarketPrice['category'] =
           /XAU|XAG|GOLD|SILVER|PLATINUM|PALLADIUM/.test(symbol) ? 'Metals' :
@@ -294,8 +294,11 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
   }, [roleKey, applySnapshot]);
 
+  const activeAccountMode = realUnlocked && environment === 'REAL' ? 'REAL' : 'DEMO';
   const mt5FeedLive = Boolean(
-    mt5Snapshot?.connections.some((c) => c.status === 'CONNECTED' && c.terminalConnected)
+    mt5Snapshot?.connections.some(
+      (c) => c.status === 'CONNECTED' && c.terminalConnected && c.accountMode === activeAccountMode
+    )
   );
 
   const toggleTheme = () => {
