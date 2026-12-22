@@ -295,9 +295,13 @@ export class MT5GatewayService {
   }
 
   removeTrustedAccessIp(ip: string, actor: WorkspaceUserSession) {
-    const normalized = this.accessControl.removeTrustedIp(ip);
+    const normalized = normalizeClientIp(ip);
+    if (this.accessControl.isTrustedIpEnforcementEnabled() && normalized === actor.ipAddress) {
+      throw new GatewayError(409, 'OWNER_TRUSTED_IP_LOCKOUT', 'Your current Owner IP cannot be removed while trusted-IP-only enforcement is enabled.');
+    }
+    const removed = this.accessControl.removeTrustedIp(normalized);
     this.audit('WARN', 'TRUSTED_IP_REMOVED', 'Owner removed a trusted IP address.', { userId: actor.userId, meta: { ipAddress: normalized } });
-    return { ipAddress: normalized };
+    return { ipAddress: normalized, removed };
   }
 
   revokeAccessSession(sessionId: string, actor: WorkspaceUserSession) {
