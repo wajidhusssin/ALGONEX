@@ -11,23 +11,23 @@ async function loadModel(onStatus?: (message: string) => void) {
       onStatus?.('Loading the free AI model for this browser. The first download may be large…');
       const moduleUrl = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2';
       const transformers = await import(/* @vite-ignore */ moduleUrl);
-      const device = typeof navigator !== 'undefined' && 'gpu' in navigator ? 'webgpu' : 'wasm';
-      const generator = await transformers.pipeline(
-        'text-generation',
-        'onnx-community/Qwen2.5-0.5B-Instruct',
-        {
-          device,
-          dtype: 'q4',
-          progress_callback: (progress: any) => {
-            if (progress?.status === 'progress' && Number.isFinite(progress.progress)) {
-              onStatus?.('Downloading free AI model… ' + Math.round(progress.progress) + '%');
-            } else if (progress?.status === 'done') {
-              onStatus?.('Preparing the local AI model…');
-            }
-          }
+      const progress_callback = (progress: any) => {
+        if (progress?.status === 'progress' && Number.isFinite(progress.progress)) {
+          onStatus?.('Downloading free AI model… ' + Math.round(progress.progress) + '%');
+        } else if (progress?.status === 'done') {
+          onStatus?.('Preparing the local AI model…');
         }
-      );
-      return generator;
+      };
+      const model = 'onnx-community/Qwen2.5-0.5B-Instruct';
+      if (typeof navigator !== 'undefined' && 'gpu' in navigator) {
+        try {
+          onStatus?.('Starting the AI model with browser GPU acceleration…');
+          return await transformers.pipeline('text-generation', model, { device: 'webgpu', dtype: 'q4', progress_callback });
+        } catch {
+          onStatus?.('GPU acceleration is unavailable. Switching to browser CPU mode…');
+        }
+      }
+      return await transformers.pipeline('text-generation', model, { device: 'wasm', dtype: 'q4', progress_callback });
     })().catch((error) => {
       modelPromise = null;
       throw error;
@@ -47,7 +47,7 @@ export async function generateLocalTradingReply(
     `${q.symbol}: bid ${q.bid ?? 'n/a'}, ask ${q.ask ?? 'n/a'}, spread ${q.spread ?? 'n/a'}, timestamp ${q.timestamp || 'unknown'}`
   ).join('\n') || 'No verified broker quote snapshot supplied.';
   const candles = chartSnapshot?.source === 'MT5_AUTHENTICATED' && (chartSnapshot.candles?.length || 0) >= 20
-    ? JSON.stringify(chartSnapshot.candles?.slice(-100))
+    ? `${chartSnapshot.symbol || 'Selected instrument'} | ${chartSnapshot.timeframe || 'Unknown timeframe'} | updated ${chartSnapshot.updatedAtUtc || 'unknown'} UTC | ${JSON.stringify(chartSnapshot.candles?.slice(-100))}`
     : 'No authenticated MT5 candle series available. Do not claim to inspect chart or invent indicators.';
   const system = `You are ALGONEX Trading Sidekick, a knowledgeable, careful trading education and market-analysis assistant. Cover forex, macroeconomics, central banks, technical analysis, indicators, strategies, risk management and trading psychology.
 Be concise, structured and explain reasoning. Separate supplied facts from interpretation and scenarios. Never invent current prices, news, chart patterns, indicator values or economic events. Quote snapshots are only as current as their timestamps; call them stale if older than 30 seconds or timestamp is missing. The candle data, if present, is authenticated MT5 OHLC; analyse trend structure, EMA20/50, RSI14 and ATR14 only when calculable from enough candles, and give bullish/bearish scenarios with invalidation. Without candles, say chart data is unavailable; never pretend to see a TradingView embed.
