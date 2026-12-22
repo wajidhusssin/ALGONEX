@@ -146,10 +146,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
               const Icon = item.icon;
               const isActive = activeTab === item.id;
               const showUnread = item.id === 'notifications' && unreadCount > 0;
-              return <button key={item.id} type="button" onClick={() => handleSelect(item.id)} title={item.label} className={cn('w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-[13px] transition-colors cursor-pointer whitespace-nowrap', sidebarCollapsed && 'justify-center px-2', isActive ? 'bg-emerald-50 dark:bg-emerald-500/12 text-emerald-700 dark:text-emerald-400 font-semibold' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-[#151F30] hover:text-slate-900 dark:hover:text-slate-100 font-medium')}>
-                <span className={cn("flex items-center gap-2.5 min-w-0", sidebarCollapsed && "justify-center")}><Icon className={cn('w-4 h-4 shrink-0', isActive ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500')} />{!sidebarCollapsed && <span className="truncate">{item.label}</span>}</span>
-                {showUnread && !sidebarCollapsed && <span className="text-[11px] font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-400">{unreadCount}</span>}
-              </button>;
+              return <div key={item.id} className="relative group/nav">
+                <button type="button" onClick={() => handleSelect(item.id)} aria-label={item.label} className={cn('w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap', sidebarCollapsed && 'justify-center px-2', isActive ? 'bg-emerald-50 dark:bg-emerald-500/12 text-emerald-700 dark:text-emerald-400' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-[#151F30] hover:text-slate-900 dark:hover:text-white hover:font-bold')}>
+                  <span className={cn("flex items-center gap-2.5 min-w-0", sidebarCollapsed && "justify-center")}><Icon className={cn('w-4 h-4 shrink-0', isActive ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500')} />{!sidebarCollapsed && <span className="truncate">{item.label}</span>}</span>
+                  {showUnread && !sidebarCollapsed && <span className="text-[11px] font-mono tabular-nums font-bold text-emerald-700 dark:text-emerald-400">{unreadCount}</span>}
+                </button>
+                {sidebarCollapsed && <span role="tooltip" className="pointer-events-none absolute left-[calc(100%+10px)] top-1/2 z-[80] -translate-y-1/2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 opacity-0 shadow-xl shadow-slate-900/10 transition-all duration-150 group-hover/nav:translate-x-0 group-hover/nav:opacity-100 group-focus-within/nav:translate-x-0 group-focus-within/nav:opacity-100 dark:border-[#30445f] dark:bg-[#142238] dark:text-white">{item.label}</span>}
+              </div>;
             })}
           </div>}
         </div>})}
