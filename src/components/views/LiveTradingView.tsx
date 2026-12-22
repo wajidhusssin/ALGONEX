@@ -49,6 +49,7 @@ export const LiveTradingView: React.FC = () => {
   const isDark = theme === 'dark';
   const [chartSymbol, setChartSymbol] = useState('FX:EURUSD');
   const [timeframe, setTimeframe] = useState('15');
+  const [showVolume, setShowVolume] = useState(true);
   const [selectedBrokerSymbol, setSelectedBrokerSymbol] = useState('');
   const [side, setSide] = useState<'BUY' | 'SELL'>('BUY');
   const [volume, setVolume] = useState('0.01');
@@ -126,10 +127,10 @@ export const LiveTradingView: React.FC = () => {
       details: 'true',
       hotlist: 'false',
       calendar: 'false',
-      studies: 'MASimple@tv-basicstudies,RSI@tv-basicstudies,BB@tv-basicstudies,Volume@tv-basicstudies'
+      studies: ['MASimple@tv-basicstudies', 'RSI@tv-basicstudies', 'BB@tv-basicstudies', ...(showVolume ? ['Volume@tv-basicstudies'] : [])].join(',')
     });
     return `https://s.tradingview.com/widgetembed/?${params.toString()}`;
-  }, [chartSymbol, timeframe, isDark]);
+  }, [chartSymbol, timeframe, isDark, showVolume]);
 
   const terminalReady = Boolean(
     mt5FeedLive &&
@@ -276,6 +277,12 @@ export const LiveTradingView: React.FC = () => {
               className="rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs text-slate-800 dark:text-slate-100">
               {chartOptions.map((item) => <option key={item.value} value={item.symbol}>{item.label}</option>)}
             </select>
+            <button type="button" onClick={() => setShowVolume((current) => !current)}
+              aria-pressed={showVolume}
+              className={`rounded-md border px-3 py-2 text-xs font-semibold ${showVolume ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300' : 'border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'}`}
+              title="Show or hide the volume indicator">
+              Volume {showVolume ? 'On' : 'Off'}
+            </button>
             <div className="flex flex-wrap gap-1">
               {TIMEFRAMES.map((item) => (
                 <button key={item.value} type="button" onClick={() => setTimeframe(item.value)}
