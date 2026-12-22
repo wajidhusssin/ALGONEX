@@ -26,6 +26,8 @@ import {
   ListOrdered,
   X,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { cn } from './utils/cn';
 
@@ -100,34 +102,38 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
   const connectedCount = brokerConnections.filter((b) => b.status === 'CONNECTED').length;
   const unreadCount = notifications.filter((n) => !n.read).length;
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const toggleGroup = (label: string) => setCollapsedGroups((current) => ({ ...current, [label]: !current[label] }));
   const handleSelect = (id: ActiveTab) => { setActiveTab(id); onCloseMobile(); };
 
   const sidebarContent = (
-    <div className="flex flex-col h-full bg-white dark:bg-[#0A101C]">
-      <div className="h-[76px] px-4 border-b border-slate-200/80 dark:border-[#1C293B] flex items-center justify-between shrink-0 bg-gradient-to-r from-white via-slate-50 to-emerald-50/50 dark:from-[#0A101C] dark:via-[#0A101C] dark:to-emerald-950/20">
-        <button type="button" onClick={() => handleSelect(userRole === 'owner' ? 'owner_dashboard' : 'dashboard')} className="flex items-center gap-3 text-left cursor-pointer focus-visible:outline-none">
+    <div className={cn("flex flex-col h-full bg-white dark:bg-[#0A101C] transition-all duration-200", sidebarCollapsed && "sidebar-compact")}>
+      <div className={cn("h-[76px] px-3 border-b border-slate-200/80 dark:border-[#1C293B] flex items-center justify-between shrink-0 bg-gradient-to-r from-white via-slate-50 to-emerald-50/50 dark:from-[#0A101C] dark:via-[#0A101C] dark:to-emerald-950/20", sidebarCollapsed && "justify-center px-2")}>
+        <button type="button" onClick={() => handleSelect(userRole === 'owner' ? 'owner_dashboard' : 'dashboard')} className={cn("flex items-center gap-3 text-left cursor-pointer focus-visible:outline-none min-w-0", sidebarCollapsed && "hidden")}>
           <span className="rounded-lg bg-white px-1.5 py-1 shadow-sm ring-1 ring-slate-200/70 dark:ring-slate-700/50">
             <img src="/algonex-logo.svg" alt="ALGONEX Algorithmic Trading" className="w-[190px] max-w-full h-auto shrink-0 dark:hidden" />
             <img src="/algonex-logo-dark.svg" alt="ALGONEX Algorithmic Trading" className="hidden dark:block w-[190px] max-w-full h-auto shrink-0" />
           </span>
         </button>
+        <button type="button" onClick={() => setSidebarCollapsed((value) => !value)} aria-label={sidebarCollapsed ? "Expand navigation menu" : "Collapse navigation menu"} title={sidebarCollapsed ? "Expand menu" : "Collapse menu"} className="hidden lg:flex p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-[#1C293B] transition-colors cursor-pointer">
+          {sidebarCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+        </button>
         <button type="button" onClick={onCloseMobile} aria-label="Close navigation menu" className="lg:hidden p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-[#1C293B] transition-colors cursor-pointer">
           <X className="w-4 h-4" />
         </button>
       </div>
-      <div className="px-3 pt-4 pb-2 shrink-0">
+      <div className={cn("px-3 pt-4 pb-2 shrink-0", sidebarCollapsed && "hidden")}>
         <div className="grid grid-cols-2 p-1 rounded-lg bg-slate-100 dark:bg-[#111A29] border border-slate-200 dark:border-[#1C293B]">
           <button type="button" onClick={() => { setUserRole('trader'); handleSelect('dashboard'); }} className={cn('py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer', userRole === 'trader' ? 'bg-white dark:bg-[#1C293B] text-slate-900 dark:text-white shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white')}>Trader</button>
           <button type="button" onClick={() => { setUserRole('owner'); handleSelect('owner_dashboard'); }} className={cn('py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer', userRole === 'owner' ? 'bg-white dark:bg-[#1C293B] text-slate-900 dark:text-white shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white')}>Owner</button>
         </div>
       </div>
-      <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-5" aria-label="Main navigation">
+      <nav className={cn("flex-1 overflow-y-auto px-3 py-3 space-y-5", sidebarCollapsed && "px-2 space-y-3")} aria-label="Main navigation">
         {groups.map((group) => {
           const isCollapsible = ['Trading', 'Analytics', 'Management'].includes(group.label);
           const isCollapsed = isCollapsible && !!collapsedGroups[group.label];
           return <div key={group.label}>
-          {isCollapsible ? (
+          {sidebarCollapsed ? <div className="h-px bg-slate-200 dark:bg-[#1C293B] mx-2 my-2" /> : isCollapsible ? (
             <button type="button" onClick={() => toggleGroup(group.label)} aria-expanded={!isCollapsed} className="w-full flex items-center justify-between px-2.5 mb-1.5 text-[11px] font-semibold tracking-wider text-slate-400 dark:text-slate-500 uppercase hover:text-slate-700 dark:hover:text-slate-300 transition-colors cursor-pointer">
               <span>{group.label}</span>
               <ChevronDown className={cn('w-3.5 h-3.5 transition-transform duration-200', isCollapsed && '-rotate-90')} />
@@ -140,15 +146,15 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
               const Icon = item.icon;
               const isActive = activeTab === item.id;
               const showUnread = item.id === 'notifications' && unreadCount > 0;
-              return <button key={item.id} type="button" onClick={() => handleSelect(item.id)} className={cn('w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-[13px] transition-colors cursor-pointer whitespace-nowrap', isActive ? 'bg-emerald-50 dark:bg-emerald-500/12 text-emerald-700 dark:text-emerald-400 font-semibold' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-[#151F30] hover:text-slate-900 dark:hover:text-slate-100 font-medium')}>
-                <span className="flex items-center gap-2.5 min-w-0"><Icon className={cn('w-4 h-4 shrink-0', isActive ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500')} /><span className="truncate">{item.label}</span></span>
-                {showUnread && <span className="text-[11px] font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-400">{unreadCount}</span>}
+              return <button key={item.id} type="button" onClick={() => handleSelect(item.id)} title={item.label} className={cn('w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-[13px] transition-colors cursor-pointer whitespace-nowrap', sidebarCollapsed && 'justify-center px-2', isActive ? 'bg-emerald-50 dark:bg-emerald-500/12 text-emerald-700 dark:text-emerald-400 font-semibold' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-[#151F30] hover:text-slate-900 dark:hover:text-slate-100 font-medium')}>
+                <span className={cn("flex items-center gap-2.5 min-w-0", sidebarCollapsed && "justify-center")}><Icon className={cn('w-4 h-4 shrink-0', isActive ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500')} />{!sidebarCollapsed && <span className="truncate">{item.label}</span>}</span>
+                {showUnread && !sidebarCollapsed && <span className="text-[11px] font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-400">{unreadCount}</span>}
               </button>;
             })}
           </div>}
         </div>})}
       </nav>
-      <div className="p-4 border-t border-slate-200 dark:border-[#1C293B] shrink-0">
+      <div className={cn("p-4 border-t border-slate-200 dark:border-[#1C293B] shrink-0", sidebarCollapsed && "hidden")}>
         <div className="flex items-center justify-between text-xs">
           <span className="text-slate-500 dark:text-slate-400">MT5 Gateway</span>
           <span className={cn('font-medium tabular-nums', connectedCount > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400')}>{connectedCount > 0 ? `Connected (${connectedCount})` : 'Offline'}</span>
@@ -162,7 +168,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
   );
 
   return <>
-    <aside className="hidden lg:flex w-60 flex-col shrink-0 border-r border-slate-200 dark:border-[#1C293B] bg-white dark:bg-[#0A101C]">{sidebarContent}</aside>
+    <aside className={cn("hidden lg:flex flex-col shrink-0 border-r border-slate-200 dark:border-[#1C293B] bg-white dark:bg-[#0A101C] transition-[width] duration-200 ease-in-out", sidebarCollapsed ? "w-[68px]" : "w-60")}>{sidebarContent}</aside>
     {mobileOpen && <div className="fixed inset-0 z-50 lg:hidden flex">
       <div className="fixed inset-0 bg-slate-900/30 dark:bg-black/60 backdrop-blur-[1px]" onClick={onCloseMobile} aria-hidden="true" />
       <aside className="relative w-64 max-w-[82vw] h-full border-r border-slate-200 dark:border-[#1C293B] shadow-xl">{sidebarContent}</aside>
