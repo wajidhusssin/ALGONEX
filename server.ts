@@ -13,6 +13,8 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 app.disable('x-powered-by');
+// Render terminates TLS through one trusted proxy hop; never trust arbitrary proxy chains locally.
+if (process.env.RENDER || process.env.RENDER_SERVICE_ID) app.set('trust proxy', 1);
 app.use(express.json({ limit: '256kb' }));
 app.use((err: any, _req: express.Request, res: express.Response, next: express.NextFunction) => {
   if (err?.type === 'entity.too.large') {
