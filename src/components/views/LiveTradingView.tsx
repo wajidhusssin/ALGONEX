@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTrading } from '../../context/TradingContext';
 import { mt5Client } from '../../lib/mt5Client';
 import { Card, InlineBanner, PageHeader } from '../ui';
@@ -55,6 +55,8 @@ export const LiveTradingView: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [commandMessage, setCommandMessage] = useState('');
   const [commandError, setCommandError] = useState('');
+  const [isChartFullscreen, setIsChartFullscreen] = useState(false);
+  const chartPanelRef = useRef<HTMLDivElement>(null);
 
   const selectedAccount = useMemo(
     () => environment === 'REAL' && !realUnlocked
@@ -82,6 +84,26 @@ export const LiveTradingView: React.FC = () => {
       setChartSymbol(chartSymbolFor(brokerSymbols[0].symbol));
     }
   }, [brokerSymbols, selectedBrokerSymbol]);
+
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      setIsChartFullscreen(Boolean(document.fullscreenElement && chartPanelRef.current?.contains(document.fullscreenElement)));
+    };
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
+  }, []);
+
+  const toggleChartFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else if (chartPanelRef.current?.requestFullscreen) {
+        await chartPanelRef.current.requestFullscreen();
+      }
+    } catch (error) {
+      setCommandError(error instanceof Error ? `Fullscreen unavailable: ${error.message}` : 'Fullscreen is not supported by this browser.');
+    }
+  };
 
   const chartUrl = useMemo(() => {
     const params = new URLSearchParams({
@@ -198,13 +220,20 @@ export const LiveTradingView: React.FC = () => {
         </InlineBanner>
       )}
 
-      <Card padding="none" className="overflow-hidden">
+      <div ref={chartPanelRef} className={isChartFullscreen ? 'fixed inset-0 z-[100] h-screen w-screen bg-white dark:bg-[#0B1220]' : ''}>
+      <Card padding="none" className="overflow-hidden h-full">
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-slate-200 dark:border-[#1C293B]">
           <div>
             <h2 className="text-base font-semibold text-slate-900 dark:text-white">Live Market Chart</h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">TradingView external market feed · Analysis chart</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={toggleChartFullscreen}
+              className="inline-flex items-center gap-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+              aria-label={isChartFullscreen ? 'Exit full screen chart' : 'Open full screen chart'}>
+              <span aria-hidden="true">{isChartFullscreen ? '⤢' : '⛶'}</span>
+              {isChartFullscreen ? 'Exit Full Screen' : 'Full Screen'}
+            </button>
             <select aria-label="Chart instrument" value={chartSymbol} onChange={(event) => setChartSymbol(event.target.value)}
               className="rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs text-slate-800 dark:text-slate-100">
               {chartOptions.map((item) => <option key={item.value} value={item.symbol}>{item.label}</option>)}
@@ -219,7 +248,7 @@ export const LiveTradingView: React.FC = () => {
             </div>
           </div>
         </div>
-        <div className="h-[440px] min-h-[320px] bg-white dark:bg-[#0B1220]">
+        <div className={`${isChartFullscreen ? 'h-[calc(100vh-116px)]' : 'h-[440px] min-h-[320px]'} bg-white dark:bg-[#0B1220]`}>
           <iframe key={chartUrl} title={`TradingView chart for ${chartSymbol}`} src={chartUrl}
             className="h-full w-full border-0" allow="clipboard-write; fullscreen" loading="eager" />
         </div>
@@ -227,6 +256,7 @@ export const LiveTradingView: React.FC = () => {
           Chart prices are provided by TradingView and may be delayed. Order execution and risk checks use the authenticated MT5 broker feed, not the chart provider.
         </div>
       </Card>
+      </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
         <Card padding="none" className="overflow-hidden xl:col-span-2">
