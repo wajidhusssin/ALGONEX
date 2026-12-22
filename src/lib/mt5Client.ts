@@ -216,16 +216,19 @@ export interface MarketDataResponse {
 class MT5Client {
   private sessionToken: string | null = null;
   private activeRole: 'TRADER' | 'OWNER' | null = null;
+  private sessionId: string | null = null;
 
   getToken() { return this.sessionToken; }
+  getSessionId() { return this.sessionId; }
   hasOwnerSession() { return this.activeRole === 'OWNER' && Boolean(this.sessionToken); }
-  clearSession() { this.sessionToken = null; this.activeRole = null; }
+  clearSession() { this.sessionToken = null; this.activeRole = null; this.sessionId = null; }
 
   async loginOwner(password: string): Promise<void> {
     const res = await fetch('/api/mt5/auth/owner-login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }), cache: 'no-store' });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.sessionToken) throw new Error(data.error || 'Owner login failed.');
     this.sessionToken = data.sessionToken;
+    this.sessionId = data.sessionId || null;
     this.activeRole = 'OWNER';
   }
 
@@ -238,6 +241,7 @@ class MT5Client {
     }
     const data = await res.json();
     this.sessionToken = data.sessionToken;
+    this.sessionId = data.sessionId || null;
     this.activeRole = role;
     return data.sessionToken;
   }
@@ -317,6 +321,7 @@ class MT5Client {
     if (res.status === 401) {
       this.sessionToken = null;
       this.activeRole = null;
+      this.sessionId = null;
     }
 
     const contentType = (res.headers.get('content-type') || '').toLowerCase();
