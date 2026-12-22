@@ -1,0 +1,69 @@
+type ChatTurn = { role: 'user' | 'assistant'; text: string };
+type Quote = { symbol: string; bid?: number; ask?: number; spread?: number; timestamp?: string };
+type Candle = { timeUtc: string; open: number; high: number; low: number; close: number; volume?: number };
+type ChartSnapshot = { symbol?: string; timeframe?: string; source?: string; updatedAtUtc?: string; candles?: Candle[] };
+
+let modelPromise: Promise<any> | null = null;
+
+async function loadModel(onStatus?: (message: string) => void) {
+  if (!modelPromise) {
+    modelPromise = (async () => {
+      onStatus?.('Loading the free AI model for this browser. The first download may be large…');
+      const moduleUrl = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2';
+      const transformers = await import(/* @vite-ignore */ moduleUrl);
+      const device = typeof navigator !== 'undefined' && 'gpu' in navigator ? 'webgpu' : 'wasm';
+      const generator = await transformers.pipeline(
+        'text-generation',
+        'onnx-community/Qwen2.5-0.5B-Instruct',
+        {
+          device,
+          dtype: 'q4',
+          progress_callback: (progress: any) => {
+            if (progress?.status === 'progress' && Number.isFinite(progress.progress)) {
+              onStatus?.('Downloading free AI model… ' + Math.round(progress.progress) + '%');
+            } else if (progress?.status === 'done') {
+              onStatus?.('Preparing the local AI model…');
+            }
+          }
+        }
+      );
+      return generator;
+    })().catch((error) => {
+      modelPromise = null;
+      throw error;
+    });
+  }
+  return modelPromise;
+}
+
+export async function generateLocalTradingReply(
+  messages: ChatTurn[],
+  marketSnapshot: Quote[] = [],
+  chartSnapshot?: ChartSnapshot,
+  onStatus?: (message: string) => void
+): Promise<string> {
+  const generator = await loadModel(onStatus);
+  const quotes = marketSnapshot.slice(0, 20).map((q) =>
+    `${q.symbol}: bid ${q.bid ?? 'n/a'}, ask ${q.ask ?? 'n/a'}, spread ${q.spread ?? 'n/a'}, timestamp ${q.timestamp || 'unknown'}`
+  ).join('\n') || 'No verified broker quote snapshot supplied.';
+  const candles = chartSnapshot?.source === 'MT5_AUTHENTICATED' && (chartSnapshot.candles?.length || 0) >= 20
+    ? JSON.stringify(chartSnapshot.candles?.slice(-100))
+    : 'No authenticated MT5 candle series available. Do not claim to inspect chart or invent indicators.';
+  const system = `You are ALGONEX Trading Sidekick, a knowledgeable, careful trading education and market-analysis assistant. Cover forex, macroeconomics, central banks, technical analysis, indicators, strategies, risk management and trading psychology.
+Be concise, structured and explain reasoning. Separate supplied facts from interpretation and scenarios. Never invent current prices, news, chart patterns, indicator values or economic events. Quote snapshots are only as current as their timestamps; call them stale if older than 30 seconds or timestamp is missing. The candle data, if present, is authenticated MT5 OHLC; analyse trend structure, EMA20/50, RSI14 and ATR14 only when calculable from enough candles, and give bullish/bearish scenarios with invalidation. Without candles, say chart data is unavailable; never pretend to see a TradingView embed.
+This local model has no built-in internet access. Do not claim to have searched the web or know breaking news. If asked about current conditions without reliable data, state that limitation and identify what data is needed. Never promise profits or certainty. Educational only; do not place trades or bypass account controls. The combined open-risk ceiling remains 2.0% per account.`;
+  const history = messages.slice(-10).map(m => (m.role === 'assistant' ? 'Assistant: ' : 'Trader: ') + m.text).join('\n');
+  const prompt = `<|im_start|>system\n${system}\n\nMARKET QUOTES:\n${quotes}\n\nSELECTED CHART:\n${candles}\n<|im_end|>\n${history}\n<|im_start|>assistant\n`;
+  onStatus?.('Analysing with the free on-device model…');
+  const output = await generator(prompt, {
+    max_new_tokens: 550,
+    temperature: 0.35,
+    do_sample: true,
+    repetition_penalty: 1.08,
+    return_full_text: false
+  });
+  const generated = output?.[0]?.generated_text;
+  const answer = typeof generated === 'string' ? generated.trim() : '';
+  if (!answer) throw new Error('The local AI model returned an empty answer. Please try again.');
+  return answer.replace(/<\|im_end\|>[\s\S]*$/, '').trim();
+}
