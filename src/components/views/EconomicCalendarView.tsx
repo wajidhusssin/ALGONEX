@@ -27,6 +27,23 @@ export const EconomicCalendarView: React.FC = () => {
   const [query, setQuery] = useState('');
   const [now, setNow] = useState(Date.now());
   const [loadError, setLoadError] = useState('');
+  const [alertsEnabled, setAlertsEnabled] = useState(() => typeof window !== 'undefined' && window.localStorage.getItem('algonex-calendar-alerts') === 'enabled');
+  const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | 'unsupported'>(() => typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported');
+
+  const enableNewsAlerts = async () => {
+    if (!('Notification' in window)) { setNotificationPermission('unsupported'); return; }
+    const permission = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
+    setNotificationPermission(permission);
+    if (permission === 'granted') {
+      window.localStorage.setItem('algonex-calendar-alerts', 'enabled');
+      setAlertsEnabled(true);
+    }
+  };
+
+  const disableNewsAlerts = () => {
+    window.localStorage.setItem('algonex-calendar-alerts', 'disabled');
+    setAlertsEnabled(false);
+  };
 
   const load = async () => {
     setLoading(true);
@@ -51,7 +68,34 @@ export const EconomicCalendarView: React.FC = () => {
     } finally { setLoading(false); }
   };
 
-  useEffect(() => { void load(); const timer = window.setInterval(() => setNow(Date.now()), 30000); return () => window.clearInterval(timer); }, []);
+  useEffect(() => { void load(); const timer = window.setInterval(() => setNow(Date.now()), 15000); return () => window.clearInterval(timer); }, []);
+
+  // Browser alerts fire once per event, when a high/medium release is within 10 minutes.
+  // The browser must remain open and notification permission must be granted.
+  useEffect(() => {
+    if (!alertsEnabled || notificationPermission !== 'granted' || !data?.events?.length) return;
+    const sentKey = 'algonex-calendar-alerts-sent';
+    let sent: string[] = [];
+    try { sent = JSON.parse(window.localStorage.getItem(sentKey) || '[]'); } catch { sent = []; }
+    const sentSet = new Set(sent);
+    const newlySent: string[] = [];
+    for (const event of data.events) {
+      if (event.impact !== 'High' && event.impact !== 'Medium') continue;
+      const eventAt = new Date(event.date).getTime();
+      const remaining = eventAt - now;
+      const key = event.title + '|' + event.country + '|' + event.date;
+      if (!Number.isFinite(eventAt) || remaining <= 0 || remaining > 10 * 60 * 1000 || sentSet.has(key)) continue;
+      const minutes = Math.max(1, Math.ceil(remaining / 60000));
+      new Notification(event.impact + ' impact news in ' + minutes + ' min', {
+        body: event.country + ' · ' + event.title + ' · ' + eventTime(event.date),
+        tag: 'algonex-' + key,
+        requireInteraction: event.impact === 'High'
+      });
+      sentSet.add(key);
+      newlySent.push(key);
+    }
+    if (newlySent.length) window.localStorage.setItem(sentKey, JSON.stringify([...sentSet].slice(-500)));
+  }, [data, alertsEnabled, notificationPermission, now]);
 
   const currencies = useMemo(() => ['All', ...Array.from(new Set((data?.events || []).map((event) => event.country))).sort()], [data]);
   const filtered = useMemo(() => (data?.events || []).filter((event) => {
@@ -75,7 +119,8 @@ export const EconomicCalendarView: React.FC = () => {
   }, {}), [filtered]);
 
   return <div className="space-y-5">
-    <PageHeader title="Economic Calendar" description="Forex Factory-style event schedule · central banks, inflation, employment and growth releases" actions={<button onClick={() => void load()} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-[#29364A] px-3 py-2 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-[#172235]">{loading ? <RefreshCw className="w-4 h-4 animate-spin"/> : <RefreshCw className="w-4 h-4"/>} Refresh</button>} />
+    <PageHeader title="Economic Calendar" description="Forex Factory-style event schedule · central banks, inflation, employment and growth releases" actions={<div className="flex flex-wrap items-center gap-2"><button onClick={() => void load()} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-[#29364A] px-3 py-2 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-[#172235]">{loading ? <RefreshCw className="w-4 h-4 animate-spin"/> : <RefreshCw className="w-4 h-4"/>} Refresh</button>{alertsEnabled ? <button onClick={disableNewsAlerts} className="inline-flex items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700 dark:border-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">Alerts ON · 10 min</button> : <button onClick={() => void enableNewsAlerts()} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold hover:bg-slate-50 dark:border-[#29364A] dark:hover:bg-[#172235]">Enable 10-min alerts</button>}</div>} />
+    {alertsEnabled && <p className="text-xs text-emerald-700 dark:text-emerald-300">10-minute High and Medium impact alerts are enabled. Keep ALGONEX open and allow browser notifications.</p>}{notificationPermission === 'denied' && <p className="text-xs text-amber-600">Browser notifications are blocked. Allow notifications for ALGONEX in your browser site settings.</p>}{notificationPermission === 'unsupported' && <p className="text-xs text-amber-600">This browser does not support desktop notifications.</p>}
     {news && <Card padding="none" className="overflow-hidden">
       <div className="flex items-center gap-2 bg-[#10233F] px-4 py-2 text-white"><Newspaper className="w-4 h-4"/><span className="text-xs font-bold uppercase tracking-wider">More News / Hot Story</span><span className="ml-auto text-[10px] text-slate-300">{news.source}</span></div>
       <div className="p-4"><a href={news.link} target="_blank" rel="noreferrer" className="font-bold text-slate-900 dark:text-white hover:text-emerald-600">{news.title} <ExternalLink className="inline w-3 h-3"/></a><p className="mt-1 text-xs text-slate-500">{news.summary}</p></div>
