@@ -61,26 +61,26 @@ export const DashboardView: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <KpiCard
           label="Balance"
-          value={mt5FeedLive ? `${account.balance.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
+          value={mt5FeedLive ? `${account.currency} ${account.balance.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
           subtext={mt5FeedLive ? `Account currency · ${account.currency}` : 'No authenticated broker account'}
           icon={<Wallet className="w-4 h-4" />}
         />
         <KpiCard
           label="Equity"
-          value={mt5FeedLive ? `${account.equity.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
+          value={mt5FeedLive ? `${account.currency} ${account.equity.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
           subtext={mt5FeedLive ? `Used margin ${account.margin.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : 'No authenticated account snapshot'}
           icon={<DollarSign className="w-4 h-4" />}
         />
         <KpiCard
           label="Free Margin"
-          value={mt5FeedLive ? `${account.freeMargin.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
+          value={mt5FeedLive ? `${account.currency} ${account.freeMargin.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
           subtext={mt5FeedLive ? "Verified open-risk calculation unavailable" : "No authenticated account snapshot"}
           icon={<ShieldCheck className="w-4 h-4" />}
         />
         <KpiCard
           label="Floating P/L"
-          value={`${totalOpenProfit >= 0 ? '+' : '-'}$${Math.abs(totalOpenProfit).toLocaleString('en-US', { minimumFractionDigits: 2 })}`}
-          subtext={`${positions.length} open ${positions.length === 1 ? 'position' : 'positions'}`}
+          value={mt5FeedLive ? `${totalOpenProfit >= 0 ? '+' : '-'}${Math.abs(totalOpenProfit).toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
+          subtext={mt5FeedLive ? `${positions.length} open ${positions.length === 1 ? 'position' : 'positions'}` : 'No authenticated position snapshot'}
           trend={totalOpenProfit >= 0 ? 'positive' : 'negative'}
           valueClassName={
             totalOpenProfit >= 0
@@ -91,8 +91,8 @@ export const DashboardView: React.FC = () => {
         />
         <KpiCard
           label="Realized P/L"
-          value={`${realizedToday >= 0 ? '+' : '-'}$${Math.abs(realizedToday).toLocaleString('en-US', { minimumFractionDigits: 2 })}`}
-          subtext={`${tradeHistory.length} closed trades recorded`}
+          value={tradeHistory.length > 0 ? `${realizedToday >= 0 ? '+' : '-'}${Math.abs(realizedToday).toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
+          subtext={tradeHistory.length > 0 ? `${tradeHistory.length} closed trades recorded` : 'No broker trade history available'}
           trend={realizedToday >= 0 ? 'positive' : 'negative'}
           valueClassName={
             realizedToday >= 0
