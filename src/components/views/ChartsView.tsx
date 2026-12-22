@@ -183,8 +183,11 @@ export const ChartsView: React.FC = () => {
   }, [symbol, interval, isDark]);
 
   const selectedMt5Account = mt5Snapshot?.accounts.find(account => account.accountMode === environment && !(environment === 'REAL' && !realUnlocked)) || null;
+  const replaySymbolBase = symbol.split(':').pop()?.toUpperCase() || '';
   const replayBrokerSymbol = selectedMt5Account
-    ? mt5Snapshot?.symbols.find(item => item.accountId === selectedMt5Account.accountId && item.symbol.toUpperCase() === symbol.split(':').pop()?.toUpperCase())?.symbol || ''
+    ? mt5Snapshot?.symbols.find(item => item.accountId === selectedMt5Account.accountId && item.symbol.toUpperCase() === replaySymbolBase)?.symbol
+      || mt5Snapshot?.symbols.find(item => item.accountId === selectedMt5Account.accountId && item.symbol.toUpperCase().startsWith(replaySymbolBase))?.symbol
+      || ''
     : '';
 
   const loadReplayCandles = async () => {
@@ -231,7 +234,7 @@ export const ChartsView: React.FC = () => {
         </div>
         <div className="flex flex-wrap items-center gap-2 text-[11px]">
           <span className="rounded-full px-2.5 py-1 font-semibold bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300">EXTERNAL MARKET FEED</span>
-          <button type="button" onClick={() => setReplayMode(v => !v)} className={`rounded-full px-3 py-1.5 font-semibold ${replayMode ? 'bg-emerald-600 text-white' : 'border border-slate-200 text-slate-700 dark:border-slate-700 dark:text-slate-200'}`}>{replayMode ? 'Exit Candle Replay' : '6-Month Candle Replay'}</button>
+          <button type="button" onClick={() => { setReplayMode(v => { if (!v) setInterval('D'); return !v; }); }} className={`rounded-full px-3 py-1.5 font-semibold ${replayMode ? 'bg-emerald-600 text-white' : 'border border-slate-200 text-slate-700 dark:border-slate-700 dark:text-slate-200'}`}>{replayMode ? 'Exit Candle Replay' : '6-Month Candle Replay'}</button>
           {riskSettings.emergencyStop && <span className="rounded-full px-2.5 py-1 font-semibold bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300">EMERGENCY STOP ACTIVE</span>}
           {realLocked && <span className="rounded-full px-2.5 py-1 font-semibold bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">REAL LOCKED</span>}
         </div>
