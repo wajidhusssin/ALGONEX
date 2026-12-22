@@ -92,6 +92,11 @@ export const NAV_META: Record<ActiveTab, NavMeta> = {
     section: 'Analytics',
     description: 'Official market news, session status, and verified market analysis.',
   },
+  economic_calendar: {
+    title: 'Economic Calendar',
+    section: 'Workspace',
+    description: 'Upcoming economic releases, impact levels, and actual versus forecast results.',
+  },
   settings: {
     title: 'Settings',
     section: 'Management',
