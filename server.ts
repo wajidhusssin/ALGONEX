@@ -320,6 +320,67 @@ app.get('/api/market-data/history', async (req, res) => {
   }
 });
 
+// General-purpose trading chat assistant. Answers educational questions only; never executes trades.
+const aiChatRate = new Map<string, { count: number; resetAt: number }>();
+app.post('/api/ai/chat', async (req, res) => {
+  const ip = String(req.ip || req.socket.remoteAddress || 'unknown').slice(0, 100);
+  const now = Date.now();
+  const rate = aiChatRate.get(ip);
+  if (rate && rate.resetAt > now && rate.count >= 30) {
+    return res.status(429).json({ error: 'You have reached the chat limit. Please wait a minute and try again.' });
+  }
+  if (!rate || rate.resetAt <= now) aiChatRate.set(ip, { count: 1, resetAt: now + 60_000 });
+  else rate.count += 1;
+  if (aiChatRate.size > 5000) {
+    for (const [key, value] of aiChatRate) if (value.resetAt <= now) aiChatRate.delete(key);
+  }
+
+  const rawMessages = Array.isArray(req.body?.messages) ? req.body.messages : [];
+  const messages = rawMessages.slice(-16).map((item: any) => ({
+    role: item?.role === 'assistant' ? 'assistant' : 'user',
+    text: typeof item?.text === 'string' ? item.text.trim().slice(0, 4000) : ''
+  })).filter((item: any) => item.text);
+  if (!messages.length || messages[messages.length - 1].role !== 'user') {
+    return res.status(400).json({ error: 'Send a trading question to start the conversation.' });
+  }
+  if (!ai) {
+    return res.status(503).json({ error: 'The AI assistant is not configured yet. Add GEMINI_API_KEY to the server environment and redeploy.' });
+  }
+
+  try {
+    const conversation = messages.map((message: any) => (message.role === 'assistant' ? 'Assistant' : 'Trader') + ': ' + message.text).join('\n\n');
+    const response = await ai.models.generateContent({
+      model: 'gemini-2.5-flash',
+      contents: `You are the ALGONEX Trading Sidekick: a sharp, friendly, funny trading-market assistant with light humour, clever analogies and occasional tasteful trading jokes. Be welcoming to beginners and useful to experienced traders. Keep answers clear, practical and appropriately concise.
+
+You can discuss forex, crypto, indices, commodities, technical analysis, fundamental analysis, macroeconomics, central banks, economic calendars, sessions, liquidity, spreads, order types, indicators, price action, trading psychology, risk management, strategies, backtesting, brokers and trading-platform concepts.
+
+Rules:
+- Answer trading-related questions. If a question is unrelated, politely steer it back to trading.
+- Never pretend to have live prices, breaking news, current market conditions, or calendar data unless that information is explicitly included in the conversation. If asked for current conditions without live data, say you cannot verify live conditions and ask for a symbol/timeframe or data to analyse.
+- Clearly distinguish facts, assumptions, scenarios and educational examples. Never invent prices, events, statistics or citations.
+- Explain uncertainty and both bullish and bearish possibilities; do not promise profits or call a trade a sure thing.
+- Offer educational analysis, not personalized financial advice. Encourage users to independently verify information.
+- Never place, submit, modify or recommend automatically executing an order. You are chat-only; do not claim to control accounts or execute trades.
+- Respect conservative risk practices. ALGONEX has a strict combined open-risk ceiling of 2.0% per account; never suggest bypassing platform risk controls.
+- Do not request broker passwords, API secrets, recovery codes or other credentials.
+- Use light humour, not sarcasm at the user's expense. Avoid jokes when discussing losses, distress or serious financial harm.
+- Format longer answers with short headings and bullets. Ask one focused follow-up question when essential.
+
+Conversation:
+${conversation}
+
+Reply as the ALGONEX Trading Sidekick.`
+    });
+    const answer = (response.text || '').trim();
+    if (!answer) throw new Error('The AI returned an empty response. Please try again.');
+    res.json({ answer });
+  } catch (error: any) {
+    console.error('AI chat request failed:', error?.message || 'Unknown error');
+    res.status(502).json({ error: 'The trading assistant could not answer just now. Please try again shortly.' });
+  }
+});
+
 // AI Strategy Generation from Natural Language
 app.post('/api/ai/generate-strategy', async (req, res) => {
   const { prompt } = req.body;
