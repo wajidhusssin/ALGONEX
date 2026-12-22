@@ -77,7 +77,7 @@ export const ConversationalAiWidget: React.FC = () => {
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500 text-xl">🤖</span>
             <div className="min-w-0 flex-1">
               <div className="text-sm font-bold">ALGONEX AI Assistant</div>
-              <div className="text-[11px] text-sky-100">Free on-device AI · no API key or usage charges</div>
+              <div className="text-[11px] text-sky-100">Free Local AI · runs on this device</div>
             </div>
             <button type="button" onClick={() => setOpen(false)} aria-label="Close assistant" className="rounded-lg p-2 text-white/80 hover:bg-white/10 hover:text-white"><Minimize2 className="h-4 w-4" /></button>
           </header>
