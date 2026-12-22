@@ -249,7 +249,7 @@ export const BacktestingView: React.FC = () => {
               <Card padding="none" className="overflow-hidden">
                 <div className="px-5 py-3.5 border-b border-slate-200 dark:border-[#1C293B]">
                   <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                    Sample Simulated Trades (Latest 10)
+                    Backtest Trades (Latest 10)
                   </h3>
                 </div>
                 <div className="overflow-x-auto">
