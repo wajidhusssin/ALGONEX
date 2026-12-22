@@ -87,6 +87,30 @@ const readNewsFeed = (xml: string, source: string) => {
   }).filter((item) => item.title && /^https?:\/\//i.test(item.link));
 };
 
+app.get('/api/market-intelligence/calendar', async (_req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=120');
+  try {
+    const response = await fetch('https://nfs.faireconomy.media/ff_calendar_thisweek.json', {
+      headers: { 'User-Agent': 'ALGONEX Economic Calendar', Accept: 'application/json' },
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!response.ok) throw new Error('Calendar provider returned HTTP ' + response.status);
+    const payload: any = await response.json();
+    if (!Array.isArray(payload)) throw new Error('Calendar provider returned an unexpected format');
+    const events = payload.slice(0, 500).map((item: any) => ({
+      title: String(item.title || item.event || 'Economic release').slice(0, 180),
+      country: String(item.country || item.currency || '').slice(0, 12).toUpperCase(),
+      date: item.date || item.datetime || null,
+      impact: ['High', 'Medium', 'Low', 'Holiday'].includes(item.impact) ? item.impact : 'Low',
+      actual: item.actual ?? '', forecast: item.forecast ?? '', previous: item.previous ?? '',
+      url: typeof item.url === 'string' && /^https:\/\//i.test(item.url) ? item.url : ''
+    })).filter((item: any) => item.title && item.date && item.country);
+    res.json({ events, updatedAt: new Date().toISOString(), source: 'Forex Factory calendar feed' });
+  } catch (error) {
+    res.status(503).json({ events: [], updatedAt: new Date().toISOString(), error: error instanceof Error ? error.message : 'Calendar feed unavailable' });
+  }
+});
+
 app.get('/api/market-intelligence/news', async (_req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=120, stale-while-revalidate=60');
   const feeds = [
