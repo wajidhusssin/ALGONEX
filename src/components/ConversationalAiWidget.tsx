@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useTrading } from '../context/TradingContext';
 import { X, Send, MessageCircle, Minimize2 } from 'lucide-react';
 
-type ChatMessage = { role: 'user' | 'assistant'; text: string };
+type ChatMessage = { role: 'user' | 'assistant'; text: string; sources?: { title: string; url: string }[] };
 
 export const ConversationalAiWidget: React.FC = () => {
   const { marketPrices } = useTrading();
@@ -37,7 +37,7 @@ export const ConversationalAiWidget: React.FC = () => {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'The assistant is temporarily unavailable.');
-      setMessages(current => [...current, { role: 'assistant', text: String(data.answer || 'I could not generate a reply. Please try again.') }]);
+      setMessages(current => [...current, { role: 'assistant', text: String(data.answer || 'I could not generate a reply. Please try again.'), sources: Array.isArray(data.sources) ? data.sources.filter((source: any) => source && /^https?:\\/\\//i.test(String(source.url || ''))).slice(0, 8) : [] }]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not reach the assistant.');
     } finally {
@@ -68,6 +68,7 @@ export const ConversationalAiWidget: React.FC = () => {
               <div key={index} className={message.role === 'user' ? 'flex justify-end' : 'flex justify-start'}>
                 <div className={message.role === 'user' ? 'max-w-[88%] rounded-2xl rounded-tr-sm bg-[#0b3156] px-3 py-2.5 text-sm leading-relaxed text-white' : 'max-w-[92%] rounded-2xl rounded-tl-sm border border-slate-200 bg-white px-3 py-2.5 text-sm leading-relaxed text-slate-800 dark:border-[#26364b] dark:bg-[#152238] dark:text-slate-100'}>
                   <p className="whitespace-pre-wrap">{message.text}</p>
+                  {message.sources && message.sources.length > 0 && <div className="mt-2 border-t border-slate-200 pt-2 text-[11px] dark:border-slate-700"><div className="mb-1 font-semibold opacity-70">Research sources</div>{message.sources.map(source => <a key={source.url} href={source.url} target="_blank" rel="noreferrer" className="mb-1 block break-all text-sky-700 underline dark:text-sky-300">{source.title}</a>)}</div>}
                 </div>
               </div>
             ))}
