@@ -7,6 +7,7 @@ export const ConversationalAiWidget: React.FC = () => {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
+  const [provider, setProvider] = useState<'gemini' | 'openai'>('openai');
   const [error, setError] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([
     { role: 'assistant', text: "Hi! I'm your ALGONEX Trading Sidekick 🤖 Ask me about markets, forex, crypto, charts, strategies or risk. What are we exploring?" }
@@ -30,7 +31,7 @@ export const ConversationalAiWidget: React.FC = () => {
       const response = await fetch('/api/ai/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: next.slice(-16) })
+        body: JSON.stringify({ messages: next.slice(-16), provider })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'The assistant is temporarily unavailable.');
@@ -51,6 +52,12 @@ export const ConversationalAiWidget: React.FC = () => {
             <div className="min-w-0 flex-1">
               <div className="text-sm font-bold">ALGONEX AI Assistant</div>
               <div className="text-[11px] text-sky-100">Trading questions · conversational help</div>
+              <label className="mt-1 flex items-center gap-2 text-[10px] text-sky-100">AI provider
+                <select value={provider} onChange={event => setProvider(event.target.value as 'gemini' | 'openai')} disabled={busy} className="rounded-md border border-white/20 bg-[#123d65] px-2 py-1 text-[11px] text-white outline-none">
+                  <option value="openai">ChatGPT</option>
+                  <option value="gemini">Gemini</option>
+                </select>
+              </label>
             </div>
             <button type="button" onClick={() => setOpen(false)} aria-label="Close assistant" className="rounded-lg p-2 text-white/80 hover:bg-white/10 hover:text-white"><Minimize2 className="h-4 w-4" /></button>
           </header>
