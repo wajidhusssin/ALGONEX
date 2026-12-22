@@ -66,9 +66,16 @@ const atr = (candles: MT5CandleBar[], period = 14) => {
 
 const currencyTokens = (symbol: string) => {
   const base = symbol.toUpperCase().replace(/[^A-Z]/g, '');
-  if (base.startsWith('XAU') || base.startsWith('XAG')) return ['USD', 'GOLD', 'SILVER', 'FED', 'FOMC'];
-  if (base.length >= 6) return [base.slice(0, 3), base.slice(3, 6)];
-  if (base.includes('BTC') || base.includes('ETH')) return ['USD', 'USDT', 'CRYPTO', 'BITCOIN', 'ETHEREUM'];
+  if (base.startsWith('XAU') || base.startsWith('XAG')) return ['USD', 'GOLD', 'SILVER', 'FED', 'FOMC', 'FEDERAL RESERVE'];
+  if (base.length >= 6) {
+    const currencies = [base.slice(0, 3), base.slice(3, 6)];
+    if (currencies.includes('USD')) currencies.push('FED', 'FOMC', 'FEDERAL RESERVE', 'US DOLLAR');
+    if (currencies.includes('EUR')) currencies.push('ECB', 'EUROPEAN CENTRAL BANK', 'EURO');
+    if (currencies.includes('GBP')) currencies.push('BANK OF ENGLAND', 'BOE', 'POUND');
+    if (currencies.includes('JPY')) currencies.push('BANK OF JAPAN', 'BOJ', 'YEN');
+    return currencies;
+  }
+  if (base.includes('BTC') || base.includes('ETH')) return ['USD', 'USDT', 'CRYPTO', 'BITCOIN', 'ETHEREUM', 'FED', 'FOMC'];
   return [base];
 };
 
@@ -80,6 +87,7 @@ export function buildMarketSignal(input: {
   updatedAtUtc: string | null;
   news: SignalNewsItem[];
   events: SignalCalendarEvent[];
+  calendarFresh?: boolean;
   now?: number;
 }): MarketSignal {
   const { symbol, timeframe } = input;
@@ -115,6 +123,10 @@ export function buildMarketSignal(input: {
   });
 
   if (input.source !== 'MT5_AUTHENTICATED') return empty('No authenticated MT5 price-history source is available for this instrument.');
+  if (input.calendarFresh === false) {
+    warnings.push('The economic calendar is unavailable or stale; scheduled-event risk cannot be checked reliably.');
+    return empty('Waiting for a fresh economic calendar before publishing a new signal.');
+  }
   if (candles.length < 60) return empty(`Only ${candles.length} valid candles received. At least 60 are required for a reliable multi-indicator check.`);
   if (!Number.isFinite(updated) || quoteAge > Math.max(90_000, interval * 2) || quoteAge < -30_000) {
     warnings.push('The MT5 market-data update timestamp is missing, stale or in the future.');
