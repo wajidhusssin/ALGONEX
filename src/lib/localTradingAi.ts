@@ -49,9 +49,33 @@ export async function generateLocalTradingReply(
   const candles = chartSnapshot?.source === 'MT5_AUTHENTICATED' && (chartSnapshot.candles?.length || 0) >= 20
     ? `${chartSnapshot.symbol || 'Selected instrument'} | ${chartSnapshot.timeframe || 'Unknown timeframe'} | updated ${chartSnapshot.updatedAtUtc || 'unknown'} UTC | ${JSON.stringify(chartSnapshot.candles?.slice(-100))}`
     : 'No authenticated MT5 candle series available. Do not claim to inspect chart or invent indicators.';
+  let publicMarketBrief = 'Public market news and economic calendar are unavailable right now.';
+  try {
+    const [newsResponse, calendarResponse] = await Promise.all([
+      fetch('/api/market-intelligence/news').catch(() => null),
+      fetch('/api/market-intelligence/calendar').catch(() => null)
+    ]);
+    const [newsData, calendarData] = await Promise.all([
+      newsResponse?.ok ? newsResponse.json().catch(() => null) : Promise.resolve(null),
+      calendarResponse?.ok ? calendarResponse.json().catch(() => null) : Promise.resolve(null)
+    ]);
+    const headlines = Array.isArray(newsData?.items) ? newsData.items.slice(0, 8).map((item: any) =>
+      `[${item.source || 'News'} | ${item.publishedAt || 'time unavailable'}] ${item.title}: ${String(item.summary || '').slice(0, 220)}`
+    ) : [];
+    const events = Array.isArray(calendarData?.events) ? calendarData.events.slice(0, 12).map((item: any) =>
+      `[${item.date || 'time unavailable'} | ${item.country || 'N/A'} | ${item.impact || 'Unknown'} impact] ${item.title}; forecast ${item.forecast ?? 'n/a'}, previous ${item.previous ?? 'n/a'}`
+    ) : [];
+    publicMarketBrief = [
+      'FEED UPDATE: ' + (newsData?.updatedAt || 'unknown') + ' | CALENDAR UPDATE: ' + (calendarData?.updatedAt || 'unknown'),
+      'PUBLIC NEWS HEADLINES:', ...(headlines.length ? headlines : ['No headlines received.']),
+      'ECONOMIC CALENDAR:', ...(events.length ? events : ['No calendar events received.'])
+    ].join('\\n');
+  } catch {
+    // The assistant remains usable with the broker snapshots even when public feeds fail.
+  }
   const system = `You are ALGONEX Trading Sidekick, a knowledgeable, careful trading education and market-analysis assistant. Cover forex, macroeconomics, central banks, technical analysis, indicators, strategies, risk management and trading psychology.
 Be concise, structured and explain reasoning. Separate supplied facts from interpretation and scenarios. Never invent current prices, news, chart patterns, indicator values or economic events. Quote snapshots are only as current as their timestamps; call them stale if older than 30 seconds or timestamp is missing. The candle data, if present, is authenticated MT5 OHLC; analyse trend structure, EMA20/50, RSI14 and ATR14 only when calculable from enough candles, and give bullish/bearish scenarios with invalidation. Without candles, say chart data is unavailable; never pretend to see a TradingView embed.
-This local model has no built-in internet access. Do not claim to have searched the web or know breaking news. If asked about current conditions without reliable data, state that limitation and identify what data is needed. Never promise profits or certainty. Educational only; do not place trades or bypass account controls. The combined open-risk ceiling remains 2.0% per account.`;
+This local model has no built-in internet search. You may use only the public news and economic-calendar feed excerpts supplied in the prompt; cite their feed timestamp in prose and do not imply broader web research. Do not claim to know breaking news beyond those excerpts. If asked about current conditions without reliable data, state that limitation and identify what data is needed. Never promise profits or certainty. Educational only; do not place trades or bypass account controls. The combined open-risk ceiling remains 2.0% per account.`;
   const history = messages.slice(-10).map(m => (m.role === 'assistant' ? 'Assistant: ' : 'Trader: ') + m.text).join('\n');
   const prompt = `<|im_start|>system\n${system}\n\nMARKET QUOTES:\n${quotes}\n\nSELECTED CHART:\n${candles}\n<|im_end|>\n${history}\n<|im_start|>assistant\n`;
   onStatus?.('Analysing with the free on-device model…');
