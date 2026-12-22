@@ -252,19 +252,29 @@ app.get('/api/market-intelligence/news', async (_req, res) => {
   });
 });
 
-// General-purpose trading chat assistant. Answers educational questions only; never executes trades.
-const aiChatRate = new Map<string, { count: number; resetAt: number }>();
+// General-purpose trading chat assistant. Free-tier model only; no paid-model fallback.
+const aiChatRate = new Map<string, { minuteCount: number; minuteResetAt: number; dayCount: number; dayResetAt: number }>();
 app.post('/api/ai/chat', async (req, res) => {
   const ip = String(req.ip || req.socket.remoteAddress || 'unknown').slice(0, 100);
   const now = Date.now();
   const rate = aiChatRate.get(ip);
-  if (rate && rate.resetAt > now && rate.count >= 30) {
-    return res.status(429).json({ error: 'You have reached the chat limit. Please wait a minute and try again.' });
+  const dayWindow = 24 * 60 * 60 * 1000;
+  if (rate && rate.dayResetAt > now && rate.dayCount >= 100) {
+    return res.status(429).json({ error: 'The free daily chat allowance for this connection has been reached. Please try again tomorrow.' });
   }
-  if (!rate || rate.resetAt <= now) aiChatRate.set(ip, { count: 1, resetAt: now + 60_000 });
-  else rate.count += 1;
+  if (rate && rate.minuteResetAt > now && rate.minuteCount >= 10) {
+    return res.status(429).json({ error: 'Please slow down. The free assistant allows up to 10 messages per minute from this connection.' });
+  }
+  if (!rate) {
+    aiChatRate.set(ip, { minuteCount: 1, minuteResetAt: now + 60_000, dayCount: 1, dayResetAt: now + dayWindow });
+  } else {
+    if (rate.minuteResetAt <= now) { rate.minuteCount = 1; rate.minuteResetAt = now + 60_000; }
+    else rate.minuteCount += 1;
+    if (rate.dayResetAt <= now) { rate.dayCount = 1; rate.dayResetAt = now + dayWindow; }
+    else rate.dayCount += 1;
+  }
   if (aiChatRate.size > 5000) {
-    for (const [key, value] of aiChatRate) if (value.resetAt <= now) aiChatRate.delete(key);
+    for (const [key, value] of aiChatRate) if (value.minuteResetAt <= now && value.dayResetAt <= now) aiChatRate.delete(key);
   }
 
   const rawMessages = Array.isArray(req.body?.messages) ? req.body.messages : [];
@@ -282,7 +292,7 @@ app.post('/api/ai/chat', async (req, res) => {
   try {
     const conversation = messages.map((message: any) => (message.role === 'assistant' ? 'Assistant' : 'Trader') + ': ' + message.text).join('\n\n');
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-2.5-flash-lite',
       contents: `You are the ALGONEX Trading Sidekick: a sharp, friendly, funny trading-market assistant with light humour, clever analogies and occasional tasteful trading jokes. Be welcoming to beginners and useful to experienced traders. Keep answers clear, practical and appropriately concise.
 
 You can discuss forex, crypto, indices, commodities, technical analysis, fundamental analysis, macroeconomics, central banks, economic calendars, sessions, liquidity, spreads, order types, indicators, price action, trading psychology, risk management, strategies, backtesting, brokers and trading-platform concepts.
@@ -308,8 +318,12 @@ Reply as the ALGONEX Trading Sidekick.`
     if (!answer) throw new Error('The AI returned an empty response. Please try again.');
     res.json({ answer });
   } catch (error: any) {
-    console.error('AI chat request failed:', error?.message || 'Unknown error');
-    res.status(502).json({ error: 'The trading assistant could not answer just now. Please try again shortly.' });
+    const status = Number(error?.status || error?.code || 0);
+    console.error('AI chat request failed:', status === 429 ? 'Free model quota reached' : 'Request failed');
+    if (status === 429 || /429|resource.?exhausted|quota/i.test(String(error?.message || ''))) {
+      return res.status(429).json({ error: 'The free AI provider limit has been reached for now. No paid model will be used. Please try again after the provider quota resets.' });
+    }
+    res.status(502).json({ error: 'The free trading assistant could not answer just now. Please try again shortly.' });
   }
 });
 
