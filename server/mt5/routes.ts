@@ -27,6 +27,10 @@ function handleError(res: Response, err: unknown) {
   if (err instanceof GatewayError) {
     return res.status(err.status).json({ error: err.message, code: err.code });
   }
+  const typed = err as { status?: number; code?: string };
+  if (typeof typed?.status === 'number' && typeof typed?.code === 'string') {
+    return res.status(typed.status).json({ error: err instanceof Error ? err.message : 'Access denied.', code: typed.code });
+  }
   const message = err instanceof Error ? err.message : 'Internal gateway error';
   return res.status(500).json({ error: message, code: 'INTERNAL_ERROR' });
 }
