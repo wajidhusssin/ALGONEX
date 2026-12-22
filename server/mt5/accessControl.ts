@@ -31,7 +31,17 @@ interface AccessControlData {
   sessions: AccessSessionRecord[];
 }
 
-export class AccessControlError extends Error {\n  status: number;\n  code: string;\n  constructor(status: number, code: string, message: string) { super(message); this.status = status; this.code = code; }\n}\n\nconst EMPTY: AccessControlData = {
+export class AccessControlError extends Error {
+  status: number;
+  code: string;
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+const EMPTY: AccessControlData = {
   blockedIps: [],
   trustedIps: [],
   trustedIpEnforcement: false,
