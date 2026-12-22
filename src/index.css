@@ -213,3 +213,18 @@ button, a, input, select, textarea {
 @media (prefers-reduced-motion: reduce) {
   .news-marquee-track { animation: none; }
 }
+
+
+/* Professional appearance accent palettes selected in Settings. */
+:root[data-accent="emerald"] { --brand:#059669; --brand-hover:#047857; --brand-soft:#ECFDF5; --brand-border:#A7F3D0; }
+:root[data-accent="ocean"] { --brand:#2563EB; --brand-hover:#1D4ED8; --brand-soft:#EFF6FF; --brand-border:#BFDBFE; }
+:root[data-accent="indigo"] { --brand:#6366F1; --brand-hover:#4F46E5; --brand-soft:#EEF2FF; --brand-border:#C7D2FE; }
+:root[data-accent="teal"] { --brand:#0D9488; --brand-hover:#0F766E; --brand-soft:#F0FDFA; --brand-border:#99F6E4; }
+:root[data-accent="amber"] { --brand:#B7791F; --brand-hover:#975A16; --brand-soft:#FFFBEB; --brand-border:#FDE68A; }
+:root[data-accent="slate"] { --brand:#475569; --brand-hover:#334155; --brand-soft:#F1F5F9; --brand-border:#CBD5E1; }
+.dark[data-accent="emerald"] { --brand:#10B981; --brand-hover:#059669; --brand-soft:rgba(16,185,129,.12); --brand-border:rgba(16,185,129,.3); }
+.dark[data-accent="ocean"] { --brand:#60A5FA; --brand-hover:#3B82F6; --brand-soft:rgba(59,130,246,.14); --brand-border:rgba(96,165,250,.32); }
+.dark[data-accent="indigo"] { --brand:#818CF8; --brand-hover:#6366F1; --brand-soft:rgba(99,102,241,.14); --brand-border:rgba(129,140,248,.32); }
+.dark[data-accent="teal"] { --brand:#2DD4BF; --brand-hover:#14B8A6; --brand-soft:rgba(20,184,166,.14); --brand-border:rgba(45,212,191,.32); }
+.dark[data-accent="amber"] { --brand:#FBBF24; --brand-hover:#F59E0B; --brand-soft:rgba(245,158,11,.14); --brand-border:rgba(251,191,36,.32); }
+.dark[data-accent="slate"] { --brand:#94A3B8; --brand-hover:#CBD5E1; --brand-soft:rgba(148,163,184,.14); --brand-border:rgba(148,163,184,.3); }
