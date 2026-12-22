@@ -4,7 +4,7 @@ import { Card, PageHeader } from '../ui';
 
 export const TradingAccountsView: React.FC = () => {
   const { mt5Snapshot, environment, realUnlocked } = useTrading();
-  const accounts = mt5Snapshot?.accounts || [];
+  const accounts = (mt5Snapshot?.accounts || []).filter((account) => account.accountMode === environment);
 
   return (
     <div className="space-y-6">
