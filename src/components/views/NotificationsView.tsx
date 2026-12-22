@@ -8,7 +8,7 @@ type PriceAlert = { id: string; symbol: string; direction: 'above' | 'below'; ta
 const ALERTS_KEY = 'algonex_price_alerts_v1';
 
 export const NotificationsView: React.FC = () => {
-  const { notifications, markNotificationRead, marketPrices } = useTrading();
+  const { notifications, markNotificationRead, marketPrices, addNotification } = useTrading();
   const [alerts, setAlerts] = useState<PriceAlert[]>(() => {
     try { return JSON.parse(localStorage.getItem(ALERTS_KEY) || '[]'); } catch { return []; }
   });
@@ -20,15 +20,22 @@ export const NotificationsView: React.FC = () => {
 
   useEffect(() => {
     if (!marketPrices.length) return;
-    setAlerts((current) => current.map((alert) => {
-      if (!alert.enabled || alert.triggered) return alert;
+    const crossedAlerts = alerts.filter((alert) => {
+      if (!alert.enabled || alert.triggered) return false;
       const quote = marketPrices.find((item) => item.symbol === alert.symbol);
-      if (!quote) return alert;
-      const price = (alert.direction === 'above' ? quote.bid : quote.ask);
-      const crossed = alert.direction === 'above' ? price >= alert.target : price <= alert.target;
-      return crossed ? { ...alert, triggered: true } : alert;
-    }));
-  }, [marketPrices]);
+      if (!quote) return false;
+      const price = alert.direction === 'above' ? quote.bid : quote.ask;
+      return alert.direction === 'above' ? price >= alert.target : price <= alert.target;
+    });
+    if (crossedAlerts.length) {
+      setAlerts((current) => current.map((alert) => crossedAlerts.some((item) => item.id === alert.id) ? { ...alert, triggered: true } : alert));
+      crossedAlerts.forEach((alert) => addNotification({
+        title: 'Price alert triggered',
+        message: `${alert.symbol} ${alert.direction === 'above' ? 'reached or exceeded' : 'fell to or below'} ${alert.target} on the authenticated broker quote.`,
+        type: 'warning'
+      }));
+    }
+  }, [marketPrices, alerts, addNotification]);
 
   const markAllRead = () => notifications.filter((n) => !n.read).forEach((n) => markNotificationRead(n.id));
   const addAlert = (event: React.FormEvent) => {
