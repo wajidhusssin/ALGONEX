@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import {
   AccountInfo,
   BrokerConnection,
@@ -124,6 +124,7 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
   });
 
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const previousBrokerPositions = useRef<{ accountId: string; positions: Map<string, { symbol: string; side: string; volume: number; openPrice: number }> } | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
 
   const applySnapshot = useCallback((snap: MT5UiSnapshot) => {
@@ -176,6 +177,34 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     } else {
       setAccount(emptyAccount(envTarget));
     }
+
+    // Detect broker-confirmed position opens/closes between authenticated snapshots.
+    const currentBrokerPositions = new Map(
+      snap.positions.filter((p) => matchingAccount && p.accountId === matchingAccount.accountId)
+        .map((p) => [p.ticket, { symbol: p.symbol, side: p.side, volume: p.volume, openPrice: p.openPrice }])
+    );
+    const previous = previousBrokerPositions.current;
+    if (matchingAccount && previous?.accountId === matchingAccount.accountId) {
+      const events: NotificationItem[] = [];
+      for (const [ticket, position] of currentBrokerPositions) {
+        if (!previous.positions.has(ticket)) events.push({
+          id: `trade-open-${ticket}-${Date.now()}`, title: 'Trade opened',
+          message: `${position.symbol} ${position.side} · ${position.volume} lots · entry ${position.openPrice}`,
+          type: 'success', timestamp: new Date().toISOString(), read: false
+        });
+      }
+      for (const [ticket, position] of previous.positions) {
+        if (!currentBrokerPositions.has(ticket)) events.push({
+          id: `trade-close-${ticket}-${Date.now()}`, title: 'Trade closed',
+          message: `${position.symbol} ${position.side} · ${position.volume} lots · ticket ${ticket} is no longer open. Check broker history for the confirmed exit price and P/L.`,
+          type: 'info', timestamp: new Date().toISOString(), read: false
+        });
+      }
+      if (events.length) setNotifications((existing) => [...events, ...existing].slice(0, 200));
+    }
+    previousBrokerPositions.current = matchingAccount
+      ? { accountId: matchingAccount.accountId, positions: currentBrokerPositions }
+      : null;
 
     // Map genuine MT5 open positions
     setPositions(
