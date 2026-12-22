@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+<defs>
+ <linearGradient id="bg" x1="10" y1="8" x2="118" y2="120" gradientUnits="userSpaceOnUse"><stop stop-color="#173B70"/><stop offset="1" stop-color="#07152F"/></linearGradient>
+ <linearGradient id="gold" x1="20" y1="18" x2="108" y2="54" gradientUnits="userSpaceOnUse"><stop stop-color="#FFF0B3"/><stop offset=".48" stop-color="#D6A640"/><stop offset="1" stop-color="#FFF0B3"/></linearGradient>
+ <linearGradient id="green" x1="26" y1="98" x2="106" y2="48" gradientUnits="userSpaceOnUse"><stop stop-color="#059669"/><stop offset="1" stop-color="#4ADE80"/></linearGradient>
+</defs>
+<rect x="3" y="3" width="122" height="122" rx="29" fill="url(#bg)"/>
+<rect x="4" y="4" width="120" height="120" rx="28" stroke="url(#gold)" stroke-opacity=".8" stroke-width="1.5"/>
+<path d="M25 100V72h17v28M55 100V51h17v49M85 100V32h17v68" fill="#E8EEF8"/>
+<path d="m18 62 31-24 22 8 38-31" stroke="url(#green)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M91 15h18v18" stroke="#4ADE80" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M18 111h92" stroke="url(#gold)" stroke-width="3" stroke-linecap="round"/>
+</svg>
