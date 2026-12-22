@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useTrading } from '../context/TradingContext';
 import { X, Send, MessageCircle, Minimize2 } from 'lucide-react';
 
 type ChatMessage = { role: 'user' | 'assistant'; text: string };
 
 export const ConversationalAiWidget: React.FC = () => {
+  const { marketPrices } = useTrading();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
@@ -31,7 +33,7 @@ export const ConversationalAiWidget: React.FC = () => {
       const response = await fetch('/api/ai/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: next.slice(-16), provider })
+        body: JSON.stringify({ messages: next.slice(-16), provider, marketSnapshot: marketPrices.slice(0, 30).map(({ symbol, bid, ask, spread, timestamp }) => ({ symbol, bid, ask, spread, timestamp })) })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'The assistant is temporarily unavailable.');
