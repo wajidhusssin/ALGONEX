@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { useTrading } from '../../context/TradingContext';
 import { mt5Client } from '../../lib/mt5Client';
 import { generateLocalTradingReply } from '../../lib/localTradingAi';
-import { askGeminiTradingAssistant, needsLiveMarketContext } from '../../lib/geminiTradingChat';
+import { askGeminiTradingAssistant, needsLiveMarketContext, preloadGeminiMarketFeeds } from '../../lib/geminiTradingChat';
 import { Send, RefreshCw, CheckCircle2, Bot, UserRound, Sparkles, MessageCircle, Paperclip, Mic, Volume2 } from 'lucide-react';
 import { Card, InlineBanner, PageHeader, btnPrimary, btnSecondary, textareaBase } from '../ui';
 
@@ -98,7 +98,9 @@ export const AiAssistantView: React.FC = () => {
     setMessages((prev) => [...prev, { id: assistantId, role: 'assistant', text: '' }]);
     window.setTimeout(() => feedRef.current?.scrollTo({ top: feedRef.current.scrollHeight, behavior: 'smooth' }), 50);
     try {
-      const chartSnapshot = needsLiveMarketContext(text) ? await loadSelectedChartSnapshot() : undefined;
+      const needsMarket = needsLiveMarketContext(text);
+      if (needsMarket) preloadGeminiMarketFeeds();
+      const chartSnapshot = needsMarket ? await loadSelectedChartSnapshot() : undefined;
       const answer = await askGeminiTradingAssistant(
         nextMessages.map(({ role, text: messageText }) => ({ role, text: messageText })),
         marketPrices.slice(0, 30).map(({ symbol, bid, ask, spread, timestamp }) => ({ symbol, bid, ask, spread, timestamp })),
