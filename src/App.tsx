@@ -70,19 +70,19 @@ const MainContent: React.FC = () => {
   };
 
   return (
-    <div className="flex h-screen overflow-hidden bg-white dark:bg-[#0B1220]">
+    <div className="flex h-[100dvh] min-h-0 w-full overflow-hidden bg-white dark:bg-[#0B1220]">
       <Sidebar
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
       />
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <Navbar onOpenMobileMenu={() => setMobileMenuOpen(true)} />
-        <main className="app-main-background flex-1 min-w-0 overflow-y-auto bg-white dark:bg-[#0B1220] scroll-smooth">
+        <main className="app-main-background flex-1 min-w-0 min-h-0 overflow-x-hidden overflow-y-auto bg-white dark:bg-[#0B1220] scroll-smooth overscroll-y-contain">
           <div
             className={
               activeTab === 'charts'
-                ? 'w-full h-full px-2 sm:px-3 py-2 sm:py-3'
-                : 'w-full min-w-0 px-3 sm:px-4 lg:px-5 2xl:px-6 py-4 sm:py-5'
+                ? 'w-full min-w-0 h-full px-1.5 sm:px-3 py-2 sm:py-3'
+                : 'w-full min-w-0 px-2.5 min-[480px]:px-3 sm:px-4 lg:px-5 2xl:px-6 py-3 sm:py-5'
             }
           >
             {renderView()}
