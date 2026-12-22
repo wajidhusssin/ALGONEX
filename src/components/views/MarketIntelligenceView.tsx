@@ -3,7 +3,7 @@ import { Activity, Newspaper, RefreshCw, ExternalLink, WifiOff } from 'lucide-re
 import { Card, PageHeader } from '../ui';
 
 type NewsItem = { title: string; link: string; source: string; publishedAt: string; summary: string };
-type NewsResponse = { items: NewsItem[]; sources: string[]; updatedAt: string; warning?: string };
+type NewsResponse = { items: NewsItem[]; sources: string[]; updatedAt: string; warning?: string; feedStatus?: { name: string; status: string; message?: string }[] };
 
 export const MarketIntelligenceView: React.FC = () => {
   const [data, setData] = useState<NewsResponse | null>(null);
@@ -34,9 +34,9 @@ export const MarketIntelligenceView: React.FC = () => {
           <a href={item.link} target="_blank" rel="noreferrer" className="mt-1 block text-sm font-semibold text-slate-900 dark:text-white hover:text-emerald-700 dark:hover:text-emerald-400">{item.title} <ExternalLink className="inline w-3 h-3"/></a>
           {item.summary && <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">{item.summary}</p>}
         </article>)}
-        {!data?.items?.length && <div className="p-8 text-center text-sm text-slate-500">No headlines returned by the official feeds. Try refreshing later.</div>}
+        {!data?.items?.length && <div className="p-5 text-sm text-amber-700 dark:text-amber-300">{data?.warning || 'No headlines returned by the official feeds. Try refreshing later.'}</div>}
       </div>}
-      <div className="px-5 py-3 border-t border-slate-200 dark:border-[#1C293B] text-[11px] text-slate-500">Sources: {data?.sources.join(' · ') || 'Federal Reserve · European Central Bank'}{data?.updatedAt ? ` · Updated ${new Date(data.updatedAt).toLocaleTimeString()}` : ''}</div>
+      <div className="px-5 py-3 border-t border-slate-200 dark:border-[#1C293B] text-[11px] text-slate-500"><div>Sources: {data?.sources.join(' · ') || 'Checking official feeds…'}{data?.updatedAt ? ` · Updated ${new Date(data.updatedAt).toLocaleTimeString()}` : ''}</div>{data?.feedStatus?.map((feed) => <div key={feed.name} className="mt-1">{feed.status === 'online' ? '●' : '○'} {feed.name}: {feed.status}{feed.message ? ` — ${feed.message}` : ''}</div>)}</div>
     </Card>
   </div>;
 };
