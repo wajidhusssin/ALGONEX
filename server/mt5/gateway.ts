@@ -42,6 +42,7 @@ import {
 } from './schemas.ts';
 import { FileGatewayStore, type GatewayStore } from './store.ts';
 import { evaluateCommandRisk } from './riskEngine.ts';
+import { AccessControlStore, normalizeClientIp } from './accessControl.ts';
 import { z } from 'zod';
 
 export interface WorkspaceUserSession {
@@ -51,6 +52,9 @@ export interface WorkspaceUserSession {
   role: UserRole;
   createdAtMs: number;
   expiresAtMs: number;
+  sessionId: string;
+  ipAddress: string;
+  userAgent: string;
 }
 
 export interface AuthenticatedTerminalContext {
@@ -97,6 +101,7 @@ const WORKSPACE_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
 export class MT5GatewayService {
   readonly store: GatewayStore;
+  readonly accessControl: AccessControlStore;
   private readonly now: () => number;
   private readonly commandTimeoutMs: number;
   private readonly accessTokenTtlSec: number;
@@ -111,6 +116,7 @@ export class MT5GatewayService {
 
   constructor(options: GatewayOptions = {}) {
     this.store = options.store || new FileGatewayStore(options.dataDir);
+    this.accessControl = new AccessControlStore(options.dataDir);
     this.now = options.now || (() => Date.now());
     this.commandTimeoutMs = options.commandTimeoutMs ?? COMMAND_TIMEOUT_MS;
     this.accessTokenTtlSec = options.accessTokenTtlSec ?? ACCESS_TOKEN_TTL_SEC;
@@ -179,35 +185,36 @@ export class MT5GatewayService {
   // =========================================================================
   // Workspace User Sessions (server-verified Bearer tokens held in JS memory)
   // =========================================================================
-  issueWorkspaceSession(options: { userId?: string; displayName?: string; role?: UserRole } = {}) {
+  issueWorkspaceSession(options: { userId?: string; displayName?: string; role?: UserRole; ipAddress?: string; userAgent?: string } = {}) {
+    const ipAddress = this.accessControl.assertIpAllowed(options.ipAddress);
     const token = generateOpaqueToken(32);
     const tokenHash = sha256Hex(token);
     const nowMs = this.now();
-    // Deterministic local workspace user IDs derived server-side unless test/caller creates distinct session
     const role: UserRole = options.role === 'OWNER' ? 'OWNER' : 'TRADER';
     const userId = options.userId || (role === 'OWNER' ? 'usr_owner_primary' : 'usr_trader_primary');
     const session: WorkspaceUserSession = {
-      tokenHash,
-      userId,
+      tokenHash, userId,
       displayName: options.displayName || (role === 'OWNER' ? 'Platform Owner' : 'Trader Workspace'),
-      role,
-      createdAtMs: nowMs,
-      expiresAtMs: nowMs + WORKSPACE_SESSION_TTL_MS
+      role, createdAtMs: nowMs, expiresAtMs: nowMs + WORKSPACE_SESSION_TTL_MS,
+      sessionId: randomId('wss', 12), ipAddress,
+      userAgent: String(options.userAgent || 'Unknown browser').slice(0, 300)
     };
     this.userSessions.set(tokenHash, session);
+    this.accessControl.registerSession({
+      sessionId: session.sessionId, tokenHash, userId, displayName: session.displayName, role,
+      ipAddress, userAgent: session.userAgent,
+      createdAtUtc: new Date(nowMs).toISOString(), lastSeenAtUtc: new Date(nowMs).toISOString(),
+      expiresAtUtc: new Date(session.expiresAtMs).toISOString(), revokedAtUtc: null, revokedReason: null
+    });
     return {
-      sessionToken: token,
-      userId: session.userId,
-      displayName: session.displayName,
-      role: session.role,
+      sessionToken: token, sessionId: session.sessionId, userId, displayName: session.displayName, role,
       expiresAtUtc: new Date(session.expiresAtMs).toISOString()
     };
   }
 
-  verifyWorkspaceToken(rawToken: string | undefined | null): WorkspaceUserSession {
-    if (!rawToken) {
-      throw new GatewayError(401, 'AUTH_REQUIRED', 'Workspace Bearer session token is required.');
-    }
+  verifyWorkspaceToken(rawToken: string | undefined | null, clientIp?: string | null): WorkspaceUserSession {
+    if (!rawToken) throw new GatewayError(401, 'AUTH_REQUIRED', 'Workspace Bearer session token is required.');
+    const ipAddress = this.accessControl.assertIpAllowed(clientIp);
     const tokenHash = sha256Hex(rawToken);
     for (const [storedHash, sess] of this.userSessions.entries()) {
       if (timingSafeEqualHex(storedHash, tokenHash)) {
@@ -215,10 +222,100 @@ export class MT5GatewayService {
           this.userSessions.delete(storedHash);
           throw new GatewayError(401, 'SESSION_EXPIRED', 'Workspace session expired. Please re-authenticate.');
         }
+        const record = this.accessControl.getSessionByTokenHash(storedHash);
+        if (!record || record.revokedAtUtc) {
+          this.userSessions.delete(storedHash);
+          throw new GatewayError(401, 'SESSION_REVOKED', 'This workspace session has been revoked.');
+        }
+        if (record.ipAddress !== ipAddress) {
+          throw new GatewayError(403, 'SESSION_IP_CHANGED', 'This session is bound to a different IP address. Sign in again from the current network.');
+        }
+        this.accessControl.touchSession(sess.sessionId, this.nowIso());
         return sess;
       }
     }
     throw new GatewayError(401, 'INVALID_SESSION', 'Invalid workspace session token.');
+  }
+
+  listAccessSessions() { return this.accessControl.listSessions(); }
+  listBlockedIps() { return this.accessControl.listBlockedIps(); }
+  listTrustedIps() { return this.accessControl.listTrustedIps(); }
+  setTrustedIpEnforcement(enabled: boolean) { this.accessControl.setTrustedIpEnforcement(enabled); }
+
+  blockAccessIp(ip: string, reason: string, actor: WorkspaceUserSession) {
+    const normalized = normalizeClientIp(ip);
+    if (Array.from(this.userSessions.values()).some((s) => s.role === 'OWNER' && s.ipAddress === normalized && !this.accessControl.getSessionByTokenHash(s.tokenHash)?.revokedAtUtc)) {
+      throw new GatewayError(409, 'OWNER_SELF_LOCKOUT', 'This IP currently has an active Owner session. Sign in from a different trusted network before blocking it.');
+    }
+    this.accessControl.blockIp(normalized, reason, actor.userId);
+    let revoked = 0;
+    for (const [hash, session] of this.userSessions.entries()) {
+      if (session.ipAddress === normalized) {
+        this.accessControl.revokeSession(session.sessionId, 'IP blocked by Owner');
+        this.userSessions.delete(hash);
+        revoked++;
+      }
+    }
+    for (const sockets of this.uiSockets.values()) for (const socket of sockets) {
+      if ((socket as WebSocket & { __sessionId?: string }).__sessionId && Array.from(this.userSessions.values()).every((s) => s.sessionId !== (socket as WebSocket & { __sessionId?: string }).__sessionId)) socket.close(4003, 'IP blocked');
+    }
+    this.audit('CRITICAL', 'IP_BLOCKED', 'Owner blocked an IP address and revoked its active sessions.', { userId: actor.userId, meta: { ipAddress: normalized, revokedSessions: revoked, reason } });
+    return { ipAddress: normalized, revokedSessions: revoked };
+  }
+
+  unblockAccessIp(ip: string, actor: WorkspaceUserSession) {
+    const normalized = this.accessControl.unblockIp(ip);
+    this.audit('WARN', 'IP_UNBLOCKED', 'Owner removed an IP address block.', { userId: actor.userId, meta: { ipAddress: normalized } });
+    return { ipAddress: normalized };
+  }
+
+  addTrustedAccessIp(ip: string, reason: string, actor: WorkspaceUserSession) {
+    const normalized = this.accessControl.addTrustedIp(ip, reason, actor.userId);
+    this.audit('INFO', 'TRUSTED_IP_ADDED', 'Owner added a trusted IP address.', { userId: actor.userId, meta: { ipAddress: normalized, reason } });
+    return { ipAddress: normalized };
+  }
+
+  removeTrustedAccessIp(ip: string, actor: WorkspaceUserSession) {
+    const normalized = this.accessControl.removeTrustedIp(ip);
+    this.audit('WARN', 'TRUSTED_IP_REMOVED', 'Owner removed a trusted IP address.', { userId: actor.userId, meta: { ipAddress: normalized } });
+    return { ipAddress: normalized };
+  }
+
+  revokeAccessSession(sessionId: string, actor: WorkspaceUserSession) {
+    const target = this.accessControl.listSessions().find((s) => s.sessionId === sessionId);
+    if (!target) throw new GatewayError(404, 'SESSION_NOT_FOUND', 'Active session not found.');
+    if (target.sessionId === actor.sessionId) throw new GatewayError(409, 'SELF_REVOKE_BLOCKED', 'You cannot revoke your current Owner session.');
+    this.accessControl.revokeSession(sessionId, 'Revoked by Owner');
+    for (const [hash, session] of this.userSessions.entries()) if (session.sessionId === sessionId) this.userSessions.delete(hash);
+    this.audit('WARN', 'SESSION_REVOKED', 'Owner revoked a workspace session.', { userId: actor.userId, meta: { sessionId, targetUserId: target.userId, ipAddress: target.ipAddress } });
+    return { sessionId, revoked: true };
+  }
+
+  revokeSessionsByIp(ip: string, actor: WorkspaceUserSession) {
+    const normalized = normalizeClientIp(ip);
+    if (Array.from(this.userSessions.values()).some((s) => s.role === 'OWNER' && s.ipAddress === normalized && s.sessionId !== actor.sessionId)) {
+      throw new GatewayError(409, 'OWNER_SESSION_PRESENT', 'Another active Owner session uses this IP. Revoke it individually after verifying recovery access.');
+    }
+    const result = this.accessControl.revokeByIp(normalized, 'All sessions revoked by Owner');
+    for (const [hash, session] of this.userSessions.entries()) if (session.ipAddress === normalized && session.sessionId !== actor.sessionId) this.userSessions.delete(hash);
+    this.audit('CRITICAL', 'IP_SESSIONS_REVOKED', 'Owner revoked all workspace sessions from an IP address.', { userId: actor.userId, meta: result });
+    return result;
+  }
+
+  revokeAllAccessSessions(actor: WorkspaceUserSession) {
+    const count = this.accessControl.revokeAll('All sessions revoked by Owner', actor.sessionId);
+    for (const [hash, session] of this.userSessions.entries()) if (session.sessionId !== actor.sessionId) this.userSessions.delete(hash);
+    this.audit('CRITICAL', 'ALL_SESSIONS_REVOKED', 'Owner revoked all other workspace sessions.', { userId: actor.userId, meta: { revokedSessions: count } });
+    return { revokedSessions: count };
+  }
+
+  setTrustedIpPolicy(enabled: boolean, actor: WorkspaceUserSession) {
+    if (enabled && !this.accessControl.listTrustedIps().some((r) => r.ipAddress === actor.ipAddress)) {
+      throw new GatewayError(409, 'OWNER_IP_NOT_TRUSTED', 'Add the current Owner IP to the trusted list before enabling trusted-IP-only access.');
+    }
+    this.setTrustedIpEnforcement(enabled);
+    this.audit('WARN', 'TRUSTED_IP_POLICY_CHANGED', 'Owner changed trusted-IP enforcement.', { userId: actor.userId, meta: { enabled } });
+    return { enabled };
   }
 
   // =========================================================================
@@ -1470,7 +1567,7 @@ export class MT5GatewayService {
     const token = url.searchParams.get('token');
     let user: WorkspaceUserSession;
     try {
-      user = this.verifyWorkspaceToken(token);
+      user = this.verifyWorkspaceToken(token, req.socket.remoteAddress);
     } catch {
       ws.close(4001, 'Unauthorized');
       return;
@@ -1501,7 +1598,8 @@ export class MT5GatewayService {
         displayName: '',
         role: isOwner ? 'OWNER' : 'TRADER',
         createdAtMs: 0,
-        expiresAtMs: Number.MAX_SAFE_INTEGER
+        expiresAtMs: Number.MAX_SAFE_INTEGER,
+        sessionId: '', ipAddress: '', userAgent: ''
       };
       const payload = JSON.stringify({ type: 'gateway.snapshot', data: this.buildUiSnapshot(fakeSession) });
       for (const sock of sockets) {
