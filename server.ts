@@ -64,35 +64,65 @@ app.use('/api/universal', createUniversalRouter(adapterManager, mt5Gateway, mt4G
 
 
 const decodeXml = (value: string) => value
-  .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+  .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')
   .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
   .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
-  .replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  .replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim();
 
-const readRssItems = (xml: string, source: string) => {
-  const items = [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].slice(0, 12);
-  return items.map((match) => {
-    const block = match[1];
-    const field = (name: string) => block.match(new RegExp('<' + name + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/' + name + '>', 'i'))?.[1] || '';
-    const link = field('link').trim() || block.match(/<link[^>]*href=["']([^"']+)["']/i)?.[1] || '';
-    return { title: decodeXml(field('title')), link: decodeXml(link), source, publishedAt: decodeXml(field('pubDate') || field('dc:date')), summary: decodeXml(field('description')).slice(0, 360) };
-  }).filter((item) => item.title && /^https:\/\//i.test(item.link));
+const readNewsFeed = (xml: string, source: string) => {
+  // Accept both RSS 2.0 <item> and Atom <entry> records.
+  const records = [
+    ...[...xml.matchAll(/<item\\b[^>]*>([\\s\\S]*?)<\\/item>/gi)].map((m) => ({ block: m[1], atom: false })),
+    ...[...xml.matchAll(/<(?:[\\w.-]+:)?entry\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?entry>/gi)].map((m) => ({ block: m[1], atom: true }))
+  ];
+  return records.slice(0, 15).map(({ block, atom }) => {
+    const field = (name: string) => block.match(new RegExp('<(?:[\\w.-]+:)?' + name + '(?:\\\\s[^>]*)?>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?' + name + '>', 'i'))?.[1] || '';
+    const linkTag = block.match(/<(?:[\\w.-]+:)?link\\b([^>]*)>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?link>/i);
+    const linkAttr = block.match(/<(?:[\\w.-]+:)?link\\b([^>]*)\\/?\\s*>/i)?.[1] || '';
+    const href = linkAttr.match(/href=["']([^"']+)["']/i)?.[1];
+    const rel = linkAttr.match(/rel=["']([^"']+)["']/i)?.[1];
+    const link = (atom ? (rel && rel !== 'alternate' ? '' : href) : '') || field('link').trim() || linkTag?.[2]?.trim() || href || '';
+    const published = field('pubDate') || field('published') || field('updated') || field('date') || field('dc:date');
+    const summary = field('description') || field('summary') || field('content');
+    return { title: decodeXml(field('title')), link: decodeXml(link), source, publishedAt: decodeXml(published), summary: decodeXml(summary).slice(0, 360) };
+  }).filter((item) => item.title && /^https?:\\/\\//i.test(item.link));
 };
 
 app.get('/api/market-intelligence/news', async (_req, res) => {
-  res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+  res.setHeader('Cache-Control', 'public, max-age=180, stale-while-revalidate=300');
   const feeds = [
     { name: 'Federal Reserve', url: 'https://www.federalreserve.gov/feeds/press_all.xml' },
     { name: 'European Central Bank', url: 'https://www.ecb.europa.eu/rss/press.html' }
   ];
   const results = await Promise.allSettled(feeds.map(async (feed) => {
-    const response = await fetch(feed.url, { headers: { 'User-Agent': 'ALGONEX-MarketIntelligence/1.0', Accept: 'application/rss+xml, application/xml, text/xml' }, signal: AbortSignal.timeout(7000) });
-    if (!response.ok) throw new Error(feed.name + ' feed returned HTTP ' + response.status);
-    return readRssItems(await response.text(), feed.name);
+    const response = await fetch(feed.url, {
+      headers: { 'User-Agent': 'Mozilla/5.0 ALGONEX Market Intelligence', Accept: 'application/atom+xml, application/rss+xml, application/xml, text/xml, */*' },
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const xml = await response.text();
+    const items = readNewsFeed(xml, feed.name);
+    if (!items.length) throw new Error('Feed returned no recognized RSS/Atom articles');
+    return items;
   }));
   const items = results.flatMap((result) => result.status === 'fulfilled' ? result.value : []);
-  items.sort((a, b) => Date.parse(b.publishedAt || '') - Date.parse(a.publishedAt || ''));
-  res.json({ items: items.slice(0, 20), sources: feeds.filter((_feed, index) => results[index].status === 'fulfilled').map((feed) => feed.name), updatedAt: new Date().toISOString(), warning: items.length ? undefined : 'Official RSS feeds are temporarily unavailable.' });
+  items.sort((a, b) => {
+    const ta = Date.parse(a.publishedAt || '') || 0;
+    const tb = Date.parse(b.publishedAt || '') || 0;
+    return tb - ta;
+  });
+  const feedStatus = feeds.map((feed, index) => ({
+    name: feed.name,
+    status: results[index].status === 'fulfilled' ? 'online' : 'unavailable',
+    ...(results[index].status === 'rejected' ? { message: String(results[index].reason?.message || 'Feed request failed').slice(0, 140) } : {})
+  }));
+  res.json({
+    items: items.slice(0, 25),
+    sources: feedStatus.filter((feed) => feed.status === 'online').map((feed) => feed.name),
+    feedStatus,
+    updatedAt: new Date().toISOString(),
+    warning: items.length ? undefined : 'Official news feeds could not be reached or returned an unsupported format. Check feed status below.'
+  });
 });
 
 // AI Strategy Generation from Natural Language
