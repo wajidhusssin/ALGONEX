@@ -49,20 +49,18 @@ export const AiAssistantView: React.FC = () => {
     setError(null);
     setMessages((prev) => [...prev, { id: `u-${Date.now()}`, role: 'user', text: 'Run a full performance audit on my trade history.' }]);
     try {
-      const res = await fetch('/api/ai/analyze-performance', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ trades: tradeHistory, metrics: { totalTrades: tradeHistory.length } }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Analysis failed.');
+      setAiStatus('Preparing your local trade-history audit…');
+      const audit = await generateLocalTradingReply([
+        { role: 'user', text: 'Audit my trading performance using this trade history. Identify measurable strengths, recurring mistakes, risk concerns and three practical improvements. Do not invent missing metrics. Trade history: ' + JSON.stringify(tradeHistory.slice(-40)) + '. Total recorded trades: ' + tradeHistory.length }
+      ], marketPrices.slice(0, 30).map(({ symbol, bid, ask, spread, timestamp }) => ({ symbol, bid, ask, spread, timestamp })), undefined, setAiStatus);
       setMessages((prev) => [...prev, {
-        id: `a-${Date.now()}`, role: 'assistant', text: data.analysis, recommendations: data.recommendations,
+        id: `a-${Date.now()}`, role: 'assistant', text: audit,
       }]);
     } catch (err: any) {
       setError(err.message || 'Could not complete performance audit.');
     } finally {
       setLoading(false);
+      setAiStatus('');
       window.setTimeout(() => feedRef.current?.scrollTo({ top: feedRef.current.scrollHeight, behavior: 'smooth' }), 80);
     }
   };
