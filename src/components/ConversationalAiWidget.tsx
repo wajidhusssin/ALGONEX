@@ -97,7 +97,7 @@ export const ConversationalAiWidget: React.FC = () => {
     if (!profileReady || busy || !pendingChartRef.current) return;
     const pending = pendingChartRef.current;
     pendingChartRef.current = null;
-    void sendQuestion(`Please analyze this posted ${pending.symbol || 'market'} chart image (${pending.timeframe || 'timeframe unknown'}). Describe visible price action, trend, structure, support/resistance and possible scenarios. Distinguish visual observations from verified live data.`, pending.imageDataUrl);
+    void sendQuestion('Analyze this captured market chart image automatically. Identify the instrument and timeframe only if visible; describe the current market condition (bullish, bearish, sideways, or unclear), trend and market structure, visible support/resistance, momentum and any readable indicators or candle patterns. Give plausible bullish and bearish scenarios, explain what would confirm or invalidate each, and clearly distinguish visual observations from verified live market data. Do not invent prices or indicators and do not give a guaranteed prediction.', pending.imageDataUrl);
   }, [profileReady, busy]);
 
   const handleImageSelection = async (file?: File) => {
@@ -135,6 +135,14 @@ export const ConversationalAiWidget: React.FC = () => {
       }
       if (dataUrl.length > 1_450_000) throw new Error('Image is too large. Please choose a smaller picture.');
       setImageAttachment(dataUrl);
+      const analysisPrompt = 'Analyze this captured market chart image automatically. Identify the instrument and timeframe only if visible; describe the current market condition (bullish, bearish, sideways, or unclear), trend and market structure, visible support/resistance, momentum and any readable indicators or candle patterns. Give plausible bullish and bearish scenarios, explain what would confirm or invalidate each, and clearly distinguish visual observations from verified live market data. Do not invent prices or indicators and do not give a guaranteed prediction.';
+      if (!profileReady || busy) {
+        pendingChartRef.current = { imageDataUrl: dataUrl, symbol: 'captured market chart', timeframe: 'as shown in image' };
+        setOpen(true);
+        setImageAttachment(null);
+        return;
+      }
+      void sendQuestion(analysisPrompt, dataUrl);
     } catch (error) {
       setImageError(error instanceof Error ? error.message : 'Unable to load this image.');
     }
