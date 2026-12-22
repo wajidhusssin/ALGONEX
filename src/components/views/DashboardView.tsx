@@ -2,13 +2,15 @@ import React from 'react';
 import { useTrading } from '../../context/TradingContext';
 import {
   Wallet,
-  TrendingUp,
-  Layers,
+  DollarSign,
   ShieldCheck,
   Activity,
-  DollarSign,
+  TrendingUp,
+  Layers,
   Plus,
   ArrowUpRight,
+  WifiOff,
+  Radio
 } from 'lucide-react';
 import {
   Card,
@@ -21,36 +23,39 @@ import {
 } from '../ui';
 
 export const DashboardView: React.FC = () => {
-  const { account, positions, strategies, marketPrices, tradeHistory, setActiveTab, mt5FeedLive } =
-    useTrading();
+  const {
+    account,
+    positions,
+    strategies,
+    marketPrices,
+    tradeHistory,
+    setActiveTab,
+    mt5FeedLive,
+    mt5Error
+  } = useTrading();
 
+  // Dashboard figures are shown only while an authenticated MT5 terminal is live.
   const accountReady = mt5FeedLive && account.login !== 'No Terminal';
+  const visiblePositions = accountReady ? positions : [];
+  const visibleQuotes = accountReady ? marketPrices : [];
+  const visibleHistory = accountReady ? tradeHistory : [];
   const activeStrategiesCount = strategies.filter((s) => s.state.includes('Running')).length;
-  const totalOpenProfit = positions.reduce((acc, p) => acc + p.profit, 0);
-  const realizedToday = tradeHistory.reduce((acc, t) => acc + t.pnl, 0);
-
-
-
+  const totalOpenProfit = visiblePositions.reduce((sum, position) => sum + position.profit, 0);
+  const realizedTotal = visibleHistory.reduce((sum, trade) => sum + trade.pnl, 0);
+  const money = (value: number) =>
+    `${account.currency} ${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <PageHeader
-        title="Welcome back"
-        description={`${account.login} · ${account.server} · ${account.environment} environment · Leverage ${account.leverage}`}
+        title="Overview"
+        description="Verified account activity and platform status"
         actions={
           <>
-            <button
-              type="button"
-              onClick={() => setActiveTab('live_trading')}
-              className={btnSecondary}
-            >
+            <button type="button" onClick={() => setActiveTab('live_trading')} className={btnSecondary}>
               Order Ticket
             </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('strategy_builder')}
-              className={btnPrimary}
-            >
+            <button type="button" onClick={() => setActiveTab('strategy_builder')} className={btnPrimary}>
               <Plus className="w-4 h-4" />
               <span>New Strategy</span>
             </button>
@@ -58,113 +63,78 @@ export const DashboardView: React.FC = () => {
         }
       />
 
-      {/* 6 Institutional Financial KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        <KpiCard
-          label="Balance"
-          value={accountReady ? `${account.currency} ${account.balance.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
-          subtext={accountReady ? `Account currency · ${account.currency}` : 'No authenticated broker account'}
-          icon={<Wallet className="w-4 h-4" />}
-        />
-        <KpiCard
-          label="Equity"
-          value={accountReady ? `${account.currency} ${account.equity.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
-          subtext={accountReady ? `Used margin ${account.currency} ${account.margin.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : 'No authenticated account snapshot'}
-          icon={<DollarSign className="w-4 h-4" />}
-        />
-        <KpiCard
-          label="Free Margin"
-          value={accountReady ? `${account.currency} ${account.freeMargin.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
-          subtext={accountReady ? "Verified open-risk calculation unavailable" : "No authenticated account snapshot"}
-          icon={<ShieldCheck className="w-4 h-4" />}
-        />
-        <KpiCard
-          label="Floating P/L"
-          value={accountReady ? `${account.currency} ${totalOpenProfit >= 0 ? '+' : '-'}${Math.abs(totalOpenProfit).toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
-          subtext={accountReady ? `${positions.length} open ${positions.length === 1 ? 'position' : 'positions'}` : 'No authenticated position snapshot'}
-          valueClassName={
-            accountReady && totalOpenProfit >= 0
-              ? 'text-emerald-600 dark:text-emerald-400'
-              : accountReady ? 'text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400'
-          }
-          icon={<Activity className="w-4 h-4" />}
-        />
-        <KpiCard
-          label="Realized P/L"
-          value={tradeHistory.length > 0 ? `${account.currency} ${realizedToday >= 0 ? '+' : '-'}${Math.abs(realizedToday).toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
-          subtext={tradeHistory.length > 0 ? `${tradeHistory.length} closed trades recorded` : 'No broker trade history available'}
-          valueClassName={
-            tradeHistory.length > 0 && realizedToday >= 0
-              ? 'text-emerald-600 dark:text-emerald-400'
-              : tradeHistory.length > 0 ? 'text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400'
-          }
-          icon={<TrendingUp className="w-4 h-4" />}
-        />
-        <KpiCard
-          label="Active Strategies"
-          value={`${activeStrategiesCount} / ${strategies.length}`}
-          subtext={activeStrategiesCount > 0 ? 'Automated execution running' : 'All strategies idle'}
-          icon={<Layers className="w-4 h-4" />}
-        />
+      <Card padding="lg" className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className={`rounded-lg p-2 ${accountReady ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-100 text-slate-500'}`}>
+            {accountReady ? <Radio className="w-5 h-5" /> : <WifiOff className="w-5 h-5" />}
+          </div>
+          <div>
+            <div className="text-sm font-semibold text-slate-900 dark:text-white">
+              {accountReady ? 'Broker terminal connected' : 'No authenticated terminal'}
+            </div>
+            <div className="text-xs text-slate-500 dark:text-slate-400">
+              {accountReady
+                ? `${account.login} · ${account.server} · ${account.environment}`
+                : mt5Error || 'Connect an MT5 DEMO terminal to load verified account data.'}
+            </div>
+          </div>
+        </div>
+        <button type="button" onClick={() => setActiveTab('broker_connections')} className="text-sm font-medium text-emerald-600 hover:underline">
+          Manage broker connections <ArrowUpRight className="inline w-3.5 h-3.5" />
+        </button>
+      </Card>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+        <KpiCard label="Balance" value={accountReady ? money(account.balance) : '—'} subtext={accountReady ? `Verified ${account.currency} account balance` : 'Waiting for broker snapshot'} icon={<Wallet className="w-4 h-4" />} />
+        <KpiCard label="Equity" value={accountReady ? money(account.equity) : '—'} subtext={accountReady ? 'Live broker account equity' : 'Unavailable while disconnected'} icon={<DollarSign className="w-4 h-4" />} />
+        <KpiCard label="Free Margin" value={accountReady ? money(account.freeMargin) : '—'} subtext={accountReady ? `Used margin: ${money(account.margin)}` : 'Unavailable while disconnected'} icon={<ShieldCheck className="w-4 h-4" />} />
+        <KpiCard label="Floating P/L" value={accountReady ? money(totalOpenProfit) : '—'} subtext={accountReady ? `${visiblePositions.length} broker positions` : 'No live position snapshot'} icon={<Activity className="w-4 h-4" />} />
+        <KpiCard label="Realized P/L" value={accountReady && visibleHistory.length ? money(realizedTotal) : '—'} subtext={accountReady && visibleHistory.length ? `${visibleHistory.length} broker history records` : 'No verified broker history'} icon={<TrendingUp className="w-4 h-4" />} />
+        <KpiCard label="Strategies" value={`${activeStrategiesCount} running / ${strategies.length} saved`} subtext="Strategy status only; no simulated performance" icon={<Layers className="w-4 h-4" />} />
       </div>
 
-      {/* Equity Curve + Live Market Watch */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <Card className="lg:col-span-2 flex flex-col" padding="lg">
-          <div className="mb-6">
-            <h2 className="text-base font-semibold text-slate-900 dark:text-white">Equity Curve</h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Historical account valuations will appear after a verified broker history feed is available.
-            </p>
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <Card padding="lg" className="xl:col-span-2">
+          <div className="mb-4">
+            <h2 className="text-base font-semibold text-slate-900 dark:text-white">Account history</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">A performance chart will appear when verified broker history is available.</p>
           </div>
-          <div className="h-72 w-full flex items-center justify-center rounded-lg border border-dashed border-slate-200 dark:border-[#1C293B]">
-            <div className="text-center px-6">
-              <p className="text-sm font-medium text-slate-700 dark:text-slate-300">No verified equity history</p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">No sample curve or estimated account values are displayed.</p>
+          <div className="min-h-64 rounded-lg border border-dashed border-slate-200 dark:border-[#1C293B] flex items-center justify-center text-center p-6">
+            <div>
+              <TrendingUp className="w-7 h-7 mx-auto mb-3 text-slate-400" />
+              <p className="text-sm font-medium text-slate-700 dark:text-slate-300">No verified account history</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">No sample curve, estimated balance or placeholder scale is displayed.</p>
             </div>
           </div>
         </Card>
 
-        {/* Market Watch */}
-        <Card padding="none" className="flex flex-col overflow-hidden">
+        <Card padding="none" className="overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-200 dark:border-[#1C293B] flex items-center justify-between">
             <div>
-              <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-                Market Watch
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Authenticated MT5 bid/ask quotes
-              </p>
+              <h2 className="text-base font-semibold text-slate-900 dark:text-white">Market Watch</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Authenticated broker quotes only</p>
             </div>
-            <button
-              type="button"
-              onClick={() => setActiveTab('charts')}
-              className="text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
-            >
-              <span>Charts</span>
-              <ArrowUpRight className="w-3.5 h-3.5" />
+            <button type="button" onClick={() => setActiveTab('charts')} className="text-xs font-medium text-emerald-600 hover:underline">
+              Charts <ArrowUpRight className="inline w-3.5 h-3.5" />
             </button>
           </div>
-          <div className="divide-y divide-slate-100 dark:divide-[#1C293B] flex-1">
-            {marketPrices.length === 0 ? (
-              <div className="px-5 py-8 text-center text-sm text-slate-500 dark:text-slate-400">
-                {mt5FeedLive ? 'No symbol quotes received from MT5.' : 'Market feed offline — connect an authenticated MT5 terminal.'}
+          <div className="divide-y divide-slate-100 dark:divide-[#1C293B]">
+            {visibleQuotes.length === 0 ? (
+              <div className="px-5 py-10 text-center">
+                <WifiOff className="w-6 h-6 mx-auto mb-2 text-slate-400" />
+                <p className="text-sm text-slate-600 dark:text-slate-300">Market feed unavailable</p>
+                <p className="text-xs text-slate-500 mt-1">Connect a terminal to receive broker bid/ask prices.</p>
               </div>
-            ) : marketPrices.map((item) => (
-              <button
-                key={item.symbol}
-                type="button"
-                onClick={() => setActiveTab('live_trading')}
-                className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-slate-50 dark:hover:bg-[#1C293B]/40 transition-colors cursor-pointer"
-              >
-                <div className="min-w-0">
-                  <div className="text-sm font-semibold text-slate-900 dark:text-white">{item.symbol}</div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400 truncate">{item.category} · Spread {item.spread}</div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400">Bid {item.bid}</div>
+            ) : visibleQuotes.map((quote) => (
+              <button key={quote.symbol} type="button" onClick={() => setActiveTab('charts')} className="w-full px-5 py-3 flex items-center justify-between text-left hover:bg-slate-50 dark:hover:bg-[#1C293B]/40">
+                <div>
+                  <div className="text-sm font-semibold text-slate-900 dark:text-white">{quote.symbol}</div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400">{quote.category} · Spread {quote.spread}</div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400">Bid {quote.bid}</div>
                 </div>
-                <div className="text-right shrink-0 pl-3">
-                  <div className="text-sm font-mono font-medium tabular-nums text-slate-900 dark:text-white">{item.ask}</div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400">Ask</div>
+                <div className="text-right">
+                  <div className="text-sm font-mono font-medium text-slate-900 dark:text-white">{quote.ask}</div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400">Ask</div>
                 </div>
               </button>
             ))}
@@ -172,97 +142,50 @@ export const DashboardView: React.FC = () => {
         </Card>
       </div>
 
-      {/* Open Positions Table */}
       <Card padding="none" className="overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-200 dark:border-[#1C293B] flex items-center justify-between gap-4">
           <div>
-            <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-              Open Positions
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              {positions.length} active market {positions.length === 1 ? 'exposure' : 'exposures'}
-            </p>
+            <h2 className="text-base font-semibold text-slate-900 dark:text-white">Open Positions</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{visiblePositions.length} verified open positions</p>
           </div>
-          <button
-            type="button"
-            onClick={() => setActiveTab('open_positions')}
-            className="text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:underline whitespace-nowrap cursor-pointer"
-          >
-            Manage all
-          </button>
+          <button type="button" onClick={() => setActiveTab('open_positions')} className="text-xs font-medium text-emerald-600 hover:underline">Manage all</button>
         </div>
-
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-slate-200 dark:border-[#1C293B]">
-                <th className={tableHeaderCell}>ID</th>
-                <th className={tableHeaderCell}>Symbol</th>
-                <th className={tableHeaderCell}>Side</th>
-                <th className={`${tableHeaderCell} text-right`}>Volume</th>
-                <th className={`${tableHeaderCell} text-right`}>Entry</th>
-                <th className={`${tableHeaderCell} text-right`}>Current</th>
-                <th className={`${tableHeaderCell} text-right`}>Floating P/L</th>
-              </tr>
-            </thead>
+            <thead><tr className="border-b border-slate-200 dark:border-[#1C293B]">
+              <th className={tableHeaderCell}>Ticket</th>
+              <th className={tableHeaderCell}>Symbol</th>
+              <th className={tableHeaderCell}>Side</th>
+              <th className={`${tableHeaderCell} text-right`}>Volume</th>
+              <th className={`${tableHeaderCell} text-right`}>Entry</th>
+              <th className={`${tableHeaderCell} text-right`}>Current</th>
+              <th className={`${tableHeaderCell} text-right`}>Floating P/L</th>
+            </tr></thead>
             <tbody className="divide-y divide-slate-100 dark:divide-[#1C293B]">
-              {positions.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={7}
-                    className="py-10 text-center text-sm text-slate-500 dark:text-slate-400"
-                  >
-                    No open positions.
-                  </td>
+              {visiblePositions.length === 0 ? (
+                <tr><td colSpan={7} className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">
+                  {accountReady ? 'No open broker positions.' : 'Positions will appear after an authenticated terminal connects.'}
+                </td></tr>
+              ) : visiblePositions.map((position) => (
+                <tr key={position.id}>
+                  <td className={tableCell}>{position.id}</td>
+                  <td className={tableCell}>{position.symbol}</td>
+                  <td className={tableCell}>{position.type}</td>
+                  <td className={`${tableCell} text-right`}>{position.volume.toFixed(2)}</td>
+                  <td className={`${tableCell} text-right`}>{position.openPrice}</td>
+                  <td className={`${tableCell} text-right`}>{position.currentPrice}</td>
+                  <td className={`${tableCell} text-right`}>{money(position.profit)}</td>
                 </tr>
-              ) : (
-                positions.map((p) => (
-                  <tr
-                    key={p.id}
-                    className="hover:bg-slate-50 dark:hover:bg-[#1C293B]/35 transition-colors"
-                  >
-                    <td className={`${tableCell} font-mono tabular-nums text-slate-500 dark:text-slate-400`}>
-                      {p.id}
-                    </td>
-                    <td className={`${tableCell} font-semibold text-slate-900 dark:text-white`}>
-                      {p.symbol}
-                    </td>
-                    <td className={tableCell}>
-                      <span
-                        className={`font-semibold text-xs ${
-                          p.type === 'BUY'
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'text-red-600 dark:text-red-400'
-                        }`}
-                      >
-                        {p.type}
-                      </span>
-                    </td>
-                    <td className={`${tableCell} text-right font-mono tabular-nums`}>
-                      {p.volume.toFixed(2)}
-                    </td>
-                    <td className={`${tableCell} text-right font-mono tabular-nums`}>
-                      {p.openPrice}
-                    </td>
-                    <td className={`${tableCell} text-right font-mono tabular-nums`}>
-                      {p.currentPrice}
-                    </td>
-                    <td
-                      className={`${tableCell} text-right font-mono tabular-nums font-semibold ${
-                        p.profit >= 0
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-red-600 dark:text-red-400'
-                      }`}
-                    >
-                      {p.profit >= 0 ? '+' : '-'}${Math.abs(p.profit).toFixed(2)}
-                    </td>
-                  </tr>
-                ))
-              )}
+              ))}
             </tbody>
           </table>
         </div>
       </Card>
+
+      <div className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-between gap-2">
+        <span>Risk policy: maximum combined open risk is capped at 2.0% per account.</span>
+        <span>Current open-risk calculation: unavailable until broker positions and stop-loss data are verified.</span>
+      </div>
     </div>
   );
 };
