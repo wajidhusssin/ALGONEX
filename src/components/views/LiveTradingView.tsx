@@ -57,8 +57,10 @@ export const LiveTradingView: React.FC = () => {
   const [commandError, setCommandError] = useState('');
 
   const selectedAccount = useMemo(
-    () => mt5Snapshot?.accounts.find((item) => item.accountMode === environment) || null,
-    [mt5Snapshot, environment]
+    () => environment === 'REAL' && !realUnlocked
+      ? null
+      : mt5Snapshot?.accounts.find((item) => item.accountMode === environment) || null,
+    [mt5Snapshot, environment, realUnlocked]
   );
   const terminal = useMemo(
     () => selectedAccount
