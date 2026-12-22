@@ -10,6 +10,9 @@ export const ConversationalAiWidget: React.FC = () => {
   const { marketPrices, mt5Snapshot, environment, realUnlocked } = useTrading();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
+  const [visitorName, setVisitorName] = useState('');
+  const [visitorEmail, setVisitorEmail] = useState('');
+  const [profileReady, setProfileReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [aiStatus, setAiStatus] = useState('');
   const [error, setError] = useState('');
@@ -58,7 +61,8 @@ export const ConversationalAiWidget: React.FC = () => {
         next,
         marketPrices.slice(0, 30).map(({ symbol, bid, ask, spread, timestamp }) => ({ symbol, bid, ask, spread, timestamp })),
         chartSnapshot,
-        setAiStatus
+        setAiStatus,
+        visitorName
       );
       setMessages(current => [...current, { role: 'assistant', text: answer }]);
     } catch (err) {
@@ -81,6 +85,15 @@ export const ConversationalAiWidget: React.FC = () => {
             </div>
             <button type="button" onClick={() => setOpen(false)} aria-label="Close assistant" className="rounded-lg p-2 text-white/80 hover:bg-white/10 hover:text-white"><Minimize2 className="h-4 w-4" /></button>
           </header>
+          {!profileReady ? (
+            <form onSubmit={(event) => { event.preventDefault(); if (visitorName.trim() && visitorEmail.trim()) { setProfileReady(true); setMessages([{ role: 'assistant', text: `Hello ${visitorName.trim()}! 🤖 I’m your ALGONEX Trading Sidekick. Ask me about trading and the markets.` }]); } }} className="flex-1 space-y-3 bg-slate-50 p-4 dark:bg-[#0c1523]">
+              <p className="text-sm font-semibold text-slate-800 dark:text-white">Let’s get acquainted</p>
+              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">Your name<input required maxLength={60} value={visitorName} onChange={event => setVisitorName(event.target.value)} placeholder="Your name" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-[#152238] dark:text-white" /></label>
+              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">Email address<input required type="email" maxLength={254} value={visitorEmail} onChange={event => setVisitorEmail(event.target.value)} placeholder="you@example.com" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-[#152238] dark:text-white" /></label>
+              <p className="text-[10px] text-slate-500">For this visit only. Not saved; your email is not sent to Gemini.</p>
+              <button type="submit" className="w-full rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700">Start conversation</button>
+            </form>
+          ) : <>
           <div ref={feedRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-slate-50 p-3 dark:bg-[#0c1523]">
             {messages.map((message, index) => (
               <div key={index} className={message.role === 'user' ? 'flex justify-end' : 'flex justify-start'}>
@@ -97,7 +110,7 @@ export const ConversationalAiWidget: React.FC = () => {
             <textarea value={draft} onChange={event => setDraft(event.target.value)} rows={2} maxLength={4000} placeholder="Ask anything about trading…" className="min-h-[42px] min-w-0 flex-1 resize-none rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-[#30445f] dark:bg-[#152238] dark:text-white" />
             <button type="submit" disabled={!draft.trim() || busy} aria-label="Send message" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"><Send className="h-4 w-4" /></button>
           </form>
-          <div className="px-3 pb-2 text-[10px] text-slate-500 dark:text-slate-400">Educational only · No live prices guaranteed · Cannot execute trades</div>
+          <div className="px-3 pb-2 text-[10px] text-slate-500 dark:text-slate-400">Educational only · No live prices guaranteed · Cannot execute trades</div></>}
         </section>
       )}
       <button type="button" onClick={() => setOpen(value => !value)} aria-label={open ? 'Close AI assistant' : 'Open AI assistant'} aria-expanded={open} className="group flex h-14 items-center gap-2 rounded-full bg-emerald-600 px-4 text-white shadow-lg shadow-emerald-900/25 transition hover:-translate-y-0.5 hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-300">
