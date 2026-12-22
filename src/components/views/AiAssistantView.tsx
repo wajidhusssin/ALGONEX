@@ -27,6 +27,7 @@ export const AiAssistantView: React.FC = () => {
   const { tradeHistory, marketPrices, mt5Snapshot, environment, realUnlocked } = useTrading();
   const [prompt, setPrompt] = useState('');
   const [visitorName, setVisitorName] = useState('');
+  const [language, setLanguage] = useState<'English' | 'Urdu' | 'Hindi' | 'Arabic'>('English');
   const [profileReady, setProfileReady] = useState(false);
   const [loading, setLoading] = useState(false);
   const [aiStatus, setAiStatus] = useState('');
@@ -106,7 +107,9 @@ export const AiAssistantView: React.FC = () => {
         marketPrices.slice(0, 30).map(({ symbol, bid, ask, spread, timestamp }) => ({ symbol, bid, ask, spread, timestamp })),
         chartSnapshot,
         setAiStatus,
-        visitorName
+        visitorName,
+        undefined,
+        language
       );
       appendAssistant(answer);
     } catch (err: any) {
@@ -135,7 +138,7 @@ export const AiAssistantView: React.FC = () => {
     if (!SpeechRecognition) { setError('Voice input is not supported here. Try the latest Chrome or Edge.'); return; }
     if (listening) { recognitionRef.current?.stop(); setListening(false); return; }
     const recognition = new SpeechRecognition();
-    recognition.lang = 'en-US';
+    recognition.lang = language === 'Urdu' ? 'ur-PK' : language === 'Hindi' ? 'hi-IN' : language === 'Arabic' ? 'ar-AE' : 'en-US';
     recognition.interimResults = true;
     recognition.continuous = false;
     recognition.onresult = (event: any) => setPrompt(Array.from(event.results).map((item: any) => item[0].transcript).join(''));
@@ -151,7 +154,7 @@ export const AiAssistantView: React.FC = () => {
     if (!('speechSynthesis' in window)) { setError('Voice playback is not supported in this browser.'); return; }
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = 'en-US';
+    utterance.lang = language === 'Urdu' ? 'ur-PK' : language === 'Hindi' ? 'hi-IN' : language === 'Arabic' ? 'ar-AE' : 'en-US';
     window.speechSynthesis.speak(utterance);
   };
 
@@ -191,6 +194,7 @@ export const AiAssistantView: React.FC = () => {
           <div className="mb-2 text-base font-bold text-slate-900 dark:text-white">Meet your Market Assistant 🤖</div>
           <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">Please enter your name so Gemini can greet you personally. Your name is used for this visit only.</p>
           <form onSubmit={(event) => { event.preventDefault(); if (visitorName.trim()) { setProfileReady(true); setMessages([{ id: 'intro', role: 'assistant', text: `Hello ${visitorName.trim()}! 🤖 I’m your ALGONEX Market Assistant. Ask me anything about trading and the markets.` }]); } }} className="space-y-3">
+            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">Assistant language<select value={language} onChange={event => setLanguage(event.target.value as typeof language)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-[#111a29] dark:text-white"><option>English</option><option>Urdu</option><option>Hindi</option><option>Arabic</option></select></label>
             <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">Your name<input required maxLength={60} value={visitorName} onChange={event => setVisitorName(event.target.value)} placeholder="Enter your name" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-[#111a29] dark:text-white" /></label>
             <p className="text-[11px] text-slate-500">No account is created. Your name is not saved.</p>
             <button type="submit" className={btnPrimary}>Start conversation</button>
