@@ -55,7 +55,8 @@ export async function askGeminiTradingAssistant(
   chartSnapshot?: GeminiChartSnapshot,
   onStatus?: (message: string) => void,
   displayName?: string,
-  chartImageDataUrl?: string
+  chartImageDataUrl?: string,
+  language: 'English' | 'Urdu' | 'Hindi' | 'Arabic' = 'English'
 ): Promise<string> {
   const latestQuestion = messages[messages.length - 1]?.text || '';
   const needsMarket = needsLiveMarketContext(latestQuestion);
@@ -68,6 +69,7 @@ export async function askGeminiTradingAssistant(
     body: JSON.stringify({
       messages: messages.slice(-8),
       displayName: (displayName || '').slice(0, 60),
+      language,
       chartImageDataUrl,
       marketSnapshot: marketSnapshot.slice(0, 30),
       chartSnapshot: chartSnapshot ? {
