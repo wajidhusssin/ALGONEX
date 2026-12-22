@@ -24,6 +24,7 @@ import { AiAssistantView } from './components/views/AiAssistantView';
 import { RiskManagementView } from './components/views/RiskManagementView';
 import { NotificationsView } from './components/views/NotificationsView';
 import { MarketIntelligenceView } from './components/views/MarketIntelligenceView';
+import { EconomicCalendarView } from './components/views/EconomicCalendarView';
 import { SettingsView } from './components/views/SettingsView';
 import { OwnerConsoleView } from './components/views/OwnerConsoleView';
 
@@ -50,6 +51,7 @@ const MainContent: React.FC = () => {
       case 'risk_management': return <RiskManagementView />;
       case 'notifications': return <NotificationsView />;
       case 'market_intelligence': return <MarketIntelligenceView />;
+      case 'economic_calendar': return <EconomicCalendarView />;
       case 'settings': return <SettingsView />;
       case 'owner_dashboard':
       case 'user_management':
