@@ -16,7 +16,7 @@ const app = express();
 app.disable('x-powered-by');
 // Render terminates TLS through one trusted proxy hop; never trust arbitrary proxy chains locally.
 if (process.env.RENDER || process.env.RENDER_SERVICE_ID) app.set('trust proxy', 1);
-app.use(express.json({ limit: '256kb' }));
+app.use(express.json({ limit: '2mb' }));
 app.use((err: any, _req: express.Request, res: express.Response, next: express.NextFunction) => {
   if (err?.type === 'entity.too.large') {
     return res.status(413).json({
@@ -272,6 +272,15 @@ app.post('/api/ai/chat', async (req, res) => {
   const latestQuestion = [...rawMessages].reverse().find((item: any) => item?.role === 'user' && typeof item.text === 'string')?.text?.trim();
   if (!latestQuestion) return res.status(400).json({ error: 'A user question is required.', code: 'EMPTY_QUESTION' });
 
+  const rawChartImage = typeof body.chartImageDataUrl === 'string' ? body.chartImageDataUrl : '';
+  const imageMatch = rawChartImage.match(/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/);
+  const chartImage = imageMatch && imageMatch[2].length <= 1_500_000
+    ? { mimeType: `image/${imageMatch[1]}`, data: imageMatch[2] }
+    : null;
+  if (rawChartImage && !chartImage) {
+    return res.status(400).json({ error: 'Chart image is invalid or too large. Please post the chart again.', code: 'INVALID_CHART_IMAGE' });
+  }
+
   const quoteSnapshot = Array.isArray(body.marketSnapshot) ? body.marketSnapshot.slice(0, 12).map((q: any) => ({
     symbol: String(q?.symbol || '').slice(0, 24),
     bid: Number.isFinite(Number(q?.bid)) ? Number(q.bid) : null,
@@ -315,6 +324,7 @@ app.post('/api/ai/chat', async (req, res) => {
     'SERVER TIME UTC: ' + new Date().toISOString(),
     'BROKER QUOTE SNAPSHOT (may be empty; timestamps must be checked): ' + JSON.stringify(quoteSnapshot),
     'CHART SNAPSHOT: ' + JSON.stringify({ symbol: chartSymbol, timeframe: chartTimeframe, source: chartSource, updatedAtUtc: chartUpdatedAt, candleCount: candles.length }),
+    'USER-POSTED CHART IMAGE ATTACHED: ' + String(Boolean(chartImage)) + '. Visually inspect the attached image only for what is actually visible; do not infer hidden indicators or exact prices unless legible.',
     'SERVER-RECOMPUTED SIGNAL ENGINE RESULT: ' + JSON.stringify(signal),
     'LATEST PUBLIC NEWS HEADLINES: ' + JSON.stringify(news),
     'ECONOMIC CALENDAR EVENTS: ' + JSON.stringify(events),
@@ -343,7 +353,7 @@ app.post('/api/ai/chat', async (req, res) => {
       model: process.env.GEMINI_MODEL || 'gemini-3.8-flash',
       contents: [
         ...messages.slice(0, -1),
-        { role: 'user', parts: [{ text: 'CURRENT ALGONEX MARKET CONTEXT:\n' + marketContext + '\n\nUSER QUESTION:\n' + latestQuestion }] }
+        { role: 'user', parts: [{ text: 'CURRENT ALGONEX MARKET CONTEXT:\n' + marketContext + '\n\nUSER QUESTION:\n' + latestQuestion }, ...(chartImage ? [{ inlineData: chartImage }] : [])] }
       ],
       config: { systemInstruction, temperature: 0.2 }
     });
