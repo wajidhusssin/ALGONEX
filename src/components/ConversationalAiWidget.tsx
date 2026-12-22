@@ -14,6 +14,7 @@ export const ConversationalAiWidget: React.FC = () => {
   const [imageError, setImageError] = useState('');
   const imageInputRef = useRef<HTMLInputElement>(null);
   const [visitorName, setVisitorName] = useState('');
+  const [language, setLanguage] = useState<'English' | 'Urdu' | 'Hindi' | 'Arabic'>('English');
   const [profileReady, setProfileReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [aiStatus, setAiStatus] = useState('');
@@ -66,7 +67,8 @@ export const ConversationalAiWidget: React.FC = () => {
         chartSnapshot,
         setAiStatus,
         visitorName,
-        imageDataUrl
+        imageDataUrl,
+        language
       );
       setMessages(current => [...current, { role: 'assistant', text: answer }]);
     } catch (err) {
@@ -139,6 +141,7 @@ export const ConversationalAiWidget: React.FC = () => {
           {!profileReady ? (
             <form onSubmit={(event) => { event.preventDefault(); if (visitorName.trim()) { setProfileReady(true); setMessages([{ role: 'assistant', text: `Hello ${visitorName.trim()}! 🤖 I’m your ALGONEX Market Assistant. Ask me about trading and the markets.` }]); } }} className="flex-1 space-y-3 bg-slate-50 p-4 dark:bg-[#0c1523]">
               <p className="text-sm font-semibold text-slate-800 dark:text-white">Let’s get acquainted</p>
+              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">Assistant language<select value={language} onChange={event => setLanguage(event.target.value as typeof language)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-[#152238] dark:text-white"><option>English</option><option>Urdu</option><option>Hindi</option><option>Arabic</option></select></label>
               <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">Your name<input required maxLength={60} value={visitorName} onChange={event => setVisitorName(event.target.value)} placeholder="Your name" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-[#152238] dark:text-white" /></label>
               <p className="text-[10px] text-slate-500">Your name is used for this visit only and is not saved.</p>
               <button type="submit" className="w-full rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700">Start conversation</button>
