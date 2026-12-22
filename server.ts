@@ -62,6 +62,39 @@ app.get('/api/health', (_req, res) => {
 app.use('/api/mt5', createMT5Router(mt5Gateway));
 app.use('/api/universal', createUniversalRouter(adapterManager, mt5Gateway, mt4Gateway));
 
+
+const decodeXml = (value: string) => value
+  .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+  .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+  .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+  .replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+
+const readRssItems = (xml: string, source: string) => {
+  const items = [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].slice(0, 12);
+  return items.map((match) => {
+    const block = match[1];
+    const field = (name: string) => block.match(new RegExp('<' + name + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/' + name + '>', 'i'))?.[1] || '';
+    const link = field('link').trim() || block.match(/<link[^>]*href=["']([^"']+)["']/i)?.[1] || '';
+    return { title: decodeXml(field('title')), link: decodeXml(link), source, publishedAt: decodeXml(field('pubDate') || field('dc:date')), summary: decodeXml(field('description')).slice(0, 360) };
+  }).filter((item) => item.title && /^https:\/\//i.test(item.link));
+};
+
+app.get('/api/market-intelligence/news', async (_req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+  const feeds = [
+    { name: 'Federal Reserve', url: 'https://www.federalreserve.gov/feeds/press_all.xml' },
+    { name: 'European Central Bank', url: 'https://www.ecb.europa.eu/rss/press.html' }
+  ];
+  const results = await Promise.allSettled(feeds.map(async (feed) => {
+    const response = await fetch(feed.url, { headers: { 'User-Agent': 'ALGONEX-MarketIntelligence/1.0', Accept: 'application/rss+xml, application/xml, text/xml' }, signal: AbortSignal.timeout(7000) });
+    if (!response.ok) throw new Error(feed.name + ' feed returned HTTP ' + response.status);
+    return readRssItems(await response.text(), feed.name);
+  }));
+  const items = results.flatMap((result) => result.status === 'fulfilled' ? result.value : []);
+  items.sort((a, b) => Date.parse(b.publishedAt || '') - Date.parse(a.publishedAt || ''));
+  res.json({ items: items.slice(0, 20), sources: feeds.filter((_feed, index) => results[index].status === 'fulfilled').map((feed) => feed.name), updatedAt: new Date().toISOString(), warning: items.length ? undefined : 'Official RSS feeds are temporarily unavailable.' });
+});
+
 // AI Strategy Generation from Natural Language
 app.post('/api/ai/generate-strategy', async (req, res) => {
   const { prompt } = req.body;
