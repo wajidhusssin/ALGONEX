@@ -31,7 +31,7 @@ interface AccessControlData {
   sessions: AccessSessionRecord[];
 }
 
-const EMPTY: AccessControlData = {
+export class AccessControlError extends Error {\n  status: number;\n  code: string;\n  constructor(status: number, code: string, message: string) { super(message); this.status = status; this.code = code; }\n}\n\nconst EMPTY: AccessControlData = {
   blockedIps: [],
   trustedIps: [],
   trustedIpEnforcement: false,
@@ -75,12 +75,12 @@ export class AccessControlStore {
 
   assertIpAllowed(rawIp: string | null | undefined) {
     const ip = normalizeClientIp(rawIp);
-    if (ip === 'unknown') throw Object.assign(new Error('Client IP could not be verified.'), { status: 403, code: 'IP_UNVERIFIED' });
+    if (ip === 'unknown') throw new AccessControlError(403, 'IP_UNVERIFIED', 'Client IP could not be verified.');
     if (this.data.blockedIps.some((rule) => rule.ipAddress === ip)) {
-      throw Object.assign(new Error('Access from this IP address has been blocked.'), { status: 403, code: 'IP_BLOCKED' });
+      throw new AccessControlError(403, 'IP_BLOCKED', 'Access from this IP address has been blocked.');
     }
     if (this.data.trustedIpEnforcement && !this.data.trustedIps.some((rule) => rule.ipAddress === ip)) {
-      throw Object.assign(new Error('This IP address is not on the trusted access list.'), { status: 403, code: 'IP_NOT_TRUSTED' });
+      throw new AccessControlError(403, 'IP_NOT_TRUSTED', 'This IP address is not on the trusted access list.');
     }
     return ip;
   }
@@ -116,7 +116,7 @@ export class AccessControlStore {
 
   blockIp(ipValue: string, reason: string, actor: string) {
     const ipAddress = normalizeClientIp(ipValue);
-    if (ipAddress === 'unknown') throw new Error('Enter a valid IPv4 or IPv6 address.');
+    if (ipAddress === 'unknown') throw new AccessControlError(400, 'INVALID_IP', 'Enter a valid IPv4 or IPv6 address.');
     if (!this.data.blockedIps.some((rule) => rule.ipAddress === ipAddress)) {
       this.data.blockedIps.push({ ipAddress, reason: reason.slice(0, 240), createdAtUtc: new Date().toISOString(), createdBy: actor });
       this.save();
