@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React from 'react';
 import { useTrading } from '../../context/TradingContext';
 import {
   Wallet,
@@ -11,78 +11,26 @@ import {
   ArrowUpRight,
 } from 'lucide-react';
 import {
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-} from 'recharts';
-import {
   Card,
   KpiCard,
   PageHeader,
-  SegmentedControl,
   btnPrimary,
   btnSecondary,
   tableCell,
   tableHeaderCell,
 } from '../ui';
 
-type Period = '1D' | '1W' | '1M' | 'ALL';
-
-const PERIOD_SERIES: Record<Period, { label: string; equity: number }[]> = {
-  '1D': [
-    { label: '08:00', equity: 49920 },
-    { label: '10:00', equity: 50040 },
-    { label: '12:00', equity: 49980 },
-    { label: '14:00', equity: 50160 },
-    { label: '16:00', equity: 50245 },
-    { label: 'Now', equity: 50302 },
-  ],
-  '1W': [
-    { label: 'Mon', equity: 48500 },
-    { label: 'Tue', equity: 49100 },
-    { label: 'Wed', equity: 48920 },
-    { label: 'Thu', equity: 49640 },
-    { label: 'Fri', equity: 50302 },
-  ],
-  '1M': [
-    { label: 'Wk 1', equity: 46800 },
-    { label: 'Wk 2', equity: 47950 },
-    { label: 'Wk 3', equity: 47400 },
-    { label: 'Wk 4', equity: 49120 },
-    { label: 'Current', equity: 50302 },
-  ],
-  ALL: [
-    { label: 'Jul', equity: 40000 },
-    { label: 'Aug', equity: 42150 },
-    { label: 'Sep', equity: 41600 },
-    { label: 'Oct', equity: 44800 },
-    { label: 'Nov', equity: 47900 },
-    { label: 'Dec', equity: 50302 },
-  ],
-};
-
 export const DashboardView: React.FC = () => {
-  const { account, positions, strategies, marketPrices, tradeHistory, theme, setActiveTab } =
+  const { account, positions, strategies, marketPrices, tradeHistory, theme, setActiveTab, mt5FeedLive } =
     useTrading();
-  const [period, setPeriod] = useState<Period>('1W');
 
   const activeStrategiesCount = strategies.filter((s) => s.state.includes('Running')).length;
   const totalOpenProfit = positions.reduce((acc, p) => acc + p.profit, 0);
   const realizedToday = tradeHistory.reduce((acc, t) => acc + t.pnl, 0);
-  const combinedRiskPct = 1.2;
 
   const isDark = theme === 'dark';
 
-  const chartData = useMemo(() => {
-    const base = PERIOD_SERIES[period];
-    return base.map((point, idx) =>
-      idx === base.length - 1 ? { ...point, equity: Math.round(account.equity) } : point
-    );
-  }, [period, account.equity]);
+
 
   return (
     <div className="space-y-8">
@@ -128,7 +76,7 @@ export const DashboardView: React.FC = () => {
         <KpiCard
           label="Free Margin"
           value={`$${account.freeMargin.toLocaleString('en-US', { minimumFractionDigits: 2 })}`}
-          subtext={`${combinedRiskPct.toFixed(1)}% open risk of 2.0% ceiling`}
+          subtext="Verified open-risk calculation unavailable"
           icon={<ShieldCheck className="w-4 h-4" />}
         />
         <KpiCard
@@ -166,83 +114,17 @@ export const DashboardView: React.FC = () => {
       {/* Equity Curve + Live Market Watch */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <Card className="lg:col-span-2 flex flex-col" padding="lg">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
-            <div>
-              <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-                Equity Curve
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Account valuation over the selected reporting period
-              </p>
-            </div>
-            <SegmentedControl<Period>
-              size="xs"
-              value={period}
-              onChange={setPeriod}
-              options={[
-                { value: '1D', label: '1D' },
-                { value: '1W', label: '1W' },
-                { value: '1M', label: '1M' },
-                { value: 'ALL', label: 'All' },
-              ]}
-            />
+          <div className="mb-6">
+            <h2 className="text-base font-semibold text-slate-900 dark:text-white">Equity Curve</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Historical account valuations will appear after a verified broker history feed is available.
+            </p>
           </div>
-
-          <div className="h-72 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="cabnexaEquityFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#059669" stopOpacity={isDark ? 0.25 : 0.12} />
-                    <stop offset="95%" stopColor="#059669" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  vertical={false}
-                  stroke={isDark ? '#1C293B' : '#E2E8F0'}
-                />
-                <XAxis
-                  dataKey="label"
-                  stroke={isDark ? '#64748B' : '#94A3B8'}
-                  fontSize={12}
-                  tickLine={false}
-                  axisLine={false}
-                  dy={8}
-                />
-                <YAxis
-                  stroke={isDark ? '#64748B' : '#94A3B8'}
-                  fontSize={12}
-                  tickLine={false}
-                  axisLine={false}
-                  domain={['auto', 'auto']}
-                  width={68}
-                  tickFormatter={(v) => `$${(v / 1000).toFixed(1)}k`}
-                />
-                <Tooltip
-                  formatter={(value: any) => [
-                    `$${Number(value).toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
-                    'Equity',
-                  ]}
-                  contentStyle={{
-                    backgroundColor: isDark ? '#151F30' : '#FFFFFF',
-                    borderColor: isDark ? '#2A3B52' : '#E2E8F0',
-                    borderRadius: '10px',
-                    fontSize: '12px',
-                    color: isDark ? '#F8FAFC' : '#0F172A',
-                    boxShadow: '0 4px 12px rgba(15, 23, 42, 0.08)',
-                  }}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="equity"
-                  stroke={isDark ? '#10B981' : '#059669'}
-                  strokeWidth={2}
-                  fillOpacity={1}
-                  fill="url(#cabnexaEquityFill)"
-                />
-              </AreaChart>
-            </ResponsiveContainer>
+          <div className="h-72 w-full flex items-center justify-center rounded-lg border border-dashed border-slate-200 dark:border-[#1C293B]">
+            <div className="text-center px-6">
+              <p className="text-sm font-medium text-slate-700 dark:text-slate-300">No verified equity history</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">No sample curve or estimated account values are displayed.</p>
+            </div>
           </div>
         </Card>
 
@@ -254,7 +136,7 @@ export const DashboardView: React.FC = () => {
                 Market Watch
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Live bid/ask quotes
+                Authenticated MT5 bid/ask quotes
               </p>
             </div>
             <button
@@ -267,7 +149,11 @@ export const DashboardView: React.FC = () => {
             </button>
           </div>
           <div className="divide-y divide-slate-100 dark:divide-[#1C293B] flex-1">
-            {marketPrices.map((item) => (
+            {marketPrices.length === 0 ? (
+              <div className="px-5 py-8 text-center text-sm text-slate-500 dark:text-slate-400">
+                {mt5FeedLive ? 'No symbol quotes received from MT5.' : 'Market feed offline — connect an authenticated MT5 terminal.'}
+              </div>
+            ) : marketPrices.map((item) => (
               <button
                 key={item.symbol}
                 type="button"
@@ -275,27 +161,13 @@ export const DashboardView: React.FC = () => {
                 className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-slate-50 dark:hover:bg-[#1C293B]/40 transition-colors cursor-pointer"
               >
                 <div className="min-w-0">
-                  <div className="text-sm font-semibold text-slate-900 dark:text-white">
-                    {item.symbol}
-                  </div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                    {item.category} · Spread {item.spread}
-                  </div>
+                  <div className="text-sm font-semibold text-slate-900 dark:text-white">{item.symbol}</div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400 truncate">{item.category} · Spread {item.spread}</div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">Bid {item.bid}</div>
                 </div>
                 <div className="text-right shrink-0 pl-3">
-                  <div className="text-sm font-mono font-medium tabular-nums text-slate-900 dark:text-white">
-                    {item.ask}
-                  </div>
-                  <div
-                    className={`text-xs font-mono tabular-nums font-medium ${
-                      item.change24h >= 0
-                        ? 'text-emerald-600 dark:text-emerald-400'
-                        : 'text-red-600 dark:text-red-400'
-                    }`}
-                  >
-                    {item.change24h >= 0 ? '+' : ''}
-                    {item.change24h.toFixed(2)}%
-                  </div>
+                  <div className="text-sm font-mono font-medium tabular-nums text-slate-900 dark:text-white">{item.ask}</div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">Ask</div>
                 </div>
               </button>
             ))}
