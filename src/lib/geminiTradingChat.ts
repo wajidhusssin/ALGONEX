@@ -100,10 +100,10 @@ export async function askGeminiTradingAssistant(
     const { value, done } = await reader.read();
     if (done) break;
     buffer += decoder.decode(value, { stream: true });
-    const events = buffer.split('\\n\\n');
+    const events = buffer.split('\n\n');
     buffer = events.pop() || '';
     for (const event of events) {
-      const dataLine = event.split('\\n').find(line => line.startsWith('data: '));
+      const dataLine = event.split('\n').find(line => line.startsWith('data: '));
       if (!dataLine) continue;
       const data = dataLine.slice(6);
       if (data === '[DONE]') continue;
