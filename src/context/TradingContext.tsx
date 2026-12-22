@@ -157,9 +157,9 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     // Pick genuine account snapshot matching active environment if available
     const envTarget = snap.state.realAuthorized ? environment : 'DEMO';
-    const matchingAccount =
-      snap.accounts.find((a) => (a.accountMode === 'REAL' ? 'REAL' : 'DEMO') === envTarget) ||
-      snap.accounts[0];
+    const matchingAccount = snap.accounts.find(
+      (a) => (a.accountMode === 'REAL' ? 'REAL' : 'DEMO') === envTarget
+    );
 
     if (matchingAccount) {
       setAccount({
@@ -372,46 +372,16 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     addAuditLog('STRATEGY_DELETE', `Deleted strategy ${id}`);
   };
 
-  const closePosition = (id: string) => {
-    const pos = positions.find((p) => p.id === id);
-    if (!pos) return;
-    setPositions((prev) => prev.filter((p) => p.id !== id));
-    setTradeHistory((prev) => [
-      {
-        id: `TRD-${Date.now()}`,
-        symbol: pos.symbol,
-        type: pos.type,
-        volume: pos.volume,
-        entryPrice: pos.openPrice,
-        exitPrice: pos.currentPrice,
-        openTime: pos.openTime,
-        closeTime: new Date().toISOString(),
-        pnl: pos.profit,
-        commission: -3.5,
-        swap: pos.swap,
-        result: pos.profit >= 0 ? 'WIN' : 'LOSS',
-        strategyName: 'Manual / Autonomous Execution'
-      },
-      ...prev
-    ]);
-    addAuditLog('POSITION_CLOSE', `Closed position ${id} with PnL $${pos.profit}`);
+  const closePosition = (_id: string) => {
+    throw new Error('Position closing is unavailable until an authenticated broker execution command is implemented. No local close is recorded.');
   };
 
-  const openPosition = (pos: Omit<Position, 'id' | 'currentPrice' | 'profit' | 'openTime'>) => {
-    const newPos: Position = {
-      ...pos,
-      id: `POS-${Math.floor(Math.random() * 9000) + 1000}`,
-      currentPrice: pos.openPrice,
-      profit: 0.0,
-      openTime: new Date().toISOString()
-    };
-    setPositions((prev) => [newPos, ...prev]);
-    addAuditLog('POSITION_OPEN', `Local preview ${pos.type} position on ${pos.symbol} (${pos.volume} lots)`);
+  const openPosition = (_pos: Omit<Position, 'id' | 'currentPrice' | 'profit' | 'openTime'>) => {
+    throw new Error('Local order simulation is disabled. No order was sent or position created.');
   };
 
-  const cancelOrder = (id: string) => {
-    setOrders((prev) => prev.filter((o) => o.id !== id));
-    addAuditLog('ORDER_CANCEL', `Cancelled pending order ${id}`);
+  const cancelOrder = (_id: string) => {
+    throw new Error('Order cancellation is unavailable until an authenticated broker execution command is implemented. No local cancellation is recorded.');
   };
 
   const updateRiskSettings = (settings: Partial<RiskSettings>) => {
