@@ -86,7 +86,11 @@ export const ChartsView: React.FC = () => {
     return `https://s.tradingview.com/widgetembed/?${params.toString()}`;
   }, [symbol, interval, isDark]);
 
-  useEffect(() => {\n    try { localStorage.setItem('algonex-chart-selection', JSON.stringify({ symbol, interval })); } catch { /* selection persistence is optional */ }\n  }, [symbol, interval]);\n\n  const realLocked = environment === 'REAL' && !realUnlocked;
+  useEffect(() => {
+    try { localStorage.setItem('algonex-chart-selection', JSON.stringify({ symbol, interval })); } catch { /* selection persistence is optional */ }
+  }, [symbol, interval]);
+
+  const realLocked = environment === 'REAL' && !realUnlocked;
 
   return (
     <div className="flex flex-col h-[calc(100vh-5.5rem)] min-h-[620px] rounded-lg border border-[#E2E8F0] dark:border-[#1C293B] bg-white dark:bg-[#0B1220] overflow-hidden">
