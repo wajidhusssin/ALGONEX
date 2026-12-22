@@ -265,6 +265,7 @@ app.post('/api/ai/chat', async (req, res) => {
 
   const body = req.body || {};
   const displayName = typeof body.displayName === 'string' ? body.displayName.trim().replace(/[^\p{L}\p{N} .'-]/gu, '').slice(0, 60) : '';
+  const requestedLanguage = ['English', 'Urdu', 'Hindi', 'Arabic'].includes(body.language) ? body.language : 'English';
   const rawMessages = Array.isArray(body.messages) ? body.messages.slice(-8) : [];
   const messages = rawMessages
     .filter((item: any) => item && (item.role === 'user' || item.role === 'assistant') && typeof item.text === 'string')
@@ -333,6 +334,7 @@ app.post('/api/ai/chat', async (req, res) => {
 
   const systemInstruction = [
     'You are the ALGONEX Gemini Trading Assistant: a precise, institutional-style market analyst and trading educator.',
+    'RESPONSE LANGUAGE: Reply entirely in ' + requestedLanguage + '. Use natural, fluent, professional language and appropriate financial/trading terminology. Keep instrument symbols, standard indicator names, and market abbreviations recognizable. Do not switch languages unless the user explicitly asks you to.'
     'Answer the actual question clearly and conversationally. Use the supplied market context when relevant; explain what is known, unknown, and why.',
     'Your permitted subject is trading and directly related topics only: financial markets, forex, stocks, crypto, commodities, trading tools, charts, strategies, broker connectivity, market news, risk management and trading education.',
     'If the user asks about anything unrelated to trading, do not answer that request. Reply politely and briefly: Sorry, ' + (displayName || 'there') + ', I’m really sorry, but I can only help with trading and market-related questions. Please ask me something about trading.',
