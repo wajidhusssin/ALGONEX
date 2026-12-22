@@ -6,14 +6,13 @@ import {
   EmptyState,
   KpiCard,
   PageHeader,
-  btnDanger,
   btnPrimary,
   tableCell,
   tableHeaderCell,
 } from '../ui';
 
 export const OpenPositionsView: React.FC = () => {
-  const { positions, closePosition, setActiveTab } = useTrading();
+  const { positions, setActiveTab } = useTrading();
   const floatingTotal = positions.reduce((acc, p) => acc + p.profit, 0);
   const totalVolume = positions.reduce((acc, p) => acc + p.volume, 0);
 
@@ -53,7 +52,7 @@ export const OpenPositionsView: React.FC = () => {
           <EmptyState
             icon={<Activity className="w-5 h-5" />}
             title="No open positions"
-            description="Submit an order in Live Trading or start a strategy to see active positions here."
+            description="Verified positions from the authenticated broker terminal will appear here."
             action={
               <button
                 type="button"
@@ -129,13 +128,7 @@ export const OpenPositionsView: React.FC = () => {
                       {p.profit >= 0 ? '+' : '-'}${Math.abs(p.profit).toFixed(2)}
                     </td>
                     <td className={`${tableCell} text-right`}>
-                      <button
-                        type="button"
-                        onClick={() => closePosition(p.id)}
-                        className={`${btnDanger} h-8 px-3 text-xs`}
-                      >
-                        Close
-                      </button>
+                      <span className="text-xs text-slate-400">Broker close action unavailable</span>
                     </td>
                   </tr>
                 ))}
