@@ -239,7 +239,7 @@ export const ChartsView: React.FC = () => {
         </div>
         <div className="flex flex-wrap items-center gap-2 text-[11px]">
           <span className="rounded-full px-2.5 py-1 font-semibold bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300">EXTERNAL MARKET FEED</span>
-          <button type="button" onClick={() => { if (!replayMode) setInterval('D'); setReplayMode(!replayMode); }} className={`rounded-full px-3 py-1.5 font-semibold ${replayMode ? 'bg-emerald-600 text-white' : 'border border-slate-200 text-slate-700 dark:border-slate-700 dark:text-slate-200'}`}>{replayMode ? 'Exit Candle Replay' : '6-Month Candle Replay'}</button>
+          <button type="button" onClick={() => { if (!replayMode) setInterval('D'); setReplayMode(!replayMode); }} className={`rounded-full px-3 py-1.5 font-semibold ${replayMode ? 'bg-emerald-600 text-white' : 'border border-slate-200 text-slate-700 dark:border-slate-700 dark:text-slate-200'}`}>{replayMode ? 'Exit Candle Replay' : 'Historical Candle Replay'}</button>
           {riskSettings.emergencyStop && <span className="rounded-full px-2.5 py-1 font-semibold bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300">EMERGENCY STOP ACTIVE</span>}
           {realLocked && <span className="rounded-full px-2.5 py-1 font-semibold bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">REAL LOCKED</span>}
         </div>
@@ -284,7 +284,7 @@ export const ChartsView: React.FC = () => {
       </div>
 
       <div className="px-4 py-2 border-t border-slate-200 dark:border-[#1C293B] text-[10px] leading-5 text-slate-500 dark:text-slate-400">
-        Live charts use TradingView. Candle Replay uses authenticated MT5 OHLC history and is read-only; it never submits orders.
+        Live charts use TradingView. Candle Replay uses public historical market OHLC data, shows the provider's actual available range, and is read-only; it never submits orders.
       </div>
     </div>
   );
