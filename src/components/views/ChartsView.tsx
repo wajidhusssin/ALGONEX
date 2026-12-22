@@ -64,8 +64,10 @@ const HistoricalCandleReplay: React.FC<{
   loading: boolean;
   error: string;
   sourceUpdatedAt: string | null;
+  coverageDays?: number | null;
+  providerLimited?: boolean;
   onReload: () => void;
-}> = ({ candles, symbol, timeframe, isDark, loading, error, sourceUpdatedAt, onReload }) => {
+}> = ({ candles, symbol, timeframe, isDark, loading, error, sourceUpdatedAt, coverageDays, providerLimited, onReload }) => {
   const sixMonthsAgo = Date.now() - 183 * 24 * 60 * 60 * 1000;
   const history = candles.filter(c => Date.parse(c.timeUtc) >= sixMonthsAgo);
   const [cursor, setCursor] = useState(0);
@@ -100,7 +102,7 @@ const HistoricalCandleReplay: React.FC<{
 
   return <div className="space-y-3 p-3 sm:p-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <div><div className="text-sm font-bold text-slate-900 dark:text-white">Historical candle replay · {symbol}</div><div className="text-[11px] text-slate-500 dark:text-slate-400">Live market-data history · {REPLAY_TIMEFRAMES[timeframe] || timeframe} · Last 6 months</div></div>
+      <div><div className="text-sm font-bold text-slate-900 dark:text-white">Historical candle replay · {symbol}</div><div className="text-[11px] text-slate-500 dark:text-slate-400">Live market-data history · {REPLAY_TIMEFRAMES[timeframe] || timeframe} · {replayCoverageDays === null ? 'Loading history range' : replayCoverageDays + ' days available'}</div></div>
       <button type="button" onClick={onReload} disabled={loading} className="rounded-md border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200">{loading ? 'Loading…' : 'Refresh candles'}</button>
     </div>
     {error && <div role="alert" className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">{error}</div>}
@@ -126,7 +128,7 @@ const HistoricalCandleReplay: React.FC<{
           {current && <line x1="0" x2="1120" y1={y(current.close)} y2={y(current.close)} stroke="#3b82f6" strokeDasharray="5 4" strokeWidth="1.2"/>}
         </svg>
       </div>
-      {!enoughSixMonths && <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">Only {Math.floor(coverageDays)} days of broker history are currently stored. The chart will not invent missing candles. Increase MT5 history synchronization and refresh to build the full six-month replay.</div>}
+      {!enoughSixMonths && <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">{providerLimited ? 'The public historical-data provider limits this intraday timeframe to about ' + (timeframe === '1' ? '7' : '60') + ' days. The replay shows all candles the provider makes available; it does not fabricate the missing months.' : 'Only ' + Math.floor(coverageDays) + ' days of historical candles are available. The chart will not invent missing candles.'}</div>}
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" onClick={() => { setPlaying(false); setCursor(0); }} className="rounded-md border border-slate-200 px-3 py-2 text-xs font-semibold dark:border-slate-700 dark:text-slate-200">Reset</button>
         <button type="button" onClick={() => { setPlaying(false); setCursor(v => Math.max(0,v-1)); }} disabled={cursor <= 0} className="rounded-md border border-slate-200 px-3 py-2 text-xs font-semibold disabled:opacity-40 dark:border-slate-700 dark:text-slate-200">← Previous candle</button>
@@ -153,6 +155,8 @@ export const ChartsView: React.FC = () => {
   const [replayLoading, setReplayLoading] = useState(false);
   const [replayError, setReplayError] = useState('');
   const [replayUpdatedAt, setReplayUpdatedAt] = useState<string | null>(null);
+  const [replayCoverageDays, setReplayCoverageDays] = useState<number | null>(null);
+  const [replayProviderLimited, setReplayProviderLimited] = useState(false);
 
   const filteredInstruments = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -205,9 +209,13 @@ export const ChartsView: React.FC = () => {
       if (!response.ok) throw new Error(result.error || 'Historical market data is unavailable.');
       if (!Array.isArray(result.candles) || !result.candles.length) {
         setReplayCandles([]);
+        setReplayCoverageDays(0);
+        setReplayProviderLimited(Boolean(result.providerLimited));
         setReplayError('No historical candles were returned for this symbol and timeframe.');
       } else {
         setReplayCandles(result.candles);
+        setReplayCoverageDays(Number(result.coverageDays ?? 0));
+        setReplayProviderLimited(Boolean(result.providerLimited));
         setReplayUpdatedAt(result.updatedAt || new Date().toISOString());
       }
     } catch (error) {
@@ -265,7 +273,7 @@ export const ChartsView: React.FC = () => {
       </div>
 
       <div className="flex-1 min-h-[420px] bg-white dark:bg-[#0B1220]">
-        {replayMode ? <HistoricalCandleReplay candles={replayCandles} symbol={symbol} timeframe={interval} isDark={isDark} loading={replayLoading} error={replayError} sourceUpdatedAt={replayUpdatedAt} onReload={() => void loadReplayCandles()} /> : <iframe
+        {replayMode ? <HistoricalCandleReplay candles={replayCandles} symbol={symbol} timeframe={interval} isDark={isDark} loading={replayLoading} error={replayError} sourceUpdatedAt={replayUpdatedAt} coverageDays={replayCoverageDays} providerLimited={replayProviderLimited} onReload={() => void loadReplayCandles()} /> : <iframe
           key={chartUrl}
           title={`TradingView chart for ${symbol}`}
           src={chartUrl}
