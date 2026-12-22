@@ -37,7 +37,7 @@ export const ConversationalAiWidget: React.FC = () => {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'The assistant is temporarily unavailable.');
-      setMessages(current => [...current, { role: 'assistant', text: String(data.answer || 'I could not generate a reply. Please try again.'), sources: Array.isArray(data.sources) ? data.sources.filter((source: any) => source && /^https?:\\/\\//i.test(String(source.url || ''))).slice(0, 8) : [] }]);
+      setMessages(current => [...current, { role: 'assistant', text: String(data.answer || 'I could not generate a reply. Please try again.'), sources: Array.isArray(data.sources) ? data.sources.filter((source: any) => source && /^https?:\/\//i.test(String(source.url || ''))).slice(0, 8) : [] }]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not reach the assistant.');
     } finally {
