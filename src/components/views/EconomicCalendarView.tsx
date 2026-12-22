@@ -35,6 +35,11 @@ export const EconomicCalendarView: React.FC = () => {
   const [clockRegion, setClockRegion] = useState(() => typeof window !== 'undefined' ? window.localStorage.getItem('algonex-session-region') || 'Asia/Dubai' : 'Asia/Dubai');
   const [loadError, setLoadError] = useState('');
   const [alertsEnabled, setAlertsEnabled] = useState(() => typeof window !== 'undefined' && window.localStorage.getItem('algonex-calendar-alerts') === 'enabled');
+  const [alertMinutes, setAlertMinutes] = useState(() => {
+    if (typeof window === 'undefined') return 10;
+    const saved = Number(window.localStorage.getItem('algonex-calendar-alert-minutes') || 10);
+    return [1, 5, 10, 15, 30, 60].includes(saved) ? saved : 10;
+  });
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | 'unsupported'>(() => typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported');
 
   const enableNewsAlerts = async () => {
@@ -45,6 +50,11 @@ export const EconomicCalendarView: React.FC = () => {
       window.localStorage.setItem('algonex-calendar-alerts', 'enabled');
       setAlertsEnabled(true);
     }
+  };
+
+  const updateAlertMinutes = (value: number) => {
+    setAlertMinutes(value);
+    window.localStorage.setItem('algonex-calendar-alert-minutes', String(value));
   };
 
   const disableNewsAlerts = () => {
@@ -91,7 +101,7 @@ export const EconomicCalendarView: React.FC = () => {
     };
   }, []);
 
-  // Browser alerts fire once per event, when a high/medium release is within 10 minutes.
+  // Browser alerts fire once per event, within the user-selected lead time.
   // The browser must remain open and notification permission must be granted.
   useEffect(() => {
     if (!alertsEnabled || notificationPermission !== 'granted' || !data?.events?.length) return;
@@ -104,8 +114,8 @@ export const EconomicCalendarView: React.FC = () => {
       if (event.impact !== 'High' && event.impact !== 'Medium') continue;
       const eventAt = new Date(event.date).getTime();
       const remaining = eventAt - now;
-      const key = event.title + '|' + event.country + '|' + event.date;
-      if (!Number.isFinite(eventAt) || remaining <= 0 || remaining > 10 * 60 * 1000 || sentSet.has(key)) continue;
+      const key = event.title + '|' + event.country + '|' + event.date + '|' + alertMinutes;
+      if (!Number.isFinite(eventAt) || remaining <= 0 || remaining > alertMinutes * 60 * 1000 || sentSet.has(key)) continue;
       const minutes = Math.max(1, Math.ceil(remaining / 60000));
       new Notification(event.impact + ' impact news in ' + minutes + ' min', {
         body: event.country + ' · ' + event.title + ' · ' + eventTime(event.date, clockRegion),
@@ -116,7 +126,7 @@ export const EconomicCalendarView: React.FC = () => {
       newlySent.push(key);
     }
     if (newlySent.length) window.localStorage.setItem(sentKey, JSON.stringify([...sentSet].slice(-500)));
-  }, [data, alertsEnabled, notificationPermission, now, clockRegion]);
+  }, [data, alertsEnabled, notificationPermission, now, clockRegion, alertMinutes]);
 
   const currencies = useMemo(() => ['All', ...Array.from(new Set((data?.events || []).map((event) => event.country))).sort()], [data]);
   const filtered = useMemo(() => (data?.events || []).filter((event) => {
@@ -144,8 +154,14 @@ export const EconomicCalendarView: React.FC = () => {
   }, {}), [filtered, clockRegion]);
 
   return <div className="space-y-5">
-    <PageHeader title="Economic Calendar" description="Forex Factory-style event schedule · central banks, inflation, employment and growth releases" actions={<div className="flex flex-wrap items-center gap-2"><button onClick={() => void load()} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-[#29364A] px-3 py-2 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-[#172235]">{loading ? <RefreshCw className="w-4 h-4 animate-spin"/> : <RefreshCw className="w-4 h-4"/>} Refresh</button>{alertsEnabled ? <button onClick={disableNewsAlerts} className="inline-flex items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700 dark:border-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">Alerts ON · 10 min</button> : <button onClick={() => void enableNewsAlerts()} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold hover:bg-slate-50 dark:border-[#29364A] dark:hover:bg-[#172235]">Enable 10-min alerts</button>}</div>} />
-    {alertsEnabled && <p className="text-xs text-emerald-700 dark:text-emerald-300">10-minute High and Medium impact alerts are enabled. Keep ALGONEX open and allow browser notifications.</p>}{notificationPermission === 'denied' && <p className="text-xs text-amber-600">Browser notifications are blocked. Allow notifications for ALGONEX in your browser site settings.</p>}{notificationPermission === 'unsupported' && <p className="text-xs text-amber-600">This browser does not support desktop notifications.</p>}
+    <PageHeader title="Economic Calendar" description="Forex Factory-style event schedule · central banks, inflation, employment and growth releases" actions={<div className="flex flex-wrap items-center gap-2"><button onClick={() => void load()} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-[#29364A] px-3 py-2 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-[#172235]">{loading ? <RefreshCw className="w-4 h-4 animate-spin"/> : <RefreshCw className="w-4 h-4"/>} Refresh</button>{alertsEnabled ? <button onClick={disableNewsAlerts} className="inline-flex items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700 dark:border-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">Alerts ON · {alertMinutes} min</button> : <button onClick={() => void enableNewsAlerts()} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold hover:bg-slate-50 dark:border-[#29364A] dark:hover:bg-[#172235]">Enable alerts</button>}</div>} />
+    <div className="flex flex-wrap items-center gap-2 text-xs">
+      <label htmlFor="calendar-alert-lead" className="font-semibold text-slate-600 dark:text-slate-300">Alert before news:</label>
+      <select id="calendar-alert-lead" value={alertMinutes} onChange={(event) => updateAlertMinutes(Number(event.target.value))} className="rounded-lg border border-slate-200 dark:border-[#29364A] bg-white dark:bg-[#0B1422] px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200">
+        <option value={1}>1 minute</option><option value={5}>5 minutes</option><option value={10}>10 minutes</option><option value={15}>15 minutes</option><option value={30}>30 minutes</option><option value={60}>1 hour</option>
+      </select>
+      {alertsEnabled && <span className="text-emerald-700 dark:text-emerald-300">High and Medium alerts enabled · {alertMinutes} min before. Keep ALGONEX open.</span>}
+    </div>{notificationPermission === 'denied' && <p className="text-xs text-amber-600">Browser notifications are blocked. Allow notifications for ALGONEX in your browser site settings.</p>}{notificationPermission === 'unsupported' && <p className="text-xs text-amber-600">This browser does not support desktop notifications.</p>}
     {news && <Card padding="none" className="overflow-hidden">
       <div className="flex items-center gap-2 bg-[#10233F] px-4 py-2 text-white"><Newspaper className="w-4 h-4"/><span className="text-xs font-bold uppercase tracking-wider">More News / Hot Story</span><span className="ml-auto text-[10px] text-slate-300">{news.source}</span></div>
       <div className="p-4"><a href={news.link} target="_blank" rel="noreferrer" className="font-bold text-slate-900 dark:text-white hover:text-emerald-600">{news.title} <ExternalLink className="inline w-3 h-3"/></a><p className="mt-1 text-xs text-slate-500">{news.summary}</p></div>
@@ -164,10 +180,10 @@ export const EconomicCalendarView: React.FC = () => {
         </div>
       </div>
       {loading && !data ? <div className="p-10 text-center text-sm text-slate-500"><RefreshCw className="mx-auto mb-2 h-5 w-5 animate-spin"/>Loading economic events…</div> : (loadError || (data?.error && !data.events.length)) ? <div className="p-8 text-center"><AlertTriangle className="mx-auto mb-2 h-6 w-6 text-amber-500"/><p className="text-sm text-slate-600 dark:text-slate-300">{loadError || data?.error}</p><button onClick={() => void load()} className="mt-3 text-sm font-semibold text-emerald-600">Try again</button></div> : Object.keys(grouped).length === 0 ? <div className="p-8 text-center text-sm text-slate-500">No events match these filters.</div> :
-      <><div className="space-y-2 p-2 sm:hidden">{Object.entries(grouped).flatMap(([day, events]) => events.map((event, index) => <article key={event.title + event.date + index} className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-[#29364A] dark:bg-[#111B2B]"><div className="flex items-start justify-between gap-2"><div className="min-w-0"><div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{day} · {eventTime(event.date)}</div><div className="mt-1 break-words text-sm font-semibold text-slate-900 dark:text-white">{event.url ? <a href={event.url} target="_blank" rel="noreferrer">{event.title} <ExternalLink className="inline h-3 w-3"/></a> : event.title}</div></div><span className={"shrink-0 rounded px-2 py-1 text-[10px] font-bold " + impactStyle[event.impact]}>{event.impact}</span></div><div className="mt-3 grid grid-cols-4 gap-2 border-t border-slate-100 pt-2 dark:border-[#253247]"><div><div className="text-[9px] uppercase text-slate-400">Currency</div><div className="text-xs font-bold text-slate-800 dark:text-slate-100">{event.country}</div></div><div><div className="text-[9px] uppercase text-slate-400">Actual</div><div className="break-words text-xs font-semibold text-slate-900 dark:text-white">{event.actual || "—"}</div></div><div><div className="text-[9px] uppercase text-slate-400">Forecast</div><div className="break-words text-xs text-slate-600 dark:text-slate-300">{event.forecast || "—"}</div></div><div><div className="text-[9px] uppercase text-slate-400">Previous</div><div className="break-words text-xs text-slate-600 dark:text-slate-300">{event.previous || "—"}</div></div></div></article>))}</div>
+      <><div className="space-y-2 p-2 sm:hidden">{Object.entries(grouped).flatMap(([day, events]) => events.map((event, index) => <article key={event.title + event.date + index} className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-[#29364A] dark:bg-[#111B2B]"><div className="flex items-start justify-between gap-2"><div className="min-w-0"><div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{day} · {eventTime(event.date, clockRegion)}</div><div className="mt-1 break-words text-sm font-semibold text-slate-900 dark:text-white">{event.url ? <a href={event.url} target="_blank" rel="noreferrer">{event.title} <ExternalLink className="inline h-3 w-3"/></a> : event.title}</div></div><span className={"shrink-0 rounded px-2 py-1 text-[10px] font-bold " + impactStyle[event.impact]}>{event.impact}</span></div><div className="mt-3 grid grid-cols-4 gap-2 border-t border-slate-100 pt-2 dark:border-[#253247]"><div><div className="text-[9px] uppercase text-slate-400">Currency</div><div className="text-xs font-bold text-slate-800 dark:text-slate-100">{event.country}</div></div><div><div className="text-[9px] uppercase text-slate-400">Actual</div><div className="break-words text-xs font-semibold text-slate-900 dark:text-white">{event.actual || "—"}</div></div><div><div className="text-[9px] uppercase text-slate-400">Forecast</div><div className="break-words text-xs text-slate-600 dark:text-slate-300">{event.forecast || "—"}</div></div><div><div className="text-[9px] uppercase text-slate-400">Previous</div><div className="break-words text-xs text-slate-600 dark:text-slate-300">{event.previous || "—"}</div></div></div></article>))}</div>
       <div className="hidden sm:block overflow-x-auto"><table className="w-full min-w-[760px] text-sm">
         <thead className="bg-[#10233F] text-white"><tr className="text-left text-[11px] uppercase tracking-wide"><th className="px-4 py-3">Time</th><th className="px-3 py-3">Currency</th><th className="px-3 py-3">Impact</th><th className="px-3 py-3 min-w-[250px]">Event</th><th className="px-3 py-3">Actual</th><th className="px-3 py-3">Forecast</th><th className="px-3 py-3">Previous</th></tr></thead>
-        {Object.entries(grouped).map(([day, events]) => <tbody key={day} className="divide-y divide-slate-100 dark:divide-[#253247]"><tr className="bg-slate-100 dark:bg-[#172337]"><td colSpan={7} className="px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-200">{day}</td></tr>{events.map((event, index) => <tr key={event.title + event.date + index} className="hover:bg-slate-50 dark:hover:bg-[#142033]"><td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-300">{eventTime(event.date)}</td><td className="px-3 py-3 font-bold text-slate-800 dark:text-slate-100">{event.country}</td><td className="px-3 py-3"><span className={`rounded px-2 py-1 text-[10px] font-bold ${impactStyle[event.impact]}`}>{event.impact}</span></td><td className="px-3 py-3 font-medium text-slate-800 dark:text-slate-100">{event.url ? <a href={event.url} target="_blank" rel="noreferrer" className="hover:text-emerald-600">{event.title} <ExternalLink className="inline h-3 w-3"/></a> : event.title}</td><td className="px-3 py-3 font-semibold text-slate-900 dark:text-white">{event.actual || '—'}</td><td className="px-3 py-3 text-slate-600 dark:text-slate-300">{event.forecast || '—'}</td><td className="px-3 py-3 text-slate-600 dark:text-slate-300">{event.previous || '—'}</td></tr>)}</tbody>)}
+        {Object.entries(grouped).map(([day, events]) => <tbody key={day} className="divide-y divide-slate-100 dark:divide-[#253247]"><tr className="bg-slate-100 dark:bg-[#172337]"><td colSpan={7} className="px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-200">{day}</td></tr>{events.map((event, index) => <tr key={event.title + event.date + index} className="hover:bg-slate-50 dark:hover:bg-[#142033]"><td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-300">{eventTime(event.date, clockRegion)}</td><td className="px-3 py-3 font-bold text-slate-800 dark:text-slate-100">{event.country}</td><td className="px-3 py-3"><span className={`rounded px-2 py-1 text-[10px] font-bold ${impactStyle[event.impact]}`}>{event.impact}</span></td><td className="px-3 py-3 font-medium text-slate-800 dark:text-slate-100">{event.url ? <a href={event.url} target="_blank" rel="noreferrer" className="hover:text-emerald-600">{event.title} <ExternalLink className="inline h-3 w-3"/></a> : event.title}</td><td className="px-3 py-3 font-semibold text-slate-900 dark:text-white">{event.actual || '—'}</td><td className="px-3 py-3 text-slate-600 dark:text-slate-300">{event.forecast || '—'}</td><td className="px-3 py-3 text-slate-600 dark:text-slate-300">{event.previous || '—'}</td></tr>)}</tbody>)}
       </table></div></>}
       <div className="border-t border-slate-200 dark:border-[#29364A] px-4 py-3 text-[11px] text-slate-500">Source: {data?.source || 'Forex Factory calendar feed'} · Updated {data?.updatedAt ? new Date(data.updatedAt).toLocaleTimeString([], { timeZone: clockRegion }) : '—'}. Event times follow your selected regional timezone ({clockRegion}). Data may be revised; verify high-impact releases with the original source before trading.</div>
     </Card>
