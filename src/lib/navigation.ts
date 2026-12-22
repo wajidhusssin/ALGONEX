@@ -63,9 +63,9 @@ export const NAV_META: Record<ActiveTab, NavMeta> = {
     description: 'Control running DEMO execution loops and verify runtime readiness.',
   },
   ai_assistant: {
-    title: 'AI Assistant',
+    title: 'Trading Sidekick',
     section: 'Analytics',
-    description: 'Audit trade history and detect session weaknesses, drawdown, and regime risks.',
+    description: 'Ask trading questions, explore market concepts, and get conversational AI analysis with a little humour.',
   },
   broker_connections: {
     title: 'Broker Connections',
