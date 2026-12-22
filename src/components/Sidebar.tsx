@@ -103,7 +103,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
       <div className="h-[76px] px-4 border-b border-slate-200/80 dark:border-[#1C293B] flex items-center justify-between shrink-0 bg-gradient-to-r from-white via-slate-50 to-emerald-50/50 dark:from-[#0A101C] dark:via-[#0A101C] dark:to-emerald-950/20">
         <button type="button" onClick={() => handleSelect(userRole === 'owner' ? 'owner_dashboard' : 'dashboard')} className="flex items-center gap-3 text-left cursor-pointer focus-visible:outline-none">
           <span className="rounded-lg bg-white px-1.5 py-1 shadow-sm ring-1 ring-slate-200/70 dark:ring-slate-700/50">
-            <img src="/algonex-logo.svg" alt="ALGONEX Algorithmic Trading" className="w-[190px] max-w-full h-auto shrink-0" />
+            <img src="/algonex-logo.svg" alt="ALGONEX Algorithmic Trading" className="w-[190px] max-w-full h-auto shrink-0 dark:hidden" />
+            <img src="/algonex-logo-dark.svg" alt="ALGONEX Algorithmic Trading" className="hidden dark:block w-[190px] max-w-full h-auto shrink-0" />
           </span>
         </button>
         <button type="button" onClick={onCloseMobile} aria-label="Close navigation menu" className="lg:hidden p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-[#1C293B] transition-colors cursor-pointer">
