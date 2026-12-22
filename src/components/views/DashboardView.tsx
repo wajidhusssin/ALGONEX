@@ -61,20 +61,20 @@ export const DashboardView: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <KpiCard
           label="Balance"
-          value={`$${account.balance.toLocaleString('en-US', { minimumFractionDigits: 2 })}`}
-          subtext={`Account currency · ${account.currency}`}
+          value={mt5FeedLive ? `${account.balance.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
+          subtext={mt5FeedLive ? `Account currency · ${account.currency}` : 'No authenticated broker account'}
           icon={<Wallet className="w-4 h-4" />}
         />
         <KpiCard
           label="Equity"
-          value={`$${account.equity.toLocaleString('en-US', { minimumFractionDigits: 2 })}`}
-          subtext={`Used margin $${account.margin.toLocaleString('en-US', { minimumFractionDigits: 2 })}`}
+          value={mt5FeedLive ? `${account.equity.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
+          subtext={mt5FeedLive ? `Used margin ${account.margin.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : 'No authenticated account snapshot'}
           icon={<DollarSign className="w-4 h-4" />}
         />
         <KpiCard
           label="Free Margin"
-          value={`$${account.freeMargin.toLocaleString('en-US', { minimumFractionDigits: 2 })}`}
-          subtext="Verified open-risk calculation unavailable"
+          value={mt5FeedLive ? `${account.freeMargin.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
+          subtext={mt5FeedLive ? "Verified open-risk calculation unavailable" : "No authenticated account snapshot"}
           icon={<ShieldCheck className="w-4 h-4" />}
         />
         <KpiCard
