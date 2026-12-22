@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 144" fill="none">
+<defs>
+ <linearGradient id="navy" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#163766"/><stop offset="1" stop-color="#071A38"/></linearGradient>
+ <linearGradient id="green" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#059669"/><stop offset="1" stop-color="#4ADE80"/></linearGradient>
+</defs>
+<g transform="translate(8 8)"><rect width="128" height="128" rx="30" fill="url(#navy)"/><rect x=".5" y=".5" width="127" height="127" rx="29.5" stroke="#6EE7B7" stroke-opacity=".4"/><path d="M21 86.5h19V69H21v17.5Zm27 0h19V54H48v32.5Zm27 0h19V37H75v49.5Z" fill="#F8FAFC"/><path d="m18 65 26-23 18 12 43-34" stroke="url(#green)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M88 20h17v17" stroke="#4ADE80" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="160" y="76" font-family="Arial, Helvetica, sans-serif" font-size="57" font-weight="800" letter-spacing="-2.5" fill="url(#navy)">CABNE<tspan fill="#059669">X</tspan>A</text>
+<path d="M164 95h365" stroke="#059669" stroke-width="3" stroke-linecap="round"/>
+<text x="165" y="125" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="700" letter-spacing="7" fill="#38516F">ALGO TRADING</text>
+</svg>
