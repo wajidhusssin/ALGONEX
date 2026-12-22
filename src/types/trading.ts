@@ -161,6 +161,7 @@ export type ActiveTab =
   | 'ai_assistant'
   | 'risk_management'
   | 'notifications'
+  | 'market_intelligence'
   | 'settings'
   | 'owner_dashboard'
   | 'user_management'
