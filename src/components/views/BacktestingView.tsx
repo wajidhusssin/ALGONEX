@@ -32,12 +32,15 @@ export const BacktestingView: React.FC = () => {
   const [initialBalance, setInitialBalance] = useState(0);
   const [loading, setLoading] = useState(false);
   const [backtestResult, setBacktestResult] = useState<any>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const isDark = theme === 'dark';
 
   const handleRunBacktest = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    setErrorMessage(null);
+    setBacktestResult(null);
     try {
       const strat = strategies.find((s) => s.id === selectedStratId);
       const res = await fetch('/api/strategies/backtest', {
@@ -51,9 +54,10 @@ export const BacktestingView: React.FC = () => {
         }),
       });
       const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `Backtest request failed (HTTP ${res.status})`);
       setBacktestResult(data);
     } catch (err) {
-      console.error(err);
+      setErrorMessage(err instanceof Error ? err.message : 'Backtest could not be completed.');
     } finally {
       setLoading(false);
     }
@@ -65,6 +69,8 @@ export const BacktestingView: React.FC = () => {
         title="Backtesting"
         description="Simulate strategy rules across historical candles before enabling automated execution."
       />
+
+      {errorMessage && <InlineBanner tone="warning" title="Backtest unavailable">{errorMessage}</InlineBanner>}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         {/* Parameters */}
