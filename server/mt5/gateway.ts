@@ -1500,6 +1500,7 @@ export class MT5GatewayService {
   }
 
   private handleMt5Socket(ws: WebSocket, req: IncomingMessage) {
+    try { this.assertAccessIp(this.socketClientIp(req)); } catch { ws.close(4003, 'IP access denied'); return; }
     let auth: AuthenticatedTerminalContext | null = null;
     const authHeader = req.headers.authorization;
     if (authHeader && authHeader.startsWith('Bearer ')) {
