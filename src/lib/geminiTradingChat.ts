@@ -12,7 +12,8 @@ export async function askGeminiTradingAssistant(
   messages: GeminiChatMessage[],
   marketSnapshot: GeminiQuote[] = [],
   chartSnapshot?: GeminiChartSnapshot,
-  onStatus?: (message: string) => void
+  onStatus?: (message: string) => void,
+  displayName?: string
 ): Promise<string> {
   onStatus?.('Checking current market headlines and calendar…');
   const [newsResponse, calendarResponse] = await Promise.all([
@@ -30,6 +31,7 @@ export async function askGeminiTradingAssistant(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       messages: messages.slice(-14),
+      displayName: (displayName || '').slice(0, 60),
       marketSnapshot: marketSnapshot.slice(0, 30),
       chartSnapshot: chartSnapshot ? {
         ...chartSnapshot,
