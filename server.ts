@@ -365,7 +365,7 @@ app.post('/api/ai/chat', async (req, res) => {
       model: process.env.GEMINI_MODEL || 'gemini-3.8-flash',
       contents: [
         ...messages.slice(0, -1),
-        { role: 'user', parts: [{ text: 'MANDATORY RESPONSE LANGUAGE: ' + requestedLanguage + '. ' + languageDirective[requestedLanguage] + ' Answer the user\'s latest question in this selected language, regardless of the language used in previous messages.\\n\\nCURRENT ALGONEX MARKET CONTEXT:\\n' + marketContext + '\\n\\nUSER QUESTION:\\n' + latestQuestion }, ...(chartImage ? [{ inlineData: chartImage }] : [])] }
+        { role: 'user', parts: [{ text: 'MANDATORY RESPONSE LANGUAGE: ' + requestedLanguage + '. ' + languageDirective[requestedLanguage] + ' Answer the user\'s latest question in this selected language, regardless of the language used in previous messages.\n\nCURRENT ALGONEX MARKET CONTEXT:\n' + marketContext + '\n\nUSER QUESTION:\n' + latestQuestion }, ...(chartImage ? [{ inlineData: chartImage }] : [])] }
       ],
       config: { systemInstruction, temperature: 0.2 }
     });
@@ -379,7 +379,7 @@ app.post('/api/ai/chat', async (req, res) => {
       const text = String(chunk.text || '');
       if (text) res.write('data: ' + JSON.stringify({ text }) + '\n\n');
     }
-    res.write('data: [DONE]\\n\\n');
+    res.write('data: [DONE]\n\n');
     return res.end();
   } catch (error: any) {
     const rawStatus = error?.status ?? error?.statusCode ?? error?.response?.status;
