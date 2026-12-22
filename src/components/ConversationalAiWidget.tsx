@@ -136,6 +136,7 @@ export const ConversationalAiWidget: React.FC = () => {
               <div className="text-sm font-bold">ALGONEX AI Assistant</div>
               <div className="text-[11px] text-sky-100">Gemini AI · no browser download</div>
             </div>
+            <select aria-label="Assistant response language" value={language} onChange={event => setLanguage(event.target.value as typeof language)} disabled={busy} className="max-w-[92px] rounded-md border border-white/20 bg-white/10 px-1.5 py-1 text-[10px] text-white outline-none disabled:opacity-50"><option className="text-slate-900">English</option><option className="text-slate-900">Urdu</option><option className="text-slate-900">Hindi</option><option className="text-slate-900">Arabic</option></select>
             <button type="button" onClick={() => setOpen(false)} aria-label="Close assistant" className="rounded-lg p-2 text-white/80 hover:bg-white/10 hover:text-white"><Minimize2 className="h-4 w-4" /></button>
           </header>
           {!profileReady ? (
