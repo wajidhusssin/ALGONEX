@@ -237,6 +237,21 @@ export class MT5GatewayService {
     throw new GatewayError(401, 'INVALID_SESSION', 'Invalid workspace session token.');
   }
 
+  private closeUiSession(sessionId: string) {
+    for (const sockets of this.uiSockets.values()) for (const socket of sockets) {
+      if ((socket as WebSocket & { __sessionId?: string }).__sessionId === sessionId) socket.close(4001, 'Session revoked by Owner');
+    }
+  }
+
+  private socketClientIp(req: IncomingMessage) {
+    const forwarded = req.headers['x-forwarded-for'];
+    const isRenderProxy = Boolean(process.env.RENDER || process.env.RENDER_SERVICE_ID);
+    if (isRenderProxy && typeof forwarded === 'string' && forwarded.trim()) {
+      return normalizeClientIp(forwarded.split(',')[0].trim());
+    }
+    return normalizeClientIp(req.socket.remoteAddress);
+  }
+
   listAccessSessions() { return this.accessControl.listSessions(); }
   listBlockedIps() { return this.accessControl.listBlockedIps(); }
   listTrustedIps() { return this.accessControl.listTrustedIps(); }
@@ -296,15 +311,15 @@ export class MT5GatewayService {
     if (Array.from(this.userSessions.values()).some((s) => s.role === 'OWNER' && s.ipAddress === normalized && s.sessionId !== actor.sessionId)) {
       throw new GatewayError(409, 'OWNER_SESSION_PRESENT', 'Another active Owner session uses this IP. Revoke it individually after verifying recovery access.');
     }
-    const result = this.accessControl.revokeByIp(normalized, 'All sessions revoked by Owner');
-    for (const [hash, session] of this.userSessions.entries()) if (session.ipAddress === normalized && session.sessionId !== actor.sessionId) this.userSessions.delete(hash);
+    const result = this.accessControl.revokeByIp(normalized, 'All sessions revoked by Owner', actor.sessionId);
+    for (const [hash, session] of this.userSessions.entries()) if (session.ipAddress === normalized && session.sessionId !== actor.sessionId) { this.userSessions.delete(hash); this.closeUiSession(session.sessionId); }
     this.audit('CRITICAL', 'IP_SESSIONS_REVOKED', 'Owner revoked all workspace sessions from an IP address.', { userId: actor.userId, meta: result });
     return result;
   }
 
   revokeAllAccessSessions(actor: WorkspaceUserSession) {
     const count = this.accessControl.revokeAll('All sessions revoked by Owner', actor.sessionId);
-    for (const [hash, session] of this.userSessions.entries()) if (session.sessionId !== actor.sessionId) this.userSessions.delete(hash);
+    for (const [hash, session] of this.userSessions.entries()) if (session.sessionId !== actor.sessionId) { this.userSessions.delete(hash); this.closeUiSession(session.sessionId); }
     this.audit('CRITICAL', 'ALL_SESSIONS_REVOKED', 'Owner revoked all other workspace sessions.', { userId: actor.userId, meta: { revokedSessions: count } });
     return { revokedSessions: count };
   }
@@ -1567,12 +1582,13 @@ export class MT5GatewayService {
     const token = url.searchParams.get('token');
     let user: WorkspaceUserSession;
     try {
-      user = this.verifyWorkspaceToken(token, req.socket.remoteAddress);
+      user = this.verifyWorkspaceToken(token, this.socketClientIp(req));
     } catch {
       ws.close(4001, 'Unauthorized');
       return;
     }
 
+    (ws as WebSocket & { __sessionId?: string }).__sessionId = user.sessionId;
     if (!this.uiSockets.has(user.userId)) this.uiSockets.set(user.userId, new Set());
     this.uiSockets.get(user.userId)!.add(ws);
 
