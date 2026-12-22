@@ -3,7 +3,7 @@ import { useTrading } from '../../context/TradingContext';
 import { mt5Client } from '../../lib/mt5Client';
 import { generateLocalTradingReply } from '../../lib/localTradingAi';
 import { askGeminiTradingAssistant, needsLiveMarketContext } from '../../lib/geminiTradingChat';
-import { Send, RefreshCw, CheckCircle2, Bot, UserRound, Sparkles, MessageCircle, Paperclip, Mic, Volume2 } from 'lucide-react';
+import { Send, RefreshCw, CheckCircle2, Bot, UserRound, Sparkles, MessageCircle, Paperclip, Mic, Volume2, ChartNoAxesCombined } from 'lucide-react';
 import { Card, InlineBanner, PageHeader, btnPrimary, btnSecondary, textareaBase } from '../ui';
 
 interface Message {
@@ -90,7 +90,7 @@ export const AiAssistantView: React.FC = () => {
     }
   };
 
-  const sendQuestion = async (question: string) => {
+  const sendQuestion = async (question: string, includeChart = false) => {
     const text = question.trim();
     if (!text || loading) return;
     const nextMessages: Message[] = [...messages, { id: `u-${Date.now()}`, role: 'user', text }];
@@ -100,7 +100,7 @@ export const AiAssistantView: React.FC = () => {
     setMessages(nextMessages);
     window.setTimeout(() => feedRef.current?.scrollTo({ top: feedRef.current.scrollHeight, behavior: 'smooth' }), 50);
     try {
-      const chartSnapshot = needsLiveMarketContext(text) ? await loadSelectedChartSnapshot() : undefined;
+      const chartSnapshot = includeChart || needsLiveMarketContext(text) ? await loadSelectedChartSnapshot() : undefined;
       const answer = await askGeminiTradingAssistant(
         nextMessages.map(({ role, text: messageText }) => ({ role, text: messageText })),
         marketPrices.slice(0, 30).map(({ symbol, bid, ask, spread, timestamp }) => ({ symbol, bid, ask, spread, timestamp })),
@@ -227,8 +227,9 @@ export const AiAssistantView: React.FC = () => {
           </div>
         </div>}
 
-        <form onSubmit={handleSendPrompt} className="flex items-end gap-2 border-t border-slate-200 bg-white p-3 dark:border-[#1c293b] dark:bg-[#111a29] sm:gap-3 sm:p-4">
+        <form onSubmit={handleSendPrompt} className="flex flex-wrap items-end gap-2 border-t border-slate-200 bg-white p-3 dark:border-[#1c293b] dark:bg-[#111a29] sm:gap-3 sm:p-4">
           <input ref={fileInputRef} type="file" accept=".txt,.md,.csv,.json,.log" onChange={handleFileUpload} className="hidden" />
+          <button type="button" onClick={() => void sendQuestion('Please analyze my selected chart. Assess market structure, trend, momentum, key support and resistance, volatility, and possible scenarios. State clearly if verified MT5 candle data is unavailable.', true)} disabled={loading} title="Share selected chart for Gemini analysis" aria-label="Share chart for analysis" className="flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-emerald-200 px-3 text-xs font-semibold text-emerald-700 dark:border-emerald-900 dark:text-emerald-300"><ChartNoAxesCombined className="h-4 w-4" /><span className="hidden sm:inline">Share chart</span></button>
           <button type="button" onClick={() => fileInputRef.current?.click()} disabled={loading} title="Upload text file" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300"><Paperclip className="h-4 w-4" /></button>
           <button type="button" onClick={startVoiceInput} disabled={loading} title="Voice input" className={"flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border dark:border-slate-700 " + (listening ? "border-rose-400 bg-rose-50 text-rose-700" : "border-slate-200 text-slate-600 dark:text-slate-300")}><Mic className="h-4 w-4" /></button>
           <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={2} maxLength={4000} placeholder="Ask anything about trading… e.g. Why is gold volatile around CPI?" className={textareaBase + ' min-h-[48px] resize-y'} />
