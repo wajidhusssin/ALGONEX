@@ -264,7 +264,7 @@ app.post('/api/ai/chat', async (req, res) => {
   }
 
   const body = req.body || {};
-  const displayName = typeof body.displayName === 'string' ? body.displayName.trim().replace(/[^A-Za-z0-9 .'-]/g, '').slice(0, 60) : '';
+  const displayName = typeof body.displayName === 'string' ? body.displayName.trim().replace(/[^\p{L}\p{N} .'-]/gu, '').slice(0, 60) : '';
   const rawMessages = Array.isArray(body.messages) ? body.messages.slice(-14) : [];
   const messages = rawMessages
     .filter((item: any) => item && (item.role === 'user' || item.role === 'assistant') && typeof item.text === 'string')
