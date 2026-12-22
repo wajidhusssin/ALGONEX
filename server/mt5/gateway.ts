@@ -272,7 +272,10 @@ export class MT5GatewayService {
       }
     }
     for (const sockets of this.uiSockets.values()) for (const socket of sockets) {
-      if ((socket as WebSocket & { __sessionId?: string }).__sessionId && Array.from(this.userSessions.values()).every((s) => s.sessionId !== (socket as WebSocket & { __sessionId?: string }).__sessionId)) socket.close(4003, 'IP blocked');
+      if ((socket as WebSocket & { __ipAddress?: string }).__ipAddress === normalized) socket.close(4003, 'IP blocked');
+    }
+    for (const socket of this.terminalSockets.values()) {
+      if ((socket as WebSocket & { __ipAddress?: string }).__ipAddress === normalized) socket.close(4003, 'IP blocked');
     }
     this.audit('CRITICAL', 'IP_BLOCKED', 'Owner blocked an IP address and revoked its active sessions.', { userId: actor.userId, meta: { ipAddress: normalized, revokedSessions: revoked, reason } });
     return { ipAddress: normalized, revokedSessions: revoked };
@@ -1500,7 +1503,9 @@ export class MT5GatewayService {
   }
 
   private handleMt5Socket(ws: WebSocket, req: IncomingMessage) {
-    try { this.assertAccessIp(this.socketClientIp(req)); } catch { ws.close(4003, 'IP access denied'); return; }
+    const clientIp = this.socketClientIp(req);
+    try { this.assertAccessIp(clientIp); } catch { ws.close(4003, 'IP access denied'); return; }
+    (ws as WebSocket & { __ipAddress?: string }).__ipAddress = clientIp;
     let auth: AuthenticatedTerminalContext | null = null;
     const authHeader = req.headers.authorization;
     if (authHeader && authHeader.startsWith('Bearer ')) {
@@ -1590,7 +1595,8 @@ export class MT5GatewayService {
       return;
     }
 
-    (ws as WebSocket & { __sessionId?: string }).__sessionId = user.sessionId;
+    (ws as WebSocket & { __sessionId?: string; __ipAddress?: string }).__sessionId = user.sessionId;
+    (ws as WebSocket & { __ipAddress?: string }).__ipAddress = user.ipAddress;
     if (!this.uiSockets.has(user.userId)) this.uiSockets.set(user.userId, new Set());
     this.uiSockets.get(user.userId)!.add(ws);
 
