@@ -3,6 +3,7 @@ import { Clock3, Globe2, Search } from 'lucide-react';
 import { useTrading } from '../context/TradingContext';
 
 type Session = { name: string; zone: string; open: number; close: number };
+type PublicMarketQuote = { symbol: string; category: string; bid: number; ask: number; change24h: number | null; timestamp: string; quoteAgeSeconds: number | null; stale: boolean; marketState: string; source: string };
 
 const SESSIONS: Session[] = [
   { name: 'Sydney', zone: 'Australia/Sydney', open: 8, close: 17 },
@@ -115,7 +116,31 @@ export const TradingSessionStrip: React.FC = () => {
   const [now, setNow] = useState(() => new Date());
   const [region, setRegion] = useState(() => window.localStorage.getItem('algonex-session-region') || 'Asia/Dubai');
   const [marketSearch, setMarketSearch] = useState('');
+  const [publicQuotes, setPublicQuotes] = useState<PublicMarketQuote[]>([]);
+  const [publicFeedError, setPublicFeedError] = useState(false);
   const { marketPrices, mt5FeedLive } = useTrading();
+
+  useEffect(() => {
+    let active = true;
+    let controller: AbortController | null = null;
+    const loadPublicQuotes = async () => {
+      controller?.abort();
+      controller = new AbortController();
+      try {
+        const response = await fetch('/api/public-market/quotes', { signal: controller.signal, cache: 'no-store' });
+        if (!response.ok) throw new Error('Public market feed unavailable');
+        const payload = await response.json();
+        if (!active) return;
+        setPublicQuotes(Array.isArray(payload.items) ? payload.items : []);
+        setPublicFeedError(false);
+      } catch (error) {
+        if (active && !(error instanceof DOMException && error.name === 'AbortError')) setPublicFeedError(true);
+      }
+    };
+    void loadPublicQuotes();
+    const timer = window.setInterval(loadPublicQuotes, 10000);
+    return () => { active = false; controller?.abort(); window.clearInterval(timer); };
+  }, []);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
@@ -152,10 +177,13 @@ export const TradingSessionStrip: React.FC = () => {
   ];
   const marketGroups = ['Forex', 'Crypto', 'Metals'] as const;
   const liveMarketRows = trackedMarkets.map(asset => {
-    const quote = marketPrices.find(item => item.category === asset.category &&
+    const brokerQuote = marketPrices.find(item => item.category === asset.category &&
       item.symbol.toUpperCase().replace(/[^A-Z0-9]/g, '').startsWith(asset.symbol));
-    return { ...asset, quote };
+    const publicQuote = publicQuotes.find(item => item.category === asset.category && item.symbol === asset.symbol);
+    return { ...asset, quote: brokerQuote || publicQuote, isPublic: !brokerQuote && Boolean(publicQuote) };
   });
+  const freshPublicQuoteCount = publicQuotes.filter(quote => !quote.stale && (quote.quoteAgeSeconds === null || quote.quoteAgeSeconds <= 300)).length;
+  const publicFeedLive = freshPublicQuoteCount > 0;
 
   return (
     <div className="mr-auto flex w-full min-w-0 items-stretch gap-2">
@@ -227,7 +255,7 @@ export const TradingSessionStrip: React.FC = () => {
       <div className="mb-1 flex flex-wrap items-center justify-between gap-1">
         <span className="text-xs font-medium uppercase tracking-[0.04em] text-slate-800">Top 50 Markets</span>
         <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${mt5FeedLive ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-amber-300 bg-amber-50 text-amber-800'}`}>
-          {mt5FeedLive ? 'BROKER FEED LIVE' : 'AWAITING LIVE FEED'}
+          {mt5FeedLive ? (publicFeedLive ? 'BROKER + PUBLIC FEEDS' : 'BROKER FEED LIVE') : publicFeedLive ? 'PUBLIC FEED LIVE' : publicFeedError ? 'PUBLIC FEED OFFLINE' : 'CONNECTING PUBLIC FEED'}
         </span>
       </div>
       <label className="mb-1 flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2 py-1.5">
@@ -251,9 +279,10 @@ export const TradingSessionStrip: React.FC = () => {
             <div key={category}>
               <div className="sticky top-0 z-10 border-b border-slate-200 bg-[#F7FAFE] px-0.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-500">{category} · {items.length}</div>
               <div className="grid grid-cols-2 gap-1 sm:grid-cols-3">
-                {items.map(({ symbol, quote }) => {
+                {items.map(({ symbol, quote, isPublic }) => {
                   const digits = symbol.includes('JPY') ? 3 : symbol.startsWith('XAU') || symbol.startsWith('XAG') || symbol === 'GOLD' ? 2 : 5;
                   const change = quote?.change24h;
+                  const quoteIsStale = Boolean(isPublic && 'stale' in quote! && quote!.stale);
                   const positive = typeof change === 'number' && change > 0;
                   const negative = typeof change === 'number' && change < 0;
                   return (
@@ -261,13 +290,17 @@ export const TradingSessionStrip: React.FC = () => {
                       <div className="flex items-center justify-between gap-1">
                         <span className="truncate text-[10px] font-bold text-slate-900">{symbol}</span>
                         <span className={`shrink-0 text-[9px] font-semibold ${positive ? 'text-emerald-700' : negative ? 'text-rose-700' : 'text-slate-500'}`}>
-                          {typeof change === 'number' ? `${change > 0 ? '+' : ''}${change.toFixed(2)}%` : '—'}
+                          {typeof change === 'number' && !(isPublic && quote?.marketState === 'closed') ? `${change > 0 ? '+' : ''}${change.toFixed(2)}%` : '—'}
                         </span>
                       </div>
                       <div className="truncate text-[8px] leading-tight text-slate-500" title={MARKET_NAMES[symbol] || symbol}>{MARKET_NAMES[symbol] || symbol}</div>
                       {quote ? (
                         <div className="mt-0.5 flex justify-between gap-1 font-mono text-[9px] tabular-nums text-slate-700">
                           <span>{quote.bid.toFixed(digits)}</span><span>{quote.ask.toFixed(digits)}</span>
+                        </div>
+                        <div className={`mt-0.5 flex items-center justify-between gap-1 text-[8px] ${quoteIsStale ? 'text-amber-700' : 'text-slate-400'}`}>
+                          <span>{isPublic ? (quoteIsStale ? 'PUBLIC · STALE' : quote.marketState === 'closed' ? 'PUBLIC · CLOSED' : 'PUBLIC · LIVE') : 'BROKER'}</span>
+                          <span>{isPublic && quote.quoteAgeSeconds !== null ? `${quote.quoteAgeSeconds}s ago` : ''}</span>
                         </div>
                       ) : <div className="mt-0.5 text-[9px] text-slate-500">No live quote</div>}
                     </div>
@@ -281,7 +314,7 @@ export const TradingSessionStrip: React.FC = () => {
           <div className="rounded border border-dashed border-slate-300 bg-white px-2 py-3 text-center text-[10px] text-slate-500">No matching pair found.</div>
         )}
       </div>
-      <div className="mt-1 text-[9px] text-slate-500">Search by symbol or full market name. Quotes appear only when supplied by your connected broker.</div>
+      <div className="mt-1 text-[9px] text-slate-500">Public quotes refresh every 10 seconds; broker quotes take priority. Public data is indicative, not an execution price.</div>
     </section>
     </div>
   );
