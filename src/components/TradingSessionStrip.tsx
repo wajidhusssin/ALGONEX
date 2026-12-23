@@ -129,27 +129,27 @@ export const TradingSessionStrip: React.FC = () => {
       <div className="mb-1 flex flex-wrap items-center justify-between gap-1">
         <div className="flex items-center gap-1.5">
           <Globe2 className="h-3.5 w-3.5 text-sky-200" />
-          <span className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-white">Trading Sessions</span>
-          <span className="rounded-md border border-white/20 bg-white/10 px-1.5 py-0.5 text-[9px] font-bold text-white">{regionLabel} · {localTime}</span>
+          <span className="text-sm font-black uppercase tracking-[0.10em] text-white">Trading Sessions</span>
+          <span className="rounded-md border border-white/20 bg-white/10 px-1.5 py-0.5 text-xs font-extrabold text-white">{regionLabel} · {localTime}</span>
         </div>
         <div className={`flex items-center gap-1.5 rounded-md border px-2 py-1 ${marketOpen ? 'border-emerald-300/40 bg-emerald-400/10' : 'border-amber-300/40 bg-amber-400/10'}`} aria-live="polite">
           <Clock3 className={`h-3 w-3 ${marketOpen ? 'text-emerald-200' : 'text-amber-200'}`} />
-          <span className={`text-[9px] font-extrabold uppercase tracking-wide text-white`}>
+          <span className={`text-xs font-black uppercase tracking-wide text-white`}>
             {marketOpen ? (overlapActive ? 'Session overlap active' : 'Forex market open') : 'Forex market closed'}
           </span>
-          <span className="text-[9px] font-extrabold text-white">
+          <span className="text-xs font-black text-white">
             {marketOpen ? activeNames.join(' + ') : `Next: ${nextSession?.session.name || 'Sydney'} in ${countdown(nextSession?.remainingSeconds || 0)}`}
           </span>
         </div>
       </div>
 
       <div className="overflow-x-auto rounded-md border border-sky-200/20 bg-[#061D34]/75 shadow-inner">
-        <div className="min-w-[600px] px-2 py-1">
-          <div className="grid grid-cols-[76px_minmax(0,1fr)] gap-1.5">
-            <div className="flex items-end pb-0.5 text-[8px] font-extrabold uppercase tracking-wider text-white">Session</div>
+        <div className="min-w-[680px] px-2.5 py-1.5">
+          <div className="grid grid-cols-[104px_minmax(0,1fr)] gap-2">
+            <div className="flex items-end pb-0.5 text-xs font-black uppercase tracking-wider text-white">Session</div>
             <div className="relative grid grid-cols-12 border-b border-white/20 pb-0.5">
               {ticks.map(hour => (
-                <div key={hour} className="text-left text-[8px] font-bold font-mono tabular-nums text-white">{formatAxisTime(hour, region, now)}</div>
+                <div key={hour} className="text-left text-[11px] font-extrabold font-mono tabular-nums text-white">{formatAxisTime(hour, region, now)}</div>
               ))}
             </div>
             {states.map(({ session, active, clock, remainingSeconds, progress, window }) => {
@@ -160,27 +160,27 @@ export const TradingSessionStrip: React.FC = () => {
                 : [{ left, width }];
               return (
                 <React.Fragment key={session.name}>
-                  <div className="flex min-w-0 items-center gap-1 text-[9px] font-bold text-white">
+                  <div className="flex min-w-0 items-center gap-1 text-xs font-extrabold text-white">
                     <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${active ? 'bg-emerald-300 shadow-[0_0_7px_rgba(110,231,183,.8)]' : 'bg-slate-400'}`} />
-                    <span className="truncate font-extrabold text-white">{session.name}</span>
-                    <span className="ml-auto font-mono text-[8px] font-bold tabular-nums text-white">{clock}</span>
+                    <span className="truncate text-xs font-black text-white">{session.name}</span>
+                    <span className="ml-auto font-mono text-[11px] font-extrabold tabular-nums text-white">{clock}</span>
                   </div>
-                  <div className="relative h-5 border-b border-white/10 bg-[linear-gradient(to_right,rgba(255,255,255,.13)_1px,transparent_1px)]" style={{ backgroundSize: '8.333333% 100%' }}>
+                  <div className="relative h-7 border-b border-white/10 bg-[linear-gradient(to_right,rgba(255,255,255,.13)_1px,transparent_1px)]" style={{ backgroundSize: '8.333333% 100%' }}>
                     {segments.map((segment, index) => (
-                      <div key={index} className={`absolute top-1 h-3.5 overflow-hidden rounded-sm border shadow-sm ${active ? 'border-emerald-200/80 bg-emerald-300/30 shadow-emerald-400/10' : 'border-sky-100/45 bg-sky-200/20'}`} style={{ left: `${segment.left}%`, width: `${segment.width}%` }}>
+                      <div key={index} className={`absolute top-1 h-5 overflow-hidden rounded-sm border shadow-sm ${active ? 'border-emerald-200/80 bg-emerald-300/30 shadow-emerald-400/10' : 'border-sky-100/45 bg-sky-200/20'}`} style={{ left: `${segment.left}%`, width: `${segment.width}%` }}>
                         {active && index === 0 && <div className="h-full rounded-sm bg-emerald-300/60" style={{ width: `${progress}%` }} />}
                       </div>
                     ))}
                     <div className="absolute -top-1 bottom-0 z-10 w-px bg-white/90 shadow-[0_0_5px_rgba(255,255,255,.8)]" style={{ left: `${currentHour / 24 * 100}%` }} />
                   </div>
-                  <div className="col-span-2 -mt-0.5 flex justify-end text-[8px] font-bold text-white">
+                  <div className="col-span-2 -mt-0.5 flex justify-end text-[11px] font-extrabold text-white">
                     {active ? <span className="font-extrabold text-white">OPEN · closes in {countdown(remainingSeconds)}</span> : <span>CLOSED · opens in {countdown(remainingSeconds)}</span>}
                   </div>
                 </React.Fragment>
               );
             })}
           </div>
-          <div className="mt-0.5 flex items-center justify-between text-[8px] font-bold text-white">
+          <div className="mt-1 flex items-center justify-between text-[10px] font-extrabold text-white">
             <span>00:00</span><span>12:00</span><span>24:00</span>
             <span className="font-bold text-white">All times: {regionLabel}</span>
           </div>
