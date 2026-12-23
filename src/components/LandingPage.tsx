@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTrading } from '../context/TradingContext';
 import {
   ArrowRight, Activity, BrainCircuit, ChartNoAxesCombined, ShieldCheck,
   Workflow, Layers3, Gauge, CheckCircle2, LockKeyhole, Zap
@@ -17,7 +18,9 @@ const features = [
   { icon: Gauge, title: 'One clear overview', body: 'Follow market activity, trading sessions, analytics and operational status from one dashboard.' },
 ];
 
-export const LandingPage: React.FC<LandingPageProps> = ({ onLaunch }) => (
+export const LandingPage: React.FC<LandingPageProps> = ({ onLaunch }) => {
+  const { riskSettings } = useTrading();
+  return (
   <div className="min-h-screen bg-[#F7FAFE] text-[#10243D] selection:bg-sky-100">
     <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur-xl">
       <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between px-5 sm:px-8">
@@ -83,7 +86,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunch }) => (
               </div>
               <div className="grid grid-cols-3 gap-3 p-4 sm:p-5">
                 <div className="rounded-xl bg-slate-50 p-3"><div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Environment</div><div className="mt-2 text-sm font-extrabold text-[#0B2F55]">DEMO</div><div className="mt-1 text-[10px] text-slate-500">Practice workspace</div></div>
-                <div className="rounded-xl bg-slate-50 p-3"><div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Risk ceiling</div><div className="mt-2 text-sm font-extrabold text-[#0B2F55]">2.00%</div><div className="mt-1 text-[10px] text-slate-500">Account-level limit</div></div>
+                <div className="rounded-xl bg-slate-50 p-3"><div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Risk ceiling</div><div className="mt-2 text-sm font-extrabold text-[#0B2F55]">{Number(riskSettings.maxCombinedRisk).toFixed(2)}%</div><div className="mt-1 text-[10px] leading-4 text-slate-500">Account-level limit · per-trade setting {Number(riskSettings.maxRiskPerTrade).toFixed(2)}%</div></div>
                 <div className="rounded-xl bg-slate-50 p-3"><div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Real trading</div><div className="mt-2 flex items-center gap-1.5 text-sm font-extrabold text-rose-600"><LockKeyhole className="h-3.5 w-3.5" /> Locked</div><div className="mt-1 text-[10px] text-slate-500">Owner authorization</div></div>
               </div>
               <div className="px-5 pb-5">
@@ -159,4 +162,5 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunch }) => (
       </div>
     </footer>
   </div>
-);
+  );
+};
