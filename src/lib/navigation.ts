@@ -67,6 +67,11 @@ export const NAV_META: Record<ActiveTab, NavMeta> = {
     section: 'Analytics',
     description: 'Ask trading questions, explore market concepts, and get conversational AI analysis with a little humour.',
   },
+  broker_finder: {
+    title: 'Broker Finder',
+    section: 'Research',
+    description: 'Compare brokers by your selected country, regulatory entity, trading costs, platforms, and support.',
+  },
   broker_connections: {
     title: 'Broker Connections',
     section: 'Management',
