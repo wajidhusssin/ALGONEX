@@ -149,6 +149,7 @@ export type ActiveTab =
   | 'live_trading'
   | 'charts'
   | 'broker_connections'
+  | 'broker_finder'
   | 'trading_accounts'
   | 'strategy_builder'
   | 'my_strategies'
