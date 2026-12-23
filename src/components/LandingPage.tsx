@@ -95,14 +95,14 @@ const LiveHotPairs: React.FC = () => {
   const winner = ranked[0] && (ranked[0].change ?? 0) > 0 ? ranked[0] : null;
   const loser = ranked[ranked.length - 1] && (ranked[ranked.length - 1].change ?? 0) < 0 ? ranked[ranked.length - 1] : null;
   return <>
-    <div className="mt-7 grid gap-4 sm:grid-cols-2">
-      <div className="flex items-center justify-between gap-4 rounded-2xl border border-emerald-200 bg-emerald-50/80 p-5">
-        <div><div className="text-[10px] font-extrabold tracking-[0.16em] text-emerald-700">TOP WINNER · 24H</div><div className="mt-2 text-xl font-extrabold text-[#0B2F55]">{winner?.label ?? '—'}</div><div className="mt-1 text-xs text-slate-500">{winner ? 'Strongest positive move in this watchlist' : 'No positive move confirmed from the feed'}</div></div>
-        <div className="text-right text-2xl font-extrabold tabular-nums text-emerald-700">{winner ? `+${winner.change!.toFixed(2)}%` : '—'}</div>
+    <div className="mt-7 grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/80 p-4 sm:p-5">
+        <div className="min-w-0 flex-1"><div className="text-[10px] font-extrabold tracking-[0.12em] text-emerald-700">TOP WINNER · 24H</div><div className="mt-2 break-words text-lg font-extrabold text-[#0B2F55] sm:text-xl">{winner?.label ?? '—'}</div><div className="mt-1 text-xs leading-5 text-slate-500">{winner ? 'Strongest positive move in this watchlist' : 'No positive move confirmed from the feed'}</div></div>
+        <div className="shrink-0 text-right text-xl font-extrabold tabular-nums text-emerald-700 sm:text-2xl">{winner ? `+${winner.change!.toFixed(2)}%` : '—'}</div>
       </div>
-      <div className="flex items-center justify-between gap-4 rounded-2xl border border-rose-200 bg-rose-50/80 p-5">
-        <div><div className="text-[10px] font-extrabold tracking-[0.16em] text-rose-700">TOP LOSER · 24H</div><div className="mt-2 text-xl font-extrabold text-[#0B2F55]">{loser?.label ?? '—'}</div><div className="mt-1 text-xs text-slate-500">{loser ? 'Weakest negative move in this watchlist' : 'No negative move confirmed from the feed'}</div></div>
-        <div className="text-right text-2xl font-extrabold tabular-nums text-rose-700">{loser ? `${loser.change!.toFixed(2)}%` : '—'}</div>
+      <div className="flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50/80 p-4 sm:p-5">
+        <div className="min-w-0 flex-1"><div className="text-[10px] font-extrabold tracking-[0.12em] text-rose-700">TOP LOSER · 24H</div><div className="mt-2 break-words text-lg font-extrabold text-[#0B2F55] sm:text-xl">{loser?.label ?? '—'}</div><div className="mt-1 text-xs leading-5 text-slate-500">{loser ? 'Weakest negative move in this watchlist' : 'No negative move confirmed from the feed'}</div></div>
+        <div className="shrink-0 text-right text-xl font-extrabold tabular-nums text-rose-700 sm:text-2xl">{loser ? `${loser.change!.toFixed(2)}%` : '—'}</div>
       </div>
     </div>
     <div className="inline-flex items-center gap-2 self-start rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-500 shadow-sm md:self-auto">
@@ -118,7 +118,7 @@ const LiveHotPairs: React.FC = () => {
           <div className="flex items-center justify-between"><span className="text-[10px] font-extrabold tracking-[0.16em] text-slate-400">{item.category}</span><span className="rounded-lg bg-sky-50 px-2 py-1 text-[10px] font-bold text-sky-700">{item.symbol === 'XAUUSD' ? 'METAL' : item.symbol === 'BTCUSD' ? 'DIGITAL' : 'FX'}</span></div>
           <div className="mt-4 text-xl font-extrabold tracking-tight text-[#0B2F55]">{item.label}</div>
           <div className="mt-3 text-[10px] font-bold uppercase tracking-wide text-slate-400">Indicative market price</div>
-          <div className="mt-1 text-xl font-extrabold tabular-nums text-[#0B2F55]">{pair ? price(pair.price, item.digits) : '—'}</div>
+          <div className="mt-1 break-all text-lg font-extrabold tabular-nums text-[#0B2F55] sm:text-xl">{pair ? price(pair.price, item.digits) : '—'}</div>
           <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3">
             <span className="text-[10px] text-slate-500">24h change</span>
             <span className={`text-[10px] font-extrabold ${positive ? 'text-emerald-600' : negative ? 'text-rose-600' : 'text-slate-500'}`}>{pair?.change != null ? `${pair.change > 0 ? '+' : ''}${pair.change.toFixed(2)}%` : '—'}</span>
@@ -127,7 +127,7 @@ const LiveHotPairs: React.FC = () => {
         </article>;
       })}
     </div>
-    <div className="mt-5 flex flex-col gap-2 rounded-2xl border border-[#D8E8F5] bg-white/90 p-4 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+    <div className="mt-5 flex min-w-0 flex-col gap-2 rounded-2xl border border-[#D8E8F5] bg-white/90 p-4 text-xs leading-5 text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-5">
       <span>Indicative quotes from Biquote public market-data API (no API key). Prices refresh every 15 seconds; provider timestamps are shown when supplied. Not an execution price or broker quote.</span>
       <span className="shrink-0">Last checked {checkedAt ? new Date(checkedAt).toLocaleTimeString() : '—'} · <a className="font-semibold text-[#147DBB] underline" href="https://biquote.io/docs/" target="_blank" rel="noreferrer">Data source</a></span>
     </div>
@@ -226,7 +226,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunch }) => {
 
       <section id="market-insights" className="border-y border-slate-200 bg-gradient-to-b from-[#F1F7FD] via-white to-[#F7FAFE] py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-5 sm:px-8">
-          <div className="flex flex-col justify-between gap-5 md:flex-row md:items-end">
+          <div className="flex min-w-0 flex-col justify-between gap-5 md:flex-row md:items-end">
             <div className="max-w-2xl">
               <div className="inline-flex items-center gap-2 rounded-full border border-sky-200 bg-white px-3 py-1.5 text-[11px] font-extrabold tracking-[0.16em] text-[#147DBB]">
                 <Activity className="h-3.5 w-3.5" /> MARKET RADAR
@@ -234,6 +234,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunch }) => {
               <h2 className="mt-4 text-3xl font-extrabold tracking-tight text-[#0B2F55] sm:text-4xl">Hot pairs. Clear market focus.</h2>
               <p className="mt-3 max-w-xl text-sm leading-6 text-slate-600 sm:text-base">A quick watchlist of widely followed markets and the themes traders monitor around them.</p>
             </div>
+          </div>
+          <div className="mt-8 min-w-0 w-full">
             <LiveHotPairs />
           </div>
 
