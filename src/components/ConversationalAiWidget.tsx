@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTrading } from '../context/TradingContext';
+import { ProfileAvatar } from './ProfileAvatar';
 import { mt5Client } from '../lib/mt5Client';
 import { askGeminiTradingAssistant, needsLiveMarketContext, preloadGeminiMarketFeeds } from '../lib/geminiTradingChat';
 import { X, Send, MessageCircle, Minimize2, ImagePlus } from 'lucide-react';
@@ -152,7 +153,8 @@ export const ConversationalAiWidget: React.FC = () => {
           ) : <>
           <div ref={feedRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-slate-50 p-3 dark:bg-[#0c1523]">
             {messages.map((message, index) => (
-              <div key={index} className={message.role === 'user' ? 'flex justify-end' : 'flex justify-start'}>
+              <div key={index} className={message.role === 'user' ? 'flex items-end justify-end gap-2' : 'flex justify-start'}>
+                {message.role === 'user' && <ProfileAvatar className="h-7 w-7" />}
                 <div className={message.role === 'user' ? 'max-w-[88%] rounded-2xl rounded-tr-sm bg-[#0B2F55] px-3 py-2.5 text-sm leading-relaxed text-white dark:bg-[#16436D] dark:text-white' : 'max-w-[92%] rounded-2xl rounded-tl-sm border border-slate-200 bg-white px-3 py-2.5 text-sm leading-relaxed text-slate-800 dark:border-[#26364b] dark:bg-[#152238] dark:text-slate-100'}>
                   {message.imageDataUrl && <img src={message.imageDataUrl} alt="Posted market chart" className="mb-2 max-h-48 w-full rounded-lg border border-slate-200 object-contain dark:border-slate-700" />}
                   <p className="whitespace-pre-wrap">{message.text}</p>
