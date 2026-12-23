@@ -194,6 +194,7 @@ export const ChartsView: React.FC = () => {
       if (!selectedAccount || !symbol) {
         setBars([]);
         setDataSource('UNAVAILABLE');
+        setLoading(false);
         return;
       }
       setLoading(true);
