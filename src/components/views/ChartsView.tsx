@@ -91,6 +91,7 @@ export const ChartsView: React.FC = () => {
   const [selectedDrawingId, setSelectedDrawingId] = useState<string | null>(null);
   const [loadedDrawingKey, setLoadedDrawingKey] = useState('');
   const [indicators, setIndicators] = useState<IndicatorConfig[]>(DEFAULT_INDICATORS);
+  const [loadedIndicatorsKey, setLoadedIndicatorsKey] = useState('');
   const [chartType, setChartType] = useState<ChartType>('candlestick');
   const [visibleCount, setVisibleCount] = useState(90);
   const [scrollOffset, setScrollOffset] = useState(0);
@@ -125,17 +126,24 @@ export const ChartsView: React.FC = () => {
       setNotesLoadedKey('');
       return;
     }
-    setDrawings(loadDrawings(layoutKey));
+    let restoredDrawings = loadDrawings(layoutKey);
+    if (restoredDrawings.length === 0 && selectedAccount) {
+      const legacy = TIMEFRAMES.flatMap((item) => loadDrawings(buildDrawingStorageKey(selectedAccount.userId, selectedAccount.accountId, symbol, item.value)));
+      restoredDrawings = legacy.filter((drawing, index, all) => all.findIndex((item) => item.id === drawing.id) === index);
+    }
+    setDrawings(restoredDrawings);
     setLoadedDrawingKey(layoutKey);
     setSelectedDrawingId(null);
     try {
       setAnalysisNotes(localStorage.getItem(notesKey) || '');
       setNotesLoadedKey(notesKey);
       setIndicators(safeReadIndicators(indicatorsKey));
+      setLoadedIndicatorsKey(indicatorsKey);
     } catch {
       setAnalysisNotes('');
       setNotesLoadedKey(notesKey);
       setIndicators(DEFAULT_INDICATORS);
+      setLoadedIndicatorsKey(indicatorsKey);
     }
   }, [layoutKey, notesKey, indicatorsKey]);
 
@@ -150,9 +158,9 @@ export const ChartsView: React.FC = () => {
   }, [notesKey, notesLoadedKey, analysisNotes]);
 
   useEffect(() => {
-    if (!indicatorsKey) return;
+    if (!indicatorsKey || loadedIndicatorsKey !== indicatorsKey) return;
     try { localStorage.setItem(indicatorsKey, JSON.stringify(indicators)); } catch { /* Browser storage may be unavailable. */ }
-  }, [indicatorsKey, indicators]);
+  }, [indicatorsKey, loadedIndicatorsKey, indicators]);
 
   const refreshMarketData = useCallback(async () => {
     if (!selectedAccount || !symbol) {
