@@ -254,7 +254,7 @@ export const TradingSessionStrip: React.FC = () => {
     <section aria-label="Top 50 forex, crypto and metals markets" className="w-1/2 min-w-0 flex-1 rounded-lg border border-slate-200 bg-[#F7FAFE] px-2 py-1 text-slate-800 shadow-sm">
       <div className="mb-1 flex flex-wrap items-center justify-between gap-1">
         <span className="text-xs font-medium uppercase tracking-[0.04em] text-slate-800">Top 50 Markets</span>
-        <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${mt5FeedLive ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-amber-300 bg-amber-50 text-amber-800'}`}>
+        <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${mt5FeedLive || publicFeedLive ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : publicFeedError ? 'border-rose-300 bg-rose-50 text-rose-800' : 'border-amber-300 bg-amber-50 text-amber-800'}`}>
           {mt5FeedLive ? (publicFeedLive ? 'BROKER + PUBLIC FEEDS' : 'BROKER FEED LIVE') : publicFeedLive ? 'PUBLIC FEED LIVE' : publicFeedError ? 'PUBLIC FEED OFFLINE' : 'CONNECTING PUBLIC FEED'}
         </span>
       </div>
