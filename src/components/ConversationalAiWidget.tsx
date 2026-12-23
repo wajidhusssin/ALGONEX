@@ -134,11 +134,11 @@ export const ConversationalAiWidget: React.FC = () => {
     <div className="fixed bottom-4 right-4 z-[70] flex flex-col items-end gap-3">
       {open && (
         <section className="flex h-[min(560px,calc(100dvh-110px))] w-[min(390px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-900/20 dark:border-[#2a3b52] dark:bg-[#101c2d]" aria-label="Conversational AI assistant">
-          <header className="flex items-center gap-3 bg-sky-400 px-4 py-3 text-sky-950">
+          <header className="flex items-center gap-3 bg-[#0B2F55] px-4 py-3 text-white">
             <div className="flex h-10 w-36 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#07172D] px-1"><img src="/algonex-logo-dark.svg" alt="ALGONEX" className="h-auto w-full" /></div>
             <div className="min-w-0 flex-1">
               <div className="text-sm font-bold">ALGONEX AI Assistant</div>
-              <div className="text-[11px] text-sky-100">Gemini AI · no browser download</div>
+              <div className="text-[11px] text-slate-200">Gemini AI · no browser download</div>
             </div>
             <button type="button" onClick={() => setOpen(false)} aria-label="Close assistant" className="rounded-lg p-2 text-white/80 hover:bg-white/10 hover:text-white"><Minimize2 className="h-4 w-4" /></button>
           </header>
@@ -147,13 +147,13 @@ export const ConversationalAiWidget: React.FC = () => {
               <p className="text-sm font-semibold text-slate-800 dark:text-white">Let’s get acquainted</p>
               <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">Your name<input required maxLength={60} value={visitorName} onChange={event => setVisitorName(event.target.value)} placeholder="Your name" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-[#152238] dark:text-white" /></label>
               <p className="text-[10px] text-slate-500">Your name is used for this visit only and is not saved.</p>
-              <button type="submit" className="w-full rounded-lg bg-sky-500 px-3 py-2 text-sm font-semibold text-white hover:bg-sky-600">Start conversation</button>
+              <button type="submit" className="w-full rounded-lg bg-[#0B2F55] px-3 py-2 text-sm font-semibold text-white hover:bg-[#124574]">Start conversation</button>
             </form>
           ) : <>
           <div ref={feedRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-slate-50 p-3 dark:bg-[#0c1523]">
             {messages.map((message, index) => (
               <div key={index} className={message.role === 'user' ? 'flex justify-end' : 'flex justify-start'}>
-                <div className={message.role === 'user' ? 'max-w-[88%] rounded-2xl rounded-tr-sm bg-sky-100 px-3 py-2.5 text-sm leading-relaxed text-sky-950 dark:bg-sky-900/50 dark:text-sky-50' : 'max-w-[92%] rounded-2xl rounded-tl-sm border border-slate-200 bg-white px-3 py-2.5 text-sm leading-relaxed text-slate-800 dark:border-[#26364b] dark:bg-[#152238] dark:text-slate-100'}>
+                <div className={message.role === 'user' ? 'max-w-[88%] rounded-2xl rounded-tr-sm bg-[#0B2F55] px-3 py-2.5 text-sm leading-relaxed text-white dark:bg-[#16436D] dark:text-white' : 'max-w-[92%] rounded-2xl rounded-tl-sm border border-slate-200 bg-white px-3 py-2.5 text-sm leading-relaxed text-slate-800 dark:border-[#26364b] dark:bg-[#152238] dark:text-slate-100'}>
                   {message.imageDataUrl && <img src={message.imageDataUrl} alt="Posted market chart" className="mb-2 max-h-48 w-full rounded-lg border border-slate-200 object-contain dark:border-slate-700" />}
                   <p className="whitespace-pre-wrap">{message.text}</p>
                   {message.sources && message.sources.length > 0 && <div className="mt-2 border-t border-slate-200 pt-2 text-[11px] dark:border-slate-700"><div className="mb-1 font-semibold opacity-70">Research sources</div>{message.sources.map(source => <a key={source.url} href={source.url} target="_blank" rel="noreferrer" className="mb-1 block break-all text-sky-700 underline dark:text-sky-300">{source.title}</a>)}</div>}
@@ -168,13 +168,13 @@ export const ConversationalAiWidget: React.FC = () => {
           <form onSubmit={send} className="flex flex-wrap items-end gap-2 border-t border-slate-200 bg-white p-3 dark:border-[#26364b] dark:bg-[#101c2d]">
             <input ref={imageInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={event => { void handleImageSelection(event.target.files?.[0]); event.currentTarget.value = ''; }} />
             <button type="button" onClick={() => imageInputRef.current?.click()} disabled={busy} title="Upload a chart picture for Gemini analysis" aria-label="Upload chart picture" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-[#30445f] dark:text-slate-200 dark:hover:bg-[#152238]"><ImagePlus className="h-4 w-4" /></button>
-            <textarea value={draft} onChange={event => setDraft(event.target.value)} rows={2} maxLength={4000} placeholder={imageAttachment ? "Ask Gemini to analyze this picture…" : "Ask anything about trading…"} className="min-h-[42px] min-w-0 flex-1 resize-none rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-[#30445f] dark:bg-[#152238] dark:text-white" />
-            <button type="submit" disabled={(!draft.trim() && !imageAttachment) || busy} aria-label="Send message" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-500 text-white transition hover:bg-sky-600 disabled:cursor-not-allowed disabled:opacity-40"><Send className="h-4 w-4" /></button>
+            <textarea value={draft} onChange={event => setDraft(event.target.value)} rows={2} maxLength={4000} placeholder={imageAttachment ? "Ask Gemini to analyze this picture…" : "Ask anything about trading…"} className="min-h-[42px] min-w-0 flex-1 resize-none rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#0B2F55] dark:border-[#30445f] dark:bg-[#152238] dark:text-white" />
+            <button type="submit" disabled={(!draft.trim() && !imageAttachment) || busy} aria-label="Send message" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0B2F55] text-white transition hover:bg-[#124574] disabled:cursor-not-allowed disabled:opacity-40"><Send className="h-4 w-4" /></button>
           </form>
           <div className="px-3 pb-2 text-[10px] text-slate-500 dark:text-slate-400">Educational only · No live prices guaranteed · Cannot execute trades</div></>}
         </section>
       )}
-      <button type="button" onClick={() => setOpen(value => !value)} aria-label={open ? 'Close AI assistant' : 'Open AI assistant'} aria-expanded={open} className="group flex h-14 items-center gap-2 rounded-full bg-sky-500 px-4 text-white shadow-lg shadow-sky-900/20 transition hover:-translate-y-0.5 hover:bg-sky-600 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-300">
+      <button type="button" onClick={() => setOpen(value => !value)} aria-label={open ? 'Close AI assistant' : 'Open AI assistant'} aria-expanded={open} className="group flex h-14 items-center gap-2 rounded-full bg-[#0B2F55] px-4 text-white shadow-lg shadow-slate-900/25 transition hover:-translate-y-0.5 hover:bg-[#124574] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-300">
         {open ? <X className="h-5 w-5" /> : <img src="/algonex-mark.svg" alt="" className="h-9 w-9 rounded-lg object-contain" />}
         <span className="text-sm font-semibold">{open ? 'Close' : 'Ask AI'}</span>
         {!open && <MessageCircle className="h-4 w-4 opacity-90" />}
