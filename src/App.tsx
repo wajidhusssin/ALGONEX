@@ -91,7 +91,7 @@ const MainContent: React.FC = () => {
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <Navbar onOpenMobileMenu={() => setMobileMenuOpen(true)} />
         <LiveNewsMarquee />
-        <TradingSessionStrip />
+        {activeTab === 'dashboard' && <TradingSessionStrip />}
         <main className="app-main-background flex-1 min-w-0 min-h-0 overflow-x-hidden overflow-y-auto bg-white dark:bg-[#0B1220] scroll-smooth overscroll-y-contain">
           <div
             className={
