@@ -1,15 +1,15 @@
-# CABNEXA Universal MT4 Connector (`CABNEXA_MT4_Connector.mq4`)
+# ALGONEX X Universal MT4 Connector (`ALGONEX X_MT4_Connector.mq4`)
 
-This Expert Advisor connects your **MetaTrader 4** terminal to CABNEXA's Universal Broker Gateway (`mt4` adapter) using native **MQL4** APIs (`WebRequest`, `OrderSend`, `OrderModify`, `OrderClose`, `OrderDelete`, `MarketInfo`, `iTime`/`iOpen`/`iHigh`/`iLow`/`iClose`).
+This Expert Advisor connects your **MetaTrader 4** terminal to ALGONEX X's Universal Broker Gateway (`mt4` adapter) using native **MQL4** APIs (`WebRequest`, `OrderSend`, `OrderModify`, `OrderClose`, `OrderDelete`, `MarketInfo`, `iTime`/`iOpen`/`iHigh`/`iLow`/`iClose`).
 
-MQL4 and MQL5 are separate languages/runtimes — do **not** install `CABNEXA_Connector.mq5` in MT4.
+MQL4 and MQL5 are separate languages/runtimes — do **not** install `ALGONEX X_Connector.mq5` in MT4.
 
 ## Setup
-1. Open CABNEXA → **Broker Connections** → select **MetaTrader 4 (MQL4)**.
+1. Open ALGONEX X → **Broker Connections** → select **MetaTrader 4 (MQL4)**.
 2. Click **Generate MT4 Pairing Code** (`CABX-XXXX-XXXX`, 10-minute TTL, single use).
-3. Download `CABNEXA_MT4_Connector.mq4` and copy it to `MQL4/Experts/CABNEXA/`.
+3. Download `ALGONEX X_MT4_Connector.mq4` and copy it to `MQL4/Experts/ALGONEX X/`.
 4. Open **MetaEditor 4** (`F4`) and compile (`F7`).
-5. In MT4: **Tools → Options → Expert Advisors → Allow WebRequest for listed URL**, and add your exact CABNEXA origin URL.
+5. In MT4: **Tools → Options → Expert Advisors → Allow WebRequest for listed URL**, and add your exact ALGONEX X origin URL.
 6. Attach the EA to a chart, set `InpGatewayBaseUrl` and `InpPairingCode`, and enable **AutoTrading**.
 
 ## Known MT4 Capability Limits (Declared Honestly)
