@@ -30,6 +30,7 @@ import { SettingsView } from './components/views/SettingsView';
 import { OwnerConsoleView } from './components/views/OwnerConsoleView';
 import { ConversationalAiWidget } from './components/ConversationalAiWidget';
 import { TradingSessionStrip } from './components/TradingSessionStrip';
+import { LanguageProvider } from './context/LanguageContext';
 
 const MainContent: React.FC = () => {
   const { activeTab, theme } = useTrading();
@@ -109,7 +110,9 @@ const MainContent: React.FC = () => {
 export default function App() {
   return (
     <TradingProvider>
-      <MainContent />
+      <LanguageProvider>
+        <MainContent />
+      </LanguageProvider>
     </TradingProvider>
   );
 }
