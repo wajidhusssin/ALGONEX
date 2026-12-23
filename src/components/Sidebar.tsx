@@ -109,7 +109,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
     <div className={cn("flex flex-col h-full bg-[#102A4C] transition-all duration-200", sidebarCollapsed && "sidebar-compact")}>
       <div className={cn("h-[76px] px-3 border-b border-white/15 flex items-center justify-between shrink-0 bg-[#0B2342]", sidebarCollapsed && "justify-center px-2")}>
         <button type="button" onClick={() => handleSelect(userRole === 'owner' ? 'owner_dashboard' : 'dashboard')} className={cn("flex items-center gap-3 text-left cursor-pointer focus-visible:outline-none min-w-0", sidebarCollapsed && "hidden")}>
-          <span className="rounded-lg bg-white px-1.5 py-1 shadow-sm ring-1 ring-slate-200/70 dark:ring-slate-700/50">
+          <span className="rounded-lg bg-white px-1.5 py-1 shadow-sm ring-1 ring-slate-200/70 dark:bg-[#07172D] dark:ring-slate-700/50">
             <img src="/algonex-logo.svg" alt="ALGONEX Algorithmic Trading" className="w-[190px] max-w-full h-auto shrink-0 dark:hidden" />
             <img src="/algonex-logo-dark.svg" alt="ALGONEX Algorithmic Trading" className="hidden dark:block w-[190px] max-w-full h-auto shrink-0" />
           </span>
