@@ -351,6 +351,40 @@ app.get('/api/market-intelligence/news', async (_req, res) => {
         const deduplicatedItems = selectedItems.filter((item, index, all) =>
           all.findIndex(other => other.link === item.link || other.title === item.title) === index
         ).slice(0, 35);
+
+        // Many RSS providers omit media:thumbnail/enclosure fields. Recover the
+        // article's own Open Graph image from trusted publisher pages when possible.
+        const publisherHosts = new Set([
+          'cnbc.com', 'www.cnbc.com', 'finance.yahoo.com', 'www.federalreserve.gov',
+          'www.ecb.europa.eu', 'news.google.com'
+        ]);
+        const readArticleImage = async (articleUrl: string): Promise<string> => {
+          try {
+            const article = new URL(articleUrl);
+            if (article.protocol !== 'https:' || !publisherHosts.has(article.hostname)) return '';
+            const response = await fetch(article.toString(), {
+              headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ALGONEX/1.0)', Accept: 'text/html' },
+              redirect: 'manual',
+              signal: AbortSignal.timeout(3500)
+            });
+            if (!response.ok || !/text\/html/i.test(response.headers.get('content-type') || '')) return '';
+            const html = (await response.text()).slice(0, 600_000);
+            const metaTags = html.match(/<meta\\b[^>]*>/gi) || [];
+            for (const tag of metaTags) {
+              const property = tag.match(/(?:property|name)=["'](?:og:image|og:image:url|twitter:image)["']/i);
+              if (!property) continue;
+              const content = tag.match(/content=["']([^"']+)["']/i)?.[1];
+              if (!content) continue;
+              const image = new URL(decodeXml(content), article).toString();
+              if (image.startsWith('https://')) return image;
+            }
+          } catch { /* Publisher pages may block automated metadata requests. */ }
+          return '';
+        };
+        await Promise.all(deduplicatedItems.slice(0, 10).map(async (item) => {
+          if (!item.imageUrl) item.imageUrl = await readArticleImage(item.link);
+        }));
+
         const payload: NewsPayload = {
           items: deduplicatedItems,
           sources: feedStatus.filter(feed => feed.status === 'online').map(feed => feed.name),
