@@ -27,7 +27,6 @@ export const AiAssistantView: React.FC = () => {
   const { tradeHistory, marketPrices, mt5Snapshot, environment, realUnlocked } = useTrading();
   const [prompt, setPrompt] = useState('');
   const [visitorName, setVisitorName] = useState('');
-  const [language, setLanguage] = useState<'English' | 'Urdu' | 'Hindi' | 'Arabic'>('English');
   const [profileReady, setProfileReady] = useState(false);
   const [loading, setLoading] = useState(false);
   const [aiStatus, setAiStatus] = useState('');
@@ -108,7 +107,6 @@ export const AiAssistantView: React.FC = () => {
         setAiStatus,
         visitorName,
         undefined,
-        language,
         (chunk) => setMessages((prev) => prev.map((message) => message.id === assistantId ? { ...message, text: message.text + chunk } : message))
       );
       setMessages((prev) => prev.map((message) => message.id === assistantId ? { ...message, text: answer } : message));
@@ -139,7 +137,7 @@ export const AiAssistantView: React.FC = () => {
     if (!SpeechRecognition) { setError('Voice input is not supported here. Try the latest Chrome or Edge.'); return; }
     if (listening) { recognitionRef.current?.stop(); setListening(false); return; }
     const recognition = new SpeechRecognition();
-    recognition.lang = language === 'Urdu' ? 'ur-PK' : language === 'Hindi' ? 'hi-IN' : language === 'Arabic' ? 'ar-AE' : 'en-US';
+    recognition.lang = 'en-US';
     recognition.interimResults = true;
     recognition.continuous = false;
     recognition.onresult = (event: any) => setPrompt(Array.from(event.results).map((item: any) => item[0].transcript).join(''));
@@ -155,7 +153,7 @@ export const AiAssistantView: React.FC = () => {
     if (!('speechSynthesis' in window)) { setError('Voice playback is not supported in this browser.'); return; }
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = language === 'Urdu' ? 'ur-PK' : language === 'Hindi' ? 'hi-IN' : language === 'Arabic' ? 'ar-AE' : 'en-US';
+    utterance.lang = 'en-US';
     window.speechSynthesis.speak(utterance);
   };
 
@@ -195,17 +193,12 @@ export const AiAssistantView: React.FC = () => {
           <div className="mb-2 text-base font-bold text-slate-900 dark:text-white">Meet your Market Assistant 🤖</div>
           <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">Please enter your name so Gemini can greet you personally. Your name is used for this visit only.</p>
           <form onSubmit={(event) => { event.preventDefault(); if (visitorName.trim()) { setProfileReady(true); setMessages([{ id: 'intro', role: 'assistant', text: `Hello ${visitorName.trim()}! 🤖 I’m your ALGONEX Market Assistant. Ask me anything about trading and the markets.` }]); } }} className="space-y-3">
-            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">Assistant language<select value={language} onChange={event => setLanguage(event.target.value as typeof language)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-[#111a29] dark:text-white"><option>English</option><option>Urdu</option><option>Hindi</option><option>Arabic</option></select></label>
             <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">Your name<input required maxLength={60} value={visitorName} onChange={event => setVisitorName(event.target.value)} placeholder="Enter your name" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-[#111a29] dark:text-white" /></label>
             <p className="text-[11px] text-slate-500">No account is created. Your name is not saved.</p>
             <button type="submit" className={btnPrimary}>Start conversation</button>
           </form>
         </Card>
       ) : <Card padding="none" className="overflow-hidden flex flex-col">
-        <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-2 dark:border-[#26364b] dark:bg-[#111a29]">
-          <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Response language</span>
-          <select aria-label="Assistant response language" value={language} onChange={event => setLanguage(event.target.value as typeof language)} disabled={loading} className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-[#152238] dark:text-white"><option>English</option><option>Urdu</option><option>Hindi</option><option>Arabic</option></select>
-        </div>
         <div ref={feedRef} className="max-h-[min(58vh,620px)] min-h-[320px] overflow-y-auto bg-slate-50/70 dark:bg-[#0c1523]">
           {messages.map((m) => (
             <div key={m.id} className={m.role === 'user' ? 'flex justify-end px-3 py-3 sm:px-5' : 'flex justify-start px-3 py-3 sm:px-5'}>
