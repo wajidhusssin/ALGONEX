@@ -105,6 +105,38 @@ const LiveHotPairs: React.FC = () => {
         <div className="shrink-0 text-right text-xl font-extrabold tabular-nums text-rose-700 sm:text-2xl">{loser ? `${loser.change!.toFixed(2)}%` : '—'}</div>
       </div>
     </div>
+    <div className="mt-5 grid min-w-0 gap-4 lg:grid-cols-2">
+      <section className="min-w-0 overflow-hidden rounded-2xl border border-emerald-200 bg-white shadow-sm">
+        <div className="flex items-center justify-between border-b border-emerald-100 bg-emerald-50/70 px-4 py-3">
+          <div><div className="text-xs font-extrabold tracking-[0.14em] text-emerald-800">ALL WINNERS</div><div className="mt-1 text-[11px] text-emerald-700">Ranked strongest gain to smallest · 24H</div></div>
+          <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-800">{pairs.filter(pair => pair.change != null && pair.change > 0).length} pairs</span>
+        </div>
+        <div className="divide-y divide-slate-100">
+          {pairs.filter(pair => pair.change != null && pair.change > 0).slice().sort((a, b) => (b.change ?? 0) - (a.change ?? 0)).map((pair, index) => (
+            <div key={pair.symbol} className="flex min-w-0 items-center justify-between gap-3 px-4 py-3">
+              <div className="flex min-w-0 items-center gap-3"><span className="w-5 shrink-0 text-xs font-bold text-slate-400">{index + 1}</span><div className="min-w-0"><div className="truncate text-sm font-bold text-[#0B2F55]">{pair.label}</div><div className="text-[10px] text-slate-400">{pair.symbol}</div></div></div>
+              <div className="shrink-0 text-right"><div className="text-sm font-extrabold tabular-nums text-emerald-700">+{pair.change!.toFixed(2)}%</div><div className="text-[10px] text-slate-400">24h move</div></div>
+            </div>
+          ))}
+          {pairs.every(pair => pair.change == null || pair.change <= 0) && <div className="px-4 py-5 text-sm text-slate-500">No positive 24-hour moves are currently confirmed by the feed.</div>}
+        </div>
+      </section>
+      <section className="min-w-0 overflow-hidden rounded-2xl border border-rose-200 bg-white shadow-sm">
+        <div className="flex items-center justify-between border-b border-rose-100 bg-rose-50/70 px-4 py-3">
+          <div><div className="text-xs font-extrabold tracking-[0.14em] text-rose-800">ALL LOSERS</div><div className="mt-1 text-[11px] text-rose-700">Ranked biggest decline to smallest · 24H</div></div>
+          <span className="rounded-full bg-rose-100 px-2.5 py-1 text-[11px] font-bold text-rose-800">{pairs.filter(pair => pair.change != null && pair.change < 0).length} pairs</span>
+        </div>
+        <div className="divide-y divide-slate-100">
+          {pairs.filter(pair => pair.change != null && pair.change < 0).slice().sort((a, b) => (a.change ?? 0) - (b.change ?? 0)).map((pair, index) => (
+            <div key={pair.symbol} className="flex min-w-0 items-center justify-between gap-3 px-4 py-3">
+              <div className="flex min-w-0 items-center gap-3"><span className="w-5 shrink-0 text-xs font-bold text-slate-400">{index + 1}</span><div className="min-w-0"><div className="truncate text-sm font-bold text-[#0B2F55]">{pair.label}</div><div className="text-[10px] text-slate-400">{pair.symbol}</div></div></div>
+              <div className="shrink-0 text-right"><div className="text-sm font-extrabold tabular-nums text-rose-700">{pair.change!.toFixed(2)}%</div><div className="text-[10px] text-slate-400">24h move</div></div>
+            </div>
+          ))}
+          {pairs.every(pair => pair.change == null || pair.change >= 0) && <div className="px-4 py-5 text-sm text-slate-500">No negative 24-hour moves are currently confirmed by the feed.</div>}
+        </div>
+      </section>
+    </div>
     <div className="inline-flex items-center gap-2 self-start rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-500 shadow-sm md:self-auto">
       <span className={`h-2 w-2 rounded-full ${status === 'live' ? 'bg-emerald-500 animate-pulse' : status === 'loading' ? 'bg-amber-400 animate-pulse' : 'bg-rose-500'}`} />
       {status === 'live' ? 'LIVE · PUBLIC MARKET DATA' : status === 'loading' ? 'Loading public market prices…' : 'PUBLIC PRICE FEED UNAVAILABLE'}
