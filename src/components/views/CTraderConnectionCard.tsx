@@ -1,0 +1,170 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { CheckCircle2, ExternalLink, Link2, Loader2, RefreshCw, ShieldCheck, Unplug } from 'lucide-react';
+import { mt5Client } from '../../lib/mt5Client';
+
+type CTraderAccount = {
+  accountId: string;
+  login: string | null;
+  brokerName: string | null;
+  environment: 'DEMO';
+};
+
+type CTraderStatus = {
+  connected: boolean;
+  environment: 'DEMO_FIRST';
+  tokenExpiresAt: string | null;
+  tradingEnabled: false;
+};
+
+type Props = { role: 'TRADER' | 'OWNER' };
+
+export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
+  const [status, setStatus] = useState<CTraderStatus | null>(null);
+  const [accounts, setAccounts] = useState<CTraderAccount[]>([]);
+  const [busy, setBusy] = useState<'connect' | 'status' | 'discover' | 'disconnect' | null>(null);
+  const [message, setMessage] = useState<{ tone: 'success' | 'error' | 'info'; text: string } | null>(null);
+
+  const request = useCallback(async (path: string, method = 'GET') => {
+    const token = await mt5Client.ensureSession(role);
+    const response = await fetch(path, {
+      method,
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      cache: 'no-store'
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || `Request failed (HTTP ${response.status})`);
+    return data;
+  }, [role]);
+
+  const refreshStatus = useCallback(async () => {
+    setBusy('status');
+    try {
+      const result = await request('/api/ctrader/oauth/status');
+      setStatus(result);
+      setMessage({ tone: 'info', text: result.connected ? 'cTrader authorization is saved securely.' : 'No cTrader account is connected yet.' });
+    } catch (error) {
+      setMessage({ tone: 'error', text: error instanceof Error ? error.message : 'Could not check cTrader status.' });
+    } finally {
+      setBusy(null);
+    }
+  }, [request]);
+
+  useEffect(() => { void refreshStatus(); }, [refreshStatus]);
+
+  const connect = async () => {
+    const popup = window.open('about:blank', '_blank');
+    setBusy('connect');
+    setMessage(null);
+    try {
+      const result = await request('/api/ctrader/oauth/start', 'POST');
+      if (!result.authorizationUrl) throw new Error('The server did not return a cTrader authorization URL.');
+      if (popup) popup.location.href = result.authorizationUrl;
+      else window.location.assign(result.authorizationUrl);
+      setMessage({ tone: 'info', text: 'Complete authorization on the cTrader page, then return here and select Refresh status.' });
+    } catch (error) {
+      popup?.close();
+      setMessage({ tone: 'error', text: error instanceof Error ? error.message : 'Could not start cTrader authorization.' });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const discover = async () => {
+    setBusy('discover');
+    setMessage(null);
+    try {
+      const result = await request('/api/ctrader/oauth/accounts/discover', 'POST');
+      const demoAccounts = Array.isArray(result.accounts) ? result.accounts as CTraderAccount[] : [];
+      setAccounts(demoAccounts);
+      setMessage({
+        tone: 'success',
+        text: demoAccounts.length ? `Found ${demoAccounts.length} DEMO account(s). No trading actions were performed.` : 'Discovery completed; no DEMO accounts were returned.'
+      });
+    } catch (error) {
+      setMessage({ tone: 'error', text: error instanceof Error ? error.message : 'DEMO account discovery failed.' });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const disconnect = async () => {
+    if (!window.confirm('Disconnect the saved cTrader authorization from this ALGONEX workspace?')) return;
+    setBusy('disconnect');
+    try {
+      await request('/api/ctrader/oauth/connection', 'DELETE');
+      setStatus({ connected: false, environment: 'DEMO_FIRST', tokenExpiresAt: null, tradingEnabled: false });
+      setAccounts([]);
+      setMessage({ tone: 'success', text: 'cTrader authorization disconnected.' });
+    } catch (error) {
+      setMessage({ tone: 'error', text: error instanceof Error ? error.message : 'Could not disconnect cTrader.' });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const working = busy !== null;
+
+  return (
+    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-[#26364B] dark:bg-[#111C2D] sm:p-6 space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300">
+            <Link2 className="h-5 w-5" />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">cTrader Open API</h2>
+              <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${status?.connected ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300' : 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300'}`}>
+                {status?.connected ? 'AUTHORIZED' : 'NOT CONNECTED'}
+              </span>
+            </div>
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Secure OAuth connection · DEMO account discovery · Read-only stage</p>
+          </div>
+        </div>
+        <button type="button" onClick={() => void refreshStatus()} disabled={working} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-[#33465F] dark:text-slate-200 dark:hover:bg-[#1A2A40]">
+          {busy === 'status' ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Refresh status
+        </button>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="rounded-xl bg-slate-50 p-3 dark:bg-[#0C1727]"><div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Environment</div><div className="mt-1 text-sm font-bold text-slate-900 dark:text-white">DEMO only</div></div>
+        <div className="rounded-xl bg-slate-50 p-3 dark:bg-[#0C1727]"><div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Trading</div><div className="mt-1 text-sm font-bold text-slate-900 dark:text-white">Disabled</div></div>
+        <div className="rounded-xl bg-slate-50 p-3 dark:bg-[#0C1727]"><div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Token storage</div><div className="mt-1 text-sm font-bold text-slate-900 dark:text-white">Encrypted in Neon</div></div>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        {!status?.connected ? (
+          <button type="button" onClick={() => void connect()} disabled={working} className="inline-flex items-center gap-2 rounded-lg bg-sky-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-sky-800 disabled:opacity-50">
+            {busy === 'connect' ? <Loader2 className="h-4 w-4 animate-spin" /> : <ExternalLink className="h-4 w-4" />} Connect cTrader
+          </button>
+        ) : (
+          <>
+            <button type="button" onClick={() => void discover()} disabled={working} className="inline-flex items-center gap-2 rounded-lg bg-sky-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-sky-800 disabled:opacity-50">
+              {busy === 'discover' ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />} Discover DEMO accounts
+            </button>
+            <button type="button" onClick={() => void disconnect()} disabled={working} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-[#33465F] dark:text-slate-200 dark:hover:bg-[#1A2A40]">
+              <Unplug className="h-4 w-4" /> Disconnect
+            </button>
+          </>
+        )}
+      </div>
+
+      {message && <div role="status" className={`rounded-lg border px-3 py-2.5 text-sm ${message.tone === 'error' ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-900/50 dark:bg-red-500/10 dark:text-red-300' : message.tone === 'success' ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-500/10 dark:text-emerald-300' : 'border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-900/50 dark:bg-sky-500/10 dark:text-sky-200'}`}>{message.text}</div>}
+
+      {status?.connected && (
+        <div className="space-y-2">
+          <div className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100"><CheckCircle2 className="h-4 w-4 text-emerald-600" /> Authorized cTrader connection</div>
+          {status.tokenExpiresAt && <p className="text-xs text-slate-500 dark:text-slate-400">Current access token expires: {new Date(status.tokenExpiresAt).toLocaleString()}</p>}
+          {accounts.length > 0 && <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-[#26364B]">
+            {accounts.map((account) => <div key={account.accountId} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-3 last:border-0 dark:border-[#26364B]">
+              <div><div className="text-sm font-semibold text-slate-900 dark:text-white">{account.brokerName || 'cTrader DEMO account'}</div><div className="text-xs text-slate-500 dark:text-slate-400">Login {account.login || '—'} · ID {account.accountId}</div></div>
+              <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">DEMO</span>
+            </div>)}
+          </div>}
+        </div>
+      )}
+
+      <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">Your cTrader application is awaiting Spotware approval. Authorization may be unavailable until its status becomes Active. ALGONEX never asks for your broker password. REAL accounts are excluded; no orders can be placed from this connection.</p>
+    </section>
+  );
+};
