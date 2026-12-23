@@ -100,12 +100,20 @@ const readNewsFeed = (xml: string, source: string) => {
     const link = atom ? (rel === 'alternate' ? href : '') : (textLink || href);
     const published = readTag(block, 'pubDate') || readTag(block, 'published') || readTag(block, 'updated') || readTag(block, 'dc:date') || readTag(block, 'date');
     const summary = readTag(block, 'description') || readTag(block, 'summary') || readTag(block, 'content');
+    const mediaUrl = block.match(/<(?:media:)?(?:thumbnail|content)\\b[^>]*url=["']([^"']+)["']/i)?.[1]
+      || block.match(/<enclosure\\b[^>]*url=["']([^"']+)["']/i)?.[1]
+      || block.match(/<(?:itunes:)?image\\b[^>]*(?:href|url)=["']([^"']+)["']/i)?.[1]
+      || summary.match(/<img\\b[^>]*src=["']([^"']+)["']/i)?.[1]
+      || '';
+    const decodedImageUrl = decodeXml(mediaUrl);
+    const imageUrl = /^https:\\/\\//i.test(decodedImageUrl) ? decodedImageUrl : '';
     return {
       title: decodeXml(readTag(block, 'title')),
       link: decodeXml(link),
       source,
       publishedAt: decodeXml(published),
-      summary: decodeXml(summary).slice(0, 360)
+      summary: decodeXml(summary).slice(0, 360),
+      imageUrl
     };
   }).filter((item) => item.title && /^https?:\/\//i.test(item.link));
 };
@@ -231,7 +239,7 @@ app.get('/api/market-intelligence/calendar', async (_req, res) => {
 });
 
 // Multi-provider public market news with short-lived cache and stale-on-error fallback.
-type NewsItem = { title: string; link: string; source: string; publishedAt: string; summary: string };
+type NewsItem = { title: string; link: string; source: string; publishedAt: string; summary: string; imageUrl?: string };
 type NewsPayload = { items: NewsItem[]; sources: string[]; feedStatus: { name: string; status: string; message?: string }[]; updatedAt: string; stale?: boolean; warning?: string };
 
 // A forex trading day rolls over at 5:00 PM New York time.
