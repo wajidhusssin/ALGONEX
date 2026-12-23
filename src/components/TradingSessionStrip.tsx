@@ -10,6 +10,22 @@ const SESSIONS: Session[] = [
   { name: 'New York', zone: 'America/New_York', open: 8, close: 17 },
 ];
 
+const REGION_LABELS: Record<string, string> = {
+  'Asia/Dubai': 'Dubai · GST',
+  'Europe/London': 'London · UK',
+  'America/New_York': 'New York · ET',
+  'America/Los_Angeles': 'Los Angeles · PT',
+  'Asia/Tokyo': 'Tokyo · JST',
+  'Asia/Singapore': 'Singapore · SGT',
+  'Asia/Hong_Kong': 'Hong Kong · HKT',
+  'Australia/Sydney': 'Sydney · AEDT',
+  'Asia/Karachi': 'Karachi · PKT',
+  'Asia/Kolkata': 'Mumbai · IST',
+  'Europe/Berlin': 'Frankfurt · CET',
+  'America/Toronto': 'Toronto · ET',
+  UTC: 'UTC',
+};
+
 const partsInZone = (date: Date, zone: string) => Object.fromEntries(
   new Intl.DateTimeFormat('en-GB', {
     timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit',
@@ -54,54 +70,70 @@ const countdown = (seconds: number) => {
   return days ? `${days}d ${String(hours).padStart(2, '0')}h` : `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 };
 
-const toLocalPosition = (utcMs: number) => {
-  const d = new Date(utcMs);
-  return d.getHours() + d.getMinutes() / 60;
+const positionInZone = (utcMs: number, zone: string) => {
+  const p = partsInZone(new Date(utcMs), zone);
+  return Number(p.hour) + Number(p.minute) / 60 + Number(p.second) / 3600;
 };
 
-const sessionWindow = (session: Session, now: Date) => {
+const sessionWindow = (session: Session, now: Date, displayZone: string) => {
   const p = partsInZone(now, session.zone);
   const y = Number(p.year), m = Number(p.month), d = Number(p.day);
   const startUtc = zonedTimeToUtc(y, m, d, session.open, session.zone);
   const endUtc = zonedTimeToUtc(y, m, d, session.close, session.zone);
-  const start = toLocalPosition(startUtc);
-  const end = toLocalPosition(endUtc);
-  const wraps = end <= start;
-  return { start, end, wraps };
+  const start = positionInZone(startUtc, displayZone);
+  const end = positionInZone(endUtc, displayZone);
+  return { start, end, wraps: end <= start };
 };
 
-const formatAxisTime = (hour: number) => {
-  const h = hour % 24;
-  return `${h % 12 || 12}${h < 12 ? 'am' : 'pm'}`;
+const formatAxisTime = (hour: number, zone: string, now: Date) => {
+  const p = partsInZone(now, zone);
+  const date = new Date(Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), hour));
+  return new Intl.DateTimeFormat('en', { timeZone: 'UTC', hour: 'numeric', hour12: true }).format(date).toLowerCase();
 };
 
 export const TradingSessionStrip: React.FC = () => {
   const [now, setNow] = useState(() => new Date());
+  const [region, setRegion] = useState(() => window.localStorage.getItem('algonex-session-region') || 'Asia/Dubai');
+
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
-    return () => window.clearInterval(timer);
+    const syncRegion = (event?: Event) => {
+      const selected = (event as CustomEvent<string> | undefined)?.detail || window.localStorage.getItem('algonex-session-region') || 'Asia/Dubai';
+      setRegion(selected);
+    };
+    window.addEventListener('algonex-region-change', syncRegion);
+    window.addEventListener('storage', syncRegion);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('algonex-region-change', syncRegion);
+      window.removeEventListener('storage', syncRegion);
+    };
   }, []);
 
-  const states = useMemo(() => SESSIONS.map(session => ({ session, ...getSessionState(session, now), window: sessionWindow(session, now) })), [now]);
+  const states = useMemo(() => SESSIONS.map(session => ({
+    session,
+    ...getSessionState(session, now),
+    window: sessionWindow(session, now, region),
+  })), [now, region]);
   const activeNames = states.filter(item => item.active).map(item => item.session.name);
   const marketOpen = activeNames.length > 0;
   const nextSession = marketOpen ? null : [...states].sort((a, b) => a.remainingSeconds - b.remainingSeconds)[0];
   const overlapActive = activeNames.length > 1;
-  const localTime = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hour12: true }).format(now);
-  const currentHour = now.getHours() + now.getMinutes() / 60;
-  const axisStart = 0;
-  const ticks = Array.from({ length: 13 }, (_, i) => i * 2);
+  const localTime = new Intl.DateTimeFormat('en-GB', { timeZone: region, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now);
+  const currentHour = positionInZone(now.getTime(), region);
+  const ticks = Array.from({ length: 12 }, (_, i) => i * 2);
+  const regionLabel = REGION_LABELS[region] || region;
 
   return (
-    <section aria-label="Current forex trading sessions" className="shrink-0 border-b border-[#244563] bg-[#0B2F55] px-3 py-2.5 text-white sm:px-5">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Globe2 className="h-4 w-4 text-sky-200" />
-          <span className="text-[10px] font-bold uppercase tracking-[0.12em] sm:text-[11px]">Trading Sessions</span>
-          <span className="rounded bg-white/10 px-2 py-0.5 text-[9px] text-sky-100">Your local time · {localTime}</span>
+    <section aria-label="Current forex trading sessions" className="shrink-0 border-b border-[#244563] bg-[#0B2F55] px-3 py-1.5 text-white sm:px-4">
+      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1.5">
+        <div className="flex items-center gap-1.5">
+          <Globe2 className="h-3.5 w-3.5 text-sky-200" />
+          <span className="text-[10px] font-bold uppercase tracking-[0.12em]">Trading Sessions</span>
+          <span className="rounded bg-white/10 px-1.5 py-0.5 text-[9px] text-sky-100">{regionLabel} · {localTime}</span>
         </div>
-        <div className={`flex items-center gap-2 rounded-md border px-2.5 py-1.5 ${marketOpen ? 'border-emerald-300/40 bg-emerald-400/10' : 'border-amber-300/40 bg-amber-400/10'}`} aria-live="polite">
-          <Clock3 className={`h-3.5 w-3.5 ${marketOpen ? 'text-emerald-200' : 'text-amber-200'}`} />
+        <div className={`flex items-center gap-1.5 rounded-md border px-2 py-1 ${marketOpen ? 'border-emerald-300/40 bg-emerald-400/10' : 'border-amber-300/40 bg-amber-400/10'}`} aria-live="polite">
+          <Clock3 className={`h-3 w-3 ${marketOpen ? 'text-emerald-200' : 'text-amber-200'}`} />
           <span className={`text-[9px] font-extrabold uppercase tracking-wide ${marketOpen ? 'text-emerald-100' : 'text-amber-100'}`}>
             {marketOpen ? (overlapActive ? 'Session overlap active' : 'Forex market open') : 'Forex market closed'}
           </span>
@@ -111,13 +143,13 @@ export const TradingSessionStrip: React.FC = () => {
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-lg border border-white/10 bg-[#082542]/70">
-        <div className="min-w-[760px] px-3 py-2">
-          <div className="grid grid-cols-[92px_minmax(0,1fr)] gap-2">
-            <div className="flex items-end pb-1 text-[9px] font-semibold uppercase tracking-wider text-sky-100/70">Session</div>
-            <div className="relative grid grid-cols-12 border-b border-white/20 pb-1">
-              {ticks.slice(0, 12).map(hour => (
-                <div key={hour} className="text-left text-[9px] font-mono tabular-nums text-sky-100/80">{formatAxisTime(hour)}</div>
+      <div className="overflow-x-auto rounded-md border border-white/10 bg-[#082542]/70">
+        <div className="min-w-[720px] px-2.5 py-1.5">
+          <div className="grid grid-cols-[88px_minmax(0,1fr)] gap-2">
+            <div className="flex items-end pb-0.5 text-[8px] font-semibold uppercase tracking-wider text-sky-100/70">Session</div>
+            <div className="relative grid grid-cols-12 border-b border-white/20 pb-0.5">
+              {ticks.map(hour => (
+                <div key={hour} className="text-left text-[8px] font-mono tabular-nums text-sky-100/80">{formatAxisTime(hour, region, now)}</div>
               ))}
             </div>
             {states.map(({ session, active, clock, remainingSeconds, progress, window }) => {
@@ -128,29 +160,29 @@ export const TradingSessionStrip: React.FC = () => {
                 : [{ left, width }];
               return (
                 <React.Fragment key={session.name}>
-                  <div className="flex min-w-0 items-center gap-1.5 text-[10px]">
+                  <div className="flex min-w-0 items-center gap-1 text-[9px]">
                     <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${active ? 'bg-emerald-300 shadow-[0_0_7px_rgba(110,231,183,.8)]' : 'bg-slate-400'}`} />
                     <span className="truncate font-semibold">{session.name}</span>
-                    <span className="ml-auto font-mono text-[9px] tabular-nums text-slate-300">{clock}</span>
+                    <span className="ml-auto font-mono text-[8px] tabular-nums text-slate-300">{clock}</span>
                   </div>
-                  <div className="relative h-8 border-b border-white/[0.08] bg-[linear-gradient(to_right,rgba(255,255,255,.10)_1px,transparent_1px)]" style={{ backgroundSize: '8.333333% 100%' }}>
+                  <div className="relative h-6 border-b border-white/[0.08] bg-[linear-gradient(to_right,rgba(255,255,255,.10)_1px,transparent_1px)]" style={{ backgroundSize: '8.333333% 100%' }}>
                     {segments.map((segment, index) => (
-                      <div key={index} className={`absolute top-1.5 h-5 overflow-hidden rounded-sm border ${active ? 'border-emerald-200/70 bg-emerald-400/25' : 'border-sky-200/35 bg-sky-300/15'}`} style={{ left: `${segment.left}%`, width: `${segment.width}%` }}>
+                      <div key={index} className={`absolute top-1 h-4 overflow-hidden rounded-sm border ${active ? 'border-emerald-200/70 bg-emerald-400/25' : 'border-sky-200/35 bg-sky-300/15'}`} style={{ left: `${segment.left}%`, width: `${segment.width}%` }}>
                         {active && index === 0 && <div className="h-full rounded-sm bg-emerald-300/60" style={{ width: `${progress}%` }} />}
                       </div>
                     ))}
-                    {currentHour >= 0 && <div className="absolute -top-1 bottom-0 z-10 w-px bg-white/90 shadow-[0_0_5px_rgba(255,255,255,.8)]" style={{ left: `${currentHour / 24 * 100}%` }} />}
+                    <div className="absolute -top-1 bottom-0 z-10 w-px bg-white/90 shadow-[0_0_5px_rgba(255,255,255,.8)]" style={{ left: `${currentHour / 24 * 100}%` }} />
                   </div>
-                  <div className="col-span-2 -mt-1 flex justify-end text-[9px] text-slate-300">
+                  <div className="col-span-2 -mt-0.5 flex justify-end text-[8px] text-slate-300">
                     {active ? <span className="text-emerald-200">OPEN · closes in {countdown(remainingSeconds)}</span> : <span>CLOSED · opens in {countdown(remainingSeconds)}</span>}
                   </div>
                 </React.Fragment>
               );
             })}
           </div>
-          <div className="mt-1 flex items-center justify-between text-[9px] text-slate-300">
+          <div className="mt-0.5 flex items-center justify-between text-[8px] text-slate-300">
             <span>00:00</span><span>12:00</span><span>24:00</span>
-            <span className="text-sky-100/70">Timeline follows your device time zone</span>
+            <span className="text-sky-100/70">All times: {regionLabel}</span>
           </div>
         </div>
       </div>
