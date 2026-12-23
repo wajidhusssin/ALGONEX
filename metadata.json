@@ -1,5 +1,5 @@
 {
-  "name": "CABNEXA - Algorithmic Trading Platform",
+  "name": "ALGONEX X - Algorithmic Trading Platform",
   "description": "AI-Powered Algorithmic Trading & Automation Platform with MT5 integration simulation, strategy builder, backtesting, risk management, and owner console.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
