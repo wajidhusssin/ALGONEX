@@ -57,8 +57,8 @@ export const LiveNewsMarquee: React.FC = () => {
     ...item,
     level: HOT_TERMS.test(item.title + ' ' + (item.summary || '')) ? 'HOT' : 'MEDIUM'
   }));
-  // Duplicate even a single headline so the ticker can animate continuously.
-  const ticker = entries.length ? [...entries, ...entries] : [];
+  // Show each verified headline once; avoid visually repeating the feed. 
+  const ticker = entries;
 
   return (
     <section className="news-terminal relative isolate overflow-hidden rounded-xl border border-[#26374d] shadow-[0_10px_30px_rgba(15,23,42,0.14)]" aria-label="Live market news">
