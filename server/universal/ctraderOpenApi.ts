@@ -66,6 +66,8 @@ function sendRequest(
  */
 export async function discoverCTraderDemoAccounts(accessToken: string) {
   const socket = new WebSocket(DEMO_WS_URL, { handshakeTimeout: REQUEST_TIMEOUT_MS });
+  // Keep late socket errors from becoming unhandled process-level events.
+  socket.on('error', () => undefined);
 
   try {
     await new Promise<void>((resolve, reject) => {
@@ -98,8 +100,7 @@ export async function discoverCTraderDemoAccounts(accessToken: string) {
       readOnly: true
     };
   } finally {
-    if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) {
-      socket.close();
-    }
+    if (socket.readyState === WebSocket.OPEN) socket.close();
+    else if (socket.readyState === WebSocket.CONNECTING) socket.terminate();
   }
 }
