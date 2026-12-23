@@ -1,0 +1,171 @@
+import express, { type Request, type Response, type NextFunction } from 'express';
+import postgres from 'postgres';
+import { createCipheriv, createDecipheriv, randomBytes, createHash } from 'crypto';
+import type { MT5GatewayService } from '../mt5/gateway.ts';
+
+const DEFAULT_REDIRECT_URI = 'https://algonex-21df.onrender.com/api/ctrader/oauth/callback';
+const AUTHORIZATION_ENDPOINT = 'https://id.ctrader.com/my/settings/openapi/grantingaccess/';
+const TOKEN_ENDPOINT = 'https://openapi.ctrader.com/apps/token';
+const STATE_TTL_MINUTES = 10;
+
+let sqlClient: ReturnType<typeof postgres> | null = null;
+let schemaReady: Promise<void> | null = null;
+
+function database() {
+  if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is not configured.');
+  if (!sqlClient) sqlClient = postgres(process.env.DATABASE_URL, { max: 5, idle_timeout: 20, connect_timeout: 10, prepare: false });
+  return sqlClient;
+}
+
+async function ensureSchema() {
+  if (!schemaReady) {
+    schemaReady = (async () => {
+      const sql = database();
+      await sql.unsafe('CREATE TABLE IF NOT EXISTS ctrader_oauth_states (state_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, redirect_uri TEXT NOT NULL, expires_at TIMESTAMPTZ NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())');
+      await sql.unsafe('CREATE INDEX IF NOT EXISTS ctrader_oauth_states_expiry_idx ON ctrader_oauth_states (expires_at)');
+      await sql.unsafe("CREATE TABLE IF NOT EXISTS ctrader_oauth_connections (user_id TEXT PRIMARY KEY, access_token_encrypted TEXT NOT NULL, refresh_token_encrypted TEXT NOT NULL, token_expires_at TIMESTAMPTZ NOT NULL, token_scope TEXT NOT NULL DEFAULT 'trading', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+    })().catch((error) => { schemaReady = null; throw error; });
+  }
+  return schemaReady;
+}
+
+function encryptionKey(): Buffer {
+  const raw = process.env.CTRADER_TOKEN_ENCRYPTION_KEY || '';
+  const key = /^[a-f0-9]{64}$/i.test(raw) ? Buffer.from(raw, 'hex') : Buffer.from(raw, 'base64');
+  if (key.length !== 32) throw new Error('CTRADER_TOKEN_ENCRYPTION_KEY must be a 32-byte key encoded as 64 hex characters or base64.');
+  return key;
+}
+
+function encryptSecret(value: string): string {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', encryptionKey(), iv);
+  const encrypted = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
+  return [iv.toString('hex'), cipher.getAuthTag().toString('hex'), encrypted.toString('hex')].join(':');
+}
+
+function sha256(value: string) {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+function bearer(req: Request) {
+  const header = req.headers.authorization;
+  return header && header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+}
+
+function page(title: string, message: string) {
+  return '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ALGONEX cTrader</title><body style="font-family:Arial,sans-serif;background:#f7f9fc;color:#172033;display:grid;min-height:100vh;place-items:center;margin:0"><main style="background:white;padding:32px;border-radius:16px;max-width:440px;margin:20px;box-shadow:0 8px 32px #14213d14"><h2>' + title + '</h2><p>' + message + '</p><p>You can close this tab and return to ALGONEX.</p></main></body></html>';
+}
+
+export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
+  const router = express.Router();
+
+  const requireWorkspaceUser = (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const session = authGateway.verifyWorkspaceToken(bearer(req), req.ip);
+      (req as Request & { workspaceUser?: typeof session }).workspaceUser = session;
+      next();
+    } catch (error) {
+      const status = typeof (error as any)?.status === 'number' ? (error as any).status : 401;
+      res.status(status).json({ error: 'A valid ALGONEX workspace session is required.', code: 'AUTH_REQUIRED' });
+    }
+  };
+
+  router.get('/oauth/config', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      configured: Boolean(process.env.DATABASE_URL && process.env.CTRADER_CLIENT_ID && process.env.CTRADER_CLIENT_SECRET && process.env.CTRADER_TOKEN_ENCRYPTION_KEY),
+      redirectUri: process.env.CTRADER_REDIRECT_URI || DEFAULT_REDIRECT_URI,
+      authorization: 'OAuth 2.0',
+      tokenStorage: 'AES-256-GCM encrypted in Neon PostgreSQL',
+      tradingEnabled: false,
+      note: 'Account discovery and broker streaming are not enabled in this OAuth-only stage.'
+    });
+  });
+
+  router.post('/oauth/start', requireWorkspaceUser, async (req, res) => {
+    try {
+      if (!process.env.CTRADER_CLIENT_ID || !process.env.CTRADER_CLIENT_SECRET) return res.status(503).json({ error: 'cTrader application credentials are not configured in Render.', code: 'CTRADER_CREDENTIALS_REQUIRED' });
+      if (!process.env.DATABASE_URL) return res.status(503).json({ error: 'Neon database is not configured.', code: 'DATABASE_NOT_CONFIGURED' });
+      encryptionKey();
+      await ensureSchema();
+      const session = (req as Request & { workspaceUser?: { userId: string } }).workspaceUser;
+      if (!session?.userId) return res.status(401).json({ error: 'Workspace session is required.' });
+      const redirectUri = process.env.CTRADER_REDIRECT_URI || DEFAULT_REDIRECT_URI;
+      const state = randomBytes(32).toString('base64url');
+      const sql = database();
+      await sql.unsafe('DELETE FROM ctrader_oauth_states WHERE expires_at < NOW()');
+      await sql.unsafe('INSERT INTO ctrader_oauth_states (state_hash, user_id, redirect_uri, expires_at) VALUES ($1, $2, $3, NOW() + INTERVAL ''10 minutes'')', [sha256(state), session.userId, redirectUri]);
+      const url = new URL(AUTHORIZATION_ENDPOINT);
+      url.searchParams.set('client_id', process.env.CTRADER_CLIENT_ID);
+      url.searchParams.set('redirect_uri', redirectUri);
+      url.searchParams.set('scope', 'trading');
+      url.searchParams.set('product', 'web');
+      url.searchParams.set('state', state);
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({ authorizationUrl: url.toString(), expiresInSeconds: STATE_TTL_MINUTES * 60 });
+    } catch {
+      return res.status(503).json({ error: 'cTrader OAuth is not ready. Check Neon and the required Render environment variables.', code: 'CTRADER_OAUTH_UNAVAILABLE' });
+    }
+  });
+
+  router.get('/oauth/callback', async (req, res) => {
+    try {
+      const code = typeof req.query.code === 'string' ? req.query.code : '';
+      const state = typeof req.query.state === 'string' ? req.query.state : '';
+      if (req.query.error) return res.status(400).type('html').send(page('Authorization not completed', 'cTrader did not grant ALGONEX access. No tokens were stored.'));
+      if (!code || !state || code.length > 2048 || state.length > 256) return res.status(400).type('html').send(page('Invalid authorization response', 'The authorization response was incomplete or invalid.'));
+      if (!process.env.CTRADER_CLIENT_ID || !process.env.CTRADER_CLIENT_SECRET) return res.status(503).type('html').send(page('ALGONEX is not configured', 'The cTrader application credentials are not configured on the server.'));
+      encryptionKey();
+      await ensureSchema();
+      const sql = database();
+      const states = await sql.unsafe('DELETE FROM ctrader_oauth_states WHERE state_hash = $1 AND expires_at > NOW() RETURNING user_id, redirect_uri', [sha256(state)]);
+      if (states.length !== 1) return res.status(400).type('html').send(page('Authorization expired', 'This one-time request is invalid or expired. Please start again from ALGONEX.'));
+      const saved = states[0] as { user_id: string; redirect_uri: string };
+      const tokenUrl = new URL(TOKEN_ENDPOINT);
+      tokenUrl.searchParams.set('grant_type', 'authorization_code');
+      tokenUrl.searchParams.set('code', code);
+      tokenUrl.searchParams.set('redirect_uri', saved.redirect_uri);
+      tokenUrl.searchParams.set('client_id', process.env.CTRADER_CLIENT_ID);
+      tokenUrl.searchParams.set('client_secret', process.env.CTRADER_CLIENT_SECRET);
+      const response = await fetch(tokenUrl.toString(), { method: 'GET', headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(12000) });
+      if (!response.ok) return res.status(502).type('html').send(page('cTrader token exchange failed', 'cTrader did not accept the authorization code. Please restart the connection from ALGONEX.'));
+      const tokenData: any = await response.json();
+      if (tokenData?.errorCode || typeof tokenData?.accessToken !== 'string' || typeof tokenData?.refreshToken !== 'string') return res.status(502).type('html').send(page('Token exchange failed', 'cTrader returned an invalid token response. No connection was saved.'));
+      const expiresIn = Number(tokenData.expiresIn);
+      if (!Number.isFinite(expiresIn) || expiresIn < 60 || expiresIn > 5184000) return res.status(502).type('html').send(page('Invalid token lifetime', 'cTrader returned an unexpected token lifetime. No connection was saved.'));
+      await sql.unsafe(
+        'INSERT INTO ctrader_oauth_connections (user_id, access_token_encrypted, refresh_token_encrypted, token_expires_at, token_scope, updated_at) VALUES ($1, $2, $3, $4, $5, NOW()) ON CONFLICT (user_id) DO UPDATE SET access_token_encrypted = EXCLUDED.access_token_encrypted, refresh_token_encrypted = EXCLUDED.refresh_token_encrypted, token_expires_at = EXCLUDED.token_expires_at, token_scope = EXCLUDED.token_scope, updated_at = NOW()',
+        [saved.user_id, encryptSecret(tokenData.accessToken), encryptSecret(tokenData.refreshToken), new Date(Date.now() + expiresIn * 1000), 'trading']
+      );
+      return res.status(200).type('html').send(page('cTrader authorized', 'Your cTrader authorization was received and tokens were encrypted and saved in Neon. Trading and account streaming are not enabled yet.'));
+    } catch {
+      return res.status(503).type('html').send(page('Connection not saved', 'ALGONEX could not safely complete authorization. Please try again later.'));
+    }
+  });
+
+  router.get('/oauth/status', requireWorkspaceUser, async (req, res) => {
+    try {
+      await ensureSchema();
+      const session = (req as Request & { workspaceUser?: { userId: string } }).workspaceUser!;
+      const rows = await database().unsafe('SELECT token_expires_at, token_scope, updated_at FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId]);
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({ connected: rows.length === 1, environment: 'DEMO_FIRST', tokenExpiresAt: rows[0]?.token_expires_at ?? null, scope: rows[0]?.token_scope ?? null, updatedAt: rows[0]?.updated_at ?? null, tradingEnabled: false });
+    } catch {
+      return res.status(503).json({ error: 'Could not read cTrader connection status.', code: 'CTRADER_STATUS_UNAVAILABLE' });
+    }
+  });
+
+  router.delete('/oauth/connection', requireWorkspaceUser, async (req, res) => {
+    try {
+      await ensureSchema();
+      const session = (req as Request & { workspaceUser?: { userId: string } }).workspaceUser!;
+      await database().unsafe('DELETE FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId]);
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({ disconnected: true, tradingEnabled: false });
+    } catch {
+      return res.status(503).json({ error: 'Could not disconnect the cTrader connection.', code: 'CTRADER_DISCONNECT_FAILED' });
+    }
+  });
+
+  return router;
+}
