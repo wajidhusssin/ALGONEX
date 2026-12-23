@@ -175,14 +175,14 @@ export const AiAssistantView: React.FC = () => {
         }
       />
 
-      <div className="rounded-xl border border-emerald-200 bg-gradient-to-r from-emerald-50 via-white to-sky-50 p-4 dark:border-emerald-900/50 dark:from-[#10251f] dark:via-[#111a29] dark:to-[#102033]">
+      <div className="rounded-xl border border-sky-200 bg-gradient-to-r from-sky-50 via-white to-sky-100 p-4 dark:border-sky-900/50 dark:from-[#102033] dark:via-[#111a29] dark:to-[#102b45]">
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm"><span className="text-2xl" aria-hidden="true">🤖</span></div>
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-sky-500 text-white shadow-sm"><span className="text-2xl" aria-hidden="true">🤖</span></div>
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-bold text-slate-900 dark:text-white">ALGONEX Market Assistant</span><span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">GEMINI AI</span></div>
+            <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-bold text-slate-900 dark:text-white">ALGONEX Market Assistant</span><span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-800 dark:bg-sky-900/50 dark:text-sky-200">GEMINI AI</span></div>
             <p className="text-xs text-slate-600 dark:text-slate-300">Gemini AI · no browser model download. Uses available MT5 quotes, authenticated candles, market headlines and calendar events. No guaranteed predictions or trade execution.</p>
           </div>
-          <Sparkles className="hidden h-5 w-5 text-emerald-600 sm:block" />
+          <Sparkles className="hidden h-5 w-5 text-sky-600 sm:block" />
         </div>
       </div>
 
@@ -203,14 +203,14 @@ export const AiAssistantView: React.FC = () => {
           {messages.map((m) => (
             <div key={m.id} className={m.role === 'user' ? 'flex justify-end px-3 py-3 sm:px-5' : 'flex justify-start px-3 py-3 sm:px-5'}>
               <div className={m.role === 'user' ? 'flex max-w-[88%] flex-row-reverse items-start gap-2.5' : 'flex max-w-[94%] items-start gap-2.5'}>
-                <div className={m.role === 'user' ? 'mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-700 text-white' : 'mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white'}>
+                <div className={m.role === 'user' ? 'mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-700 text-white' : 'mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-500 text-white'}>
                   {m.role === 'user' ? <UserRound className="h-4 w-4" /> : <span className="text-lg" aria-hidden="true">🤖</span>}
                 </div>
-                <div className={m.role === 'user' ? 'rounded-2xl rounded-tr-sm bg-[#0b3156] px-4 py-3 text-sm leading-relaxed text-white' : 'rounded-2xl rounded-tl-sm border border-slate-200 bg-white px-4 py-3 text-sm leading-relaxed text-slate-800 shadow-sm dark:border-[#26364b] dark:bg-[#151f30] dark:text-slate-100'}>
+                <div className={m.role === 'user' ? 'rounded-2xl rounded-tr-sm bg-sky-100 px-4 py-3 text-sm leading-relaxed text-sky-950 dark:bg-sky-900/50 dark:text-sky-50' : 'rounded-2xl rounded-tl-sm border border-slate-200 bg-white px-4 py-3 text-sm leading-relaxed text-slate-800 shadow-sm dark:border-[#26364b] dark:bg-[#151f30] dark:text-slate-100'}>
                   <div className="mb-1 text-[10px] font-bold uppercase tracking-wide opacity-60">{m.role === 'user' ? 'You' : 'Market Assistant'}</div>
                   <p className="whitespace-pre-wrap">{m.text}</p>
                   {m.sources && m.sources.length > 0 && <div className="mt-3 border-t border-slate-100 pt-2 text-xs dark:border-slate-700"><div className="mb-1 font-semibold text-slate-500">Research sources</div>{m.sources.map((source) => <a key={source.url} href={source.url} target="_blank" rel="noreferrer" className="mb-1 block break-all text-sky-700 underline dark:text-sky-300">{source.title}</a>)}</div>}
-                  {m.role === "assistant" && m.id !== "intro" && <button type="button" onClick={() => speakReply(m.text)} className="mt-2 inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400"><Volume2 className="h-3.5 w-3.5" /> Listen</button>}
+                  {m.role === "assistant" && m.id !== "intro" && <button type="button" onClick={() => speakReply(m.text)} className="mt-2 inline-flex items-center gap-1 text-xs text-sky-700 dark:text-sky-300"><Volume2 className="h-3.5 w-3.5" /> Listen</button>}
                   {m.recommendations && m.recommendations.length > 0 && <div className="mt-3 space-y-2 border-t border-slate-100 pt-3 dark:border-[#26364b]">
                     <div className="text-xs font-semibold">Recommendations</div>
                     {m.recommendations.map((rec, i) => <div key={i} className="flex items-start gap-2 text-xs"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" /><span>{rec}</span></div>)}
@@ -219,13 +219,13 @@ export const AiAssistantView: React.FC = () => {
               </div>
             </div>
           ))}
-          {loading && <div className="flex items-center gap-2 px-5 pb-4 text-xs text-slate-500"><span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" /> {aiStatus || 'Gemini is analysing your market question…'}</div>}
+          {loading && <div className="flex items-center gap-2 px-5 pb-4 text-xs text-slate-500"><span className="h-2 w-2 animate-pulse rounded-full bg-sky-500" /> {aiStatus || 'Gemini is analysing your market question…'}</div>}
         </div>
 
         {messages.length <= 1 && <div className="border-t border-slate-200 bg-white px-3 py-3 dark:border-[#1c293b] dark:bg-[#111a29]">
           <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold text-slate-500"><MessageCircle className="h-3.5 w-3.5" /> TRY ASKING</div>
           <div className="flex flex-wrap gap-2">
-            {QUICK_QUESTIONS.map((question) => <button key={question} type="button" disabled={loading} onClick={() => void sendQuestion(question)} className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 transition hover:border-emerald-400 hover:text-emerald-700 disabled:opacity-50 dark:border-slate-700 dark:bg-[#151f30] dark:text-slate-200">{question}</button>)}
+            {QUICK_QUESTIONS.map((question) => <button key={question} type="button" disabled={loading} onClick={() => void sendQuestion(question)} className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 transition hover:border-sky-400 hover:text-sky-700 disabled:opacity-50 dark:border-slate-700 dark:bg-[#151f30] dark:text-slate-200">{question}</button>)}
           </div>
         </div>}
 
