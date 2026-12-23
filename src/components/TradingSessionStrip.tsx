@@ -125,8 +125,8 @@ export const TradingSessionStrip: React.FC = () => {
   const regionLabel = REGION_LABELS[region] || region;
 
   return (
-    <section aria-label="Current forex trading sessions" className="w-full min-w-0 shrink-0 border-b border-slate-200 bg-[#F7FAFE] px-2 py-1 text-slate-800 shadow-sm sm:px-3">
-      <div className="mb-1 flex flex-wrap items-center justify-between gap-1.5">
+    <section aria-label="Current forex trading sessions" className="mx-auto w-1/2 min-w-[340px] max-w-[760px] shrink-0 rounded-lg border border-slate-200 bg-[#F7FAFE] px-2 py-1 text-slate-800 shadow-sm">
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-1">
         <div className="flex items-center gap-1.5">
           <Globe2 className="h-3.5 w-3.5 text-[#65784F]" />
           <span className="text-xs font-medium uppercase tracking-[0.04em] text-slate-800">Trading Sessions</span>
@@ -143,9 +143,9 @@ export const TradingSessionStrip: React.FC = () => {
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-md border border-slate-200 bg-white/95 shadow-inner">
-        <div className="min-w-[680px] px-2 py-1.5">
-          <div className="grid grid-cols-[104px_minmax(0,1fr)] gap-2">
+      <div className="rounded-md border border-slate-200 bg-white/95 shadow-inner">
+        <div className="w-full px-1.5 py-1">
+          <div className="grid grid-cols-[76px_minmax(0,1fr)] gap-1">
             <div className="flex items-end pb-0 text-[10px] font-medium uppercase tracking-wider text-slate-800">Session</div>
             <div className="relative grid grid-cols-12 border-b border-slate-300 pb-0.5">
               {ticks.map(hour => (
@@ -160,27 +160,27 @@ export const TradingSessionStrip: React.FC = () => {
                 : [{ left, width }];
               return (
                 <React.Fragment key={session.name}>
-                  <div className="flex min-w-0 items-center gap-1 text-base font-normal text-slate-900">
+                  <div className="flex min-w-0 items-center gap-1 text-xs font-medium text-slate-900">
                     <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${active ? 'bg-emerald-300 shadow-[0_0_7px_rgba(110,231,183,.8)]' : 'bg-slate-400'}`} />
-                    <span className="truncate text-base font-normal text-slate-900">{session.name}</span>
-                    <span className="ml-auto font-mono text-sm font-normal tabular-nums text-slate-900">{clock}</span>
+                    <span className="truncate text-xs font-medium text-slate-900">{session.name}</span>
+                    <span className="ml-auto font-mono text-[10px] font-normal tabular-nums text-slate-900">{clock}</span>
                   </div>
-                  <div className="relative h-10 border-b border-slate-200 bg-[linear-gradient(to_right,rgba(100,116,139,.18)_1px,transparent_1px)]" style={{ backgroundSize: '8.333333% 100%' }}>
+                  <div className="relative h-5 border-b border-slate-200 bg-[linear-gradient(to_right,rgba(100,116,139,.18)_1px,transparent_1px)]" style={{ backgroundSize: '8.333333% 100%' }}>
                     {segments.map((segment, index) => (
-                      <div key={index} className={`absolute top-2 h-6 overflow-hidden rounded-sm border shadow-sm ${active ? 'border-emerald-500/70 bg-emerald-100 shadow-emerald-400/10' : 'border-sky-400/60 bg-sky-100'}`} style={{ left: `${segment.left}%`, width: `${segment.width}%` }}>
+                      <div key={index} className={`absolute top-1 h-3 overflow-hidden rounded-sm border shadow-sm ${active ? 'border-emerald-500/70 bg-emerald-100 shadow-emerald-400/10' : 'border-sky-400/60 bg-sky-100'}`} style={{ left: `${segment.left}%`, width: `${segment.width}%` }}>
                         {active && index === 0 && <div className="h-full rounded-sm bg-emerald-400/70" style={{ width: `${progress}%` }} />}
                       </div>
                     ))}
                     <div className="absolute -top-1 bottom-0 z-10 w-px bg-sky-700 shadow-[0_0_5px_rgba(14,116,144,.35)]" style={{ left: `${currentHour / 24 * 100}%` }} />
                   </div>
-                  <div className="col-span-2 -mt-0.5 flex justify-end text-[10px] font-normal text-slate-800">
+                  <div className="col-span-2 -mt-0.5 flex justify-end text-[9px] font-normal text-slate-800">
                     {active ? <span className="font-normal text-slate-800">OPEN · closes in {countdown(remainingSeconds)}</span> : <span>CLOSED · opens in {countdown(remainingSeconds)}</span>}
                   </div>
                 </React.Fragment>
               );
             })}
           </div>
-          <div className="mt-1 flex items-center justify-between text-[9px] font-normal text-slate-800">
+          <div className="mt-0.5 flex items-center justify-between text-[8px] font-normal text-slate-800">
             <span>00:00</span><span>12:00</span><span>24:00</span>
             <span className="font-normal text-slate-800">All times: {regionLabel}</span>
           </div>
