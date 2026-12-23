@@ -35,7 +35,7 @@ const MainContent: React.FC = () => {
 
   useEffect(() => {
     const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
-    if (icon) icon.href = theme === 'dark' ? '/algonex-mark.svg' : '/algonex-mark-light.svg';
+    if (icon) icon.href = '/algonex-mark.svg';
     const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     if (themeColor) themeColor.content = theme === 'dark' ? '#07172D' : '#FFFFFF';
   }, [theme]);
