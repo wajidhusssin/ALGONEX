@@ -1,4 +1,4 @@
-# ALGONEX X Proprietary MT5 Connector (`ALGONEX X_Connector.mq5`)
+# ALGONEX X Proprietary MT5 Connector (`CABNEXA_Connector.mq5`)
 
 This Expert Advisor connects **your own MetaTrader 5 terminal** directly to the **ALGONEX X Proprietary MT5 Gateway** — with zero third-party broker gateways, zero Exness API dependencies, and zero broker passwords stored in ALGONEX X.
 
@@ -20,10 +20,10 @@ It is **broker-independent**: any broker providing a standard MetaTrader 5 termi
    - Click **Generate Pairing Code** (format: `CABX-XXXX-XXXX`, valid for 10 minutes, single use).
 
 2. **Install the EA in MetaTrader 5**
-   - Download `ALGONEX X_Connector.mq5` directly from **Broker Connections** (or copy `/mql5/ALGONEX X_Connector.mq5`).
+   - Download `CABNEXA_Connector.mq5` directly from **Broker Connections** (or copy `/mql5/CABNEXA_Connector.mq5`).
    - In MT5, go to **File → Open Data Folder**.
-   - Copy `ALGONEX X_Connector.mq5` into `MQL5/Experts/ALGONEX X/`.
-   - Open **MetaEditor** (`F4`), open `ALGONEX X_Connector.mq5`, and press **Compile (`F7`)**.
+   - Copy `CABNEXA_Connector.mq5` into `MQL5/Experts/CABNEXA/`.
+   - Open **MetaEditor** (`F4`), open `CABNEXA_Connector.mq5`, and press **Compile (`F7`)**.
    - Confirm `0 errors, 0 warnings` in the Toolbox window.
 
 3. **Allowlist Your ALGONEX X Server URL**
@@ -53,7 +53,7 @@ It is **broker-independent**: any broker providing a standard MetaTrader 5 termi
 
 ## 3. Transport Architecture Note
 
-Native MQL5 does not ship a built-in WebSocket client inside its standard library (`WebRequest` supports HTTPS/HTTP REST). Therefore, `ALGONEX X_Connector.mq5` communicates with ALGONEX X over HTTPS JSON `WebRequest` endpoints (`/api/mt5/connector/*`) using **Protocol v1.0.0** envelopes, while ALGONEX X's proprietary gateway simultaneously runs a full WebSocket server (`/ws/mt5` and `/ws/ui`) speaking the exact same Protocol v1.0.0 schema for native bridges and real-time browser updates.
+Native MQL5 does not ship a built-in WebSocket client inside its standard library (`WebRequest` supports HTTPS/HTTP REST). Therefore, `CABNEXA_Connector.mq5` communicates with ALGONEX X over HTTPS JSON `WebRequest` endpoints (`/api/mt5/connector/*`) using **Protocol v1.0.0** envelopes, while ALGONEX X's proprietary gateway simultaneously runs a full WebSocket server (`/ws/mt5` and `/ws/ui`) speaking the exact same Protocol v1.0.0 schema for native bridges and real-time browser updates.
 
 ---
 
@@ -61,7 +61,7 @@ Native MQL5 does not ship a built-in WebSocket client inside its standard librar
 
 - **Zero Broker Passwords:** ALGONEX X never receives your MT5 password.
 - **One-Time Pairing:** Pairing codes expire after 10 minutes and are stored server-side only as SHA-256 hashes.
-- **Memory-Only Short-Lived Tokens (No Plaintext Disk Storage):** Access tokens expire every 15 minutes and rotate automatically in RAM via 24-hour refresh tokens. Because pure MQL5 cannot invoke Windows DPAPI without enabling DLL imports, `ALGONEX X_Connector.mq5` intentionally writes **no tokens to disk** and automatically wipes any legacy `cabnexa_trm_<login>.dat` file on startup. Restarting MT5 requires generating a fresh one-time pairing code.
+- **Memory-Only Short-Lived Tokens (No Plaintext Disk Storage):** Access tokens expire every 15 minutes and rotate automatically in RAM via 24-hour refresh tokens. Because pure MQL5 cannot invoke Windows DPAPI without enabling DLL imports, `CABNEXA_Connector.mq5` intentionally writes **no tokens to disk** and automatically wipes any legacy `cabnexa_trm_<login>.dat` file on startup. Restarting MT5 requires generating a fresh one-time pairing code.
 - **Reuse Detection & Explicit Logout:** Reusing a rotated refresh token immediately revokes all active sessions for that terminal and disconnects it. Removing the EA calls `POST /api/mt5/connect/logout` to revoke the active session server-side immediately.
 - **Duplicate Execution Guard:** Every executed `commandId` is cached locally per MT5 login in `MQL5/Files/cabnexa_cmd_<login>.dat` (no secrets stored) to prevent duplicate `CTrade` orders across retries.
 - **Server-Side Safety:** ALGONEX X enforces the immutable **2.0% combined open-risk ceiling**, **REAL Locked by default** (re-locked on every server boot), and durable **Emergency Stop** regardless of EA inputs.
