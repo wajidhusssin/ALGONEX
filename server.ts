@@ -36,7 +36,7 @@ const PORT = Number(process.env.PORT || 3000);
 const apiKey = process.env.GEMINI_API_KEY;
 const ai = apiKey ? new GoogleGenAI({ apiKey }) : null;
 
-// Initialize CABNEXA Proprietary MT5 Broker Gateway + Universal Multi-Broker Adapter Manager
+// Initialize ALGONEX X Proprietary MT5 Broker Gateway + Universal Multi-Broker Adapter Manager
 const mt5Gateway = new MT5GatewayService();
 const { manager: adapterManager, mt4Gateway } = createDefaultAdapterManager(mt5Gateway);
 
@@ -545,7 +545,7 @@ app.post('/api/ai/generate-strategy', async (req, res) => {
   try {
     const response = await ai.models.generateContent({
       model: 'gemini-3.8-flash',
-      contents: `You are an expert algorithmic trading strategy architect for CABNEXA. Convert this natural language strategy description into a structured JSON strategy object:
+      contents: `You are an expert algorithmic trading strategy architect for ALGONEX X. Convert this natural language strategy description into a structured JSON strategy object:
 "${prompt}"
 
 Return ONLY valid JSON with keys: name, description, instrument (e.g. EURUSD, GBPUSD, XAUUSD, BTCUSD, US30), timeframe (M1, M5, M15, H1, H4, D1), rules (object containing entry array of conditions, exit array, riskPercent capped at 2.0), and explanation string.`
@@ -584,7 +584,7 @@ app.post('/api/ai/analyze-performance', async (req, res) => {
   try {
     const response = await ai.models.generateContent({
       model: 'gemini-3.8-flash',
-      contents: `You are CABNEXA's elite AI Performance Analyst. Analyze these trading metrics and recent trades:
+      contents: `You are ALGONEX X's elite AI Performance Analyst. Analyze these trading metrics and recent trades:
 Metrics: ${JSON.stringify(metrics)}
 Recent Trades summary: ${JSON.stringify(trades?.slice(-20) || [])}
 
@@ -644,7 +644,7 @@ const server = http.createServer(app);
 mt5Gateway.attachWebSockets(server);
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`CABNEXA server + Universal Broker Gateway listening on http://localhost:${PORT}`);
+  console.log(`ALGONEX X server + Universal Broker Gateway listening on http://localhost:${PORT}`);
   console.log(`MT5 WS: /ws/mt5 | UI WS: /ws/ui | Universal API: /api/universal/* | MT4 HTTPS: /api/universal/mt4/*`);
 });
 
