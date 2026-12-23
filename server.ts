@@ -369,7 +369,7 @@ app.get('/api/market-intelligence/news', async (_req, res) => {
             });
             if (!response.ok || !/text\/html/i.test(response.headers.get('content-type') || '')) return '';
             const html = (await response.text()).slice(0, 600_000);
-            const metaTags = html.match(/<meta\\b[^>]*>/gi) || [];
+            const metaTags = html.match(/<meta\b[^>]*>/gi) || [];
             for (const tag of metaTags) {
               const property = tag.match(/(?:property|name)=["'](?:og:image|og:image:url|twitter:image)["']/i);
               if (!property) continue;
