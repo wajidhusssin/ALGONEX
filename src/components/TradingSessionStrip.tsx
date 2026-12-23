@@ -27,6 +27,25 @@ const REGION_LABELS: Record<string, string> = {
   UTC: 'UTC',
 };
 
+const MARKET_NAMES: Record<string, string> = {
+  EURUSD: 'Euro / US Dollar', GBPUSD: 'British Pound / US Dollar', USDJPY: 'US Dollar / Japanese Yen',
+  USDCHF: 'US Dollar / Swiss Franc', USDCAD: 'US Dollar / Canadian Dollar', AUDUSD: 'Australian Dollar / US Dollar',
+  NZDUSD: 'New Zealand Dollar / US Dollar', EURGBP: 'Euro / British Pound', EURJPY: 'Euro / Japanese Yen',
+  GBPJPY: 'British Pound / Japanese Yen', AUDJPY: 'Australian Dollar / Japanese Yen', EURAUD: 'Euro / Australian Dollar',
+  EURCHF: 'Euro / Swiss Franc', EURCAD: 'Euro / Canadian Dollar', EURNZD: 'Euro / New Zealand Dollar',
+  GBPAUD: 'British Pound / Australian Dollar', GBPCAD: 'British Pound / Canadian Dollar', GBPCHF: 'British Pound / Swiss Franc',
+  GBPNZD: 'British Pound / New Zealand Dollar', AUDCAD: 'Australian Dollar / Canadian Dollar', AUDCHF: 'Australian Dollar / Swiss Franc',
+  AUDNZD: 'Australian Dollar / New Zealand Dollar', CADJPY: 'Canadian Dollar / Japanese Yen', CHFJPY: 'Swiss Franc / Japanese Yen',
+  NZDJPY: 'New Zealand Dollar / Japanese Yen', CADCHF: 'Canadian Dollar / Swiss Franc', NZDCAD: 'New Zealand Dollar / Canadian Dollar',
+  NZDCHF: 'New Zealand Dollar / Swiss Franc', BTCUSD: 'Bitcoin / US Dollar', ETHUSD: 'Ethereum / US Dollar',
+  BNBUSD: 'BNB / US Dollar', XRPUSD: 'XRP / US Dollar', SOLUSD: 'Solana / US Dollar', ADAUSD: 'Cardano / US Dollar',
+  DOGEUSD: 'Dogecoin / US Dollar', LTCUSD: 'Litecoin / US Dollar', BCHUSD: 'Bitcoin Cash / US Dollar',
+  LINKUSD: 'Chainlink / US Dollar', AVAXUSD: 'Avalanche / US Dollar', DOTUSD: 'Polkadot / US Dollar',
+  XAUUSD: 'Gold / US Dollar', XAGUSD: 'Silver / US Dollar', XPTUSD: 'Platinum / US Dollar',
+  XPDUSD: 'Palladium / US Dollar', XAUEUR: 'Gold / Euro', XAUGBP: 'Gold / British Pound',
+  XAGEUR: 'Silver / Euro', XAGGBP: 'Silver / British Pound', XCUUSD: 'Copper / US Dollar', GOLD: 'Gold',
+};
+
 const partsInZone = (date: Date, zone: string) => Object.fromEntries(
   new Intl.DateTimeFormat('en-GB', {
     timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit',
@@ -225,7 +244,9 @@ export const TradingSessionStrip: React.FC = () => {
       </label>
       <div className="max-h-56 space-y-1 overflow-y-auto overscroll-contain pr-0.5">
         {marketGroups.map(category => {
-          const items = liveMarketRows.filter(item => item.category === category && item.symbol.toLowerCase().includes(marketSearch.trim().toLowerCase()));
+          const searchTerm = marketSearch.trim().toLowerCase();
+          const items = liveMarketRows.filter(item => item.category === category &&
+            (item.symbol.toLowerCase().includes(searchTerm) || (MARKET_NAMES[item.symbol] || '').toLowerCase().includes(searchTerm)));
           return (
             <div key={category}>
               <div className="sticky top-0 z-10 border-b border-slate-200 bg-[#F7FAFE] px-0.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-500">{category} · {items.length}</div>
@@ -243,6 +264,7 @@ export const TradingSessionStrip: React.FC = () => {
                           {typeof change === 'number' ? `${change > 0 ? '+' : ''}${change.toFixed(2)}%` : '—'}
                         </span>
                       </div>
+                      <div className="truncate text-[8px] leading-tight text-slate-500" title={MARKET_NAMES[symbol] || symbol}>{MARKET_NAMES[symbol] || symbol}</div>
                       {quote ? (
                         <div className="mt-0.5 flex justify-between gap-1 font-mono text-[9px] tabular-nums text-slate-700">
                           <span>{quote.bid.toFixed(digits)}</span><span>{quote.ask.toFixed(digits)}</span>
@@ -255,11 +277,11 @@ export const TradingSessionStrip: React.FC = () => {
             </div>
           );
         })}
-        {!liveMarketRows.some(item => item.symbol.toLowerCase().includes(marketSearch.trim().toLowerCase())) && (
+        {!liveMarketRows.some(item => item.symbol.toLowerCase().includes(marketSearch.trim().toLowerCase()) || (MARKET_NAMES[item.symbol] || '').toLowerCase().includes(marketSearch.trim().toLowerCase())) && (
           <div className="rounded border border-dashed border-slate-300 bg-white px-2 py-3 text-center text-[10px] text-slate-500">No matching pair found.</div>
         )}
       </div>
-      <div className="mt-1 text-[9px] text-slate-500">Search any of the 50 tracked markets. Quotes appear only when supplied by your connected broker.</div>
+      <div className="mt-1 text-[9px] text-slate-500">Search by symbol or full market name. Quotes appear only when supplied by your connected broker.</div>
     </section>
     </div>
   );
