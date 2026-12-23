@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { mt5Client, type MT5SymbolSpec } from '../lib/mt5Client';
 import { useTrading } from '../context/TradingContext';
 import {
   ArrowRight, Activity, BrainCircuit, ChartNoAxesCombined, ShieldCheck,
@@ -19,12 +18,20 @@ const features = [
   { icon: Gauge, title: 'One clear overview', body: 'Follow market activity, trading sessions, analytics and operational status from one dashboard.' },
 ];
 
-type HotPair = { symbol: string; label: string; bid: number; ask: number; digits: number; spread: number; bias: 'Bullish' | 'Bearish' | 'Neutral'; move: number; updatedAt: string };
+type HotPair = {
+  symbol: string;
+  label: string;
+  price: number;
+  change: number | null;
+  timestamp: string | null;
+};
 
 const hotPairList = [
-  { symbol: 'EURUSD', label: 'EUR/USD' }, { symbol: 'GBPUSD', label: 'GBP/USD' },
-  { symbol: 'USDJPY', label: 'USD/JPY' }, { symbol: 'XAUUSD', label: 'XAU/USD' },
-  { symbol: 'BTCUSD', label: 'BTC/USD' }
+  { symbol: 'EURUSD', label: 'EUR/USD', digits: 5, category: 'FOREX MAJOR' },
+  { symbol: 'GBPUSD', label: 'GBP/USD', digits: 5, category: 'FOREX MAJOR' },
+  { symbol: 'USDJPY', label: 'USD/JPY', digits: 3, category: 'FOREX MAJOR' },
+  { symbol: 'XAUUSD', label: 'XAU/USD', digits: 2, category: 'PRECIOUS METAL' },
+  { symbol: 'BTCUSD', label: 'BTC/USD', digits: 2, category: 'CRYPTO' }
 ];
 
 const LiveHotPairs: React.FC = () => {
@@ -39,37 +46,43 @@ const LiveHotPairs: React.FC = () => {
       if (busy) return;
       busy = true;
       try {
-        const snapshot = await mt5Client.getSnapshot('TRADER');
+        const params = new URLSearchParams();
+        hotPairList.forEach(pair => params.append('symbols', pair.symbol));
+        const response = await fetch(`https://biquote.io/api/latest?${params.toString()}`, {
+          headers: { Accept: 'application/json' },
+          cache: 'no-store',
+          signal: AbortSignal.timeout(10000)
+        });
+        if (!response.ok) throw new Error(`Market data HTTP ${response.status}`);
+        const payload = await response.json();
+        const data = payload?.data ?? payload?.quotes ?? payload;
+        const next: HotPair[] = hotPairList.flatMap(item => {
+          const raw = Array.isArray(data)
+            ? data.find((entry: any) => String(entry.symbol ?? entry.name ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '') === item.symbol)
+            : data?.[item.symbol];
+          if (!raw || typeof raw !== 'object') return [];
+          const price = Number(raw.mid ?? raw.price ?? raw.rate ?? raw.last ?? raw.bid);
+          if (!Number.isFinite(price) || price <= 0) return [];
+          const rawTime = raw.timestamp ?? raw.time ?? raw.updatedAt ?? raw.updated_at ?? raw.datetime;
+          const parsedTime = rawTime == null ? null : (typeof rawTime === 'number' ? new Date(rawTime < 1e12 ? rawTime * 1000 : rawTime) : new Date(rawTime));
+          return [{
+            symbol: item.symbol,
+            label: item.label,
+            price,
+            change: Number.isFinite(Number(raw.dayDiffPercent)) ? Number(raw.dayDiffPercent) : Number.isFinite(Number(raw.changePercent)) ? Number(raw.changePercent) : null,
+            timestamp: parsedTime && !Number.isNaN(parsedTime.getTime()) ? parsedTime.toISOString() : null
+          }];
+        });
         if (!active) return;
-        const account = snapshot.accounts.find(a => a.accountMode === 'DEMO' && snapshot.connections.some(t => t.terminalId === a.terminalId && t.status === 'CONNECTED' && t.terminalConnected));
-        if (!account) { setPairs([]); setStatus('offline'); setCheckedAt(new Date().toISOString()); return; }
-        const specs = snapshot.symbols.filter(s => s.accountId === account.accountId);
-        const matched = hotPairList.map(pair => {
-          const spec = specs.find(s => s.symbol.toUpperCase().replace(/[^A-Z0-9]/g, '') === pair.symbol)
-            || specs.find(s => s.symbol.toUpperCase().replace(/[^A-Z0-9]/g, '').startsWith(pair.symbol));
-          return spec ? { pair, spec } : null;
-        }).filter((x): x is { pair: typeof hotPairList[number]; spec: MT5SymbolSpec } => Boolean(x));
-        const results = await Promise.all(matched.map(async ({ pair, spec }) => {
-          let bias: HotPair['bias'] = 'Neutral';
-          let move = 0;
-          try {
-            const candles = await mt5Client.getMarketData(account.accountId, spec.symbol, 'M15', 'TRADER');
-            const bars = candles.candles;
-            if (candles.source === 'MT5_AUTHENTICATED' && bars.length >= 6) {
-              const prior = bars[bars.length - 6].close;
-              const latest = bars[bars.length - 1].close;
-              move = prior ? ((latest - prior) / prior) * 100 : 0;
-              bias = move > 0.015 ? 'Bullish' : move < -0.015 ? 'Bearish' : 'Neutral';
-            }
-          } catch { /* Quote remains useful when candle analysis is unavailable. */ }
-          return { symbol: pair.label, label: pair.symbol, bid: spec.bid, ask: spec.ask, digits: spec.digits, spread: spec.spread, bias, move, updatedAt: spec.tickTimeUtc || spec.updatedAtUtc };
-        }));
-        if (!active) return;
-        setPairs(results);
-        setStatus(results.length ? 'live' : 'offline');
+        setPairs(next);
+        setStatus(next.length ? 'live' : 'offline');
         setCheckedAt(new Date().toISOString());
       } catch {
-        if (active) { setPairs([]); setStatus('offline'); setCheckedAt(new Date().toISOString()); }
+        if (active) {
+          setPairs([]);
+          setStatus('offline');
+          setCheckedAt(new Date().toISOString());
+        }
       } finally { busy = false; }
     };
     void refresh();
@@ -77,31 +90,33 @@ const LiveHotPairs: React.FC = () => {
     return () => { active = false; window.clearInterval(timer); };
   }, []);
 
-  const price = (value: number, digits: number) => Number.isFinite(value) && value > 0 ? value.toFixed(Math.min(Math.max(digits, 2), 8)) : '—';
+  const price = (value: number, digits: number) => value.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits });
   return <>
     <div className="inline-flex items-center gap-2 self-start rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-500 shadow-sm md:self-auto">
       <span className={`h-2 w-2 rounded-full ${status === 'live' ? 'bg-emerald-500 animate-pulse' : status === 'loading' ? 'bg-amber-400 animate-pulse' : 'bg-rose-500'}`} />
-      {status === 'live' ? 'LIVE · DEMO broker feed' : status === 'loading' ? 'Connecting to live quotes…' : 'LIVE FEED UNAVAILABLE'}
+      {status === 'live' ? 'LIVE · PUBLIC MARKET DATA' : status === 'loading' ? 'Loading public market prices…' : 'PUBLIC PRICE FEED UNAVAILABLE'}
     </div>
     <div className="mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
       {hotPairList.map(item => {
-        const pair = pairs.find(p => p.label === item.label);
-        const positive = pair?.bias === 'Bullish';
-        const negative = pair?.bias === 'Bearish';
+        const pair = pairs.find(p => p.symbol === item.symbol);
+        const positive = (pair?.change ?? 0) > 0;
+        const negative = (pair?.change ?? 0) < 0;
         return <article key={item.symbol} className="group relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:border-sky-200 hover:shadow-xl hover:shadow-slate-200/70">
-          <div className="flex items-center justify-between"><span className="text-[10px] font-extrabold tracking-[0.16em] text-slate-400">{item.symbol === 'XAUUSD' ? 'PRECIOUS METAL' : item.symbol === 'BTCUSD' ? 'CRYPTO' : 'FOREX MAJOR'}</span><span className="rounded-lg bg-sky-50 px-2 py-1 text-[10px] font-bold text-sky-700">{item.symbol === 'XAUUSD' ? 'METAL' : item.symbol === 'BTCUSD' ? 'DIGITAL' : 'FX'}</span></div>
+          <div className="flex items-center justify-between"><span className="text-[10px] font-extrabold tracking-[0.16em] text-slate-400">{item.category}</span><span className="rounded-lg bg-sky-50 px-2 py-1 text-[10px] font-bold text-sky-700">{item.symbol === 'XAUUSD' ? 'METAL' : item.symbol === 'BTCUSD' ? 'DIGITAL' : 'FX'}</span></div>
           <div className="mt-4 text-xl font-extrabold tracking-tight text-[#0B2F55]">{item.label}</div>
-          <div className="mt-3 text-[10px] font-bold uppercase tracking-wide text-slate-400">Bid / Ask · Live</div>
-          <div className="mt-1 grid grid-cols-2 gap-2"><div><div className="text-[9px] text-slate-400">BID</div><div className="text-sm font-extrabold tabular-nums text-[#0B2F55]">{pair ? price(pair.bid, pair.digits) : '—'}</div></div><div><div className="text-[9px] text-slate-400">ASK</div><div className="text-sm font-extrabold tabular-nums text-[#0B2F55]">{pair ? price(pair.ask, pair.digits) : '—'}</div></div></div>
-          <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3"><span className="text-[10px] text-slate-500">M15 market view</span><span className={`text-[10px] font-extrabold ${positive ? 'text-emerald-600' : negative ? 'text-rose-600' : 'text-amber-600'}`}>{pair ? pair.bias : 'No quote'}</span></div>
-          <div className="mt-1 text-[10px] leading-4 text-slate-500">{pair ? `15m move ${pair.move >= 0 ? '+' : ''}${pair.move.toFixed(3)}% · Spread ${pair.spread}` : 'Add this instrument to MT5 Market Watch and sync.'}</div>
-          {pair?.updatedAt && <div className="mt-2 text-[9px] text-slate-400">Tick {new Date(pair.updatedAt).toLocaleTimeString()}</div>}
+          <div className="mt-3 text-[10px] font-bold uppercase tracking-wide text-slate-400">Indicative market price</div>
+          <div className="mt-1 text-xl font-extrabold tabular-nums text-[#0B2F55]">{pair ? price(pair.price, item.digits) : '—'}</div>
+          <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3">
+            <span className="text-[10px] text-slate-500">24h change</span>
+            <span className={`text-[10px] font-extrabold ${positive ? 'text-emerald-600' : negative ? 'text-rose-600' : 'text-slate-500'}`}>{pair?.change != null ? `${pair.change > 0 ? '+' : ''}${pair.change.toFixed(2)}%` : '—'}</span>
+          </div>
+          <div className="mt-2 text-[10px] text-slate-400">{pair?.timestamp ? `Price time: ${new Date(pair.timestamp).toLocaleString()}` : pair ? 'Price time not supplied by provider' : 'No current quote'}</div>
         </article>;
       })}
     </div>
     <div className="mt-5 flex flex-col gap-2 rounded-2xl border border-[#D8E8F5] bg-white/90 p-4 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-      <span>{status === 'live' ? 'Prices and 15-minute direction are sourced from your connected DEMO MT5 terminal. Auto-refreshes every 15 seconds.' : 'Connect a DEMO MT5 terminal with these symbols in Market Watch to display broker-verified live prices and market direction. No sample prices are shown.'}</span>
-      <span className="shrink-0">Updated {checkedAt ? new Date(checkedAt).toLocaleTimeString() : '—'}</span>
+      <span>Indicative quotes from Biquote public market-data API (no API key). Prices refresh every 15 seconds; provider timestamps are shown when supplied. Not an execution price or broker quote.</span>
+      <span className="shrink-0">Last checked {checkedAt ? new Date(checkedAt).toLocaleTimeString() : '—'} · <a className="font-semibold text-[#147DBB] underline" href="https://biquote.io/docs/" target="_blank" rel="noreferrer">Data source</a></span>
     </div>
   </>;
 };
