@@ -553,7 +553,7 @@ export const ChartCanvas: React.FC<ChartCanvasProps> = ({
                 </g>
               );
             }
-            if (['ray', 'arrow', 'circle', 'ellipse', 'triangle', 'fibext', 'long', 'short', 'priceRange'].includes(d.tool)) {
+            if (d.tool === 'ray' || d.tool === 'arrow' || d.tool === 'circle' || d.tool === 'ellipse' || d.tool === 'triangle' || d.tool === 'fibext' || d.tool === 'long' || d.tool === 'short' || d.tool === 'priceRange') {
               const x1 = xForAbsBar(indexForPoint(d.p1));
               const x2 = xForAbsBar(indexForPoint(d.p2));
               const y1 = yForPrice(d.p1.price);
