@@ -163,7 +163,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
           aria-label="Open navigation menu"
           className="lg:hidden p-2 -ml-1 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1C293B] transition-colors cursor-pointer shrink-0"
         >
-          <Menu className="w-5 h-5" />
+          <Menu className="w-5 h-5 text-green-600 dark:text-green-500" />
         </button>
 
         <div className="flex items-center gap-2 min-w-0 text-sm">
