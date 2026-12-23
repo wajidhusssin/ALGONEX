@@ -29,7 +29,7 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
-  const { language, setLanguage, t } = useLanguage();
+  const { t } = useLanguage();
   const {
     theme,
     toggleTheme,
@@ -185,12 +185,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
 
       {/* Right: Connection · Environment · Emergency Stop · Notifications · Theme · Profile */}
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-        <label className="flex items-center gap-1 text-[10px] font-semibold text-white/90">
-          <span className="hidden xl:inline">{t('Language')}</span>
-          <select aria-label="Application language" value={language} onChange={(event) => setLanguage(event.target.value as 'en' | 'ur' | 'hi' | 'ar')} className="max-w-[104px] sm:max-w-[124px] rounded-md border border-white/35 bg-[#0d2747] px-2 py-1.5 text-xs font-extrabold text-white outline-none focus:border-sky-300">
-            <option value="en">English</option><option value="ur">اردو</option><option value="hi">हिन्दी</option><option value="ar">العربية</option>
-          </select>
-        </label>
         {/* Regional timezone selector and synchronized live clock */}
         <div className="hidden sm:flex items-center gap-2 pr-2 border-r border-[#294767] text-slate-100 whitespace-nowrap">
           <select aria-label="Select regional timezone" value={clockRegion}
