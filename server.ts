@@ -288,6 +288,34 @@ const filterCurrentForexSessionNews = (items: NewsItem[], nowMs = Date.now()) =>
     return Number.isFinite(publishedMs) && publishedMs >= sessionStart && publishedMs <= nowMs;
   });
 };
+// Same-origin image proxy prevents publisher CDN hotlink/referrer restrictions in browsers.
+const NEWS_IMAGE_HOSTS = ['cnbc.com', 'cnbcfm.com', 'yimg.com', 'yahoo.com', 'googleusercontent.com', 'gstatic.com', 'google.com', 'federalreserve.gov', 'ecb.europa.eu'];
+app.get('/api/market-intelligence/image', async (req, res) => {
+  try {
+    const rawUrl = typeof req.query.url === 'string' ? req.query.url : '';
+    if (!rawUrl || rawUrl.length > 2048) return res.status(400).end();
+    const imageUrl = new URL(rawUrl);
+    const hostAllowed = NEWS_IMAGE_HOSTS.some(host => imageUrl.hostname === host || imageUrl.hostname.endsWith('.' + host));
+    if (imageUrl.protocol !== 'https:' || !hostAllowed || imageUrl.username || imageUrl.password) return res.status(403).end();
+    const upstream = await fetch(imageUrl.toString(), {
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ALGONEX/1.0)', Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8' },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(7000)
+    });
+    const contentType = upstream.headers.get('content-type') || '';
+    const length = Number(upstream.headers.get('content-length') || 0);
+    if (!upstream.ok || !contentType.toLowerCase().startsWith('image/') || (length && length > 5 * 1024 * 1024)) return res.status(502).end();
+    const bytes = Buffer.from(await upstream.arrayBuffer());
+    if (!bytes.length || bytes.length > 5 * 1024 * 1024) return res.status(502).end();
+    res.setHeader('Content-Type', contentType.split(';')[0]);
+    res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return res.send(bytes);
+  } catch {
+    return res.status(502).end();
+  }
+});
+
 let newsCache: { payload: NewsPayload; fetchedAt: number } | null = null;
 let newsFetchInFlight: Promise<NewsPayload> | null = null;
 
