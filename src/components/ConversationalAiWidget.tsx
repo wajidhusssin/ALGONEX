@@ -14,7 +14,7 @@ const AssistantAvatar: React.FC<{ className?: string }> = ({ className = '' }) =
     style={{
       backgroundImage: "url('/algonex-ai-assistant-options.png?v=2')",
       backgroundRepeat: 'no-repeat',
-      backgroundSize: '300% 200%',
+      backgroundSize: '270% 180%',
       backgroundPosition: '50% 100%',
       backgroundOrigin: 'border-box',
       backgroundClip: 'border-box',
