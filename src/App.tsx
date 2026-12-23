@@ -37,7 +37,12 @@ import { LandingPage } from './components/LandingPage';
 const MainContent: React.FC = () => {
   const { activeTab, theme } = useTrading();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [showLanding, setShowLanding] = useState(true);
+  const [showLanding, setShowLanding] = useState(() => localStorage.getItem('algonex_has_launched') !== 'true');
+
+  const launchWorkspace = () => {
+    localStorage.setItem('algonex_has_launched', 'true');
+    setShowLanding(false);
+  };
 
   useEffect(() => {
     const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
@@ -48,7 +53,7 @@ const MainContent: React.FC = () => {
 
   if (showLanding) return (
     <>
-      <LandingPage onLaunch={() => setShowLanding(false)} />
+      <LandingPage onLaunch={launchWorkspace} />
       <ConversationalAiWidget />
     </>
   );
