@@ -89,7 +89,14 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     localStorage.setItem('cabnexa_theme', theme);
   }, [theme]);
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
+  const [activeTab, setActiveTabState] = useState<ActiveTab>(() => {
+    const saved = localStorage.getItem('algonex_active_tab');
+    return saved ? saved as ActiveTab : 'dashboard';
+  });
+  const setActiveTab = (tab: ActiveTab) => {
+    setActiveTabState(tab);
+    localStorage.setItem('algonex_active_tab', tab);
+  };
   const [userRole, setUserRoleState] = useState<'trader' | 'owner'>('trader');
   const setUserRole = (role: 'trader' | 'owner') => {
     if (role === 'trader') { mt5Client.clearSession(); setUserRoleState('trader'); }
