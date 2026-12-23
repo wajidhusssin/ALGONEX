@@ -200,11 +200,11 @@ export const ConversationalAiWidget: React.FC = () => {
         title={open ? 'Close AI assistant' : 'Chat with ALGONEX X AI Assistant'}
         className={open
           ? "flex h-14 w-14 items-center justify-center rounded-full bg-[#0B2F55] text-white shadow-lg shadow-slate-900/25 transition hover:scale-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-300"
-          : "group flex h-[156px] w-[116px] items-center justify-center bg-transparent p-0 shadow-none transition hover:-translate-y-1 hover:scale-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-300"}
+          : "group flex h-[124px] w-[92px] items-center justify-center bg-transparent p-0 shadow-none transition hover:-translate-y-1 hover:scale-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-300"}
       >
         {open
           ? <X className="h-6 w-6" />
-          : <AssistantAvatar className="h-[156px] w-[116px]" />}
+          : <AssistantAvatar className="h-[124px] w-[92px]" />}
       </button>
     </div>
   );
