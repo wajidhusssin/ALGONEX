@@ -88,7 +88,7 @@ export const NAV_META: Record<ActiveTab, NavMeta> = {
     description: 'Review execution confirmations, risk alerts, and environment status updates.',
   },
   market_intelligence: {
-    title: 'Market Intelligence',
+    title: 'Market News',
     section: 'Analytics',
     description: 'Official market news, session status, and verified market analysis.',
   },
