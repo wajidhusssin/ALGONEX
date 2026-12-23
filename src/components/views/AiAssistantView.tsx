@@ -164,7 +164,7 @@ export const AiAssistantView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-5 max-w-5xl">
+    <div className="mx-auto w-full min-w-0 max-w-5xl space-y-5 px-3 pb-24 sm:px-5 lg:px-6">
       <PageHeader
         title="Market Assistant"
         description="Your witty AI trading companion — ask about markets, instruments, strategies, news, charts, risk and trading psychology."
@@ -199,15 +199,15 @@ export const AiAssistantView: React.FC = () => {
             <button type="submit" className={btnPrimary}>Start conversation</button>
           </form>
         </Card>
-      ) : <Card padding="none" className="overflow-hidden flex flex-col">
-        <div ref={feedRef} className="max-h-[min(58vh,620px)] min-h-[320px] overflow-y-auto bg-slate-50/70 dark:bg-[#0c1523]">
+      ) : <Card padding="none" className="flex min-w-0 max-w-full flex-col overflow-hidden">
+        <div ref={feedRef} className="min-h-[320px] min-w-0 max-w-full overflow-x-hidden overflow-y-auto bg-slate-50/70 dark:bg-[#0c1523] [overflow-wrap:anywhere] max-h-[min(58vh,620px)]">
           {messages.map((m) => (
             <div key={m.id} className={m.role === 'user' ? 'flex justify-end px-3 py-3 sm:px-5' : 'flex justify-start px-3 py-3 sm:px-5'}>
-              <div className={m.role === 'user' ? 'flex max-w-[88%] flex-row-reverse items-start gap-2.5' : 'flex max-w-[94%] items-start gap-2.5'}>
+              <div className={m.role === 'user' ? 'flex min-w-0 max-w-[88%] flex-row-reverse items-start gap-2.5' : 'flex min-w-0 max-w-[94%] items-start gap-2.5'}>
                 <div className={m.role === 'user' ? 'mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-700 text-white' : 'mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-500 text-white'}>
                   {m.role === 'user' ? <ProfileAvatar className="h-8 w-8" /> : <span className="text-lg" aria-hidden="true">🤖</span>}
                 </div>
-                <div className={m.role === 'user' ? 'rounded-2xl rounded-tr-sm bg-sky-100 px-4 py-3 text-sm leading-relaxed text-sky-950 dark:bg-sky-900/50 dark:text-sky-50' : 'rounded-2xl rounded-tl-sm border border-slate-200 bg-white px-4 py-3 text-sm leading-relaxed text-slate-800 shadow-sm dark:border-[#26364b] dark:bg-[#151f30] dark:text-slate-100'}>
+                <div className={m.role === 'user' ? 'min-w-0 max-w-full break-words rounded-2xl rounded-tr-sm bg-sky-100 px-4 py-3 text-sm leading-relaxed text-sky-950 dark:bg-sky-900/50 dark:text-sky-50' : 'min-w-0 max-w-full break-words rounded-2xl rounded-tl-sm border border-slate-200 bg-white px-4 py-3 text-sm leading-relaxed text-slate-800 shadow-sm dark:border-[#26364b] dark:bg-[#151f30] dark:text-slate-100'}>
                   <div className="mb-1 text-[10px] font-bold uppercase tracking-wide opacity-60">{m.role === 'user' ? 'You' : 'Market Assistant'}</div>
                   <p className="whitespace-pre-wrap">{m.text}</p>
                   {m.sources && m.sources.length > 0 && <div className="mt-3 border-t border-slate-100 pt-2 text-xs dark:border-slate-700"><div className="mb-1 font-semibold text-slate-500">Research sources</div>{m.sources.map((source) => <a key={source.url} href={source.url} target="_blank" rel="noreferrer" className="mb-1 block break-all text-sky-700 underline dark:text-sky-300">{source.title}</a>)}</div>}
@@ -234,7 +234,7 @@ export const AiAssistantView: React.FC = () => {
           <input ref={fileInputRef} type="file" accept=".txt,.md,.csv,.json,.log" onChange={handleFileUpload} className="hidden" />
           <button type="button" onClick={() => fileInputRef.current?.click()} disabled={loading} title="Upload text file" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300"><Paperclip className="h-4 w-4" /></button>
           <button type="button" onClick={startVoiceInput} disabled={loading} title="Voice input" className={"flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border dark:border-slate-700 " + (listening ? "border-rose-400 bg-rose-50 text-rose-700" : "border-slate-200 text-slate-600 dark:text-slate-300")}><Mic className="h-4 w-4" /></button>
-          <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={2} maxLength={4000} placeholder="Ask anything about trading… e.g. Why is gold volatile around CPI?" className={textareaBase + ' min-h-[48px] resize-y'} />
+          <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={2} maxLength={4000} placeholder="Ask anything about trading… e.g. Why is gold volatile around CPI?" className={textareaBase + ' min-h-[48px] min-w-0 w-full flex-1 resize-y'} />
           <button type="submit" disabled={loading || !prompt.trim()} className={btnPrimary + ' h-10 shrink-0'}><Send className="h-4 w-4" /><span className="hidden sm:inline">Ask</span></button>
         </form>
         <div className="border-t border-slate-100 px-4 py-2 text-[10px] text-slate-500 dark:border-[#1c293b] dark:text-slate-400">Upload TXT/MD/CSV/JSON/LOG files (max 1 MB), use microphone dictation and listen to AI replies where your browser supports these features. Educational analysis only. Live market data is not guaranteed in chat. The assistant cannot place trades or override ALGONEX risk controls.</div>
