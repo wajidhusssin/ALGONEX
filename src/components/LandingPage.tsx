@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { mt5Client, type MT5SymbolSpec } from '../lib/mt5Client';
 import { useTrading } from '../context/TradingContext';
 import {
   ArrowRight, Activity, BrainCircuit, ChartNoAxesCombined, ShieldCheck,
@@ -17,6 +18,93 @@ const features = [
   { icon: ShieldCheck, title: 'Risk-first controls', body: 'Keep DEMO and REAL environments separated, with real trading locked until authorized.' },
   { icon: Gauge, title: 'One clear overview', body: 'Follow market activity, trading sessions, analytics and operational status from one dashboard.' },
 ];
+
+type HotPair = { symbol: string; label: string; bid: number; ask: number; digits: number; spread: number; bias: 'Bullish' | 'Bearish' | 'Neutral'; move: number; updatedAt: string };
+
+const hotPairList = [
+  { symbol: 'EURUSD', label: 'EUR/USD' }, { symbol: 'GBPUSD', label: 'GBP/USD' },
+  { symbol: 'USDJPY', label: 'USD/JPY' }, { symbol: 'XAUUSD', label: 'XAU/USD' },
+  { symbol: 'BTCUSD', label: 'BTC/USD' }
+];
+
+const LiveHotPairs: React.FC = () => {
+  const [pairs, setPairs] = useState<HotPair[]>([]);
+  const [status, setStatus] = useState<'loading' | 'live' | 'offline'>('loading');
+  const [checkedAt, setCheckedAt] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    let busy = false;
+    const refresh = async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const snapshot = await mt5Client.getSnapshot('TRADER');
+        if (!active) return;
+        const account = snapshot.accounts.find(a => a.accountMode === 'DEMO' && snapshot.connections.some(t => t.terminalId === a.terminalId && t.status === 'CONNECTED' && t.terminalConnected));
+        if (!account) { setPairs([]); setStatus('offline'); setCheckedAt(new Date().toISOString()); return; }
+        const specs = snapshot.symbols.filter(s => s.accountId === account.accountId);
+        const matched = hotPairList.map(pair => {
+          const spec = specs.find(s => s.symbol.toUpperCase().replace(/[^A-Z0-9]/g, '') === pair.symbol)
+            || specs.find(s => s.symbol.toUpperCase().replace(/[^A-Z0-9]/g, '').startsWith(pair.symbol));
+          return spec ? { pair, spec } : null;
+        }).filter((x): x is { pair: typeof hotPairList[number]; spec: MT5SymbolSpec } => Boolean(x));
+        const results = await Promise.all(matched.map(async ({ pair, spec }) => {
+          let bias: HotPair['bias'] = 'Neutral';
+          let move = 0;
+          try {
+            const candles = await mt5Client.getMarketData(account.accountId, spec.symbol, 'M15', 'TRADER');
+            const bars = candles.candles;
+            if (candles.source === 'MT5_AUTHENTICATED' && bars.length >= 6) {
+              const prior = bars[bars.length - 6].close;
+              const latest = bars[bars.length - 1].close;
+              move = prior ? ((latest - prior) / prior) * 100 : 0;
+              bias = move > 0.015 ? 'Bullish' : move < -0.015 ? 'Bearish' : 'Neutral';
+            }
+          } catch { /* Quote remains useful when candle analysis is unavailable. */ }
+          return { symbol: pair.label, label: pair.symbol, bid: spec.bid, ask: spec.ask, digits: spec.digits, spread: spec.spread, bias, move, updatedAt: spec.tickTimeUtc || spec.updatedAtUtc };
+        }));
+        if (!active) return;
+        setPairs(results);
+        setStatus(results.length ? 'live' : 'offline');
+        setCheckedAt(new Date().toISOString());
+      } catch {
+        if (active) { setPairs([]); setStatus('offline'); setCheckedAt(new Date().toISOString()); }
+      } finally { busy = false; }
+    };
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 15000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
+
+  const price = (value: number, digits: number) => Number.isFinite(value) && value > 0 ? value.toFixed(Math.min(Math.max(digits, 2), 8)) : '—';
+  return <>
+    <div className="inline-flex items-center gap-2 self-start rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-500 shadow-sm md:self-auto">
+      <span className={`h-2 w-2 rounded-full ${status === 'live' ? 'bg-emerald-500 animate-pulse' : status === 'loading' ? 'bg-amber-400 animate-pulse' : 'bg-rose-500'}`} />
+      {status === 'live' ? 'LIVE · DEMO broker feed' : status === 'loading' ? 'Connecting to live quotes…' : 'LIVE FEED UNAVAILABLE'}
+    </div>
+    <div className="mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      {hotPairList.map(item => {
+        const pair = pairs.find(p => p.label === item.label);
+        const positive = pair?.bias === 'Bullish';
+        const negative = pair?.bias === 'Bearish';
+        return <article key={item.symbol} className="group relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:border-sky-200 hover:shadow-xl hover:shadow-slate-200/70">
+          <div className="flex items-center justify-between"><span className="text-[10px] font-extrabold tracking-[0.16em] text-slate-400">{item.symbol === 'XAUUSD' ? 'PRECIOUS METAL' : item.symbol === 'BTCUSD' ? 'CRYPTO' : 'FOREX MAJOR'}</span><span className="rounded-lg bg-sky-50 px-2 py-1 text-[10px] font-bold text-sky-700">{item.symbol === 'XAUUSD' ? 'METAL' : item.symbol === 'BTCUSD' ? 'DIGITAL' : 'FX'}</span></div>
+          <div className="mt-4 text-xl font-extrabold tracking-tight text-[#0B2F55]">{item.label}</div>
+          <div className="mt-3 text-[10px] font-bold uppercase tracking-wide text-slate-400">Bid / Ask · Live</div>
+          <div className="mt-1 grid grid-cols-2 gap-2"><div><div className="text-[9px] text-slate-400">BID</div><div className="text-sm font-extrabold tabular-nums text-[#0B2F55]">{pair ? price(pair.bid, pair.digits) : '—'}</div></div><div><div className="text-[9px] text-slate-400">ASK</div><div className="text-sm font-extrabold tabular-nums text-[#0B2F55]">{pair ? price(pair.ask, pair.digits) : '—'}</div></div></div>
+          <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3"><span className="text-[10px] text-slate-500">M15 market view</span><span className={`text-[10px] font-extrabold ${positive ? 'text-emerald-600' : negative ? 'text-rose-600' : 'text-amber-600'}`}>{pair ? pair.bias : 'No quote'}</span></div>
+          <div className="mt-1 text-[10px] leading-4 text-slate-500">{pair ? `15m move ${pair.move >= 0 ? '+' : ''}${pair.move.toFixed(3)}% · Spread ${pair.spread}` : 'Add this instrument to MT5 Market Watch and sync.'}</div>
+          {pair?.updatedAt && <div className="mt-2 text-[9px] text-slate-400">Tick {new Date(pair.updatedAt).toLocaleTimeString()}</div>}
+        </article>;
+      })}
+    </div>
+    <div className="mt-5 flex flex-col gap-2 rounded-2xl border border-[#D8E8F5] bg-white/90 p-4 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+      <span>{status === 'live' ? 'Prices and 15-minute direction are sourced from your connected DEMO MT5 terminal. Auto-refreshes every 15 seconds.' : 'Connect a DEMO MT5 terminal with these symbols in Market Watch to display broker-verified live prices and market direction. No sample prices are shown.'}</span>
+      <span className="shrink-0">Updated {checkedAt ? new Date(checkedAt).toLocaleTimeString() : '—'}</span>
+    </div>
+  </>;
+};
 
 export const LandingPage: React.FC<LandingPageProps> = ({ onLaunch }) => {
   const { riskSettings } = useTrading();
@@ -118,56 +206,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunch }) => {
               <h2 className="mt-4 text-3xl font-extrabold tracking-tight text-[#0B2F55] sm:text-4xl">Hot pairs. Clear market focus.</h2>
               <p className="mt-3 max-w-xl text-sm leading-6 text-slate-600 sm:text-base">A quick watchlist of widely followed markets and the themes traders monitor around them.</p>
             </div>
-            <div className="inline-flex items-center gap-2 self-start rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-500 shadow-sm md:self-auto">
-              <span className="h-2 w-2 rounded-full bg-amber-400" /> Watchlist overview · Not live signals
-            </div>
+            <LiveHotPairs />
           </div>
 
-          <div className="mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            <article className="group relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:border-sky-200 hover:shadow-xl hover:shadow-slate-200/70">
-              <div className="absolute right-0 top-0 h-24 w-24 rounded-full bg-sky-100/70 blur-2xl transition group-hover:bg-sky-200/80" />
-              <div className="relative flex items-center justify-between"><span className="text-[10px] font-extrabold tracking-[0.16em] text-slate-400">FOREX MAJOR</span><span className="rounded-lg bg-sky-50 px-2 py-1 text-[10px] font-bold text-sky-700">FX</span></div>
-              <div className="relative mt-5 text-2xl font-extrabold tracking-tight text-[#0B2F55]">EUR/USD</div>
-              <div className="relative mt-2 text-xs font-bold text-[#147DBB]">Central-bank outlook</div>
-              <p className="relative mt-2 text-xs leading-5 text-slate-500">Monitor ECB and Federal Reserve expectations, inflation data and rate guidance.</p>
-            </article>
-            <article className="group relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:border-sky-200 hover:shadow-xl hover:shadow-slate-200/70">
-              <div className="absolute right-0 top-0 h-24 w-24 rounded-full bg-indigo-100/70 blur-2xl transition group-hover:bg-indigo-200/80" />
-              <div className="relative flex items-center justify-between"><span className="text-[10px] font-extrabold tracking-[0.16em] text-slate-400">FOREX MAJOR</span><span className="rounded-lg bg-indigo-50 px-2 py-1 text-[10px] font-bold text-indigo-700">FX</span></div>
-              <div className="relative mt-5 text-2xl font-extrabold tracking-tight text-[#0B2F55]">GBP/USD</div>
-              <div className="relative mt-2 text-xs font-bold text-indigo-700">UK data & volatility</div>
-              <p className="relative mt-2 text-xs leading-5 text-slate-500">Keep an eye on UK releases, Bank of England signals and liquidity shifts.</p>
-            </article>
-            <article className="group relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:border-sky-200 hover:shadow-xl hover:shadow-slate-200/70">
-              <div className="absolute right-0 top-0 h-24 w-24 rounded-full bg-violet-100/70 blur-2xl transition group-hover:bg-violet-200/80" />
-              <div className="relative flex items-center justify-between"><span className="text-[10px] font-extrabold tracking-[0.16em] text-slate-400">FOREX MAJOR</span><span className="rounded-lg bg-violet-50 px-2 py-1 text-[10px] font-bold text-violet-700">FX</span></div>
-              <div className="relative mt-5 text-2xl font-extrabold tracking-tight text-[#0B2F55]">USD/JPY</div>
-              <div className="relative mt-2 text-xs font-bold text-violet-700">Rates & intervention</div>
-              <p className="relative mt-2 text-xs leading-5 text-slate-500">Watch US–Japan yield differences, Bank of Japan policy and currency commentary.</p>
-            </article>
-            <article className="group relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:border-amber-200 hover:shadow-xl hover:shadow-slate-200/70">
-              <div className="absolute right-0 top-0 h-24 w-24 rounded-full bg-amber-100/80 blur-2xl transition group-hover:bg-amber-200/80" />
-              <div className="relative flex items-center justify-between"><span className="text-[10px] font-extrabold tracking-[0.16em] text-slate-400">PRECIOUS METAL</span><span className="rounded-lg bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-700">METAL</span></div>
-              <div className="relative mt-5 text-2xl font-extrabold tracking-tight text-[#0B2F55]">XAU/USD</div>
-              <div className="relative mt-2 text-xs font-bold text-amber-700">Gold & safe-haven demand</div>
-              <p className="relative mt-2 text-xs leading-5 text-slate-500">Track real yields, the US dollar, central-bank demand and risk sentiment.</p>
-            </article>
-            <article className="group relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:border-emerald-200 hover:shadow-xl hover:shadow-slate-200/70">
-              <div className="absolute right-0 top-0 h-24 w-24 rounded-full bg-emerald-100/70 blur-2xl transition group-hover:bg-emerald-200/80" />
-              <div className="relative flex items-center justify-between"><span className="text-[10px] font-extrabold tracking-[0.16em] text-slate-400">CRYPTO</span><span className="rounded-lg bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-700">DIGITAL</span></div>
-              <div className="relative mt-5 text-2xl font-extrabold tracking-tight text-[#0B2F55]">BTC/USD</div>
-              <div className="relative mt-2 text-xs font-bold text-emerald-700">Momentum & flows</div>
-              <p className="relative mt-2 text-xs leading-5 text-slate-500">Follow liquidity, institutional flows, macro risk appetite and volatility.</p>
-            </article>
-          </div>
-
-          <div className="mt-5 flex flex-col gap-3 rounded-2xl border border-[#D8E8F5] bg-white/90 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-            <div className="flex items-start gap-3">
-              <div className="mt-0.5 rounded-lg bg-[#EAF5FC] p-2 text-[#147DBB]"><ChartNoAxesCombined className="h-4 w-4" /></div>
-              <div><div className="text-sm font-bold text-[#173B5D]">Want broker-verified prices and technical signals?</div><p className="mt-1 text-xs leading-5 text-slate-500">Launch ALGONEX and connect your trading terminal. Live quotes and analysis are shown only when verified market data is available.</p></div>
-            </div>
-            <button onClick={onLaunch} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0B2F55] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#124675]">Open market workspace <ArrowRight className="h-4 w-4" /></button>
-          </div>
         </div>
       </section>
 
