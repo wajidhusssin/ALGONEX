@@ -221,7 +221,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunch }) => {
       <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-5 text-xs text-slate-500 sm:flex-row sm:px-8">
         <div className="font-extrabold tracking-[0.16em] text-[#0B2F55]">ALGONEX</div>
         <div>© {new Date().getFullYear()} ALGONEX. All rights reserved.</div>
-        <div>Trade thoughtfully. Manage risk first.</div>
+        <div className="font-extrabold text-[#0B2F55]">Developed by Wajid Hussain</div>
       </div>
     </footer>
   </div>
