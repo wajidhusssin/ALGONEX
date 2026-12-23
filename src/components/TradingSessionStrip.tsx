@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Clock3, Globe2 } from 'lucide-react';
+import { Clock3, Globe2, Search } from 'lucide-react';
 import { useTrading } from '../context/TradingContext';
 
 type Session = { name: string; zone: string; open: number; close: number };
@@ -95,6 +95,7 @@ const formatAxisTime = (hour: number, zone: string, now: Date) => {
 export const TradingSessionStrip: React.FC = () => {
   const [now, setNow] = useState(() => new Date());
   const [region, setRegion] = useState(() => window.localStorage.getItem('algonex-session-region') || 'Asia/Dubai');
+  const [marketSearch, setMarketSearch] = useState('');
   const { marketPrices, mt5FeedLive } = useTrading();
 
   useEffect(() => {
@@ -210,9 +211,21 @@ export const TradingSessionStrip: React.FC = () => {
           {mt5FeedLive ? 'BROKER FEED LIVE' : 'AWAITING LIVE FEED'}
         </span>
       </div>
+      <label className="mb-1 flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2 py-1.5">
+        <Search className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+        <input
+          type="search"
+          value={marketSearch}
+          onChange={event => setMarketSearch(event.target.value)}
+          placeholder="Search pair (e.g. EURUSD, BTCUSD, XAUUSD)"
+          aria-label="Search forex, crypto and metals pairs"
+          className="w-full min-w-0 bg-transparent text-[11px] text-slate-900 outline-none placeholder:text-slate-400"
+        />
+        {marketSearch && <button type="button" onClick={() => setMarketSearch('')} className="shrink-0 text-[10px] font-semibold text-slate-500 hover:text-slate-900">Clear</button>}
+      </label>
       <div className="max-h-56 space-y-1 overflow-y-auto overscroll-contain pr-0.5">
         {marketGroups.map(category => {
-          const items = liveMarketRows.filter(item => item.category === category);
+          const items = liveMarketRows.filter(item => item.category === category && item.symbol.toLowerCase().includes(marketSearch.trim().toLowerCase()));
           return (
             <div key={category}>
               <div className="sticky top-0 z-10 border-b border-slate-200 bg-[#F7FAFE] px-0.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-500">{category} · {items.length}</div>
@@ -242,8 +255,11 @@ export const TradingSessionStrip: React.FC = () => {
             </div>
           );
         })}
+        {!liveMarketRows.some(item => item.symbol.toLowerCase().includes(marketSearch.trim().toLowerCase())) && (
+          <div className="rounded border border-dashed border-slate-300 bg-white px-2 py-3 text-center text-[10px] text-slate-500">No matching pair found.</div>
+        )}
       </div>
-      <div className="mt-1 text-[9px] text-slate-500">28 forex · 12 crypto · 10 metals. Quotes appear only when supplied by your connected broker.</div>
+      <div className="mt-1 text-[9px] text-slate-500">Search any of the 50 tracked markets. Quotes appear only when supplied by your connected broker.</div>
     </section>
     </div>
   );
