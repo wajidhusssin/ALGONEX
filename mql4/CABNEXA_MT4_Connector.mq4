@@ -1,16 +1,16 @@
 //+------------------------------------------------------------------+
 //|                                        CABNEXA_MT4_Connector.mq4 |
-//|                 CABNEXA Universal Broker Gateway — MT4 EA        |
+//|                 ALGONEX X Universal Broker Gateway — MT4 EA        |
 //|                       Native MQL4 (Separate from MQL5)           |
 //+------------------------------------------------------------------+
-#property copyright "CABNEXA Algorithmic Trading Platform"
+#property copyright "ALGONEX X Algorithmic Trading Platform"
 #property version   "1.00"
 #property strict
 #property description "Broker-independent MetaTrader 4 connector using native MQL4 WebRequest and OrderSend APIs."
 #property description "Does NOT request, store, or transmit broker or account passwords."
 
 //--- Input Parameters
-input string InpGatewayBaseUrl   = "https://YOUR_CABNEXA_HOST"; // Allowlist in MT4 Tools->Options->Expert Advisors
+input string InpGatewayBaseUrl   = "https://YOUR_ALGONEX_HOST"; // Allowlist in MT4 Tools->Options->Expert Advisors
 input string InpPairingCode      = "";                          // One-time Pairing Code (CABX-XXXX-XXXX)
 input string InpSymbols          = "EURUSD,GBPUSD,XAUUSD";      // Comma-separated Market Watch symbols
 input int    InpHeartbeatSec     = 10;
@@ -223,7 +223,7 @@ int HttpPostJson(string path, string body, bool useAuth, string &responseText)
    int status = WebRequest("POST", url, headers, InpRequestTimeoutMs, postData, result, respHeaders);
    if(status == -1)
    {
-      PrintFormat("[CABNEXA MT4] WebRequest failed (err=%d). Allowlist gateway origin in Tools->Options->Expert Advisors.", GetLastError());
+      PrintFormat("[ALGONEX X MT4] WebRequest failed (err=%d). Allowlist gateway origin in Tools->Options->Expert Advisors.", GetLastError());
       responseText = "";
       return -1;
    }
@@ -247,7 +247,7 @@ void WipeLegacyTokenFile()
          FileClose(h);
       }
       if(FileDelete(legacyFiles[i]))
-         Print("[CABNEXA MT4] Removed legacy local token file. Sessions are strictly memory-only.");
+         Print("[ALGONEX X MT4] Removed legacy local token file. Sessions are strictly memory-only.");
    }
 }
 
@@ -331,7 +331,7 @@ bool RegisterTerminal()
 {
    if(StringLen(InpPairingCode) < 6)
    {
-      Print("[CABNEXA MT4] Missing InpPairingCode. Generate a pairing code under CABNEXA -> Broker Connections -> MT4.");
+      Print("[ALGONEX X MT4] Missing InpPairingCode. Generate a pairing code under ALGONEX X -> Broker Connections -> MT4.");
       return false;
    }
    string payload = StringFormat(
@@ -360,7 +360,7 @@ bool RegisterTerminal()
    {
       string errCode = JsonGetString(resp, "code");
       if(StringLen(errCode) == 0) errCode = "HTTP_ERROR";
-      PrintFormat("[CABNEXA MT4] Registration rejected (HTTP %d, code=%s). Generate a new pairing code and re-attach EA.", status, errCode);
+      PrintFormat("[ALGONEX X MT4] Registration rejected (HTTP %d, code=%s). Generate a new pairing code and re-attach EA.", status, errCode);
       ClearSessionMemory();
       return false;
    }
@@ -374,7 +374,7 @@ bool RegisterTerminal()
    if(g_authenticated)
    {
       // Tokens stay strictly in RAM — never written to disk
-      PrintFormat("[CABNEXA MT4] Registered terminal=%s account=%s mode=%s (memory-only session).", g_terminalId, g_accountId, GetAccountModeString());
+      PrintFormat("[ALGONEX X MT4] Registered terminal=%s account=%s mode=%s (memory-only session).", g_terminalId, g_accountId, GetAccountModeString());
       RecordSuccess();
    }
    else
@@ -395,7 +395,7 @@ bool RefreshToken()
    {
       string errCode = JsonGetString(resp, "code");
       if(StringLen(errCode) == 0) errCode = "HTTP_ERROR";
-      PrintFormat("[CABNEXA MT4] Token refresh failed (HTTP %d, code=%s). Clearing session; re-pairing required.", status, errCode);
+      PrintFormat("[ALGONEX X MT4] Token refresh failed (HTTP %d, code=%s). Clearing session; re-pairing required.", status, errCode);
       ClearSessionMemory();
       return false;
    }
@@ -664,9 +664,9 @@ void PollCommands()
 int OnInit()
 {
    string baseUrl = NormalizeBaseUrl(InpGatewayBaseUrl);
-   if(StringLen(baseUrl) == 0 || StringFind(baseUrl, "YOUR_CABNEXA_HOST") >= 0)
+   if(StringLen(baseUrl) == 0 || StringFind(baseUrl, "YOUR_ALGONEX_HOST") >= 0)
    {
-      Print("[CABNEXA MT4] Configure InpGatewayBaseUrl before attaching.");
+      Print("[ALGONEX X MT4] Configure InpGatewayBaseUrl before attaching.");
       return INIT_PARAMETERS_INCORRECT;
    }
    ParseSymbols();
@@ -674,7 +674,7 @@ int OnInit()
    ClearSessionMemory();
    g_pairingAttempted = false;
    EventSetTimer(1);
-   PrintFormat("[CABNEXA MT4] Connector v%s initialized (memory-only tokens; re-pair on restart).", CONNECTOR_VERSION);
+   PrintFormat("[ALGONEX X MT4] Connector v%s initialized (memory-only tokens; re-pair on restart).", CONNECTOR_VERSION);
    return INIT_SUCCEEDED;
 }
 
@@ -682,7 +682,7 @@ void OnDeinit(const int reason)
 {
    EventKillTimer();
    LogoutSession();
-   PrintFormat("[CABNEXA MT4] Connector stopped (reason=%d); session logged out and cleared from memory.", reason);
+   PrintFormat("[ALGONEX X MT4] Connector stopped (reason=%d); session logged out and cleared from memory.", reason);
 }
 
 void OnTimer()
