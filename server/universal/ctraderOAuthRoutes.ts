@@ -31,7 +31,7 @@ async function ensureSchema() {
 
 function encryptionKey(): Buffer {
   const raw = process.env.CTRADER_TOKEN_ENCRYPTION_KEY || '';
-  const key = /^[a-f0-9]{64}$/i.test(raw) ? Buffer.from(raw, 'hex') : Buffer.from(raw, 'base64');
+  const key = raw.length === 32 ? Buffer.from(raw, 'utf8') : (/^[a-f0-9]{64}$/i.test(raw) ? Buffer.from(raw, 'hex') : Buffer.from(raw, 'base64'));
   if (key.length !== 32) throw new Error('CTRADER_TOKEN_ENCRYPTION_KEY must be a 32-byte key encoded as 64 hex characters or base64.');
   return key;
 }
@@ -94,7 +94,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       const state = randomBytes(32).toString('base64url');
       const sql = database();
       await sql.unsafe('DELETE FROM ctrader_oauth_states WHERE expires_at < NOW()');
-      await sql.unsafe('INSERT INTO ctrader_oauth_states (state_hash, user_id, redirect_uri, expires_at) VALUES ($1, $2, $3, NOW() + INTERVAL ''10 minutes'')', [sha256(state), session.userId, redirectUri]);
+      await sql.unsafe("INSERT INTO ctrader_oauth_states (state_hash, user_id, redirect_uri, expires_at) VALUES ($1, $2, $3, NOW() + INTERVAL '10 minutes')", [sha256(state), session.userId, redirectUri]);
       const url = new URL(AUTHORIZATION_ENDPOINT);
       url.searchParams.set('client_id', process.env.CTRADER_CLIENT_ID);
       url.searchParams.set('redirect_uri', redirectUri);
