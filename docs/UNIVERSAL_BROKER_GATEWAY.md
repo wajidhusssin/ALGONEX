@@ -14,8 +14,8 @@ ALGONEX X AI / Strategy / Risk / Dashboard
                 │  Capability Discovery · Symbol Mapping · Shared 2.0% Risk · REAL Lock · Emergency Stop
                 ▼
        Broker Adapter Manager (server/universal/adapterManager.ts)
-        ├── mt5           → MT5Adapter (wraps server/mt5/gateway.ts + ALGONEX X_Connector.mq5)
-        ├── mt4           → MT4Adapter (independent MQL4 gateway + ALGONEX X_MT4_Connector.mq4)
+        ├── mt5           → MT5Adapter (wraps server/mt5/gateway.ts + CABNEXA_Connector.mq5)
+        ├── mt4           → MT4Adapter (independent MQL4 gateway + CABNEXA_MT4_Connector.mq4)
         ├── ctrader       → CTraderOpenApiAdapter (REQUIRES_CREDENTIALS — OAuth 2.0 app keys)
         ├── fix           → FixApiAdapter (IN_DEVELOPMENT — broker FIX 4.4 endpoint & TLS cert)
         └── official_api  → OfficialBrokerApiAdapter (IN_DEVELOPMENT — documented REST/WS APIs)
@@ -33,7 +33,7 @@ Every adapter explicitly declares `integrationStatus` and `capabilities`. Unsupp
 | Adapter | Priority | Status | Transport | Notes |
 | --- | --- | --- | --- | --- |
 | `mt5` | 1 | `AVAILABLE_UNVERIFIED` | WSS `/ws/mt5` + HTTPS `WebRequest` | Full EA source ready; live broker test pending real MT5 terminal |
-| `mt4` | 2 | `AVAILABLE_UNVERIFIED` | HTTPS `WebRequest` (`/api/universal/mt4/*`) | Separate MQL4 EA (`ALGONEX X_MT4_Connector.mq4`); no `stopLimitOrders` or native WS |
+| `mt4` | 2 | `AVAILABLE_UNVERIFIED` | HTTPS `WebRequest` (`/api/universal/mt4/*`) | Separate MQL4 EA (`CABNEXA_MT4_Connector.mq4`); no `stopLimitOrders` or native WS |
 | `ctrader` | 3 | `REQUIRES_CREDENTIALS` | Official cTrader Open API (OAuth 2.0) | Requires registered `CTRADER_CLIENT_ID` / `CTRADER_CLIENT_SECRET` |
 | `fix` | 4 | `IN_DEVELOPMENT` | FIX 4.4 over TLS | Requires broker FIX gateway host, SenderCompID/TargetCompID, and conformance test |
 | `official_api` | 5 | `IN_DEVELOPMENT` | Broker-documented REST/WS | Adapter framework for future official broker APIs |
