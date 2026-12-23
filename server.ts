@@ -132,7 +132,7 @@ app.get('/api/public-market/quotes', async (_req, res) => {
   } catch (error) {
     if (publicQuoteCache && Date.now() - publicQuoteCache.fetchedAt < 120000) {
       res.setHeader('X-Market-Data-Cache', 'stale');
-      return res.json({ ...publicQuoteCache.payload, stale: true });
+      return res.json({ ...publicQuoteCache.payload, items: publicQuoteCache.payload.items.map((item: any) => ({ ...item, stale: true })), stale: true });
     }
     return res.status(502).json({
       items: [], source: 'biquote public market data', updatedAt: new Date().toISOString(),
