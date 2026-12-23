@@ -1,6 +1,6 @@
 /**
- * CABNEXA Chart Drawing System — exact 8 approved tools, undo/redo history,
- * Fibonacci & Measure calculations, and scoped localStorage persistence.
+ * ALGONEX professional chart drawing model, Fibonacci and measurement helpers,
+ * undo/redo history, and scoped localStorage persistence.
  */
 
 export type DrawingTool =
