@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { cn } from './utils/cn';
 import { ProfileAvatar } from './ProfileAvatar';
+import { PwaInstallButton } from './PwaInstallButton';
 import { btnDanger, btnPrimary, btnSecondary, inputBase } from './ui';
 
 interface NavbarProps {
@@ -213,6 +214,8 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
           <span className="text-[10px] text-slate-400">{clockRegion === 'Asia/Dubai' ? 'GST' : (new Intl.DateTimeFormat('en', { timeZone: clockRegion, timeZoneName: 'short' }).formatToParts(clockNow).find((part) => part.type === 'timeZoneName')?.value || clockRegion)}</span>
           </div>
         </div>
+        <PwaInstallButton />
+
         {/* Environment Switcher */}
         <div className="hidden sm:flex items-center p-0.5 rounded-lg bg-[#0B2F55] border border-[#17436B]">
           <button
