@@ -46,7 +46,12 @@ const MainContent: React.FC = () => {
     if (themeColor) themeColor.content = theme === 'dark' ? '#07172D' : '#FFFFFF';
   }, [theme]);
 
-  if (showLanding) return <LandingPage onLaunch={() => setShowLanding(false)} />;
+  if (showLanding) return (
+    <>
+      <LandingPage onLaunch={() => setShowLanding(false)} />
+      <ConversationalAiWidget />
+    </>
+  );
 
   const renderView = () => {
     switch (activeTab) {
