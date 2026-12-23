@@ -106,7 +106,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
   const handleSelect = (id: ActiveTab) => { setActiveTab(id); onCloseMobile(); };
 
   const sidebarContent = (
-    <div className={cn("flex flex-col h-full bg-[#102A4C] transition-all duration-200", sidebarCollapsed && "sidebar-compact")}>
+    <div className={cn("flex flex-col h-full bg-[#0B2F55] transition-all duration-200", sidebarCollapsed && "sidebar-compact")}>
       <div className={cn("h-[76px] px-3 border-b border-white/15 flex items-center justify-between shrink-0 bg-[#0B2F55]", sidebarCollapsed && "justify-center px-2")}>
         <button type="button" onClick={() => handleSelect(userRole === 'owner' ? 'owner_dashboard' : 'dashboard')} className={cn("flex items-center gap-3 text-left cursor-pointer focus-visible:outline-none min-w-0", sidebarCollapsed && "hidden")}>
           <span className="rounded-lg bg-transparent px-1.5 py-1">
@@ -170,7 +170,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
   );
 
   return <>
-    <aside className={cn("hidden lg:flex flex-col shrink-0 border-r border-[#0B2342] bg-[#102A4C] transition-[width] duration-200 ease-in-out", sidebarCollapsed ? "w-[68px]" : "w-60")}>{sidebarContent}</aside>
+    <aside className={cn("hidden lg:flex flex-col shrink-0 border-r border-[#17436B] bg-[#0B2F55] transition-[width] duration-200 ease-in-out", sidebarCollapsed ? "w-[68px]" : "w-60")}>{sidebarContent}</aside>
     {mobileOpen && <div className="fixed inset-0 z-50 lg:hidden flex">
       <div className="fixed inset-0 bg-slate-900/30 dark:bg-black/60 backdrop-blur-[1px]" onClick={onCloseMobile} aria-hidden="true" />
       <aside className="relative w-64 max-w-[82vw] h-full border-r border-white/15 shadow-xl">{sidebarContent}</aside>
