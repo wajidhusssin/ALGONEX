@@ -5,6 +5,7 @@ import { ProfileAvatar } from './ProfileAvatar';
 import {
   LayoutDashboard,
   TrendingUp,
+  SearchCheck,
   LineChart,
   Cpu,
   Wallet,
@@ -48,6 +49,9 @@ const traderGroups: NavGroup[] = [
     { id: 'dashboard', label: 'Overview', icon: LayoutDashboard },
     { id: 'market_intelligence', label: 'Market News', icon: Newspaper },
     { id: 'economic_calendar', label: 'Economic Calendar', icon: CalendarDays },
+  ]},
+  { label: 'Research', items: [
+    { id: 'broker_finder', label: 'Broker Finder', icon: SearchCheck },
   ]},
   { label: 'Trading', items: [
     { id: 'live_trading', label: 'Live Trading', icon: TrendingUp },
