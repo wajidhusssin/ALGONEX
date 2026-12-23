@@ -336,6 +336,18 @@ export const ChartCanvas: React.FC<ChartCanvasProps> = ({
         onCommitDrawings([...drawings, next]);
         onSelectDrawing(next.id);
       }
+      else if (['ray', 'arrow', 'circle', 'ellipse', 'triangle', 'fibext', 'long', 'short', 'priceRange'].includes(activeTool)) {
+        const tool = activeTool as 'ray' | 'arrow' | 'circle' | 'ellipse' | 'triangle' | 'fibext' | 'long' | 'short' | 'priceRange';
+        const palette: Record<typeof tool, string> = {
+          ray: '#0EA5E9', arrow: '#2563EB', circle: '#8B5CF6', ellipse: '#8B5CF6',
+          triangle: '#D97706', fibext: '#7C3AED', long: '#10B981', short: '#EF4444', priceRange: '#64748B',
+        };
+        const next: DrawingObject = {
+          id: makeDrawingId(tool), tool, p1: draftStart, p2: draftEnd, color: palette[tool],
+        };
+        onCommitDrawings([...drawings, next]);
+        onSelectDrawing(next.id);
+      }
       if (activeTool !== 'measure') {
         setDraftStart(null);
         setDraftEnd(null);
@@ -473,6 +485,7 @@ export const ChartCanvas: React.FC<ChartCanvasProps> = ({
           role="img"
           aria-label={`${symbol} ${timeframe} ${chartType} trading chart`}
         >
+          <defs><marker id="chart-arrow-head" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L0,6 L6,3 z" fill="#2563EB" /></marker></defs>
           {/* Grid */}
           {gridPrices.map((p, i) => (
             <g key={i}>
@@ -540,6 +553,37 @@ export const ChartCanvas: React.FC<ChartCanvasProps> = ({
                 </g>
               );
             }
+            if (['ray', 'arrow', 'circle', 'ellipse', 'triangle', 'fibext', 'long', 'short', 'priceRange'].includes(d.tool)) {
+              const x1 = xForAbsBar(indexForPoint(d.p1));
+              const x2 = xForAbsBar(indexForPoint(d.p2));
+              const y1 = yForPrice(d.p1.price);
+              const y2 = yForPrice(d.p2.price);
+              const left = Math.min(x1, x2), right = Math.max(x1, x2);
+              const top = Math.min(y1, y2), bottom = Math.max(y1, y2);
+              const width = Math.max(3, right - left), height = Math.max(3, bottom - top);
+              if (d.tool === 'ray') {
+                const dx = x2 - x1, dy = y2 - y1;
+                const endX = dx >= 0 ? chartW - padRight : padLeft;
+                const endY = Math.max(padTop, Math.min(chartH - padBottom, y1 + (endX - x1) * (dy / (dx || 0.0001))));
+                return <g key={d.id} onMouseDown={(e) => startDragDrawing(e, d)} className="cursor-move"><line x1={x1} y1={y1} x2={endX} y2={endY} stroke="transparent" strokeWidth="10" /><line x1={x1} y1={y1} x2={endX} y2={endY} stroke={d.color} strokeWidth={strokeW} /></g>;
+              }
+              if (d.tool === 'arrow') return <g key={d.id} onMouseDown={(e) => startDragDrawing(e, d)} className="cursor-move"><line x1={x1} y1={y1} x2={x2} y2={y2} stroke={d.color} strokeWidth={strokeW} markerEnd="url(#chart-arrow-head)" /><line x1={x1} y1={y1} x2={x2} y2={y2} stroke="transparent" strokeWidth="10" /></g>;
+              if (d.tool === 'circle' || d.tool === 'ellipse') return <ellipse key={d.id} cx={(x1+x2)/2} cy={(y1+y2)/2} rx={width/2} ry={d.tool === 'circle' ? Math.max(width,height)/2 : height/2} fill={d.color} fillOpacity="0.08" stroke={d.color} strokeWidth={strokeW} onMouseDown={(e) => startDragDrawing(e,d)} className="cursor-move" />;
+              if (d.tool === 'triangle') return <polygon key={d.id} points={`${(x1+x2)/2},${top} ${right},${bottom} ${left},${bottom}`} fill={d.color} fillOpacity="0.08" stroke={d.color} strokeWidth={strokeW} onMouseDown={(e) => startDragDrawing(e,d)} className="cursor-move" />;
+              if (d.tool === 'fibext') {
+                const levels = [0, 0.618, 1, 1.272, 1.618, 2, 2.618];
+                return <g key={d.id} onMouseDown={(e) => startDragDrawing(e,d)} className="cursor-move">{levels.map(level => { const price=d.p2.price+(d.p2.price-d.p1.price)*level; const y=yForPrice(price); return <g key={level}><line x1={left} y1={y} x2={chartW-padRight} y2={y} stroke={d.color} strokeWidth={level===1?1.6:0.9} strokeDasharray={level===1?'none':'4 3'} /><text x={left+4} y={y-3} fill={d.color} fontSize="9">{(level*100).toFixed(1)}% · {price.toFixed(decimals)}</text></g>; })}</g>;
+              }
+              if (d.tool === 'long' || d.tool === 'short') {
+                const entry=d.p1.price, stop=d.p2.price, risk=Math.abs(entry-stop), target= d.tool === 'long' ? entry+risk*2 : entry-risk*2;
+                const stopY=yForPrice(stop), entryY=yForPrice(entry), targetY=yForPrice(target);
+                const rewardTop=Math.min(entryY,targetY), rewardHeight=Math.max(2,Math.abs(entryY-targetY));
+                const riskTop=Math.min(entryY,stopY), riskHeight=Math.max(2,Math.abs(entryY-stopY));
+                return <g key={d.id} onMouseDown={(e) => startDragDrawing(e,d)} className="cursor-move"><rect x={left} y={rewardTop} width={Math.max(24,width)} height={rewardHeight} fill="#10B981" fillOpacity="0.16" stroke="#10B981" /><rect x={left} y={riskTop} width={Math.max(24,width)} height={riskHeight} fill="#EF4444" fillOpacity="0.16" stroke="#EF4444" /><line x1={left} y1={entryY} x2={Math.max(left+24,right)} y2={entryY} stroke={d.color} strokeDasharray="3 2" /><text x={left+4} y={rewardTop+12} fill="#059669" fontSize="10">{d.tool==='long'?'LONG':'SHORT'} · 2R target</text><text x={left+4} y={riskTop+12} fill="#DC2626" fontSize="9">Stop · {risk.toFixed(decimals)}</text></g>;
+              }
+              return <g key={d.id} onMouseDown={(e) => startDragDrawing(e,d)} className="cursor-move"><rect x={left} y={top} width={width} height={height} fill={d.color} fillOpacity="0.08" stroke={d.color} strokeDasharray="4 2" /><text x={left+4} y={top-4} fill={d.color} fontSize="9">{d.p2.price>=d.p1.price?'+':''}{(d.p2.price-d.p1.price).toFixed(decimals)} ({d.p1.price ? (((d.p2.price-d.p1.price)/d.p1.price)*100).toFixed(2):'0'}%)</text></g>;
+            }
+
             return null;
           })}
 
