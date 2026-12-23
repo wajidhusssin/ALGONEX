@@ -164,13 +164,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunch }) => {
   return (
   <div className="min-h-screen bg-[#F7FAFE] text-[#10243D] selection:bg-sky-100">
     <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur-xl">
-      <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between px-5 sm:px-8">
+      <div className="relative mx-auto flex h-[76px] max-w-7xl items-center justify-between px-5 sm:px-8">
         <a href="#top" className="flex items-center gap-3" aria-label="ALGONEX home">
           <span className="flex items-center">
             <img src="/algonex-logo-light.svg" alt="ALGONEX X Algorithmic Trading" className="h-auto w-[190px] sm:w-[220px]" />
           </span>
         </a>
-        <nav className="hidden items-center gap-8 text-sm font-semibold text-slate-600 md:flex">
+        <nav className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-8 text-sm font-semibold text-slate-600 md:flex">
           <a href="#platform" className="transition hover:text-[#0875C9]">Platform</a>
           <a href="#capabilities" className="transition hover:text-[#0875C9]">Capabilities</a>
           <a href="#risk" className="transition hover:text-[#0875C9]">Risk controls</a>
