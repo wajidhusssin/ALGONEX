@@ -233,6 +233,52 @@ app.get('/api/market-intelligence/calendar', async (_req, res) => {
 // Multi-provider public market news with short-lived cache and stale-on-error fallback.
 type NewsItem = { title: string; link: string; source: string; publishedAt: string; summary: string };
 type NewsPayload = { items: NewsItem[]; sources: string[]; feedStatus: { name: string; status: string; message?: string }[]; updatedAt: string; stale?: boolean; warning?: string };
+
+// A forex trading day rolls over at 5:00 PM New York time.
+// Convert that wall-clock boundary to UTC using Intl so EST/EDT is handled automatically.
+const newYorkWallTimeToUtc = (year: number, month: number, day: number, hour: number, minute: number) => {
+  const targetUtc = Date.UTC(year, month - 1, day, hour, minute, 0, 0);
+  let guess = targetUtc;
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+  });
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const parts = Object.fromEntries(formatter.formatToParts(new Date(guess)).map((part) => [part.type, part.value]));
+    const representedUtc = Date.UTC(
+      Number(parts.year), Number(parts.month) - 1, Number(parts.day),
+      Number(parts.hour), Number(parts.minute), Number(parts.second)
+    );
+    guess += targetUtc - representedUtc;
+  }
+  return guess;
+};
+
+const currentForexSessionStart = (nowMs: number) => {
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', hourCycle: 'h23'
+  });
+  const parts = Object.fromEntries(formatter.formatToParts(new Date(nowMs)).map((part) => [part.type, part.value]));
+  let year = Number(parts.year);
+  let month = Number(parts.month);
+  let day = Number(parts.day);
+  if (Number(parts.hour) < 17) {
+    const previousDay = new Date(Date.UTC(year, month - 1, day) - 24 * 60 * 60 * 1000);
+    year = previousDay.getUTCFullYear();
+    month = previousDay.getUTCMonth() + 1;
+    day = previousDay.getUTCDate();
+  }
+  return newYorkWallTimeToUtc(year, month, day, 17, 0);
+};
+
+const filterCurrentForexSessionNews = (items: NewsItem[], nowMs = Date.now()) => {
+  const sessionStart = currentForexSessionStart(nowMs);
+  return items.filter((item) => {
+    const publishedMs = Date.parse(item.publishedAt || '');
+    return Number.isFinite(publishedMs) && publishedMs >= sessionStart && publishedMs <= nowMs;
+  });
+};
 let newsCache: { payload: NewsPayload; fetchedAt: number } | null = null;
 let newsFetchInFlight: Promise<NewsPayload> | null = null;
 
@@ -245,7 +291,13 @@ app.get('/api/market-intelligence/news', async (_req, res) => {
   const sendCache = (stale: boolean) => {
     if (!newsCache) return false;
     res.setHeader('X-News-Cache', stale ? 'stale' : 'fresh');
-    return res.json({ ...newsCache.payload, stale, ...(stale ? { warning: 'Showing recently cached headlines while live providers recover.' } : {}) });
+    return res.json({
+      ...newsCache.payload,
+      items: filterCurrentForexSessionNews(newsCache.payload.items, now),
+      session: { timezone: 'America/New_York', startsAt: new Date(currentForexSessionStart(now)).toISOString(), rollover: '5:00 PM New York' },
+      stale,
+      ...(stale ? { warning: 'Showing cached provider data, filtered to the current forex trading day.' } : {})
+    });
   };
   if (newsCache && now - newsCache.fetchedAt < freshForMs) return sendCache(false);
 
@@ -278,8 +330,9 @@ app.get('/api/market-intelligence/news', async (_req, res) => {
         }));
         items.sort((a, b) => (Date.parse(b.publishedAt || '') || 0) - (Date.parse(a.publishedAt || '') || 0));
         if (!items.length) throw new Error('All public news providers are temporarily unavailable.');
+        const currentSessionItems = filterCurrentForexSessionNews(items, Date.now());
         const payload: NewsPayload = {
-          items: items.filter((item, index, all) => all.findIndex(other => other.link === item.link || other.title === item.title) === index).slice(0, 35),
+          items: currentSessionItems.filter((item, index, all) => all.findIndex(other => other.link === item.link || other.title === item.title) === index).slice(0, 35),
           sources: feedStatus.filter(feed => feed.status === 'online').map(feed => feed.name),
           feedStatus,
           updatedAt: new Date().toISOString()
