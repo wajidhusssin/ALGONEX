@@ -111,7 +111,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
       <div className={cn("h-[76px] px-3 border-b border-white/15 flex items-center justify-between shrink-0 bg-[#0B2F55]", sidebarCollapsed && "justify-center px-2")}>
         <button type="button" onClick={() => handleSelect(userRole === 'owner' ? 'owner_dashboard' : 'dashboard')} className={cn("flex items-center gap-3 text-left cursor-pointer focus-visible:outline-none min-w-0", sidebarCollapsed && "hidden")}>
           <span className="rounded-lg bg-transparent px-1.5 py-1">
-            <img src="/algonex-logo-dark.svg" alt="ALGONEX Algorithmic Trading" className="w-[190px] max-w-full h-auto shrink-0" />
+            <img src="/algonex-logo-dark.svg" alt="ALGONEX X Algorithmic Trading" className="w-[190px] max-w-full h-auto shrink-0" />
           </span>
         </button>
         <button type="button" onClick={() => setSidebarCollapsed((value) => !value)} aria-label={sidebarCollapsed ? "Expand navigation menu" : "Collapse navigation menu"} title={sidebarCollapsed ? "Expand menu" : "Collapse menu"} className="hidden lg:flex p-1.5 rounded-lg text-white/75 hover:text-white hover:bg-white/10 transition-colors cursor-pointer">
