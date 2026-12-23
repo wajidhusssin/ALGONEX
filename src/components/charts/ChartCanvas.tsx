@@ -264,6 +264,7 @@ export const ChartCanvas: React.FC<ChartCanvasProps> = ({
           p1: {
             barIndex: Math.max(0, Math.min(totalBars - 1, o.p1.barIndex + dBar)),
             price: o.p1.price + dPrice,
+            timeUtc: bars[Math.max(0, Math.min(totalBars - 1, o.p1.barIndex + dBar))]?.timeUtc,
           },
         };
       } else {
@@ -354,12 +355,12 @@ export const ChartCanvas: React.FC<ChartCanvasProps> = ({
     const pt = clientToChart(e.clientX, e.clientY);
     if (!pt) return;
     const normalized: DrawingObject = d.tool === 'vline'
-      ? { ...d, barIndex: indexForTime(d.timeUtc, d.barIndex) }
+      ? { ...d, barIndex: indexForTime(d.timeUtc, d.barIndex), timeUtc: bars[indexForTime(d.timeUtc, d.barIndex)]?.timeUtc }
       : d.tool === 'hline'
       ? d
       : d.tool === 'text'
-      ? { ...d, p1: { ...d.p1, barIndex: indexForPoint(d.p1) } }
-      : { ...d, p1: { ...d.p1, barIndex: indexForPoint(d.p1) }, p2: { ...d.p2, barIndex: indexForPoint(d.p2) } };
+      ? { ...d, p1: { ...d.p1, barIndex: indexForPoint(d.p1), timeUtc: bars[indexForPoint(d.p1)]?.timeUtc } }
+      : { ...d, p1: { ...d.p1, barIndex: indexForPoint(d.p1), timeUtc: bars[indexForPoint(d.p1)]?.timeUtc }, p2: { ...d.p2, barIndex: indexForPoint(d.p2), timeUtc: bars[indexForPoint(d.p2)]?.timeUtc } };
     setDraggingDrawing({ id: d.id, startBar: pt.barIndex, startPrice: pt.price, orig: normalized });
   };
 
