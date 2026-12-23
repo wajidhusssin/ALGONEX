@@ -282,7 +282,8 @@ export const TradingSessionStrip: React.FC = () => {
                 {items.map(({ symbol, quote, isPublic }) => {
                   const digits = symbol.includes('JPY') ? 3 : symbol.startsWith('XAU') || symbol.startsWith('XAG') || symbol === 'GOLD' ? 2 : 5;
                   const change = quote?.change24h;
-                  const quoteIsStale = Boolean(isPublic && 'stale' in quote! && quote!.stale);
+                  const publicQuote = isPublic ? quote as PublicMarketQuote | undefined : undefined;
+                  const quoteIsStale = Boolean(publicQuote?.stale);
                   const positive = typeof change === 'number' && change > 0;
                   const negative = typeof change === 'number' && change < 0;
                   return (
@@ -290,7 +291,7 @@ export const TradingSessionStrip: React.FC = () => {
                       <div className="flex items-center justify-between gap-1">
                         <span className="truncate text-[10px] font-bold text-slate-900">{symbol}</span>
                         <span className={`shrink-0 text-[9px] font-semibold ${positive ? 'text-emerald-700' : negative ? 'text-rose-700' : 'text-slate-500'}`}>
-                          {typeof change === 'number' && !(isPublic && quote?.marketState === 'closed') ? `${change > 0 ? '+' : ''}${change.toFixed(2)}%` : '—'}
+                          {typeof change === 'number' && !(isPublic && publicQuote?.marketState === 'closed') ? `${change > 0 ? '+' : ''}${change.toFixed(2)}%` : '—'}
                         </span>
                       </div>
                       <div className="truncate text-[8px] leading-tight text-slate-500" title={MARKET_NAMES[symbol] || symbol}>{MARKET_NAMES[symbol] || symbol}</div>
@@ -300,7 +301,7 @@ export const TradingSessionStrip: React.FC = () => {
                         </div>
                         <div className={`mt-0.5 flex items-center justify-between gap-1 text-[8px] ${quoteIsStale ? 'text-amber-700' : 'text-slate-400'}`}>
                           <span>{isPublic ? (quoteIsStale ? 'PUBLIC · STALE' : quote.marketState === 'closed' ? 'PUBLIC · CLOSED' : 'PUBLIC · LIVE') : 'BROKER'}</span>
-                          <span>{isPublic && quote.quoteAgeSeconds !== null ? `${quote.quoteAgeSeconds}s ago` : ''}</span>
+                          <span>{publicQuote && publicQuote.quoteAgeSeconds !== null ? `${publicQuote.quoteAgeSeconds}s ago` : ''}</span>
                         </div>
                       ) : <div className="mt-0.5 text-[9px] text-slate-500">No live quote</div>}
                     </div>
