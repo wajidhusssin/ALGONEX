@@ -11,7 +11,16 @@ export type DrawingTool =
   | 'rect'
   | 'fib'
   | 'text'
-  | 'measure';
+  | 'measure'
+  | 'ray'
+  | 'arrow'
+  | 'circle'
+  | 'ellipse'
+  | 'triangle'
+  | 'fibext'
+  | 'long'
+  | 'short'
+  | 'priceRange';
 
 export interface DrawingPoint {
   barIndex: number;
@@ -58,6 +67,13 @@ export type DrawingObject =
       p2: DrawingPoint;
       color: string;
       levels: number[];
+    }
+  | {
+      id: string;
+      tool: 'ray' | 'arrow' | 'circle' | 'ellipse' | 'triangle' | 'fibext' | 'long' | 'short' | 'priceRange';
+      p1: DrawingPoint;
+      p2: DrawingPoint;
+      color: string;
     }
   | {
       id: string;
