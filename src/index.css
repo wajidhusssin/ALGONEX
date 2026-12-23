@@ -187,7 +187,7 @@ button, a, input, select, textarea {
   filter: blur(48px);
 }
 .news-terminal-header {
-  background: #101d32;
+  background: #0B2F55 !important;
 }
 .news-terminal-icon {
   color: #a7f3d0;
