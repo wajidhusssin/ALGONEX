@@ -7,6 +7,7 @@ import { MT5GatewayService } from './server/mt5/gateway.ts';
 import { createMT5Router } from './server/mt5/routes.ts';
 import { createDefaultAdapterManager } from './server/universal/adapterManager.ts';
 import { createUniversalRouter } from './server/universal/routes.ts';
+import { createCTraderOAuthRouter } from './server/universal/ctraderOAuthRoutes.ts';
 import { buildMarketSignal } from './src/lib/marketSignalEngine.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -39,6 +40,7 @@ const ai = apiKey ? new GoogleGenAI({ apiKey }) : null;
 // Initialize ALGONEX X Proprietary MT5 Broker Gateway + Universal Multi-Broker Adapter Manager
 const mt5Gateway = new MT5GatewayService();
 const { manager: adapterManager, mt4Gateway } = createDefaultAdapterManager(mt5Gateway);
+app.use('/api/ctrader', createCTraderOAuthRouter(mt5Gateway));
 
 // API Routes
 app.get('/api/health', (_req, res) => {
