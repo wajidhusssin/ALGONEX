@@ -11,6 +11,7 @@ import { DashboardView } from './components/views/DashboardView';
 import { LiveTradingView } from './components/views/LiveTradingView';
 import { ChartsView } from './components/views/ChartsView';
 import { BrokerConnectionsView } from './components/views/BrokerConnectionsView';
+import { BrokerFinderView } from './components/views/BrokerFinderView';
 import { TradingAccountsView } from './components/views/TradingAccountsView';
 import { StrategyBuilderView } from './components/views/StrategyBuilderView';
 import { MyStrategiesView } from './components/views/MyStrategiesView';
@@ -47,6 +48,7 @@ const MainContent: React.FC = () => {
       case 'live_trading': return <LiveTradingView />;
       case 'charts': return <ChartsView />;
       case 'broker_connections': return <BrokerConnectionsView />;
+      case 'broker_finder': return <BrokerFinderView />;
       case 'trading_accounts': return <TradingAccountsView />;
       case 'strategy_builder': return <StrategyBuilderView />;
       case 'my_strategies': return <MyStrategiesView />;
