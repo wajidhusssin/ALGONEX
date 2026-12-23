@@ -85,20 +85,30 @@ const decodeXml = (value: string) => value
 
 const readNewsFeed = (xml: string, source: string) => {
   const records = [
-    ...[...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].map((m) => ({ block: m[1], atom: false })),
-    ...[...xml.matchAll(/<(?:[\w.-]+:)?entry\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?entry>/gi)].map((m) => ({ block: m[1], atom: true }))
+    ...[...xml.matchAll(/<item\\b[^>]*>([\\s\\S]*?)<\\/item>/gi)].map((match) => ({ block: match[1], atom: false })),
+    ...[...xml.matchAll(/<(?:[\\w.-]+:)?entry\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?entry>/gi)].map((match) => ({ block: match[1], atom: true }))
   ];
-  return records.slice(0, 15).map(({ block, atom }) => {
-    const field = (name: string) => block.match(new RegExp('<(?:[\\w.-]+:)?' + name + '(?:\s[^>]*)?>([\s\\S]*?)<\\/(?:[\\w.-]+:)?' + name + '>', 'i'))?.[1] || '';
-    const linkTag = block.match(/<(?:[\w.-]+:)?link\b([^>]*)>([\s\S]*?)<\/(?:[\w.-]+:)?link>/i);
-    const linkAttr = block.match(/<(?:[\w.-]+:)?link\b([^>]*)\/?\s*>/i)?.[1] || '';
-    const href = linkAttr.match(/href=["']([^"']+)["']/i)?.[1];
-    const rel = linkAttr.match(/rel=["']([^"']+)["']/i)?.[1];
-    const link = (atom ? (rel && rel !== 'alternate' ? '' : href) : '') || field('link').trim() || linkTag?.[2]?.trim() || href || '';
-    const published = field('pubDate') || field('published') || field('updated') || field('date') || field('dc:date');
-    const summary = field('description') || field('summary') || field('content');
-    return { title: decodeXml(field('title')), link: decodeXml(link), source, publishedAt: decodeXml(published), summary: decodeXml(summary).slice(0, 360) };
-  }).filter((item) => item.title && /^https?:\/\//i.test(item.link));
+  const readTag = (block: string, name: string) => {
+    const escaped = name.replace(/[.*+?^{}()|[\\]\\\\]/g, '\\$&');
+    const match = block.match(new RegExp('<(?:[\\\\w.-]+:)?' + escaped + '\\b[^>]*>([\\\\s\\\\S]*?)<\\\\/(?:[\\\\w.-]+:)?' + escaped + '\\s*>', 'i'));
+    return match?.[1]?.trim() || '';
+  };
+  return records.slice(0, 20).map(({ block, atom }) => {
+    const linkOpen = block.match(/<(?:[\\w.-]+:)?link\\b([^>]*)\\/?\\s*>/i);
+    const href = linkOpen?.[1]?.match(/href\\s*=\\s*["']([^"']+)["']/i)?.[1] || '';
+    const rel = linkOpen?.[1]?.match(/rel\\s*=\\s*["']([^"']+)["']/i)?.[1] || 'alternate';
+    const textLink = readTag(block, 'link');
+    const link = atom ? (rel === 'alternate' ? href : '') : (textLink || href);
+    const published = readTag(block, 'pubDate') || readTag(block, 'published') || readTag(block, 'updated') || readTag(block, 'dc:date') || readTag(block, 'date');
+    const summary = readTag(block, 'description') || readTag(block, 'summary') || readTag(block, 'content');
+    return {
+      title: decodeXml(readTag(block, 'title')),
+      link: decodeXml(link),
+      source,
+      publishedAt: decodeXml(published),
+      summary: decodeXml(summary).slice(0, 360)
+    };
+  }).filter((item) => item.title && /^https?:\\/\\//i.test(item.link));
 };
 
 // Cache calendar responses in-process to avoid repeatedly hitting the upstream feed.
