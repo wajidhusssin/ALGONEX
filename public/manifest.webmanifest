@@ -1,0 +1,20 @@
+{
+  "id": "/",
+  "name": "ALGONEX X",
+  "short_name": "ALGONEX X",
+  "description": "ALGONEX X algorithmic trading platform",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#07172D",
+  "theme_color": "#0B2F55",
+  "icons": [
+    {
+      "src": "/algonex-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
