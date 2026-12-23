@@ -10,7 +10,6 @@ export const LiveNewsMarquee: React.FC = () => {
   const [items, setItems] = useState<NewsItem[]>([]);
   const [status, setStatus] = useState<'loading' | 'live' | 'cached' | 'offline'>('loading');
   const [updatedAt, setUpdatedAt] = useState('');
-  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -19,7 +18,6 @@ export const LiveNewsMarquee: React.FC = () => {
       controller?.abort();
       controller = new AbortController();
       const timeout = window.setTimeout(() => controller?.abort(), 12000);
-      if (manual && active) setRefreshing(true);
       try {
         const response = await fetch('/api/market-intelligence/news', {
           cache: 'no-store',
@@ -44,12 +42,13 @@ export const LiveNewsMarquee: React.FC = () => {
         if (active) setStatus((current) => items.length ? 'cached' : 'offline');
       } finally {
         window.clearTimeout(timeout);
-        if (active && manual) setRefreshing(false);
       }
     };
+    const onRefresh = () => void load(true);
+    window.addEventListener('algonex-news-refresh', onRefresh);
     void load();
     const timer = window.setInterval(() => void load(), 60000);
-    return () => { active = false; controller?.abort(); window.clearInterval(timer); };
+    return () => { active = false; controller?.abort(); window.clearInterval(timer); window.removeEventListener('algonex-news-refresh', onRefresh); };
     // The initial item count is intentionally not a dependency: polling is managed by this effect.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
