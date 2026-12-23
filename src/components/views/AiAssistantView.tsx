@@ -40,7 +40,7 @@ export const AiAssistantView: React.FC = () => {
     {
       id: 'intro',
       role: 'assistant',
-      text: "Beep boop! 🤖 I’m your ALGONEX Market Assistant. Ask me about forex, crypto, gold, market structure, news, indicators, strategies, risk, psychology or pretty much anything trading. I bring charts-and-coffee energy — not crystal-ball predictions. ☕📈"
+      text: "Beep boop! 🤖 I’m your ALGONEX X Market Assistant. Ask me about forex, crypto, gold, market structure, news, indicators, strategies, risk, psychology or pretty much anything trading. I bring charts-and-coffee energy — not crystal-ball predictions. ☕📈"
     },
   ]);
 
@@ -180,7 +180,7 @@ export const AiAssistantView: React.FC = () => {
         <div className="flex items-center gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-sky-500 text-white shadow-sm"><span className="text-2xl" aria-hidden="true">🤖</span></div>
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-bold text-slate-900 dark:text-white">ALGONEX Market Assistant</span><span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-800 dark:bg-sky-900/50 dark:text-sky-200">GEMINI AI</span></div>
+            <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-bold text-slate-900 dark:text-white">ALGONEX X Market Assistant</span><span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-800 dark:bg-sky-900/50 dark:text-sky-200">GEMINI AI</span></div>
             <p className="text-xs text-slate-600 dark:text-slate-300">Gemini AI · no browser model download. Uses available MT5 quotes, authenticated candles, market headlines and calendar events. No guaranteed predictions or trade execution.</p>
           </div>
           <Sparkles className="hidden h-5 w-5 text-sky-600 sm:block" />
@@ -193,7 +193,7 @@ export const AiAssistantView: React.FC = () => {
         <Card className="max-w-xl">
           <div className="mb-2 text-base font-bold text-slate-900 dark:text-white">Meet your Market Assistant 🤖</div>
           <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">Please enter your name so Gemini can greet you personally. Your name is used for this visit only.</p>
-          <form onSubmit={(event) => { event.preventDefault(); if (visitorName.trim()) { setProfileReady(true); setMessages([{ id: 'intro', role: 'assistant', text: `Hello ${visitorName.trim()}! 🤖 I’m your ALGONEX Market Assistant. Ask me anything about trading and the markets.` }]); } }} className="space-y-3">
+          <form onSubmit={(event) => { event.preventDefault(); if (visitorName.trim()) { setProfileReady(true); setMessages([{ id: 'intro', role: 'assistant', text: `Hello ${visitorName.trim()}! 🤖 I’m your ALGONEX X Market Assistant. Ask me anything about trading and the markets.` }]); } }} className="space-y-3">
             <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">Your name<input required maxLength={60} value={visitorName} onChange={event => setVisitorName(event.target.value)} placeholder="Enter your name" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-[#111a29] dark:text-white" /></label>
             <p className="text-[11px] text-slate-500">No account is created. Your name is not saved.</p>
             <button type="submit" className={btnPrimary}>Start conversation</button>
