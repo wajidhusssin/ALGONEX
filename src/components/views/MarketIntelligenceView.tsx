@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Activity, Newspaper, RefreshCw, ExternalLink, WifiOff, TrendingUp, TrendingDown, Minus, ShieldAlert, Clock3 } from 'lucide-react';
 import { Card, PageHeader } from '../ui';
-import { LiveNewsMarquee } from '../LiveNewsMarquee';
 import { ForexSessionStrip } from '../ForexSessionStrip';
 import { useTrading } from '../../context/TradingContext';
 import { mt5Client } from '../../lib/mt5Client';
@@ -113,7 +112,6 @@ const MarketIntelligenceContent: React.FC = () => {
 
   return <div className="space-y-6">
     <PageHeader title="Market News" description="Chart-confirmed market signals, central-bank headlines and economic-event risk." actions={<button onClick={() => void load()} disabled={loading || signalLoading} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-[#29364A] px-3 py-2 text-sm">{loading || signalLoading ? <RefreshCw className="w-4 h-4 animate-spin"/> : <RefreshCw className="w-4 h-4"/>} Refresh analysis</button>} />
-    <LiveNewsMarquee />
     <ForexSessionStrip />
 
     <Card padding="lg">
