@@ -135,7 +135,7 @@ export const ConversationalAiWidget: React.FC = () => {
       {open && (
         <section className="flex h-[min(560px,calc(100dvh-110px))] w-[min(390px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-900/20 dark:border-[#2a3b52] dark:bg-[#101c2d]" aria-label="Conversational AI assistant">
           <header className="flex items-center gap-3 bg-[#0b3156] px-4 py-3 text-white">
-            <div className="flex h-10 w-36 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white px-1 dark:bg-[#07172D]"><img src="/algonex-logo.svg" alt="ALGONEX" className="block h-auto w-full dark:hidden" /><img src="/algonex-logo-dark.svg" alt="ALGONEX" className="hidden h-auto w-full dark:block" /></div>
+            <div className="flex h-10 w-36 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#07172D] px-1"><img src="/algonex-logo-dark.svg" alt="ALGONEX" className="h-auto w-full" /></div>
             <div className="min-w-0 flex-1">
               <div className="text-sm font-bold">ALGONEX AI Assistant</div>
               <div className="text-[11px] text-sky-100">Gemini AI · no browser download</div>
@@ -175,7 +175,7 @@ export const ConversationalAiWidget: React.FC = () => {
         </section>
       )}
       <button type="button" onClick={() => setOpen(value => !value)} aria-label={open ? 'Close AI assistant' : 'Open AI assistant'} aria-expanded={open} className="group flex h-14 items-center gap-2 rounded-full bg-emerald-600 px-4 text-white shadow-lg shadow-emerald-900/25 transition hover:-translate-y-0.5 hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-300">
-        {open ? <X className="h-5 w-5" /> : <><img src="/algonex-mark-light.svg" alt="" className="h-9 w-9 rounded-lg object-contain dark:hidden" /><img src="/algonex-mark.svg" alt="" className="hidden h-9 w-9 rounded-lg object-contain dark:block" /></>}
+        {open ? <X className="h-5 w-5" /> : <img src="/algonex-mark.svg" alt="" className="h-9 w-9 rounded-lg object-contain" />}
         <span className="text-sm font-semibold">{open ? 'Close' : 'Ask AI'}</span>
         {!open && <MessageCircle className="h-4 w-4 opacity-90" />}
       </button>
