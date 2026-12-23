@@ -244,3 +244,27 @@ body { overflow-x: hidden; }
 @media (max-width: 1023px) { .app-main-background { overscroll-behavior-x: none; } }
 @media (max-width: 767px) { .app-main-background { background-size: auto, auto, 28px 28px, 28px 28px; } .app-main-background :where(.overflow-x-auto) { max-width: 100%; -webkit-overflow-scrolling: touch; } .app-main-background :where(button, a, input, select) { touch-action: manipulation; } .app-main-background :where(.p-6) { padding: 1rem; } .app-main-background :where(.px-6) { padding-left: 1rem; padding-right: 1rem; } .app-main-background :where(.gap-6) { gap: 1rem; } }
 @media (max-width: 479px) { header { padding-left: .5rem !important; padding-right: .5rem !important; gap: .35rem !important; } header > div { min-width: 0; } header button { flex-shrink: 0; } .app-main-background :where(.text-3xl) { font-size: 1.45rem; line-height: 1.9rem; } .app-main-background :where(.text-2xl) { font-size: 1.25rem; line-height: 1.7rem; } }
+
+/* Mobile-first trading workspace refinements. */
+html { -webkit-text-size-adjust: 100%; }
+body { overscroll-behavior-y: none; }
+#root, #root > *, main, main > div { min-width: 0; }
+.app-main-background :where(.rounded-xl, .rounded-2xl, .card) { min-width: 0; }
+.app-main-background :where(.grid > *, .flex > *) { min-width: 0; }
+.app-main-background :where(button, a, input, select, textarea) { max-width: 100%; }
+.app-main-background :where(img, svg, iframe, canvas) { max-width: 100%; }
+@media (max-width: 767px) {
+  .app-main-background { padding-bottom: env(safe-area-inset-bottom); }
+  .app-main-background :where(.space-y-6 > :not([hidden]) ~ :not([hidden])) { margin-top: 1rem; }
+  .app-main-background :where(.overflow-x-auto) { overscroll-behavior-x: contain; }
+  .app-main-background :where(table) { display: block; width: 100%; overflow-x: auto; white-space: nowrap; }
+  .app-main-background :where(.text-right) { overflow-wrap: anywhere; }
+  .app-main-background :where(.font-mono) { overflow-wrap: anywhere; }
+  .app-main-background :where(iframe) { max-width: 100%; }
+}
+@media (max-width: 420px) {
+  .app-main-background :where(.px-4) { padding-left: .75rem; padding-right: .75rem; }
+  .app-main-background :where(.p-4) { padding: .75rem; }
+  .app-main-background :where(.gap-4) { gap: .65rem; }
+  .app-main-background :where(.text-xl) { font-size: 1.05rem; line-height: 1.5rem; }
+}
