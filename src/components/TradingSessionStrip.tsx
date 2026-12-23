@@ -129,15 +129,15 @@ export const TradingSessionStrip: React.FC = () => {
       <div className="mb-1 flex flex-wrap items-center justify-between gap-1.5">
         <div className="flex items-center gap-1.5">
           <Globe2 className="h-3.5 w-3.5 text-[#65784F]" />
-          <span className="text-xs font-black uppercase tracking-[0.08em] text-slate-800">Trading Sessions</span>
-          <span className="rounded-md border border-[#9BAA83] bg-[#596B45] px-2 py-0.5 text-sm font-black text-white shadow-sm">{regionLabel} · {localTime}</span>
+          <span className="text-xs font-medium uppercase tracking-[0.04em] text-slate-800">Trading Sessions</span>
+          <span className="rounded-md border border-[#9BAA83] bg-[#596B45] px-2 py-0.5 text-sm font-medium text-white shadow-sm">{regionLabel} · {localTime}</span>
         </div>
         <div className={`flex items-center gap-1 rounded-md border px-1.5 py-0.5 ${marketOpen ? 'border-emerald-300 bg-emerald-50' : 'border-amber-300 bg-amber-50'}`} aria-live="polite">
           <Clock3 className={`h-3 w-3 ${marketOpen ? 'text-emerald-700' : 'text-amber-700'}`} />
-          <span className={`text-xs font-black uppercase tracking-wide text-slate-800`}>
+          <span className={`text-xs font-medium uppercase tracking-wide text-slate-800`}>
             {marketOpen ? (overlapActive ? 'Session overlap active' : 'Forex market open') : 'Forex market closed'}
           </span>
-          <span className="text-xs font-black text-slate-800">
+          <span className="text-xs font-medium text-slate-800">
             {marketOpen ? activeNames.join(' + ') : `Next: ${nextSession?.session.name || 'Sydney'} in ${countdown(nextSession?.remainingSeconds || 0)}`}
           </span>
         </div>
@@ -146,10 +146,10 @@ export const TradingSessionStrip: React.FC = () => {
       <div className="overflow-x-auto rounded-md border border-[#D5DEC7] bg-[#F7F9F1]/95 shadow-inner">
         <div className="min-w-[680px] px-2 py-1.5">
           <div className="grid grid-cols-[104px_minmax(0,1fr)] gap-2">
-            <div className="flex items-end pb-0 text-[10px] font-black uppercase tracking-wider text-slate-800">Session</div>
+            <div className="flex items-end pb-0 text-[10px] font-medium uppercase tracking-wider text-slate-800">Session</div>
             <div className="relative grid grid-cols-12 border-b border-slate-300 pb-0.5">
               {ticks.map(hour => (
-                <div key={hour} className="text-left text-[10px] font-extrabold font-mono tabular-nums text-slate-800">{formatAxisTime(hour, region, now)}</div>
+                <div key={hour} className="text-left text-[10px] font-normal font-mono tabular-nums text-slate-800">{formatAxisTime(hour, region, now)}</div>
               ))}
             </div>
             {states.map(({ session, active, clock, remainingSeconds, progress, window }) => {
@@ -160,10 +160,10 @@ export const TradingSessionStrip: React.FC = () => {
                 : [{ left, width }];
               return (
                 <React.Fragment key={session.name}>
-                  <div className="flex min-w-0 items-center gap-1 text-xl font-extrabold text-slate-900">
+                  <div className="flex min-w-0 items-center gap-1 text-base font-normal text-slate-900">
                     <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${active ? 'bg-emerald-300 shadow-[0_0_7px_rgba(110,231,183,.8)]' : 'bg-slate-400'}`} />
-                    <span className="truncate text-xl font-black text-slate-900">{session.name}</span>
-                    <span className="ml-auto font-mono text-sm font-black tabular-nums text-slate-900">{clock}</span>
+                    <span className="truncate text-base font-normal text-slate-900">{session.name}</span>
+                    <span className="ml-auto font-mono text-sm font-normal tabular-nums text-slate-900">{clock}</span>
                   </div>
                   <div className="relative h-10 border-b border-slate-200 bg-[linear-gradient(to_right,rgba(100,116,139,.18)_1px,transparent_1px)]" style={{ backgroundSize: '8.333333% 100%' }}>
                     {segments.map((segment, index) => (
@@ -173,16 +173,16 @@ export const TradingSessionStrip: React.FC = () => {
                     ))}
                     <div className="absolute -top-1 bottom-0 z-10 w-px bg-sky-700 shadow-[0_0_5px_rgba(14,116,144,.35)]" style={{ left: `${currentHour / 24 * 100}%` }} />
                   </div>
-                  <div className="col-span-2 -mt-0.5 flex justify-end text-[10px] font-extrabold text-slate-800">
-                    {active ? <span className="font-extrabold text-slate-800">OPEN · closes in {countdown(remainingSeconds)}</span> : <span>CLOSED · opens in {countdown(remainingSeconds)}</span>}
+                  <div className="col-span-2 -mt-0.5 flex justify-end text-[10px] font-normal text-slate-800">
+                    {active ? <span className="font-normal text-slate-800">OPEN · closes in {countdown(remainingSeconds)}</span> : <span>CLOSED · opens in {countdown(remainingSeconds)}</span>}
                   </div>
                 </React.Fragment>
               );
             })}
           </div>
-          <div className="mt-1 flex items-center justify-between text-[9px] font-extrabold text-slate-800">
+          <div className="mt-1 flex items-center justify-between text-[9px] font-normal text-slate-800">
             <span>00:00</span><span>12:00</span><span>24:00</span>
-            <span className="font-bold text-slate-800">All times: {regionLabel}</span>
+            <span className="font-normal text-slate-800">All times: {regionLabel}</span>
           </div>
         </div>
       </div>
