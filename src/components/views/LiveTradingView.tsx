@@ -98,15 +98,30 @@ export const LiveTradingView: React.FC = () => {
     return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
   }, []);
 
+  useEffect(() => {
+    if (!isChartFullscreen) return;
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !document.fullscreenElement) setIsChartFullscreen(false);
+    };
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [isChartFullscreen]);
+
   const toggleChartFullscreen = async () => {
-    try {
+    if (isChartFullscreen) {
       if (document.fullscreenElement) {
-        await document.exitFullscreen();
-      } else if (chartPanelRef.current?.requestFullscreen) {
-        await chartPanelRef.current.requestFullscreen();
+        try { await document.exitFullscreen(); } catch { setIsChartFullscreen(false); }
+      } else {
+        setIsChartFullscreen(false);
       }
-    } catch (error) {
-      setCommandError(error instanceof Error ? `Fullscreen unavailable: ${error.message}` : 'Fullscreen is not supported by this browser.');
+      return;
+    }
+    // Mobile browsers may not support requestFullscreen on ordinary page elements.
+    try {
+      if (chartPanelRef.current?.requestFullscreen) await chartPanelRef.current.requestFullscreen();
+      setIsChartFullscreen(true);
+    } catch {
+      setIsChartFullscreen(true);
     }
   };
 
@@ -252,8 +267,8 @@ export const LiveTradingView: React.FC = () => {
         {!terminalReady && <p className="text-[10px] text-amber-700 dark:text-amber-300">Connect and authorize a DEMO MT5 terminal with live quotes and trading enabled. REAL remains locked until owner authorization.</p>}
       </Card>
 
-      <div ref={chartPanelRef} className={isChartFullscreen ? 'fixed inset-0 z-[100] h-screen w-screen bg-white dark:bg-[#0B1220]' : ''}>
-      <Card padding="none" className="overflow-hidden h-full">
+      <div ref={chartPanelRef} className={isChartFullscreen ? 'fixed inset-0 z-[100] flex h-[100dvh] w-screen flex-col overflow-hidden bg-white dark:bg-[#0B1220] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]' : ''}>
+      <Card padding="none" className={`overflow-hidden h-full ${isChartFullscreen ? "flex min-h-0 flex-1 flex-col" : ""}`}>
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-slate-200 dark:border-[#1C293B]">
           <div>
             <h2 className="text-base font-semibold text-slate-900 dark:text-white">Live Market Chart</h2>
@@ -293,7 +308,7 @@ export const LiveTradingView: React.FC = () => {
             </div>
           </div>
         </div>
-        <div style={{ height: isChartFullscreen ? 'calc(100vh - 116px)' : `${chartHeight}px` }} className="bg-white dark:bg-[#0B1220]">
+        <div style={isChartFullscreen ? { flex: '1 1 0%', minHeight: 0 } : { height: `${chartHeight}px` }} className="min-h-0 bg-white dark:bg-[#0B1220]">
           <iframe key={chartUrl} title={`TradingView chart for ${chartSymbol}`} src={chartUrl}
             className="h-full w-full border-0" allow="clipboard-write; fullscreen" loading="eager" />
         </div>
