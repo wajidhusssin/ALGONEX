@@ -25,7 +25,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunch }) => {
     <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur-xl">
       <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between px-5 sm:px-8">
         <a href="#top" className="flex items-center gap-3" aria-label="ALGONEX home">
-          <span className="flex items-center rounded-lg bg-[#0B2F55] px-3 py-2">
+          <span className="flex items-center">
             <img src="/algonex-logo-dark.svg" alt="ALGONEX X Algorithmic Trading" className="h-auto w-[190px] sm:w-[220px]" />
           </span>
         </a>
@@ -46,7 +46,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunch }) => {
         <div className="pointer-events-none absolute -left-40 bottom-0 h-[360px] w-[360px] rounded-full bg-emerald-100/60 blur-3xl" />
         <div className="relative mx-auto grid max-w-7xl items-center gap-14 px-5 pb-20 pt-16 sm:px-8 sm:pt-24 lg:grid-cols-[1.02fr_.98fr] lg:gap-10 lg:pb-28">
           <div className="max-w-2xl">
-            <div className="mb-8 inline-flex max-w-full items-center rounded-2xl bg-[#0B2F55] px-5 py-4 shadow-xl shadow-blue-950/15 sm:px-7 sm:py-5">
+            <div className="mb-8 inline-flex max-w-full items-center">
               <img src="/algonex-logo-dark.svg" alt="ALGONEX X Algorithmic Trading" className="h-auto w-[min(100%,390px)]" />
             </div>
             <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-sky-200 bg-white/80 px-3.5 py-2 text-xs font-bold tracking-wide text-[#17649A] shadow-sm">
