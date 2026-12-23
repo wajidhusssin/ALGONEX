@@ -2,6 +2,7 @@ import express, { type Request, type Response, type NextFunction } from 'express
 import postgres from 'postgres';
 import { createCipheriv, createDecipheriv, randomBytes, createHash } from 'crypto';
 import type { MT5GatewayService } from '../mt5/gateway.ts';
+import { discoverCTraderDemoAccounts } from './ctraderOpenApi.ts';
 
 const DEFAULT_REDIRECT_URI = 'https://algonex-21df.onrender.com/api/ctrader/oauth/callback';
 const AUTHORIZATION_ENDPOINT = 'https://id.ctrader.com/my/settings/openapi/grantingaccess/';
@@ -41,6 +42,14 @@ function encryptSecret(value: string): string {
   const cipher = createCipheriv('aes-256-gcm', encryptionKey(), iv);
   const encrypted = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
   return [iv.toString('hex'), cipher.getAuthTag().toString('hex'), encrypted.toString('hex')].join(':');
+}
+
+function decryptSecret(value: string): string {
+  const [ivHex, tagHex, encryptedHex] = value.split(':');
+  if (!ivHex || !tagHex || !encryptedHex) throw new Error('Stored cTrader token is invalid.');
+  const decipher = createDecipheriv('aes-256-gcm', encryptionKey(), Buffer.from(ivHex, 'hex'));
+  decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
+  return Buffer.concat([decipher.update(Buffer.from(encryptedHex, 'hex')), decipher.final()]).toString('utf8');
 }
 
 function sha256(value: string) {
@@ -140,6 +149,26 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       return res.status(200).type('html').send(page('cTrader authorized', 'Your cTrader authorization was received and tokens were encrypted and saved in Neon. Trading and account streaming are not enabled yet.'));
     } catch {
       return res.status(503).type('html').send(page('Connection not saved', 'ALGONEX could not safely complete authorization. Please try again later.'));
+    }
+  });
+
+  router.post('/oauth/accounts/discover', requireWorkspaceUser, async (req, res) => {
+    try {
+      await ensureSchema();
+      const session = (req as Request & { workspaceUser?: { userId: string } }).workspaceUser!;
+      const rows = await database().unsafe(
+        'SELECT access_token_encrypted FROM ctrader_oauth_connections WHERE user_id = $1',
+        [session.userId]
+      );
+      if (rows.length !== 1) {
+        return res.status(409).json({ error: 'Connect a cTrader account first.', code: 'CTRADER_NOT_CONNECTED' });
+      }
+      const accessToken = decryptSecret(String((rows[0] as { access_token_encrypted: string }).access_token_encrypted));
+      const result = await discoverCTraderDemoAccounts(accessToken);
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({ ...result, tradingEnabled: false });
+    } catch {
+      return res.status(503).json({ error: 'Could not discover cTrader DEMO accounts. Check the connection and try again.', code: 'CTRADER_DEMO_DISCOVERY_FAILED' });
     }
   });
 
