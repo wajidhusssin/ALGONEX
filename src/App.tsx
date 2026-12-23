@@ -103,7 +103,7 @@ const MainContent: React.FC = () => {
         onCloseMobile={() => setMobileMenuOpen(false)}
       />
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <Navbar onOpenMobileMenu={() => setMobileMenuOpen(true)} />
+        <Navbar onOpenMobileMenu={() => setMobileMenuOpen(true)} onBackToLanding={() => setShowLanding(true)} />
         <LiveNewsMarquee />
         <main className="app-main-background h-0 flex-[1_1_0%] min-w-0 min-h-0 overflow-x-hidden overflow-y-scroll bg-white dark:bg-[#0B1220] scroll-smooth overscroll-y-contain [touch-action:pan-y] [-webkit-overflow-scrolling:touch]">
           {activeTab === 'dashboard' && <div className="w-full min-w-0 px-2.5 min-[480px]:px-3 sm:px-4 lg:px-5 2xl:px-6 pt-3 sm:pt-5"><TradingSessionStrip /></div>}
