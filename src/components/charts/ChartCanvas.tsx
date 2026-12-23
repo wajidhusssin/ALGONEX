@@ -164,6 +164,18 @@ export const ChartCanvas: React.FC<ChartCanvasProps> = ({
   const candleW = Math.max(3, Math.min(14, slotW * 0.64));
 
   const xForAbsBar = (absIdx: number) => padLeft + (absIdx - startIdx + 0.5) * slotW;
+  const indexForTime = (timeUtc?: string, fallback: number = 0) => {
+    const target = timeUtc ? Date.parse(timeUtc) : NaN;
+    if (!Number.isFinite(target) || bars.length === 0) return fallback;
+    let nearest = Math.max(0, Math.min(bars.length - 1, fallback));
+    let distance = Infinity;
+    for (let i = 0; i < bars.length; i++) {
+      const delta = Math.abs(bars[i].timestampMs - target);
+      if (delta < distance) { distance = delta; nearest = i; }
+    }
+    return nearest;
+  };
+  const indexForPoint = (point: DrawingPoint) => indexForTime(point.timeUtc, point.barIndex);
   const yForPrice = (price: number) => padTop + ((priceMax - price) / priceRange) * plotH;
 
   const clientToChart = (clientX: number, clientY: number): DrawingPoint | null => {
@@ -257,8 +269,8 @@ export const ChartCanvas: React.FC<ChartCanvasProps> = ({
       } else {
         updated = {
           ...o,
-          p1: { barIndex: o.p1.barIndex + dBar, price: o.p1.price + dPrice },
-          p2: { barIndex: o.p2.barIndex + dBar, price: o.p2.price + dPrice },
+          p1: { barIndex: Math.max(0, Math.min(totalBars - 1, o.p1.barIndex + dBar)), price: o.p1.price + dPrice, timeUtc: bars[Math.max(0, Math.min(totalBars - 1, o.p1.barIndex + dBar))]?.timeUtc },
+          p2: { barIndex: Math.max(0, Math.min(totalBars - 1, o.p2.barIndex + dBar)), price: o.p2.price + dPrice, timeUtc: bars[Math.max(0, Math.min(totalBars - 1, o.p2.barIndex + dBar))]?.timeUtc },
         };
       }
       onCommitDrawings(drawings.map((d) => (d.id === o.id ? updated : d)));
@@ -341,7 +353,14 @@ export const ChartCanvas: React.FC<ChartCanvasProps> = ({
     if (activeTool !== 'crosshair') return;
     const pt = clientToChart(e.clientX, e.clientY);
     if (!pt) return;
-    setDraggingDrawing({ id: d.id, startBar: pt.barIndex, startPrice: pt.price, orig: d });
+    const normalized: DrawingObject = d.tool === 'vline'
+      ? { ...d, barIndex: indexForTime(d.timeUtc, d.barIndex) }
+      : d.tool === 'hline'
+      ? d
+      : d.tool === 'text'
+      ? { ...d, p1: { ...d.p1, barIndex: indexForPoint(d.p1) } }
+      : { ...d, p1: { ...d.p1, barIndex: indexForPoint(d.p1) }, p2: { ...d.p2, barIndex: indexForPoint(d.p2) } };
+    setDraggingDrawing({ id: d.id, startBar: pt.barIndex, startPrice: pt.price, orig: normalized });
   };
 
   const activeBar = hoverIdx !== null && bars[hoverIdx] ? bars[hoverIdx] : bars[bars.length - 1];
@@ -596,7 +615,7 @@ export const ChartCanvas: React.FC<ChartCanvasProps> = ({
             }
 
             if (d.tool === 'vline') {
-              const x = xForAbsBar(d.barIndex);
+              const x = xForAbsBar(indexForTime(d.timeUtc, d.barIndex));
               return (
                 <g key={d.id} onMouseDown={(e) => startDragDrawing(e, d)} className="cursor-move">
                   <line x1={x} y1={padTop} x2={x} y2={chartH - padBottom} stroke="transparent" strokeWidth="10" />
@@ -606,9 +625,9 @@ export const ChartCanvas: React.FC<ChartCanvasProps> = ({
             }
 
             if (d.tool === 'trendline') {
-              const x1 = xForAbsBar(d.p1.barIndex);
+              const x1 = xForAbsBar(indexForPoint(d.p1));
               const y1 = yForPrice(d.p1.price);
-              const x2 = xForAbsBar(d.p2.barIndex);
+              const x2 = xForAbsBar(indexForPoint(d.p2));
               const y2 = yForPrice(d.p2.price);
               return (
                 <g key={d.id} onMouseDown={(e) => startDragDrawing(e, d)} className="cursor-move">
@@ -625,8 +644,8 @@ export const ChartCanvas: React.FC<ChartCanvasProps> = ({
             }
 
             if (d.tool === 'rect') {
-              const x1 = xForAbsBar(d.p1.barIndex);
-              const x2 = xForAbsBar(d.p2.barIndex);
+              const x1 = xForAbsBar(indexForPoint(d.p1));
+              const x2 = xForAbsBar(indexForPoint(d.p2));
               const y1 = yForPrice(d.p1.price);
               const y2 = yForPrice(d.p2.price);
               return (
@@ -647,8 +666,8 @@ export const ChartCanvas: React.FC<ChartCanvasProps> = ({
             }
 
             if (d.tool === 'fib') {
-              const x1 = Math.min(xForAbsBar(d.p1.barIndex), xForAbsBar(d.p2.barIndex));
-              const x2 = Math.max(xForAbsBar(d.p1.barIndex), xForAbsBar(d.p2.barIndex), x1 + 60);
+              const x1 = Math.min(xForAbsBar(indexForPoint(d.p1)), xForAbsBar(indexForPoint(d.p2)));
+              const x2 = Math.max(xForAbsBar(indexForPoint(d.p1)), xForAbsBar(indexForPoint(d.p2)), x1 + 60);
               const lines = computeFibLevels(d.p1.price, d.p2.price, d.levels);
               return (
                 <g key={d.id} onMouseDown={(e) => startDragDrawing(e, d)} className="cursor-move">
@@ -668,7 +687,7 @@ export const ChartCanvas: React.FC<ChartCanvasProps> = ({
             }
 
             if (d.tool === 'text') {
-              const x = xForAbsBar(d.p1.barIndex);
+              const x = xForAbsBar(indexForPoint(d.p1));
               const y = yForPrice(d.p1.price);
               return (
                 <g
