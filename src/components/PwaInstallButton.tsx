@@ -31,8 +31,8 @@ export const PwaInstallButton: React.FC = () => {
   if (installed) return <span className="hidden xl:inline-flex items-center gap-1 rounded-md border border-emerald-300/30 bg-emerald-400/10 px-2 py-1.5 text-[10px] font-bold text-emerald-100"><MonitorDown className="h-3.5 w-3.5" /> App installed</span>;
 
   return <>
-    <button type="button" onClick={install} title="Install ALGONEX X on this device" aria-label="Install ALGONEX X" className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-sky-300/50 bg-sky-400/15 px-2 sm:px-2.5 text-[10px] font-extrabold text-white hover:bg-sky-400/25 transition-colors whitespace-nowrap">
-      <Download className="h-3.5 w-3.5" /><span className="hidden min-[420px]:inline">Install App</span>
+    <button type="button" onClick={install} title="Install ALGONEX X on this device" aria-label="Install ALGONEX X" className="inline-flex h-8 min-w-[66px] items-center justify-center gap-1 rounded-lg border border-sky-300/50 bg-sky-400/15 px-2 sm:px-2.5 text-[10px] font-extrabold text-white hover:bg-sky-400/25 transition-colors whitespace-nowrap shrink-0">
+      <Download className="h-3.5 w-3.5" /><span className="inline">Install</span>
     </button>
     {showHelp && <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/60 p-4" onClick={() => setShowHelp(false)}>
       <div role="dialog" aria-modal="true" aria-labelledby="install-help-title" onClick={(event) => event.stopPropagation()} className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-2xl dark:border-slate-700 dark:bg-[#101D30] dark:text-white">
