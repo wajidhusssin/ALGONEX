@@ -125,8 +125,17 @@ export const TradingSessionStrip: React.FC = () => {
   const currentHour = positionInZone(now.getTime(), region);
   const ticks = Array.from({ length: 12 }, (_, i) => i * 2);
   const regionLabel = REGION_LABELS[region] || region;
-  const majorPairs = ['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'USDCAD', 'USDCHF', 'NZDUSD'];
-  const pairQuotes = majorPairs.map(pair => marketPrices.find(item => item.category === 'Forex' && item.symbol.toUpperCase().replace(/[^A-Z]/g, '').startsWith(pair))).filter(Boolean);
+  const trackedMarkets = [
+    ...['EURUSD','GBPUSD','USDJPY','USDCHF','USDCAD','AUDUSD','NZDUSD','EURGBP','EURJPY','GBPJPY','AUDJPY','EURAUD','EURCHF','EURCAD','EURNZD','GBPAUD','GBPCAD','GBPCHF','GBPNZD','AUDCAD','AUDCHF','AUDNZD','CADJPY','CHFJPY','NZDJPY','CADCHF','NZDCAD','NZDCHF'].map(symbol => ({ symbol, category: 'Forex' as const })),
+    ...['BTCUSD','ETHUSD','BNBUSD','XRPUSD','SOLUSD','ADAUSD','DOGEUSD','LTCUSD','BCHUSD','LINKUSD','AVAXUSD','DOTUSD'].map(symbol => ({ symbol, category: 'Crypto' as const })),
+    ...['XAUUSD','XAGUSD','XPTUSD','XPDUSD','XAUEUR','XAUGBP','XAGEUR','XAGGBP','XCUUSD','GOLD'].map(symbol => ({ symbol, category: 'Metals' as const })),
+  ];
+  const marketGroups = ['Forex', 'Crypto', 'Metals'] as const;
+  const liveMarketRows = trackedMarkets.map(asset => {
+    const quote = marketPrices.find(item => item.category === asset.category &&
+      item.symbol.toUpperCase().replace(/[^A-Z0-9]/g, '').startsWith(asset.symbol));
+    return { ...asset, quote };
+  });
 
   return (
     <div className="mr-auto flex w-full min-w-0 items-stretch gap-2">
@@ -194,44 +203,47 @@ export const TradingSessionStrip: React.FC = () => {
 
 
     </section>
-    <section aria-label="Today’s major forex pair conditions" className="w-1/2 min-w-0 flex-1 rounded-lg border border-slate-200 bg-[#F7FAFE] px-2 py-1 text-slate-800 shadow-sm">
+    <section aria-label="Top 50 forex, crypto and metals markets" className="w-1/2 min-w-0 flex-1 rounded-lg border border-slate-200 bg-[#F7FAFE] px-2 py-1 text-slate-800 shadow-sm">
       <div className="mb-1 flex flex-wrap items-center justify-between gap-1">
-        <span className="text-xs font-medium uppercase tracking-[0.04em] text-slate-800">Major Pair Conditions</span>
+        <span className="text-xs font-medium uppercase tracking-[0.04em] text-slate-800">Top 50 Markets</span>
         <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${mt5FeedLive ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-amber-300 bg-amber-50 text-amber-800'}`}>
           {mt5FeedLive ? 'BROKER FEED LIVE' : 'AWAITING LIVE FEED'}
         </span>
       </div>
-      <div className="grid grid-cols-2 gap-1 sm:grid-cols-4">
-        {majorPairs.map(pair => {
-          const quote = pairQuotes.find(item => item?.symbol.toUpperCase().replace(/[^A-Z]/g, '').startsWith(pair));
-          const digits = pair.endsWith('JPY') ? 3 : 5;
-          const change = quote?.change24h;
-          const positive = typeof change === 'number' && change > 0;
-          const negative = typeof change === 'number' && change < 0;
+      <div className="max-h-56 space-y-1 overflow-y-auto overscroll-contain pr-0.5">
+        {marketGroups.map(category => {
+          const items = liveMarketRows.filter(item => item.category === category);
           return (
-            <div key={pair} className="min-w-0 rounded-md border border-slate-200 bg-white px-1.5 py-1">
-              <div className="flex items-center justify-between gap-1">
-                <span className="text-[10px] font-bold tracking-wide text-slate-900">{pair}</span>
-                <span className={`text-[9px] font-semibold ${positive ? 'text-emerald-700' : negative ? 'text-rose-700' : 'text-slate-500'}`}>
-                  {typeof change === 'number' ? `${change > 0 ? '+' : ''}${change.toFixed(2)}%` : '—'}
-                </span>
-              </div>
-              {quote ? (
-                <div className="mt-0.5 flex justify-between gap-1 font-mono text-[9px] tabular-nums text-slate-700">
-                  <span>{quote.bid.toFixed(digits)}</span>
-                  <span>{quote.ask.toFixed(digits)}</span>
-                </div>
-              ) : (
-                <div className="mt-0.5 text-[9px] text-slate-500">Waiting for quote</div>
-              )}
-              <div className={`mt-0.5 text-[9px] font-medium ${positive ? 'text-emerald-700' : negative ? 'text-rose-700' : 'text-slate-500'}`}>
-                {positive ? 'Positive 24h' : negative ? 'Negative 24h' : quote ? 'Flat 24h' : 'No live data'}
+            <div key={category}>
+              <div className="sticky top-0 z-10 border-b border-slate-200 bg-[#F7FAFE] px-0.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-500">{category} · {items.length}</div>
+              <div className="grid grid-cols-2 gap-1 sm:grid-cols-3">
+                {items.map(({ symbol, quote }) => {
+                  const digits = symbol.includes('JPY') ? 3 : symbol.startsWith('XAU') || symbol.startsWith('XAG') || symbol === 'GOLD' ? 2 : 5;
+                  const change = quote?.change24h;
+                  const positive = typeof change === 'number' && change > 0;
+                  const negative = typeof change === 'number' && change < 0;
+                  return (
+                    <div key={symbol} className="min-w-0 rounded border border-slate-200 bg-white px-1.5 py-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="truncate text-[10px] font-bold text-slate-900">{symbol}</span>
+                        <span className={`shrink-0 text-[9px] font-semibold ${positive ? 'text-emerald-700' : negative ? 'text-rose-700' : 'text-slate-500'}`}>
+                          {typeof change === 'number' ? `${change > 0 ? '+' : ''}${change.toFixed(2)}%` : '—'}
+                        </span>
+                      </div>
+                      {quote ? (
+                        <div className="mt-0.5 flex justify-between gap-1 font-mono text-[9px] tabular-nums text-slate-700">
+                          <span>{quote.bid.toFixed(digits)}</span><span>{quote.ask.toFixed(digits)}</span>
+                        </div>
+                      ) : <div className="mt-0.5 text-[9px] text-slate-500">No live quote</div>}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           );
         })}
       </div>
-      <div className="mt-1 text-[9px] text-slate-500">Bid / Ask · 24h change · Only broker-feed quotes are displayed.</div>
+      <div className="mt-1 text-[9px] text-slate-500">28 forex · 12 crypto · 10 metals. Quotes appear only when supplied by your connected broker.</div>
     </section>
     </div>
   );
