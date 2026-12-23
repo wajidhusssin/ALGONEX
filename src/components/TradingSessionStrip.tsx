@@ -296,13 +296,15 @@ export const TradingSessionStrip: React.FC = () => {
                       </div>
                       <div className="truncate text-[8px] leading-tight text-slate-500" title={MARKET_NAMES[symbol] || symbol}>{MARKET_NAMES[symbol] || symbol}</div>
                       {quote ? (
-                        <div className="mt-0.5 flex justify-between gap-1 font-mono text-[9px] tabular-nums text-slate-700">
-                          <span>{quote.bid.toFixed(digits)}</span><span>{quote.ask.toFixed(digits)}</span>
-                        </div>
-                        <div className={`mt-0.5 flex items-center justify-between gap-1 text-[8px] ${quoteIsStale ? 'text-amber-700' : 'text-slate-400'}`}>
-                          <span>{isPublic ? (quoteIsStale ? 'PUBLIC · STALE' : quote.marketState === 'closed' ? 'PUBLIC · CLOSED' : 'PUBLIC · LIVE') : 'BROKER'}</span>
-                          <span>{publicQuote && publicQuote.quoteAgeSeconds !== null ? `${publicQuote.quoteAgeSeconds}s ago` : ''}</span>
-                        </div>
+                        <>
+                          <div className="mt-0.5 flex justify-between gap-1 font-mono text-[9px] tabular-nums text-slate-700">
+                            <span>{quote.bid.toFixed(digits)}</span><span>{quote.ask.toFixed(digits)}</span>
+                          </div>
+                          <div className={`mt-0.5 flex items-center justify-between gap-1 text-[8px] ${quoteIsStale ? 'text-amber-700' : 'text-slate-400'}`}>
+                            <span>{isPublic ? (quoteIsStale ? 'PUBLIC · STALE' : publicQuote?.marketState === 'closed' ? 'PUBLIC · CLOSED' : 'PUBLIC · LIVE') : 'BROKER'}</span>
+                            <span>{publicQuote && publicQuote.quoteAgeSeconds !== null ? `${publicQuote.quoteAgeSeconds}s ago` : ''}</span>
+                          </div>
+                        </>
                       ) : <div className="mt-0.5 text-[9px] text-slate-500">No live quote</div>}
                     </div>
                   );
