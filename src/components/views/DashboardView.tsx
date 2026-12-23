@@ -1,6 +1,5 @@
 import React, { useMemo } from 'react';
 import { useTrading } from '../../context/TradingContext';
-import { LiveNewsMarquee } from '../LiveNewsMarquee';
 import {
   Wallet,
   DollarSign,
@@ -63,8 +62,6 @@ export const DashboardView: React.FC = () => {
           </>
         }
       />
-
-      <LiveNewsMarquee />
 
       <Card padding="lg" className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="flex items-center gap-3">
