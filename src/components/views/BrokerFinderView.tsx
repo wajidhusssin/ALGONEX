@@ -18,8 +18,8 @@ export const BrokerFinderView: React.FC = () => {
   const [region,setRegion] = useState('United Arab Emirates');
   const [filter,setFilter] = useState('all');
   const [query,setQuery] = useState('');
-  const rows = useMemo(() => brokers.filter(b => b.region===region && (filter==='all'||b.tier===filter) && (b.name+' '+b.entity+' '+b.platforms.join(' ')).toLowerCase().includes(query.toLowerCase())),[region,filter,query]);
-  const unsupported = region !== 'United Arab Emirates';
+  const rows = useMemo(() => brokers.filter(b => (filter==='all'||b.tier===filter) && (b.name+' '+b.entity+' '+b.platforms.join(' ')).toLowerCase().includes(query.toLowerCase())),[filter,query]);
+  const regionVerified = region === 'United Arab Emirates';
   return <div className="w-full min-w-0 max-w-none space-y-5">
     <section className="rounded-2xl bg-gradient-to-r from-[#0B2F55] to-[#174B78] p-5 sm:p-7 text-white shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -28,7 +28,7 @@ export const BrokerFinderView: React.FC = () => {
       </div>
     </section>
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-      <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-[#121F31]"><div className="text-xs font-semibold text-slate-500">Research scope</div><div className="mt-1 text-xl font-black text-slate-900 dark:text-white">{unsupported?'Not yet verified':'5 brokers'}</div><div className="text-xs text-slate-500">Country-specific dataset</div></div>
+      <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-[#121F31]"><div className="text-xs font-semibold text-slate-500">Research scope</div><div className="mt-1 text-xl font-black text-slate-900 dark:text-white">{regionVerified?'5 brokers':'5 records'}</div><div className="text-xs text-slate-500">Country-specific dataset</div></div>
       <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-[#121F31]"><div className="text-xs font-semibold text-slate-500">Primary comparison</div><div className="mt-1 text-xl font-black text-slate-900 dark:text-white">Regulatory entity</div><div className="text-xs text-slate-500">Not just the brand name</div></div>
       <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-[#121F31]"><div className="text-xs font-semibold text-slate-500">Pricing data</div><div className="mt-1 text-xl font-black text-slate-900 dark:text-white">Not live</div><div className="text-xs text-slate-500">Check broker platform before trading</div></div>
     </div>
@@ -40,7 +40,7 @@ export const BrokerFinderView: React.FC = () => {
           <select value={filter} onChange={e=>setFilter(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-600 dark:bg-[#0B1728] dark:text-white"><option value="all">All entries</option><option value="locally-regulated">Locally regulated entry</option><option value="regional-office">Representative office</option><option value="availability">Availability only</option></select>
         </div>
       </div>
-      {unsupported ? <div className="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"><div className="flex items-center gap-2 font-bold"><AlertTriangle className="h-4 w-4"/> Regional research pending</div><p className="mt-1">This region is selectable, but ALGONEX has not yet verified broker entities and regulator permissions for it. No “best broker” ranking is shown until country-specific checks are completed.</p></div> : <div className="mt-4 space-y-3">
+      <>{!regionVerified && <div className="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"><div className="flex items-center gap-2 font-bold"><AlertTriangle className="h-4 w-4"/> Selected-region verification pending</div><p className="mt-1">All available broker records are shown below, including unverified information. These records currently describe UAE-focused entities and must not be treated as confirmation that each broker accepts clients or is locally authorised in {region}. Check the contracting entity and regulator before opening or funding an account.</p></div>}<div className="mt-4 space-y-3">
         {rows.map((b)=><article key={b.name} className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
           <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
             <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="text-lg font-black text-slate-900 dark:text-white">{b.name}</h3><span className={b.tier==='locally-regulated'?'rounded-full bg-emerald-100 px-2.5 py-1 text-[10px] font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300':'rounded-full bg-amber-100 px-2.5 py-1 text-[10px] font-bold text-amber-800 dark:bg-amber-950 dark:text-amber-300'}>{b.tier==='locally-regulated'?'Local regulatory record':'Verify account entity'}</span></div><p className="mt-1 text-xs text-slate-500">{b.entity}</p><p className="mt-2 text-sm font-semibold text-slate-700 dark:text-slate-200">{b.regulator}</p><p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-400">{b.status}</p></div>
@@ -50,7 +50,7 @@ export const BrokerFinderView: React.FC = () => {
           <div className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2"><p className="flex gap-2 text-xs leading-5 text-slate-600 dark:text-slate-400"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600"/>{b.strength}</p><p className="flex gap-2 text-xs leading-5 text-amber-800 dark:text-amber-300"><Info className="mt-0.5 h-4 w-4 shrink-0"/>{b.caution}</p></div>
         </article>)}
         {rows.length===0&&<div className="p-8 text-center text-sm text-slate-500">No brokers match these filters.</div>}
-      </div>}
+      </div></>
     </section>
     <section className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs leading-5 text-amber-950 dark:border-amber-900 dark:bg-amber-950/20 dark:text-amber-200"><div className="flex items-center gap-2 font-extrabold"><ShieldCheck className="h-4 w-4"/> How ALGONEX evaluates brokers</div><p className="mt-1">Regulatory permission and the exact company named in your client agreement come first. Then compare total trading cost (spread + commission + swaps), execution quality, platform support, funding/withdrawal terms and complaint handling. A regulator listing may describe a representative office or limited activity; it does not automatically mean that entity holds your funds or executes your trades. Spreads and leverage change by account, instrument, client type and market conditions.</p></section>
   </div>;
