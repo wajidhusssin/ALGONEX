@@ -61,7 +61,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunch }) => {
             </p>
             <div className="mt-9 flex flex-col gap-3 sm:flex-row">
               <button onClick={onLaunch} className="inline-flex items-center justify-center gap-3 rounded-xl bg-[#0B2F55] px-7 py-4 text-base font-bold text-white shadow-xl shadow-blue-950/15 transition hover:-translate-y-1 hover:bg-[#124675]">
-                Explore the platform <ArrowRight className="h-5 w-5" />
+                Explore ALGONEX X <ArrowRight className="h-5 w-5" />
               </button>
               <a href="#capabilities" className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-7 py-4 text-base font-bold text-[#173B5D] transition hover:border-sky-300 hover:bg-sky-50">
                 Discover capabilities
