@@ -20,7 +20,7 @@ export const BrokerFinderView: React.FC = () => {
   const [query,setQuery] = useState('');
   const rows = useMemo(() => brokers.filter(b => b.region===region && (filter==='all'||b.tier===filter) && (b.name+' '+b.entity+' '+b.platforms.join(' ')).toLowerCase().includes(query.toLowerCase())),[region,filter,query]);
   const unsupported = region !== 'United Arab Emirates';
-  return <div className="mx-auto w-full max-w-[1500px] space-y-5">
+  return <div className="w-full min-w-0 max-w-none space-y-5">
     <section className="rounded-2xl bg-gradient-to-r from-[#0B2F55] to-[#174B78] p-5 sm:p-7 text-white shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div><div className="text-xs font-bold uppercase tracking-[.18em] text-sky-200">ALGONEX X · Research</div><h1 className="mt-2 text-2xl sm:text-3xl font-black">Broker Finder</h1><p className="mt-2 max-w-2xl text-sm text-blue-100">Compare brokers for your country using the legal entity, regulator, trading platforms and cost transparency — not headline leverage alone.</p></div>
