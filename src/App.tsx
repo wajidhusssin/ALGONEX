@@ -39,14 +39,14 @@ const MainContent: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showLanding, setShowLanding] = useState(true);
 
-  if (showLanding) return <LandingPage onLaunch={() => setShowLanding(false)} />;
-
   useEffect(() => {
     const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
     if (icon) icon.href = '/algonex-mark.svg';
     const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     if (themeColor) themeColor.content = theme === 'dark' ? '#07172D' : '#FFFFFF';
   }, [theme]);
+
+  if (showLanding) return <LandingPage onLaunch={() => setShowLanding(false)} />;
 
   const renderView = () => {
     switch (activeTab) {
