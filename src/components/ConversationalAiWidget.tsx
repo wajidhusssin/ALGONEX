@@ -10,7 +10,7 @@ const AssistantAvatar: React.FC<{ className?: string }> = ({ className = '' }) =
   <div
     role="img"
     aria-label="ALGONEX X AI robot companion"
-    className={`shrink-0 overflow-hidden rounded-2xl border border-sky-200 bg-white shadow-sm ${className}`}
+    className={`shrink-0 overflow-hidden ${className}`}
     style={{
       backgroundImage: "url('/algonex-ai-assistant-options.png?v=2')",
       backgroundRepeat: 'no-repeat',
@@ -200,11 +200,11 @@ export const ConversationalAiWidget: React.FC = () => {
         title={open ? 'Close AI assistant' : 'Chat with ALGONEX X AI Assistant'}
         className={open
           ? "flex h-14 w-14 items-center justify-center rounded-full bg-[#0B2F55] text-white shadow-lg shadow-slate-900/25 transition hover:scale-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-300"
-          : "group flex h-[156px] w-[116px] items-center justify-center rounded-2xl bg-transparent p-0 shadow-[0_8px_24px_rgba(11,47,85,0.22)] transition hover:-translate-y-1 hover:scale-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-300"}
+          : "group flex h-[156px] w-[116px] items-center justify-center bg-transparent p-0 shadow-none transition hover:-translate-y-1 hover:scale-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-300"}
       >
         {open
           ? <X className="h-6 w-6" />
-          : <AssistantAvatar className="h-[156px] w-[116px] rounded-2xl border-2 border-white shadow-xl" />}
+          : <AssistantAvatar className="h-[156px] w-[116px]" />}
       </button>
     </div>
   );
