@@ -89,7 +89,8 @@ const readNewsFeed = (xml: string, source: string) => {
     ...[...xml.matchAll(/<(?:[\w.-]+:)?entry\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?entry>/gi)].map((match) => ({ block: match[1], atom: true }))
   ];
   const readTag = (block: string, name: string) => {
-    const match = block.match(new RegExp('<(?:[\\w.-]+:)?' + name + '\b[^>]*>([\\s\\S]*?)<\/(?:[\\w.-]+:)?' + name + '\\s*>', 'i'));
+    const safeName = name.replace(/[.*+?^$()|[\]\\]/g, '\\$&');
+    const match = block.match(new RegExp('<(?:[\\w.-]+:)?' + safeName + '\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?' + safeName + '\\s*>', 'i'));
     return match?.[1]?.trim() || '';
   };
   return records.slice(0, 20).map(({ block, atom }) => {
@@ -301,7 +302,7 @@ app.get('/api/market-intelligence/news', async (_req, res) => {
     res.setHeader('X-News-Cache', stale ? 'stale' : 'fresh');
     return res.json({
       ...newsCache.payload,
-      items: filterCurrentForexSessionNews(newsCache.payload.items, now),
+      items: newsCache.payload.items,
       session: { timezone: 'America/New_York', startsAt: new Date(currentForexSessionStart(now)).toISOString(), rollover: '5:00 PM New York' },
       stale,
       ...(stale ? { warning: 'Showing cached provider data, filtered to the current forex trading day.' } : {})
