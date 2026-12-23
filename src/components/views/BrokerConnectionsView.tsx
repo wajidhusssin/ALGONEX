@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useTrading } from '../../context/TradingContext';
+import { CTraderConnectionCard } from './CTraderConnectionCard';
 import {
   mt5Client,
   type PairingCodeResult,
@@ -259,6 +260,8 @@ export const BrokerConnectionsView: React.FC = () => {
           {actionBanner.text}
         </InlineBanner>
       )}
+
+      <CTraderConnectionCard role={roleKey} />
 
       {/* Portfolio & Safety Summary */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
