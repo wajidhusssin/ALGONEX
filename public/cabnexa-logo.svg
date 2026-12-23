@@ -14,7 +14,7 @@
  <path d="M20 130h44l21-15 15 6 29-34" stroke="url(#green)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
  <path d="M116 87h14v14" stroke="#4ADE80" stroke-width="6" stroke-linecap="round"/>
 </g>
-<text x="178" y="83" font-family="Arial, Helvetica, sans-serif" font-size="68" font-weight="800" letter-spacing="-3" fill="url(#navy)">CABNEXA</text>
+<text x="178" y="83" font-family="Arial, Helvetica, sans-serif" font-size="68" font-weight="800" letter-spacing="-3" fill="url(#navy)">ALGONEX X</text>
 <path d="M183 104h440" stroke="url(#gold)" stroke-width="3" stroke-linecap="round"/>
 <text x="185" y="139" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="700" letter-spacing="8" fill="#405776">ALGO TRADING</text>
 </svg>
