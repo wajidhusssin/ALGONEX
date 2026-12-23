@@ -1,6 +1,6 @@
 import type { MT5CandleBar } from './mt5Client';
 
-export type SignalNewsItem = { title: string; source: string; publishedAt?: string; summary?: string; link?: string };
+export type SignalNewsItem = { title: string; source: string; publishedAt?: string; summary?: string; link?: string; imageUrl?: string };
 export type SignalCalendarEvent = { title: string; country: string; date: string; impact: string; actual?: string; forecast?: string; previous?: string };
 export type MarketSignal = {
   status: 'BUY' | 'SELL' | 'WAIT';
