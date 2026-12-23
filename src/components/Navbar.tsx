@@ -211,15 +211,15 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
           </div>
         </div>
         {/* Environment Switcher */}
-        <div className="hidden sm:flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-[#111A29] border border-slate-200 dark:border-[#1C293B]">
+        <div className="hidden sm:flex items-center p-0.5 rounded-lg bg-[#0B2F55] border border-[#17436B]">
           <button
             type="button"
             onClick={() => setEnvironment('DEMO')}
             className={cn(
               'px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap cursor-pointer',
               environment === 'DEMO'
-                ? 'bg-white dark:bg-[#1C293B] text-blue-700 dark:text-blue-400 shadow-xs'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                ? 'bg-[#17436B] text-white shadow-xs'
+                : 'text-white/85 hover:text-white hover:bg-white/10'
             )}
           >
             DEMO
@@ -236,10 +236,10 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
             className={cn(
               'px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer',
               environment === 'REAL'
-                ? 'bg-white dark:bg-[#1C293B] text-amber-700 dark:text-amber-400 shadow-xs'
+                ? 'bg-[#17436B] text-white shadow-xs'
                 : realUnlocked
-                ? 'text-amber-700 dark:text-amber-400 hover:text-amber-800'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                ? 'text-white hover:text-white bg-white/10'
+                : 'text-white/85 hover:text-white hover:bg-white/10'
             )}
           >
             {realUnlocked ? <Unlock className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
@@ -254,8 +254,8 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
           className={cn(
             'inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer',
             riskSettings.emergencyStop
-              ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600'
-              : 'bg-white dark:bg-red-950/30 hover:bg-red-50 dark:hover:bg-red-900/40 text-red-600 dark:text-red-400 border-red-200 dark:border-red-900/60'
+              ? 'bg-[#0B2F55] hover:bg-[#17436B] text-white border-emerald-500'
+              : 'bg-[#0B2F55] hover:bg-[#17436B] text-white border-red-400'
           )}
         >
           <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
