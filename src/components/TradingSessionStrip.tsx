@@ -125,12 +125,12 @@ export const TradingSessionStrip: React.FC = () => {
   const regionLabel = REGION_LABELS[region] || region;
 
   return (
-    <section aria-label="Current forex trading sessions" className="w-full min-w-0 shrink-0 border-b border-sky-200 bg-gradient-to-r from-[#F8FBFF] via-[#EEF5FC] to-[#E5EFF9] px-2 py-0.5 text-slate-800 shadow-sm sm:px-3">
+    <section aria-label="Current forex trading sessions" className="w-full min-w-0 shrink-0 border-b border-[#D5DEC7] bg-gradient-to-r from-[#F3F6EC] via-[#E9EFDE] to-[#DDE7CF] px-2 py-0.5 text-slate-800 shadow-sm sm:px-3">
       <div className="mb-0.5 flex flex-wrap items-center justify-between gap-1">
         <div className="flex items-center gap-1.5">
-          <Globe2 className="h-3.5 w-3.5 text-sky-700" />
+          <Globe2 className="h-3.5 w-3.5 text-[#65784F]" />
           <span className="text-xs font-black uppercase tracking-[0.08em] text-slate-800">Trading Sessions</span>
-          <span className="rounded-md border border-sky-300 bg-[#0B2F55] px-2 py-0.5 text-sm font-black text-white shadow-sm">{regionLabel} · {localTime}</span>
+          <span className="rounded-md border border-[#9BAA83] bg-[#596B45] px-2 py-0.5 text-sm font-black text-white shadow-sm">{regionLabel} · {localTime}</span>
         </div>
         <div className={`flex items-center gap-1 rounded-md border px-1.5 py-0.5 ${marketOpen ? 'border-emerald-300 bg-emerald-50' : 'border-amber-300 bg-amber-50'}`} aria-live="polite">
           <Clock3 className={`h-3 w-3 ${marketOpen ? 'text-emerald-700' : 'text-amber-700'}`} />
@@ -143,7 +143,7 @@ export const TradingSessionStrip: React.FC = () => {
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-md border border-sky-200/20 bg-white/90 shadow-inner">
+      <div className="overflow-x-auto rounded-md border border-[#D5DEC7] bg-[#F7F9F1]/95 shadow-inner">
         <div className="min-w-[680px] px-2 py-0.5">
           <div className="grid grid-cols-[104px_minmax(0,1fr)] gap-2">
             <div className="flex items-end pb-0 text-[10px] font-black uppercase tracking-wider text-slate-800">Session</div>
