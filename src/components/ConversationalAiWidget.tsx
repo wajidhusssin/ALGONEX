@@ -7,19 +7,9 @@ import { X, Send, Minimize2, ImagePlus } from 'lucide-react';
 
 type ChatMessage = { id?: string; role: 'user' | 'assistant'; text: string; imageDataUrl?: string; sources?: { title: string; url: string }[] };
 const AssistantAvatar: React.FC<{ className?: string }> = ({ className = '' }) => (
-  <div
-    role="img"
-    aria-label="ALGONEX X AI robot companion"
-    className={`shrink-0 overflow-hidden ${className}`}
-    style={{
-      backgroundImage: "url('/algonex-ai-assistant-options.png?v=2')",
-      backgroundRepeat: 'no-repeat',
-      backgroundSize: '270% 180%',
-      backgroundPosition: '50% 100%',
-      backgroundOrigin: 'border-box',
-      backgroundClip: 'border-box',
-    }}
-  />
+  <div className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-white ${className}`}>
+    <img src="/algonex-mark.svg" alt="ALGONEX logo" className="h-full w-full rounded-full object-contain p-1" />
+  </div>
 );
 
 
