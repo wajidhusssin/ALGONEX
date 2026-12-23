@@ -3,7 +3,7 @@ import { useTrading } from '../context/TradingContext';
 import { ProfileAvatar } from './ProfileAvatar';
 import { mt5Client } from '../lib/mt5Client';
 import { askGeminiTradingAssistant, needsLiveMarketContext, preloadGeminiMarketFeeds } from '../lib/geminiTradingChat';
-import { X, Send, Minimize2, ImagePlus, MessageCircle } from 'lucide-react';
+import { X, Send, Minimize2, ImagePlus } from 'lucide-react';
 
 type ChatMessage = { id?: string; role: 'user' | 'assistant'; text: string; imageDataUrl?: string; sources?: { title: string; url: string }[] };
 const AssistantAvatar: React.FC<{ className?: string }> = ({ className = '' }) => (
@@ -198,13 +198,11 @@ export const ConversationalAiWidget: React.FC = () => {
         aria-label={open ? 'Close AI assistant' : 'Open ALGONEX X AI Assistant'}
         aria-expanded={open}
         title={open ? 'Close AI assistant' : 'Chat with ALGONEX X AI Assistant'}
-        className={open
-          ? "flex h-14 w-14 items-center justify-center rounded-full bg-[#0B2F55] text-white shadow-lg shadow-slate-900/25 transition hover:scale-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-300"
-          : "group flex h-14 items-center gap-2 rounded-full bg-[#0B2F55] px-4 text-white shadow-lg shadow-slate-900/25 transition hover:-translate-y-0.5 hover:bg-[#124574] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-300"}
+        className="flex h-12 w-12 items-center justify-center rounded-full bg-[#0B2F55] p-0 text-white shadow-lg shadow-slate-900/25 transition hover:scale-105 hover:bg-[#124574] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-300"
       >
         {open
           ? <X className="h-5 w-5" />
-          : <><img src="/algonex-mark.svg" alt="" className="h-9 w-9 rounded-lg object-contain" /><span className="text-sm font-semibold">Ask ALGONEX X</span><MessageCircle className="h-4 w-4 opacity-90" /></>}
+          : <img src="/algonex-mark.svg" alt="" className="h-8 w-8 rounded-full object-contain" />}
       </button>
     </div>
   );
