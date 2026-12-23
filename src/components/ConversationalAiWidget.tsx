@@ -14,7 +14,6 @@ export const ConversationalAiWidget: React.FC = () => {
   const [imageError, setImageError] = useState('');
   const imageInputRef = useRef<HTMLInputElement>(null);
   const [visitorName, setVisitorName] = useState('');
-  const [language, setLanguage] = useState<'English' | 'Urdu' | 'Hindi' | 'Arabic'>('English');
   const [profileReady, setProfileReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [aiStatus, setAiStatus] = useState('');
@@ -72,7 +71,6 @@ export const ConversationalAiWidget: React.FC = () => {
         setAiStatus,
         visitorName,
         imageDataUrl,
-        language,
         (chunk) => setMessages(current => current.map(message => message.id === assistantId ? { ...message, text: message.text + chunk } : message))
       );
       setMessages(current => current.map(message => message.id === assistantId ? { ...message, text: answer } : message));
@@ -142,13 +140,11 @@ export const ConversationalAiWidget: React.FC = () => {
               <div className="text-sm font-bold">ALGONEX AI Assistant</div>
               <div className="text-[11px] text-sky-100">Gemini AI · no browser download</div>
             </div>
-            <select aria-label="Assistant response language" value={language} onChange={event => setLanguage(event.target.value as typeof language)} disabled={busy} className="max-w-[92px] rounded-md border border-white/20 bg-white/10 px-1.5 py-1 text-[10px] text-white outline-none disabled:opacity-50"><option className="text-slate-900">English</option><option className="text-slate-900">Urdu</option><option className="text-slate-900">Hindi</option><option className="text-slate-900">Arabic</option></select>
             <button type="button" onClick={() => setOpen(false)} aria-label="Close assistant" className="rounded-lg p-2 text-white/80 hover:bg-white/10 hover:text-white"><Minimize2 className="h-4 w-4" /></button>
           </header>
           {!profileReady ? (
             <form onSubmit={(event) => { event.preventDefault(); if (visitorName.trim()) { setProfileReady(true); setMessages([{ role: 'assistant', text: `Hello ${visitorName.trim()}! 🤖 I’m your ALGONEX Market Assistant. Ask me about trading and the markets.` }]); } }} className="flex-1 space-y-3 bg-slate-50 p-4 dark:bg-[#0c1523]">
               <p className="text-sm font-semibold text-slate-800 dark:text-white">Let’s get acquainted</p>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">Assistant language<select value={language} onChange={event => setLanguage(event.target.value as typeof language)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-[#152238] dark:text-white"><option>English</option><option>Urdu</option><option>Hindi</option><option>Arabic</option></select></label>
               <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">Your name<input required maxLength={60} value={visitorName} onChange={event => setVisitorName(event.target.value)} placeholder="Your name" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-[#152238] dark:text-white" /></label>
               <p className="text-[10px] text-slate-500">Your name is used for this visit only and is not saved.</p>
               <button type="submit" className="w-full rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700">Start conversation</button>
