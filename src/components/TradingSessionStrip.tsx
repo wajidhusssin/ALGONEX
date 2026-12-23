@@ -186,7 +186,14 @@ export const TradingSessionStrip: React.FC = () => {
   const publicFeedLive = freshPublicQuoteCount > 0;
 
   return (
-    <div className="mr-auto flex w-full min-w-0 items-stretch gap-2">
+    <div className="mr-auto flex w-full min-w-0 flex-col gap-2">
+    {!marketOpen && (
+      <div role="status" aria-live="polite" className="flex w-full items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900 shadow-sm">
+        <span className="text-xs font-bold uppercase tracking-wide">Forex market is closed now</span>
+        <span className="text-[11px] font-medium">Next session: {nextSession?.session.name || 'Sydney'} opens in {countdown(nextSession?.remainingSeconds || 0)}</span>
+      </div>
+    )}
+    <div className="flex w-full min-w-0 items-stretch gap-2">
     <section aria-label="Current forex trading sessions" className="w-1/2 min-w-0 flex-1 rounded-lg border border-slate-200 bg-[#F7FAFE] px-2 py-1 text-slate-800 shadow-sm">
       <div className="mb-1 flex flex-wrap items-center justify-between gap-1">
         <div className="flex items-center gap-1.5">
@@ -319,6 +326,7 @@ export const TradingSessionStrip: React.FC = () => {
       </div>
       <div className="mt-1 text-[9px] text-slate-500">Public quotes refresh every 10 seconds; broker quotes take priority. Public data is indicative, not an execution price.</div>
     </section>
+    </div>
     </div>
   );
 };
