@@ -62,6 +62,87 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
+// Public market-data fallback for the dashboard. One batched request is shared by all visitors.
+const PUBLIC_MARKET_SYMBOLS = [
+  'EURUSD','GBPUSD','USDJPY','USDCHF','USDCAD','AUDUSD','NZDUSD','EURGBP','EURJPY','GBPJPY',
+  'AUDJPY','EURAUD','EURCHF','EURCAD','EURNZD','GBPAUD','GBPCAD','GBPCHF','GBPNZD','AUDCAD',
+  'AUDCHF','AUDNZD','CADJPY','CHFJPY','NZDJPY','CADCHF','NZDCAD','NZDCHF',
+  'BTCUSD','ETHUSD','BNBUSD','XRPUSD','SOLUSD','ADAUSD','DOGEUSD','LTCUSD','BCHUSD','LINKUSD','AVAXUSD','DOTUSD',
+  'XAUUSD','XAGUSD','XPTUSD','XPDUSD','XAUEUR','XAUGBP','XAGEUR','XAGGBP','XCUUSD','GOLD'
+];
+const PUBLIC_MARKET_CATEGORIES: Record<string, string> = Object.fromEntries([
+  ...PUBLIC_MARKET_SYMBOLS.slice(0, 28).map(symbol => [symbol, 'Forex']),
+  ...PUBLIC_MARKET_SYMBOLS.slice(28, 40).map(symbol => [symbol, 'Crypto']),
+  ...PUBLIC_MARKET_SYMBOLS.slice(40).map(symbol => [symbol, 'Metals'])
+]);
+type PublicQuoteCache = { items: any[]; source: string; updatedAt: string };
+let publicQuoteCache: { payload: PublicQuoteCache; fetchedAt: number } | null = null;
+let publicQuoteFetch: Promise<PublicQuoteCache> | null = null;
+
+app.get('/api/public-market/quotes', async (_req, res) => {
+  const now = Date.now();
+  if (publicQuoteCache && now - publicQuoteCache.fetchedAt < 8000) {
+    res.setHeader('X-Market-Data-Cache', 'hit');
+    return res.json(publicQuoteCache.payload);
+  }
+  try {
+    if (!publicQuoteFetch) {
+      publicQuoteFetch = (async () => {
+        const params = new URLSearchParams();
+        PUBLIC_MARKET_SYMBOLS.forEach(symbol => params.append('symbols', symbol));
+        const response = await fetch('https://biquote.io/api/latest?' + params.toString(), {
+          headers: { Accept: 'application/json', 'User-Agent': 'ALGONEX/1.0 market-data client' },
+          signal: AbortSignal.timeout(9000)
+        });
+        if (!response.ok) throw new Error('Public market provider returned HTTP ' + response.status);
+        const body: any = await response.json();
+        const rows: any[] = Array.isArray(body) ? body
+          : Array.isArray(body?.items) ? body.items
+          : Array.isArray(body?.data) ? body.data
+          : Array.isArray(body?.quotes) ? body.quotes : [];
+        const items = rows.map((tick: any) => {
+          const symbol = String(tick?.symbol || tick?.name || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+          const bid = Number(tick?.bid);
+          const ask = Number(tick?.ask);
+          const timestamp = String(tick?.timestamp || tick?.lastQuoteAt || '');
+          const parsedTime = Date.parse(timestamp);
+          const calculatedAge = Number.isFinite(parsedTime) ? Math.max(0, Math.floor((Date.now() - parsedTime) / 1000)) : null;
+          const quoteAgeSeconds = Number.isFinite(Number(tick?.quoteAgeSeconds)) ? Number(tick.quoteAgeSeconds) : calculatedAge;
+          if (!PUBLIC_MARKET_CATEGORIES[symbol] || !Number.isFinite(bid) || !Number.isFinite(ask) || bid <= 0 || ask <= 0 || !timestamp) return null;
+          return {
+            symbol, category: PUBLIC_MARKET_CATEGORIES[symbol], bid, ask,
+            spread: Number.isFinite(Number(tick?.spread)) ? Number(tick.spread) : ask - bid,
+            change24h: Number.isFinite(Number(tick?.dayDiffPercent)) ? Number(tick.dayDiffPercent) : null,
+            high24h: Number.isFinite(Number(tick?.high)) ? Number(tick.high) : null,
+            low24h: Number.isFinite(Number(tick?.low)) ? Number(tick.low) : null,
+            timestamp, quoteAgeSeconds,
+            stale: Boolean(tick?.stale) || (quoteAgeSeconds !== null && quoteAgeSeconds > 300),
+            marketState: String(tick?.marketState || 'unknown'),
+            source: String(tick?.source || 'biquote')
+          };
+        }).filter(Boolean);
+        if (!items.length) throw new Error('Public market provider returned no valid quotes for tracked symbols.');
+        return { items, source: 'biquote public market data', updatedAt: new Date().toISOString() };
+      })();
+    }
+    const payload = await publicQuoteFetch;
+    publicQuoteCache = { payload, fetchedAt: Date.now() };
+    res.setHeader('X-Market-Data-Cache', 'miss');
+    return res.json(payload);
+  } catch (error) {
+    if (publicQuoteCache && Date.now() - publicQuoteCache.fetchedAt < 120000) {
+      res.setHeader('X-Market-Data-Cache', 'stale');
+      return res.json({ ...publicQuoteCache.payload, stale: true });
+    }
+    return res.status(502).json({
+      items: [], source: 'biquote public market data', updatedAt: new Date().toISOString(),
+      error: error instanceof Error ? error.message : 'Public market feed unavailable'
+    });
+  } finally {
+    publicQuoteFetch = null;
+  }
+});
+
 // Mount Proprietary MT5 Gateway + Universal Multi-Broker Gateway routes
 const enforceGatewayIpAccess: express.RequestHandler = (req, res, next) => {
   try {
