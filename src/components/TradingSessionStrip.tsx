@@ -125,8 +125,8 @@ export const TradingSessionStrip: React.FC = () => {
   const regionLabel = REGION_LABELS[region] || region;
 
   return (
-    <section aria-label="Current forex trading sessions" className="w-full min-w-0 shrink-0 border-b border-[#D5DEC7] bg-gradient-to-r from-[#F3F6EC] via-[#E9EFDE] to-[#DDE7CF] px-2 py-0.5 text-slate-800 shadow-sm sm:px-3">
-      <div className="mb-0.5 flex flex-wrap items-center justify-between gap-1">
+    <section aria-label="Current forex trading sessions" className="w-full min-w-0 shrink-0 border-b border-[#D5DEC7] bg-gradient-to-r from-[#F3F6EC] via-[#E9EFDE] to-[#DDE7CF] px-2 py-1 text-slate-800 shadow-sm sm:px-3">
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-1.5">
         <div className="flex items-center gap-1.5">
           <Globe2 className="h-3.5 w-3.5 text-[#65784F]" />
           <span className="text-xs font-black uppercase tracking-[0.08em] text-slate-800">Trading Sessions</span>
@@ -144,7 +144,7 @@ export const TradingSessionStrip: React.FC = () => {
       </div>
 
       <div className="overflow-x-auto rounded-md border border-[#D5DEC7] bg-[#F7F9F1]/95 shadow-inner">
-        <div className="min-w-[680px] px-2 py-0.5">
+        <div className="min-w-[680px] px-2 py-1.5">
           <div className="grid grid-cols-[104px_minmax(0,1fr)] gap-2">
             <div className="flex items-end pb-0 text-[10px] font-black uppercase tracking-wider text-slate-800">Session</div>
             <div className="relative grid grid-cols-12 border-b border-slate-300 pb-0.5">
@@ -165,9 +165,9 @@ export const TradingSessionStrip: React.FC = () => {
                     <span className="truncate text-xl font-black text-slate-900">{session.name}</span>
                     <span className="ml-auto font-mono text-sm font-black tabular-nums text-slate-900">{clock}</span>
                   </div>
-                  <div className="relative h-7 border-b border-slate-200 bg-[linear-gradient(to_right,rgba(100,116,139,.18)_1px,transparent_1px)]" style={{ backgroundSize: '8.333333% 100%' }}>
+                  <div className="relative h-10 border-b border-slate-200 bg-[linear-gradient(to_right,rgba(100,116,139,.18)_1px,transparent_1px)]" style={{ backgroundSize: '8.333333% 100%' }}>
                     {segments.map((segment, index) => (
-                      <div key={index} className={`absolute top-1.5 h-4 overflow-hidden rounded-sm border shadow-sm ${active ? 'border-emerald-500/70 bg-emerald-100 shadow-emerald-400/10' : 'border-sky-400/60 bg-sky-100'}`} style={{ left: `${segment.left}%`, width: `${segment.width}%` }}>
+                      <div key={index} className={`absolute top-2 h-6 overflow-hidden rounded-sm border shadow-sm ${active ? 'border-emerald-500/70 bg-emerald-100 shadow-emerald-400/10' : 'border-sky-400/60 bg-sky-100'}`} style={{ left: `${segment.left}%`, width: `${segment.width}%` }}>
                         {active && index === 0 && <div className="h-full rounded-sm bg-emerald-400/70" style={{ width: `${progress}%` }} />}
                       </div>
                     ))}
@@ -180,7 +180,7 @@ export const TradingSessionStrip: React.FC = () => {
               );
             })}
           </div>
-          <div className="mt-0.5 flex items-center justify-between text-[9px] font-extrabold text-slate-800">
+          <div className="mt-1 flex items-center justify-between text-[9px] font-extrabold text-slate-800">
             <span>00:00</span><span>12:00</span><span>24:00</span>
             <span className="font-bold text-slate-800">All times: {regionLabel}</span>
           </div>
