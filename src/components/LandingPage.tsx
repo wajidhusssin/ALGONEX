@@ -91,7 +91,20 @@ const LiveHotPairs: React.FC = () => {
   }, []);
 
   const price = (value: number, digits: number) => value.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const ranked = pairs.filter(pair => pair.change != null).slice().sort((a, b) => (b.change ?? 0) - (a.change ?? 0));
+  const winner = ranked[0] && (ranked[0].change ?? 0) > 0 ? ranked[0] : null;
+  const loser = ranked[ranked.length - 1] && (ranked[ranked.length - 1].change ?? 0) < 0 ? ranked[ranked.length - 1] : null;
   return <>
+    <div className="mt-7 grid gap-4 sm:grid-cols-2">
+      <div className="flex items-center justify-between gap-4 rounded-2xl border border-emerald-200 bg-emerald-50/80 p-5">
+        <div><div className="text-[10px] font-extrabold tracking-[0.16em] text-emerald-700">TOP WINNER · 24H</div><div className="mt-2 text-xl font-extrabold text-[#0B2F55]">{winner?.label ?? '—'}</div><div className="mt-1 text-xs text-slate-500">{winner ? 'Strongest positive move in this watchlist' : 'No positive move confirmed from the feed'}</div></div>
+        <div className="text-right text-2xl font-extrabold tabular-nums text-emerald-700">{winner ? `+${winner.change!.toFixed(2)}%` : '—'}</div>
+      </div>
+      <div className="flex items-center justify-between gap-4 rounded-2xl border border-rose-200 bg-rose-50/80 p-5">
+        <div><div className="text-[10px] font-extrabold tracking-[0.16em] text-rose-700">TOP LOSER · 24H</div><div className="mt-2 text-xl font-extrabold text-[#0B2F55]">{loser?.label ?? '—'}</div><div className="mt-1 text-xs text-slate-500">{loser ? 'Weakest negative move in this watchlist' : 'No negative move confirmed from the feed'}</div></div>
+        <div className="text-right text-2xl font-extrabold tabular-nums text-rose-700">{loser ? `${loser.change!.toFixed(2)}%` : '—'}</div>
+      </div>
+    </div>
     <div className="inline-flex items-center gap-2 self-start rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-500 shadow-sm md:self-auto">
       <span className={`h-2 w-2 rounded-full ${status === 'live' ? 'bg-emerald-500 animate-pulse' : status === 'loading' ? 'bg-amber-400 animate-pulse' : 'bg-rose-500'}`} />
       {status === 'live' ? 'LIVE · PUBLIC MARKET DATA' : status === 'loading' ? 'Loading public market prices…' : 'PUBLIC PRICE FEED UNAVAILABLE'}
