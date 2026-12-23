@@ -71,14 +71,14 @@ export const TradingSessionStrip: React.FC = () => {
 
   return (
     <section aria-label="Current forex trading sessions" className="shrink-0 border-b border-[#244563] bg-[#0B2F55] px-3 py-2 text-white sm:px-5">
-      <div className="flex min-w-0 items-center gap-3">
-        <div className="flex shrink-0 items-center gap-2 border-r border-white/15 pr-3">
+      <div className="flex min-w-0 flex-col gap-2 xl:flex-row xl:items-center xl:gap-3">
+        <div className="flex shrink-0 items-center gap-2 xl:border-r xl:border-white/15 xl:pr-3">
           <Globe2 className="h-4 w-4 text-sky-200" />
           <span className="text-[10px] font-bold uppercase tracking-[0.12em] sm:text-[11px]">Trading Sessions</span>
         </div>
-        <div className="grid min-w-0 flex-1 grid-cols-2 gap-2 xl:grid-cols-4">
+        <div className="grid w-full min-w-0 flex-1 grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
           {states.map(({ session, active, clock, remainingSeconds, progress }) => (
-            <div key={session.name} className={`min-w-0 rounded-md border px-2.5 py-1.5 ${active ? 'border-emerald-300/60 bg-emerald-400/10' : 'border-white/10 bg-white/5'}`}>
+            <div key={session.name} className={`min-w-0 overflow-hidden rounded-md border px-2.5 py-2 ${active ? 'border-emerald-300/60 bg-emerald-400/10' : 'border-white/10 bg-white/5'}`}>
               <div className="flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-1.5">
                   <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${active ? 'bg-emerald-300 shadow-[0_0_7px_rgba(110,231,183,.8)]' : 'bg-slate-400'}`} />
@@ -97,7 +97,7 @@ export const TradingSessionStrip: React.FC = () => {
             </div>
           ))}
         </div>
-        <div className="hidden shrink-0 items-center gap-1.5 border-l border-white/15 pl-3 lg:flex">
+        <div className="hidden shrink-0 items-center gap-1.5 border-l border-white/15 pl-3 xl:flex">
           <Clock3 className="h-3.5 w-3.5 text-sky-200" />
           <span className="text-[10px] font-semibold text-slate-200">{marketOpen ? activeNames.join(' + ') + (activeNames.length > 1 ? ' overlap' : ' active') : 'FX market closed'}</span>
         </div>
