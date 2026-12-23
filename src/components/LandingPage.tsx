@@ -37,7 +37,6 @@ const hotPairList = [
 const LiveHotPairs: React.FC = () => {
   const [pairs, setPairs] = useState<HotPair[]>([]);
   const [status, setStatus] = useState<'loading' | 'live' | 'offline'>('loading');
-  const [checkedAt, setCheckedAt] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -76,12 +75,10 @@ const LiveHotPairs: React.FC = () => {
         if (!active) return;
         setPairs(next);
         setStatus(next.length ? 'live' : 'offline');
-        setCheckedAt(new Date().toISOString());
       } catch {
         if (active) {
           setPairs([]);
           setStatus('offline');
-          setCheckedAt(new Date().toISOString());
         }
       } finally { busy = false; }
     };
@@ -158,10 +155,6 @@ const LiveHotPairs: React.FC = () => {
           <div className="mt-2 text-[10px] text-slate-400">{pair?.timestamp ? `Price time: ${new Date(pair.timestamp).toLocaleString()}` : pair ? 'Price time not supplied by provider' : 'No current quote'}</div>
         </article>;
       })}
-    </div>
-    <div className="mt-5 flex min-w-0 flex-col gap-2 rounded-2xl border border-[#D8E8F5] bg-white/90 p-4 text-xs leading-5 text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-      <span>Indicative quotes from Biquote public market-data API (no API key). Prices refresh every 15 seconds; provider timestamps are shown when supplied. Not an execution price or broker quote.</span>
-      <span className="shrink-0">Last checked {checkedAt ? new Date(checkedAt).toLocaleTimeString() : '—'} · <a className="font-semibold text-[#147DBB] underline" href="https://biquote.io/docs/" target="_blank" rel="noreferrer">Data source</a></span>
     </div>
   </>;
 };
