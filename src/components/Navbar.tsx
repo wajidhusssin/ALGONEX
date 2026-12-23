@@ -187,7 +187,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
         <label className="flex items-center gap-1 text-[10px] font-semibold text-white/90">
           <span className="hidden xl:inline">{t('Language')}</span>
-          <select aria-label="Application language" value={language} onChange={(event) => setLanguage(event.target.value as 'en' | 'ur' | 'hi' | 'ar')} className="max-w-[92px] sm:max-w-[112px] rounded-md border border-white/25 bg-[#0d2747] px-1.5 py-1.5 text-[11px] font-bold text-white outline-none focus:border-sky-300">
+          <select aria-label="Application language" value={language} onChange={(event) => setLanguage(event.target.value as 'en' | 'ur' | 'hi' | 'ar')} className="max-w-[104px] sm:max-w-[124px] rounded-md border border-white/35 bg-[#0d2747] px-2 py-1.5 text-xs font-extrabold text-white outline-none focus:border-sky-300">
             <option value="en">English</option><option value="ur">اردو</option><option value="hi">हिन्दी</option><option value="ar">العربية</option>
           </select>
         </label>
@@ -200,7 +200,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
               window.localStorage.setItem('algonex-session-region', zone);
               window.dispatchEvent(new CustomEvent('algonex-region-change', { detail: zone }));
             }}
-            className="max-w-[132px] bg-[#0d2747] border border-[#315477] rounded-md px-1.5 py-1 text-[10px] text-slate-200 outline-none focus:border-sky-400">
+            className="max-w-[150px] bg-[#0d2747] border border-white/35 rounded-md px-2 py-1.5 text-xs font-extrabold text-white outline-none focus:border-sky-400">
             <option value="Asia/Dubai">Dubai · GST</option>
             <option value="Europe/London">London · UK</option>
             <option value="America/New_York">New York · ET</option>
@@ -215,11 +215,11 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
             <option value="America/Toronto">Toronto · ET</option>
             <option value="UTC">UTC</option>
           </select>
-          <div className="flex items-center gap-1.5 text-slate-100" title={clockRegion}>
-          <Clock3 className="w-3.5 h-3.5 text-sky-300" />
-          <span className="font-mono text-xs font-semibold tabular-nums">{new Intl.DateTimeFormat('en-GB', { timeZone: clockRegion, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(clockNow)}</span>
-          <span className="text-[10px] text-slate-300">{new Intl.DateTimeFormat('en-GB', { timeZone: clockRegion, weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }).format(clockNow)}</span>
-          <span className="text-[10px] text-slate-400">{clockRegion === 'Asia/Dubai' ? 'GST' : (new Intl.DateTimeFormat('en', { timeZone: clockRegion, timeZoneName: 'short' }).formatToParts(clockNow).find((part) => part.type === 'timeZoneName')?.value || clockRegion)}</span>
+          <div className="flex items-center gap-2 text-white" title={clockRegion}>
+          <Clock3 className="w-4 h-4 text-white" />
+          <span className="font-mono text-sm font-extrabold tabular-nums text-white">{new Intl.DateTimeFormat('en-GB', { timeZone: clockRegion, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(clockNow)}</span>
+          <span className="text-xs font-bold text-white">{new Intl.DateTimeFormat('en-GB', { timeZone: clockRegion, weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }).format(clockNow)}</span>
+          <span className="text-xs font-extrabold text-white">{clockRegion === 'Asia/Dubai' ? 'GST' : (new Intl.DateTimeFormat('en', { timeZone: clockRegion, timeZoneName: 'short' }).formatToParts(clockNow).find((part) => part.type === 'timeZoneName')?.value || clockRegion)}</span>
           </div>
         </div>
         <PwaInstallButton />
