@@ -1,20 +1,20 @@
 //+------------------------------------------------------------------+
 //|                                            CABNEXA_Connector.mq5 |
-//|                     CABNEXA Proprietary MT5 Broker Gateway EA    |
+//|                     ALGONEX X Proprietary MT5 Broker Gateway EA    |
 //|                                  Protocol Version: 1.0.0         |
 //+------------------------------------------------------------------+
-#property copyright "CABNEXA Algorithmic Trading Platform"
-#property link      "https://cabnexa.local"
+#property copyright "ALGONEX X Algorithmic Trading Platform"
+#property link      "https://algonex-21df.onrender.com"
 #property version   "1.00"
 #property strict
-#property description "Broker-independent MetaTrader 5 connector for the CABNEXA Proprietary Gateway."
+#property description "Broker-independent MetaTrader 5 connector for the ALGONEX X Proprietary Gateway."
 #property description "Uses official MT5 WebRequest HTTPS transport and CTrade execution APIs."
 #property description "Does NOT request, store, or transmit broker or account passwords."
 
 #include <Trade\Trade.mqh>
 
 //--- Input Parameters
-input string InpGatewayBaseUrl   = "https://YOUR_CABNEXA_HOST"; // CABNEXA Gateway Base URL (allowlist in MT5 Options)
+input string InpGatewayBaseUrl   = "https://YOUR_ALGONEX_HOST"; // ALGONEX X Gateway Base URL (allowlist in MT5 Options)
 input string InpPairingCode      = "";                          // One-time Pairing Code (e.g. CABX-XXXX-XXXX)
 input string InpSymbols          = "EURUSD,GBPUSD,XAUUSD";      // Comma-separated symbols to sync (must exist in Market Watch)
 input int    InpHeartbeatSec     = 10;                          // Heartbeat interval (seconds)
@@ -23,7 +23,7 @@ input int    InpPollSec          = 2;                           // Command polli
 input int    InpCandleCount      = 500;                         // Initial/periodic candles per symbol/timeframe (10..500)
 input string InpCandleTimeframes = "M1,M5,M15,M30,H1,H4,D1";    // Comma-separated timeframes to sync
 input int    InpRequestTimeoutMs = 7000;                        // HTTP WebRequest timeout (ms)
-input ulong  InpMagicNumber      = 26082026;                    // Magic number for CABNEXA-managed orders
+input ulong  InpMagicNumber      = 26082026;                    // Magic number for ALGONEX X-managed orders
 input int    InpSlippagePoints   = 20;                          // Max deviation in points
 input bool   InpAllowAutoTrading = true;                        // Master EA safety switch (false = read-only telemetry)
 input bool   InpVerboseLogging   = false;                       // Print verbose protocol diagnostics
@@ -265,7 +265,7 @@ bool JsonGetBool(const string json, const string key, bool defaultValue = false)
 }
 
 //+------------------------------------------------------------------+
-//| Utility: Map MT5 trade mode to CABNEXA accountMode               |
+//| Utility: Map MT5 trade mode to ALGONEX X accountMode               |
 //+------------------------------------------------------------------+
 string GetAccountModeString()
 {
@@ -429,7 +429,7 @@ int HttpPostJson(const string path, const string body, bool useAuth, string &res
    if(status == -1)
    {
       int err = GetLastError();
-      PrintFormat("[CABNEXA] WebRequest failed (path=%s, err=%d). Verify gateway origin is allowlisted under Tools->Options->Expert Advisors.", path, err);
+      PrintFormat("[ALGONEX X] WebRequest failed (path=%s, err=%d). Verify gateway origin is allowlisted under Tools->Options->Expert Advisors.", path, err);
       responseText = "";
       return -1;
    }
@@ -438,7 +438,7 @@ int HttpPostJson(const string path, const string body, bool useAuth, string &res
    g_lastRespLocation    = SanitizeDiagLocation(GetHeaderValueSafe(responseHeaders, "Location"));
    responseText = CharArrayToString(result, 0, WHOLE_ARRAY, CP_UTF8);
    if(InpVerboseLogging)
-      PrintFormat("[CABNEXA] POST %s -> HTTP %d (contentType=%s, bytes=%d)", path, status, g_lastRespContentType, StringLen(responseText));
+      PrintFormat("[ALGONEX X] POST %s -> HTTP %d (contentType=%s, bytes=%d)", path, status, g_lastRespContentType, StringLen(responseText));
    return status;
 }
 
@@ -524,7 +524,7 @@ void WipeLegacyTokenFile()
       FileClose(h);
    }
    if(FileDelete(legacyFile))
-      Print("[CABNEXA] Removed legacy local terminal state file. Sessions are now strictly memory-only.");
+      Print("[ALGONEX X] Removed legacy local terminal state file. Sessions are now strictly memory-only.");
 }
 
 void ClearSessionMemory()
@@ -570,7 +570,7 @@ void ParseSymbolsList()
       }
       else
       {
-         PrintFormat("[CABNEXA] Warning: Symbol '%s' not available on this broker.", sym);
+         PrintFormat("[ALGONEX X] Warning: Symbol '%s' not available on this broker.", sym);
       }
    }
 }
@@ -614,7 +614,7 @@ bool RegisterWithPairingCode()
    if(StringLen(pairingCode) < 6)
    {
       g_pairingAttempted = true;
-      Print("[CABNEXA] Missing or too-short InpPairingCode. Generate a pairing code in CABNEXA -> Broker Connections and re-attach EA.");
+      Print("[ALGONEX X] Missing or too-short InpPairingCode. Generate a pairing code in ALGONEX X -> Broker Connections and re-attach EA.");
       return false;
    }
 
@@ -647,12 +647,12 @@ bool RegisterWithPairingCode()
       if(g_pairTransientRetries >= MAX_TRANSIENT_PAIR_RETRIES)
       {
          g_pairingAttempted = true;
-         PrintFormat("[CABNEXA] Registration stopped after %d network failures. Verify InpGatewayBaseUrl and MT5 WebRequest allowlist, then re-attach EA.",
+         PrintFormat("[ALGONEX X] Registration stopped after %d network failures. Verify InpGatewayBaseUrl and MT5 WebRequest allowlist, then re-attach EA.",
                      g_pairTransientRetries);
       }
       else
       {
-         PrintFormat("[CABNEXA] Transient network failure during registration (attempt %d/%d); retrying with backoff.",
+         PrintFormat("[ALGONEX X] Transient network failure during registration (attempt %d/%d); retrying with backoff.",
                      g_pairTransientRetries, MAX_TRANSIENT_PAIR_RETRIES);
       }
       ClearSessionMemory();
@@ -669,13 +669,13 @@ bool RegisterWithPairingCode()
       if(IsDefinitivePairingRejection(status, errCode))
       {
          g_pairingAttempted = true;
-         PrintFormat("[CABNEXA] Registration rejected (HTTP %d, contentType=%s, code=%s). Generate a new pairing code and re-attach EA.",
+         PrintFormat("[ALGONEX X] Registration rejected (HTTP %d, contentType=%s, code=%s). Generate a new pairing code and re-attach EA.",
                      status, g_lastRespContentType, errCode);
       }
       else if(isRedirect || isCookieCheck || isHtml || status == 405)
       {
          g_pairingAttempted = true;
-         PrintFormat("[CABNEXA] Registration blocked by redirect or HTML proxy (HTTP %d, contentType=%s, cookieCheck=%s, location=%s). Use a direct CABNEXA server URL without a cookie-check proxy (e.g., localhost:3000 or direct HTTPS host).",
+         PrintFormat("[ALGONEX X] Registration blocked by redirect or HTML proxy (HTTP %d, contentType=%s, cookieCheck=%s, location=%s). Use a direct ALGONEX X server URL without a cookie-check proxy (e.g., localhost:3000 or direct HTTPS host).",
                      status, g_lastRespContentType,
                      isCookieCheck ? "true" : "false",
                      StringLen(g_lastRespLocation) > 0 ? g_lastRespLocation : "none");
@@ -687,12 +687,12 @@ bool RegisterWithPairingCode()
          if(g_pairTransientRetries >= MAX_TRANSIENT_PAIR_RETRIES)
          {
             g_pairingAttempted = true;
-            PrintFormat("[CABNEXA] Registration stopped after %d server failures (HTTP %d, contentType=%s, code=%s). Check gateway availability and re-attach EA.",
+            PrintFormat("[ALGONEX X] Registration stopped after %d server failures (HTTP %d, contentType=%s, code=%s). Check gateway availability and re-attach EA.",
                         g_pairTransientRetries, status, g_lastRespContentType, errCode);
          }
          else
          {
-            PrintFormat("[CABNEXA] Transient registration error (HTTP %d, contentType=%s, code=%s, attempt %d/%d); retrying with backoff.",
+            PrintFormat("[ALGONEX X] Transient registration error (HTTP %d, contentType=%s, code=%s, attempt %d/%d); retrying with backoff.",
                         status, g_lastRespContentType, errCode, g_pairTransientRetries, MAX_TRANSIENT_PAIR_RETRIES);
          }
       }
@@ -703,7 +703,7 @@ bool RegisterWithPairingCode()
    if(isHtml || isCookieCheck)
    {
       g_pairingAttempted = true;
-      PrintFormat("[CABNEXA] Registration received HTML/cookie-check instead of JSON (HTTP %d, contentType=%s, cookieCheck=%s). Use a direct CABNEXA server URL without a cookie-check proxy.",
+      PrintFormat("[ALGONEX X] Registration received HTML/cookie-check instead of JSON (HTTP %d, contentType=%s, cookieCheck=%s). Use a direct ALGONEX X server URL without a cookie-check proxy.",
                   status, g_lastRespContentType, isCookieCheck ? "true" : "false");
       ClearSessionMemory();
       return false;
@@ -724,7 +724,7 @@ bool RegisterWithPairingCode()
       g_pairingAttempted = true; // Pairing code consumed; never reuse it
       RecordSuccess();
       // Tokens remain strictly in RAM — never written to disk
-      PrintFormat("[CABNEXA] Registered terminal=%s account=%s mode=%s broker=%s (memory-only session).",
+      PrintFormat("[ALGONEX X] Registered terminal=%s account=%s mode=%s broker=%s (memory-only session).",
                   g_terminalId, g_accountId, GetAccountModeString(), AccountInfoString(ACCOUNT_COMPANY));
    }
    else
@@ -732,7 +732,7 @@ bool RegisterWithPairingCode()
       g_pairTransientRetries++;
       bool lockNow = (g_pairTransientRetries >= MAX_TRANSIENT_PAIR_RETRIES);
       if(lockNow) g_pairingAttempted = true;
-      PrintFormat("[CABNEXA] Registration returned invalid JSON or missing session fields (HTTP %d, contentType=%s, attempt %d/%d)%s.",
+      PrintFormat("[ALGONEX X] Registration returned invalid JSON or missing session fields (HTTP %d, contentType=%s, attempt %d/%d)%s.",
                   status, g_lastRespContentType, g_pairTransientRetries, MAX_TRANSIENT_PAIR_RETRIES,
                   lockNow ? "; stopping retries" : "; retrying with backoff");
       ClearSessionMemory();
@@ -761,7 +761,7 @@ bool RefreshSessionToken()
    {
       string errCode = JsonGetString(resp, "code");
       if(StringLen(errCode) == 0) errCode = "HTTP_ERROR";
-      PrintFormat("[CABNEXA] Token refresh failed (HTTP %d, contentType=%s, code=%s). Clearing session; re-pairing required.",
+      PrintFormat("[ALGONEX X] Token refresh failed (HTTP %d, contentType=%s, code=%s). Clearing session; re-pairing required.",
                   status, g_lastRespContentType, errCode);
       ClearSessionMemory();
       return false;
@@ -769,7 +769,7 @@ bool RefreshSessionToken()
 
    if(ResponseLooksLikeHtml(g_lastRespContentType, resp) || IsCookieCheckResponse(g_lastRespLocation, resp))
    {
-      PrintFormat("[CABNEXA] Token refresh received HTML/cookie-check instead of JSON (HTTP %d, contentType=%s). Clearing session; re-pairing required.",
+      PrintFormat("[ALGONEX X] Token refresh received HTML/cookie-check instead of JSON (HTTP %d, contentType=%s). Clearing session; re-pairing required.",
                   status, g_lastRespContentType);
       ClearSessionMemory();
       return false;
@@ -784,7 +784,7 @@ bool RefreshSessionToken()
    g_authenticated = (StringLen(g_accessToken) > 0);
    if(!g_authenticated)
    {
-      PrintFormat("[CABNEXA] Token refresh returned invalid JSON or missing accessToken (HTTP %d, contentType=%s). Clearing session.",
+      PrintFormat("[ALGONEX X] Token refresh returned invalid JSON or missing accessToken (HTTP %d, contentType=%s). Clearing session.",
                   status, g_lastRespContentType);
       ClearSessionMemory();
    }
@@ -886,7 +886,7 @@ string BuildSymbolsJson()
       if(point <= 0 || tickSize <= 0 || contractSize <= 0 || volMin <= 0 || volMax <= 0 || volStep <= 0)
       {
          if(InpVerboseLogging)
-            PrintFormat("[CABNEXA] Skipping unready symbol spec for %s (broker spec not yet loaded).", sym);
+            PrintFormat("[ALGONEX X] Skipping unready symbol spec for %s (broker spec not yet loaded).", sym);
          continue;
       }
       MqlTick tick;
@@ -1170,7 +1170,7 @@ bool SendStateSync(bool includeCandles)
       {
          string errCode = JsonGetString(respLight, "code");
          if(StringLen(errCode) == 0) errCode = "HTTP_ERROR";
-         PrintFormat("[CABNEXA] Lightweight sync failed (HTTP %d, contentType=%s, code=%s).",
+         PrintFormat("[ALGONEX X] Lightweight sync failed (HTTP %d, contentType=%s, code=%s).",
                      statusLight, g_lastRespContentType, errCode);
          return false;
       }
@@ -1234,7 +1234,7 @@ bool SendStateSync(bool includeCandles)
       string errCode = JsonGetString(resp, "code");
       if(StringLen(errCode) == 0) errCode = "HTTP_ERROR";
       RecordCandleBatchFailure();
-      PrintFormat("[CABNEXA] Candle batch failed (HTTP %d, contentType=%s, code=%s, cursor=%d/%d, bytes=%d); retrying batch independently.",
+      PrintFormat("[ALGONEX X] Candle batch failed (HTTP %d, contentType=%s, code=%s, cursor=%d/%d, bytes=%d); retrying batch independently.",
                   status, g_lastRespContentType, errCode, g_candleCursor, totalPairs, StringLen(env));
       return false;
    }
@@ -1250,7 +1250,7 @@ bool SendStateSync(bool includeCandles)
       g_candleCycleDoneAt = TimeGMT();
       g_lastCandlesSync = g_candleCycleDoneAt;
       if(InpVerboseLogging)
-         PrintFormat("[CABNEXA] Completed full candle sync cycle (%d series).", totalPairs);
+         PrintFormat("[ALGONEX X] Completed full candle sync cycle (%d series).", totalPairs);
    }
    RecordSuccess();
    return true;
@@ -1403,7 +1403,7 @@ void ProcessSingleCommand(const string cmdJson)
    {
       // Suppress locally without overwriting a previously FILLED/ACCEPTED server command state
       if(InpVerboseLogging)
-         PrintFormat("[CABNEXA] Suppressed duplicate commandId=%s (already processed locally).", commandId);
+         PrintFormat("[ALGONEX X] Suppressed duplicate commandId=%s (already processed locally).", commandId);
       return;
    }
    MarkCommandProcessed(commandId);
@@ -1596,9 +1596,9 @@ void PollCommands()
 int OnInit()
 {
    string baseUrl = NormalizeBaseUrl(InpGatewayBaseUrl);
-   if(StringLen(baseUrl) == 0 || StringFind(baseUrl, "YOUR_CABNEXA_HOST") >= 0)
+   if(StringLen(baseUrl) == 0 || StringFind(baseUrl, "YOUR_ALGONEX_HOST") >= 0)
    {
-      Print("[CABNEXA] Please set InpGatewayBaseUrl to your running CABNEXA server URL.");
+      Print("[ALGONEX X] Please set InpGatewayBaseUrl to your running ALGONEX X server URL.");
       return INIT_PARAMETERS_INCORRECT;
    }
 
@@ -1617,7 +1617,7 @@ int OnInit()
    g_nextRetryAt          = 0;
 
    EventSetTimer(1);
-   PrintFormat("[CABNEXA] Connector v%s initialized for account %I64d (%s / %s). Mode=%s Symbols=%d Timeframes=%d BatchSize=%d (memory-only tokens; re-pair on restart).",
+   PrintFormat("[ALGONEX X] Connector v%s initialized for account %I64d (%s / %s). Mode=%s Symbols=%d Timeframes=%d BatchSize=%d (memory-only tokens; re-pair on restart).",
                CONNECTOR_VERSION, login,
                AccountInfoString(ACCOUNT_COMPANY), AccountInfoString(ACCOUNT_SERVER),
                GetAccountModeString(), g_symbolCount, g_timeframeCount, GetCandleBatchSize());
@@ -1631,7 +1631,7 @@ void OnDeinit(const int reason)
 {
    EventKillTimer();
    LogoutSession();
-   PrintFormat("[CABNEXA] Connector stopped (reason=%d); session logged out and cleared from memory.", reason);
+   PrintFormat("[ALGONEX X] Connector stopped (reason=%d); session logged out and cleared from memory.", reason);
 }
 
 //+------------------------------------------------------------------+
