@@ -22,13 +22,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunch }) => (
     <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur-xl">
       <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between px-5 sm:px-8">
         <a href="#top" className="flex items-center gap-3" aria-label="ALGONEX home">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0B2F55] text-white shadow-lg shadow-blue-950/15">
-            <Activity className="h-6 w-6" />
-          </div>
-          <div className="leading-tight">
-            <div className="text-[20px] font-extrabold tracking-[0.13em] text-[#0B2F55]">ALGONEX</div>
-            <div className="mt-0.5 text-[9px] font-bold tracking-[0.22em] text-slate-500">INTELLIGENT TRADING</div>
-          </div>
+          <span className="flex items-center rounded-lg bg-[#0B2F55] px-3 py-2">
+            <img src="/algonex-logo-dark.svg" alt="ALGONEX X Algorithmic Trading" className="h-auto w-[190px] sm:w-[220px]" />
+          </span>
         </a>
         <nav className="hidden items-center gap-8 text-sm font-semibold text-slate-600 md:flex">
           <a href="#platform" className="transition hover:text-[#0875C9]">Platform</a>
@@ -47,6 +43,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunch }) => (
         <div className="pointer-events-none absolute -left-40 bottom-0 h-[360px] w-[360px] rounded-full bg-emerald-100/60 blur-3xl" />
         <div className="relative mx-auto grid max-w-7xl items-center gap-14 px-5 pb-20 pt-16 sm:px-8 sm:pt-24 lg:grid-cols-[1.02fr_.98fr] lg:gap-10 lg:pb-28">
           <div className="max-w-2xl">
+            <div className="mb-8 inline-flex max-w-full items-center rounded-2xl bg-[#0B2F55] px-5 py-4 shadow-xl shadow-blue-950/15 sm:px-7 sm:py-5">
+              <img src="/algonex-logo-dark.svg" alt="ALGONEX X Algorithmic Trading" className="h-auto w-[min(100%,390px)]" />
+            </div>
             <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-sky-200 bg-white/80 px-3.5 py-2 text-xs font-bold tracking-wide text-[#17649A] shadow-sm">
               <span className="h-2 w-2 rounded-full bg-emerald-500" /> AI-ASSISTED ALGORITHMIC TRADING WORKSPACE
             </div>
