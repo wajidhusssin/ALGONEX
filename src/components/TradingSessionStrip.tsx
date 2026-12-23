@@ -130,7 +130,7 @@ export const TradingSessionStrip: React.FC = () => {
         <div className="flex items-center gap-1.5">
           <Globe2 className="h-3.5 w-3.5 text-sky-700" />
           <span className="text-xs font-black uppercase tracking-[0.08em] text-slate-800">Trading Sessions</span>
-          <span className="rounded-md border border-slate-300 bg-white/80 px-1.5 py-0 text-[10px] font-extrabold text-slate-800">{regionLabel} · {localTime}</span>
+          <span className="rounded-md border border-sky-300 bg-[#0B2F55] px-2 py-0.5 text-sm font-black text-white shadow-sm">{regionLabel} · {localTime}</span>
         </div>
         <div className={`flex items-center gap-1 rounded-md border px-1.5 py-0.5 ${marketOpen ? 'border-emerald-300 bg-emerald-50' : 'border-amber-300 bg-amber-50'}`} aria-live="polite">
           <Clock3 className={`h-3 w-3 ${marketOpen ? 'text-emerald-700' : 'text-amber-700'}`} />
