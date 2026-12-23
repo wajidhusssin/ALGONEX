@@ -195,7 +195,43 @@ export const TradingSessionStrip: React.FC = () => {
 
     </section>
     <section aria-label="Today’s major forex pair conditions" className="w-1/2 min-w-0 flex-1 rounded-lg border border-slate-200 bg-[#F7FAFE] px-2 py-1 text-slate-800 shadow-sm">
-
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-1">
+        <span className="text-xs font-medium uppercase tracking-[0.04em] text-slate-800">Major Pair Conditions</span>
+        <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${mt5FeedLive ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-amber-300 bg-amber-50 text-amber-800'}`}>
+          {mt5FeedLive ? 'BROKER FEED LIVE' : 'AWAITING LIVE FEED'}
+        </span>
+      </div>
+      <div className="grid grid-cols-2 gap-1 sm:grid-cols-4">
+        {majorPairs.map(pair => {
+          const quote = pairQuotes.find(item => item?.symbol.toUpperCase().replace(/[^A-Z]/g, '').startsWith(pair));
+          const digits = pair.endsWith('JPY') ? 3 : 5;
+          const change = quote?.change24h;
+          const positive = typeof change === 'number' && change > 0;
+          const negative = typeof change === 'number' && change < 0;
+          return (
+            <div key={pair} className="min-w-0 rounded-md border border-slate-200 bg-white px-1.5 py-1">
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[10px] font-bold tracking-wide text-slate-900">{pair}</span>
+                <span className={`text-[9px] font-semibold ${positive ? 'text-emerald-700' : negative ? 'text-rose-700' : 'text-slate-500'}`}>
+                  {typeof change === 'number' ? `${change > 0 ? '+' : ''}${change.toFixed(2)}%` : '—'}
+                </span>
+              </div>
+              {quote ? (
+                <div className="mt-0.5 flex justify-between gap-1 font-mono text-[9px] tabular-nums text-slate-700">
+                  <span>{quote.bid.toFixed(digits)}</span>
+                  <span>{quote.ask.toFixed(digits)}</span>
+                </div>
+              ) : (
+                <div className="mt-0.5 text-[9px] text-slate-500">Waiting for quote</div>
+              )}
+              <div className={`mt-0.5 text-[9px] font-medium ${positive ? 'text-emerald-700' : negative ? 'text-rose-700' : 'text-slate-500'}`}>
+                {positive ? 'Positive 24h' : negative ? 'Negative 24h' : quote ? 'Flat 24h' : 'No live data'}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-1 text-[9px] text-slate-500">Bid / Ask · 24h change · Only broker-feed quotes are displayed.</div>
     </section>
     </div>
   );
