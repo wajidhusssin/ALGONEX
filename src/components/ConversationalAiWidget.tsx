@@ -178,7 +178,7 @@ export const ConversationalAiWidget: React.FC = () => {
       )}
       <button type="button" onClick={() => setOpen(value => !value)} aria-label={open ? 'Close AI assistant' : 'Open AI assistant'} aria-expanded={open} className="group flex h-14 items-center gap-2 rounded-full bg-[#0B2F55] px-4 text-white shadow-lg shadow-slate-900/25 transition hover:-translate-y-0.5 hover:bg-[#124574] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-300">
         {open ? <X className="h-5 w-5" /> : <img src="/algonex-mark.svg" alt="" className="h-9 w-9 rounded-lg object-contain" />}
-        <span className="text-sm font-semibold">{open ? 'Close' : 'Ask AI'}</span>
+        <span className="text-sm font-semibold">{open ? 'Close' : 'Ask Alognex'}</span>
         {!open && <MessageCircle className="h-4 w-4 opacity-90" />}
       </button>
     </div>
