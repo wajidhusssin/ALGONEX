@@ -160,14 +160,14 @@ export const TradingSessionStrip: React.FC = () => {
                 : [{ left, width }];
               return (
                 <React.Fragment key={session.name}>
-                  <div className="flex min-w-0 items-center gap-1 text-[10px] font-extrabold text-slate-800">
+                  <div className="flex min-w-0 items-center gap-1 text-xl font-extrabold text-slate-900">
                     <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${active ? 'bg-emerald-300 shadow-[0_0_7px_rgba(110,231,183,.8)]' : 'bg-slate-400'}`} />
-                    <span className="truncate text-[10px] font-black text-slate-800">{session.name}</span>
-                    <span className="ml-auto font-mono text-[10px] font-extrabold tabular-nums text-slate-800">{clock}</span>
+                    <span className="truncate text-xl font-black text-slate-900">{session.name}</span>
+                    <span className="ml-auto font-mono text-sm font-black tabular-nums text-slate-900">{clock}</span>
                   </div>
-                  <div className="relative h-5 border-b border-slate-200 bg-[linear-gradient(to_right,rgba(100,116,139,.18)_1px,transparent_1px)]" style={{ backgroundSize: '8.333333% 100%' }}>
+                  <div className="relative h-7 border-b border-slate-200 bg-[linear-gradient(to_right,rgba(100,116,139,.18)_1px,transparent_1px)]" style={{ backgroundSize: '8.333333% 100%' }}>
                     {segments.map((segment, index) => (
-                      <div key={index} className={`absolute top-1 h-3 overflow-hidden rounded-sm border shadow-sm ${active ? 'border-emerald-500/70 bg-emerald-100 shadow-emerald-400/10' : 'border-sky-400/60 bg-sky-100'}`} style={{ left: `${segment.left}%`, width: `${segment.width}%` }}>
+                      <div key={index} className={`absolute top-1.5 h-4 overflow-hidden rounded-sm border shadow-sm ${active ? 'border-emerald-500/70 bg-emerald-100 shadow-emerald-400/10' : 'border-sky-400/60 bg-sky-100'}`} style={{ left: `${segment.left}%`, width: `${segment.width}%` }}>
                         {active && index === 0 && <div className="h-full rounded-sm bg-emerald-400/70" style={{ width: `${progress}%` }} />}
                       </div>
                     ))}
