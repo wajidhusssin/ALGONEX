@@ -20,7 +20,7 @@ export const ConversationalAiWidget: React.FC = () => {
   const [aiStatus, setAiStatus] = useState('');
   const [error, setError] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([
-    { role: 'assistant', text: "Hi! I'm your ALGONEX X Market Assistant 🤖 Ask me about markets, forex, crypto, charts, strategies or risk. What are we exploring?" }
+    { role: 'assistant', text: "Hi! I'm your ALGONEX X AI Assistant 🤖 Ask me about markets, forex, crypto, charts, strategies or risk. What are we exploring?" }
   ]);
   const feedRef = useRef<HTMLDivElement>(null);
 
@@ -144,7 +144,7 @@ export const ConversationalAiWidget: React.FC = () => {
             <button type="button" onClick={() => setOpen(false)} aria-label="Close assistant" className="rounded-lg p-2 text-white/80 hover:bg-white/10 hover:text-white"><Minimize2 className="h-4 w-4" /></button>
           </header>
           {!profileReady ? (
-            <form onSubmit={(event) => { event.preventDefault(); if (visitorName.trim()) { setProfileReady(true); setMessages([{ role: 'assistant', text: `Hello ${visitorName.trim()}! 🤖 I’m your ALGONEX X Market Assistant. Ask me about trading and the markets.` }]); } }} className="flex-1 space-y-3 bg-slate-50 p-4 dark:bg-[#0c1523]">
+            <form onSubmit={(event) => { event.preventDefault(); if (visitorName.trim()) { setProfileReady(true); setMessages([{ role: 'assistant', text: `Hello ${visitorName.trim()}! 🤖 I’m your ALGONEX X AI Assistant. Ask me about trading and the markets.` }]); } }} className="flex-1 space-y-3 bg-slate-50 p-4 dark:bg-[#0c1523]">
               <p className="text-sm font-semibold text-slate-800 dark:text-white">Let’s get acquainted</p>
               <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">Your name<input required maxLength={60} value={visitorName} onChange={event => setVisitorName(event.target.value)} placeholder="Your name" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-[#152238] dark:text-white" /></label>
               <p className="text-[10px] text-slate-500">Your name is used for this visit only and is not saved.</p>
@@ -178,7 +178,7 @@ export const ConversationalAiWidget: React.FC = () => {
       )}
       <button type="button" onClick={() => setOpen(value => !value)} aria-label={open ? 'Close AI assistant' : 'Open AI assistant'} aria-expanded={open} className="group flex h-14 items-center gap-2 rounded-full bg-[#0B2F55] px-4 text-white shadow-lg shadow-slate-900/25 transition hover:-translate-y-0.5 hover:bg-[#124574] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-300">
         {open ? <X className="h-5 w-5" /> : <img src="/algonex-mark.svg" alt="" className="h-9 w-9 rounded-lg object-contain" />}
-        <span className="text-sm font-semibold">{open ? 'Close' : 'Ask Alognex'}</span>
+        <span className="text-sm font-semibold">{open ? 'Close' : 'Ask ALGONEX X'}</span>
         {!open && <MessageCircle className="h-4 w-4 opacity-90" />}
       </button>
     </div>
