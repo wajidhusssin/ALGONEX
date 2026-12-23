@@ -35,7 +35,7 @@ It is **broker-independent**: any broker providing a standard MetaTrader 5 termi
    - Click **OK**.
 
 4. **Attach the EA to a Chart**
-   - Drag `ALGONEX X_Connector` from the **Navigator → Expert Advisors** panel onto any open chart (e.g., `EURUSD M15`).
+   - Drag `CABNEXA_Connector` from the **Navigator → Expert Advisors** panel onto any open chart (e.g., `EURUSD M15`).
    - Under **Common**, enable **Allow Algo Trading**.
    - Under **Inputs**, configure:
      - `InpGatewayBaseUrl`: Your exact ALGONEX X origin URL (matching the allowlist above).
