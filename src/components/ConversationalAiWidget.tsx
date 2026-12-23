@@ -204,7 +204,7 @@ export const ConversationalAiWidget: React.FC = () => {
       >
         {open
           ? <X className="h-6 w-6" />
-          : <AssistantAvatar className="h-[132px] w-[100px] rounded-2xl border-2 border-white shadow-xl" />}
+          : <AssistantAvatar className="h-[156px] w-[116px] rounded-2xl border-2 border-white shadow-xl" />}
       </button>
     </div>
   );
