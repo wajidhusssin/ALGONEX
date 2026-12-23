@@ -221,37 +221,85 @@ app.get('/api/market-intelligence/calendar', async (_req, res) => {
   }
 });
 
+// Multi-provider public market news with short-lived cache and stale-on-error fallback.
+type NewsItem = { title: string; link: string; source: string; publishedAt: string; summary: string };
+type NewsPayload = { items: NewsItem[]; sources: string[]; feedStatus: { name: string; status: string; message?: string }[]; updatedAt: string; stale?: boolean; warning?: string };
+let newsCache: { payload: NewsPayload; fetchedAt: number } | null = null;
+let newsFetchInFlight: Promise<NewsPayload> | null = null;
+
 app.get('/api/market-intelligence/news', async (_req, res) => {
-  res.setHeader('Cache-Control', 'public, max-age=120, stale-while-revalidate=60');
-  const feeds = [
-    { name: 'Federal Reserve', url: 'https://www.federalreserve.gov/feeds/press_all.xml' },
-    { name: 'European Central Bank', url: 'https://www.ecb.europa.eu/rss/press.html' }
-  ];
-  const results = await Promise.allSettled(feeds.map(async (feed) => {
-    const response = await fetch(feed.url, {
-      headers: { 'User-Agent': 'Mozilla/5.0 ALGONEX Market Intelligence', Accept: 'application/atom+xml, application/rss+xml, application/xml, text/xml, */*' },
-      signal: AbortSignal.timeout(10000)
+  const now = Date.now();
+  const freshForMs = 2 * 60 * 1000;
+  const staleForMs = 24 * 60 * 60 * 1000;
+  res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+
+  const sendCache = (stale: boolean) => {
+    if (!newsCache) return false;
+    res.setHeader('X-News-Cache', stale ? 'stale' : 'fresh');
+    return res.json({ ...newsCache.payload, stale, ...(stale ? { warning: 'Showing recently cached headlines while live providers recover.' } : {}) });
+  };
+  if (newsCache && now - newsCache.fetchedAt < freshForMs) return sendCache(false);
+
+  try {
+    if (!newsFetchInFlight) {
+      newsFetchInFlight = (async () => {
+        const feeds = [
+          { name: 'Federal Reserve', url: 'https://www.federalreserve.gov/feeds/press_all.xml' },
+          { name: 'European Central Bank', url: 'https://www.ecb.europa.eu/rss/press.html' },
+          { name: 'CNBC Markets', url: 'https://www.cnbc.com/id/10000664/device/rss/rss.html' },
+          { name: 'Yahoo Finance', url: 'https://finance.yahoo.com/news/rssindex' },
+          { name: 'Google News Markets', url: 'https://news.google.com/rss/search?q=forex+OR+markets+OR+central+bank&hl=en-US&gl=US&ceid=US:en' }
+        ];
+        const results = await Promise.allSettled(feeds.map(async (feed) => {
+          const response = await fetch(feed.url, {
+            headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ALGONEX/1.0; +https://algonex-21df.onrender.com)', Accept: 'application/atom+xml, application/rss+xml, application/xml, text/xml, */*' },
+            signal: AbortSignal.timeout(6500)
+          });
+          if (!response.ok) throw new Error('HTTP ' + response.status);
+          const xml = await response.text();
+          const articles = readNewsFeed(xml, feed.name);
+          if (!articles.length) throw new Error('No readable RSS/Atom articles');
+          return articles;
+        }));
+        const items = results.flatMap((result) => result.status === 'fulfilled' ? result.value : []);
+        const feedStatus = feeds.map((feed, index) => ({
+          name: feed.name,
+          status: results[index].status === 'fulfilled' ? 'online' : 'unavailable',
+          ...(results[index].status === 'rejected' ? { message: String((results[index] as PromiseRejectedResult).reason?.message || 'Provider unavailable').slice(0, 120) } : {})
+        }));
+        items.sort((a, b) => (Date.parse(b.publishedAt || '') || 0) - (Date.parse(a.publishedAt || '') || 0));
+        if (!items.length) throw new Error('All public news providers are temporarily unavailable.');
+        const payload: NewsPayload = {
+          items: items.filter((item, index, all) => all.findIndex(other => other.link === item.link || other.title === item.title) === index).slice(0, 35),
+          sources: feedStatus.filter(feed => feed.status === 'online').map(feed => feed.name),
+          feedStatus,
+          updatedAt: new Date().toISOString()
+        };
+        newsCache = { payload, fetchedAt: Date.now() };
+        return payload;
+      })();
+    }
+    const payload = await newsFetchInFlight;
+    res.setHeader('X-News-Cache', 'miss');
+    return res.json(payload);
+  } catch (error) {
+    if (newsCache && Date.now() - newsCache.fetchedAt < staleForMs) return sendCache(true);
+    const message = error instanceof Error ? error.message : 'Public news providers unavailable';
+    return res.json({
+      items: [], sources: [],
+      feedStatus: [
+        { name: 'Federal Reserve', status: 'unavailable' },
+        { name: 'European Central Bank', status: 'unavailable' },
+        { name: 'CNBC Markets', status: 'unavailable' },
+        { name: 'Yahoo Finance', status: 'unavailable' },
+        { name: 'Google News Markets', status: 'unavailable' }
+      ],
+      updatedAt: new Date().toISOString(),
+      warning: message
     });
-    if (!response.ok) throw new Error('HTTP ' + response.status);
-    const xml = await response.text();
-    const items = readNewsFeed(xml, feed.name);
-    if (!items.length) throw new Error('Feed returned no recognized RSS/Atom articles');
-    return items;
-  }));
-  const items = results.flatMap((result) => result.status === 'fulfilled' ? result.value : []);
-  items.sort((a, b) => (Date.parse(b.publishedAt || '') || 0) - (Date.parse(a.publishedAt || '') || 0));
-  const feedStatus = feeds.map((feed, index) => ({
-    name: feed.name,
-    status: results[index].status === 'fulfilled' ? 'online' : 'unavailable',
-    ...(results[index].status === 'rejected' ? { message: String(results[index].reason?.message || 'Feed request failed').slice(0, 140) } : {})
-  }));
-  res.json({
-    items: items.slice(0, 25),
-    sources: feedStatus.filter((feed) => feed.status === 'online').map((feed) => feed.name),
-    feedStatus,
-    updatedAt: new Date().toISOString(),
-    warning: items.length ? undefined : 'Official news feeds could not be reached or returned an unsupported format. Check feed status below.'
-  });
+  } finally {
+    newsFetchInFlight = null;
+  }
 });
 
 // Gemini-powered trading assistant. The API key remains server-side only.
