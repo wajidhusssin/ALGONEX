@@ -1,6 +1,5 @@
 import React from 'react';
 import { useTrading } from '../context/TradingContext';
-import { LiveNewsMarquee } from './LiveNewsMarquee';
 import {
   ArrowRight, Activity, BrainCircuit, ChartNoAxesCombined, ShieldCheck,
   Workflow, Layers3, Gauge, CheckCircle2, LockKeyhole, Zap
@@ -106,12 +105,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunch }) => {
               <div><div className="text-xs font-extrabold text-[#173B5D]">One connected workspace</div><div className="text-[10px] text-slate-500">Plan · Test · Monitor</div></div>
             </div>
           </div>
-        </div>
-      </section>
-
-      <section aria-label="Live market news" className="border-y border-slate-200 bg-[#0B2F55] py-8 sm:py-10">
-        <div className="mx-auto max-w-7xl px-5 sm:px-8">
-          <LiveNewsMarquee />
         </div>
       </section>
 
