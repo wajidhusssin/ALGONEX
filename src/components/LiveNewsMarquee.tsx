@@ -64,13 +64,13 @@ export const LiveNewsMarquee: React.FC = () => {
     <section className="news-terminal relative isolate overflow-hidden rounded-xl border border-[#26374d] shadow-[0_10px_30px_rgba(15,23,42,0.14)]" aria-label="Live market news">
       <div className="news-terminal-glow" aria-hidden="true" />
       <div className="relative">
-        <div className="news-terminal-header flex flex-wrap items-center justify-between gap-3 px-4 sm:px-5 py-3.5">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="news-terminal-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-lg"><Activity className="h-4.5 w-4.5" /></div>
+        <div className="news-terminal-header flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="news-terminal-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"><Activity className="h-4.5 w-4.5" /></div>
             <div className="min-w-0">
               <div className="flex items-center gap-2"><span className="text-xs font-extrabold tracking-[0.16em] text-white">LIVE MARKET NEWS</span><span className="rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-[9px] font-bold tracking-wider text-emerald-200">NEWSWIRE</span></div>
-              <div className="mt-0.5 text-[10px] text-slate-300">Current forex trading day only · resets 5:00 PM New York · refreshes every minute</div>
-              <div className="mt-1 text-[10px] font-semibold tabular-nums text-emerald-200">Last updated: {updatedAt ? new Date(updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' }) : 'Waiting for first feed update'} · Local time</div>
+              <div className="mt-0.5 text-[9px] text-slate-300">Current forex trading day only · resets 5:00 PM New York · refreshes every minute</div>
+              <div className="mt-0.5 text-[9px] font-semibold tabular-nums text-emerald-200">Last updated: {updatedAt ? new Date(updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' }) : 'Waiting for first feed update'} · Local time</div>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -86,7 +86,7 @@ export const LiveNewsMarquee: React.FC = () => {
         </div>
 
         {entries.length ? (
-          <div className="news-marquee-viewport relative py-4">
+          <div className="news-marquee-viewport relative py-2">
             <div className="news-marquee-track">
               {ticker.map((item, index) => (
                 <a key={item.link + '-' + index} href={item.link} target="_blank" rel="noreferrer" title={item.title} className="news-marquee-item group inline-flex max-w-[620px] shrink-0 items-center gap-2.5 px-5 text-xs">
@@ -102,10 +102,10 @@ export const LiveNewsMarquee: React.FC = () => {
             </div>
           </div>
         ) : (
-          <div className="flex items-center gap-2 px-5 py-5 text-xs text-slate-300"><WifiOff className="h-4 w-4 shrink-0"/>{status === 'loading' ? 'Connecting to market news providers…' : 'No verified headlines are available. The feed will retry automatically.'}</div>
+          <div className="flex items-center gap-2 px-4 py-3 text-xs text-slate-300"><WifiOff className="h-4 w-4 shrink-0"/>{status === 'loading' ? 'Connecting to market news providers…' : 'No verified headlines are available. The feed will retry automatically.'}</div>
         )}
 
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-white/10 bg-[#0d1726] px-4 sm:px-5 py-2.5 text-[10px] text-slate-300">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-white/10 bg-[#0d1726] px-3 sm:px-4 py-1.5 text-[9px] text-slate-300">
           <span className="inline-flex items-center gap-1.5"><Zap className="h-3 w-3 text-rose-400" /><b className="text-rose-300">HOT</b> major policy or economic-risk keywords</span>
           <span className="inline-flex items-center gap-1.5"><Radio className="h-3 w-3 text-amber-400" /><b className="text-amber-200">MEDIUM</b> other headlines</span>
           <span className="ml-auto">Automated screening · not an official impact rating</span>
