@@ -108,6 +108,69 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunch }) => {
         </div>
       </section>
 
+      <section id="market-insights" className="border-y border-slate-200 bg-gradient-to-b from-[#F1F7FD] via-white to-[#F7FAFE] py-16 sm:py-20">
+        <div className="mx-auto max-w-7xl px-5 sm:px-8">
+          <div className="flex flex-col justify-between gap-5 md:flex-row md:items-end">
+            <div className="max-w-2xl">
+              <div className="inline-flex items-center gap-2 rounded-full border border-sky-200 bg-white px-3 py-1.5 text-[11px] font-extrabold tracking-[0.16em] text-[#147DBB]">
+                <Activity className="h-3.5 w-3.5" /> MARKET RADAR
+              </div>
+              <h2 className="mt-4 text-3xl font-extrabold tracking-tight text-[#0B2F55] sm:text-4xl">Hot pairs. Clear market focus.</h2>
+              <p className="mt-3 max-w-xl text-sm leading-6 text-slate-600 sm:text-base">A quick watchlist of widely followed markets and the themes traders monitor around them.</p>
+            </div>
+            <div className="inline-flex items-center gap-2 self-start rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-500 shadow-sm md:self-auto">
+              <span className="h-2 w-2 rounded-full bg-amber-400" /> Watchlist overview · Not live signals
+            </div>
+          </div>
+
+          <div className="mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+            <article className="group relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:border-sky-200 hover:shadow-xl hover:shadow-slate-200/70">
+              <div className="absolute right-0 top-0 h-24 w-24 rounded-full bg-sky-100/70 blur-2xl transition group-hover:bg-sky-200/80" />
+              <div className="relative flex items-center justify-between"><span className="text-[10px] font-extrabold tracking-[0.16em] text-slate-400">FOREX MAJOR</span><span className="rounded-lg bg-sky-50 px-2 py-1 text-[10px] font-bold text-sky-700">FX</span></div>
+              <div className="relative mt-5 text-2xl font-extrabold tracking-tight text-[#0B2F55]">EUR/USD</div>
+              <div className="relative mt-2 text-xs font-bold text-[#147DBB]">Central-bank outlook</div>
+              <p className="relative mt-2 text-xs leading-5 text-slate-500">Monitor ECB and Federal Reserve expectations, inflation data and rate guidance.</p>
+            </article>
+            <article className="group relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:border-sky-200 hover:shadow-xl hover:shadow-slate-200/70">
+              <div className="absolute right-0 top-0 h-24 w-24 rounded-full bg-indigo-100/70 blur-2xl transition group-hover:bg-indigo-200/80" />
+              <div className="relative flex items-center justify-between"><span className="text-[10px] font-extrabold tracking-[0.16em] text-slate-400">FOREX MAJOR</span><span className="rounded-lg bg-indigo-50 px-2 py-1 text-[10px] font-bold text-indigo-700">FX</span></div>
+              <div className="relative mt-5 text-2xl font-extrabold tracking-tight text-[#0B2F55]">GBP/USD</div>
+              <div className="relative mt-2 text-xs font-bold text-indigo-700">UK data & volatility</div>
+              <p className="relative mt-2 text-xs leading-5 text-slate-500">Keep an eye on UK releases, Bank of England signals and liquidity shifts.</p>
+            </article>
+            <article className="group relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:border-sky-200 hover:shadow-xl hover:shadow-slate-200/70">
+              <div className="absolute right-0 top-0 h-24 w-24 rounded-full bg-violet-100/70 blur-2xl transition group-hover:bg-violet-200/80" />
+              <div className="relative flex items-center justify-between"><span className="text-[10px] font-extrabold tracking-[0.16em] text-slate-400">FOREX MAJOR</span><span className="rounded-lg bg-violet-50 px-2 py-1 text-[10px] font-bold text-violet-700">FX</span></div>
+              <div className="relative mt-5 text-2xl font-extrabold tracking-tight text-[#0B2F55]">USD/JPY</div>
+              <div className="relative mt-2 text-xs font-bold text-violet-700">Rates & intervention</div>
+              <p className="relative mt-2 text-xs leading-5 text-slate-500">Watch US–Japan yield differences, Bank of Japan policy and currency commentary.</p>
+            </article>
+            <article className="group relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:border-amber-200 hover:shadow-xl hover:shadow-slate-200/70">
+              <div className="absolute right-0 top-0 h-24 w-24 rounded-full bg-amber-100/80 blur-2xl transition group-hover:bg-amber-200/80" />
+              <div className="relative flex items-center justify-between"><span className="text-[10px] font-extrabold tracking-[0.16em] text-slate-400">PRECIOUS METAL</span><span className="rounded-lg bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-700">METAL</span></div>
+              <div className="relative mt-5 text-2xl font-extrabold tracking-tight text-[#0B2F55]">XAU/USD</div>
+              <div className="relative mt-2 text-xs font-bold text-amber-700">Gold & safe-haven demand</div>
+              <p className="relative mt-2 text-xs leading-5 text-slate-500">Track real yields, the US dollar, central-bank demand and risk sentiment.</p>
+            </article>
+            <article className="group relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:border-emerald-200 hover:shadow-xl hover:shadow-slate-200/70">
+              <div className="absolute right-0 top-0 h-24 w-24 rounded-full bg-emerald-100/70 blur-2xl transition group-hover:bg-emerald-200/80" />
+              <div className="relative flex items-center justify-between"><span className="text-[10px] font-extrabold tracking-[0.16em] text-slate-400">CRYPTO</span><span className="rounded-lg bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-700">DIGITAL</span></div>
+              <div className="relative mt-5 text-2xl font-extrabold tracking-tight text-[#0B2F55]">BTC/USD</div>
+              <div className="relative mt-2 text-xs font-bold text-emerald-700">Momentum & flows</div>
+              <p className="relative mt-2 text-xs leading-5 text-slate-500">Follow liquidity, institutional flows, macro risk appetite and volatility.</p>
+            </article>
+          </div>
+
+          <div className="mt-5 flex flex-col gap-3 rounded-2xl border border-[#D8E8F5] bg-white/90 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+            <div className="flex items-start gap-3">
+              <div className="mt-0.5 rounded-lg bg-[#EAF5FC] p-2 text-[#147DBB]"><ChartNoAxesCombined className="h-4 w-4" /></div>
+              <div><div className="text-sm font-bold text-[#173B5D]">Want broker-verified prices and technical signals?</div><p className="mt-1 text-xs leading-5 text-slate-500">Launch ALGONEX and connect your trading terminal. Live quotes and analysis are shown only when verified market data is available.</p></div>
+            </div>
+            <button onClick={onLaunch} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0B2F55] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#124675]">Open market workspace <ArrowRight className="h-4 w-4" /></button>
+          </div>
+        </div>
+      </section>
+
       <section id="capabilities" className="border-y border-slate-200 bg-white py-20 sm:py-24">
         <div className="mx-auto max-w-7xl px-5 sm:px-8">
           <div className="mx-auto max-w-2xl text-center">
