@@ -3,8 +3,9 @@ import { useTrading } from '../../context/TradingContext';
 import { mt5Client } from '../../lib/mt5Client';
 import { generateLocalTradingReply } from '../../lib/localTradingAi';
 import { askGeminiTradingAssistant, needsLiveMarketContext, preloadGeminiMarketFeeds } from '../../lib/geminiTradingChat';
-import { Send, RefreshCw, CheckCircle2, Bot, UserRound, Sparkles, MessageCircle, Paperclip, Mic, Volume2 } from 'lucide-react';
+import { Send, RefreshCw, CheckCircle2, Bot, Sparkles, MessageCircle, Paperclip, Mic, Volume2 } from 'lucide-react';
 import { Card, InlineBanner, PageHeader, btnPrimary, btnSecondary, textareaBase } from '../ui';
+import { ProfileAvatar } from '../ProfileAvatar';
 
 interface Message {
   id: string;
@@ -204,7 +205,7 @@ export const AiAssistantView: React.FC = () => {
             <div key={m.id} className={m.role === 'user' ? 'flex justify-end px-3 py-3 sm:px-5' : 'flex justify-start px-3 py-3 sm:px-5'}>
               <div className={m.role === 'user' ? 'flex max-w-[88%] flex-row-reverse items-start gap-2.5' : 'flex max-w-[94%] items-start gap-2.5'}>
                 <div className={m.role === 'user' ? 'mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-700 text-white' : 'mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-500 text-white'}>
-                  {m.role === 'user' ? <UserRound className="h-4 w-4" /> : <span className="text-lg" aria-hidden="true">🤖</span>}
+                  {m.role === 'user' ? <ProfileAvatar className="h-8 w-8" /> : <span className="text-lg" aria-hidden="true">🤖</span>}
                 </div>
                 <div className={m.role === 'user' ? 'rounded-2xl rounded-tr-sm bg-sky-100 px-4 py-3 text-sm leading-relaxed text-sky-950 dark:bg-sky-900/50 dark:text-sky-50' : 'rounded-2xl rounded-tl-sm border border-slate-200 bg-white px-4 py-3 text-sm leading-relaxed text-slate-800 shadow-sm dark:border-[#26364b] dark:bg-[#151f30] dark:text-slate-100'}>
                   <div className="mb-1 text-[10px] font-bold uppercase tracking-wide opacity-60">{m.role === 'user' ? 'You' : 'Market Assistant'}</div>
