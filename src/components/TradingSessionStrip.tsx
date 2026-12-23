@@ -125,7 +125,7 @@ export const TradingSessionStrip: React.FC = () => {
   const regionLabel = REGION_LABELS[region] || region;
 
   return (
-    <section aria-label="Current forex trading sessions" className="w-full min-w-0 shrink-0 border-b border-[#D5DEC7] bg-gradient-to-r from-[#F3F6EC] via-[#E9EFDE] to-[#DDE7CF] px-2 py-1 text-slate-800 shadow-sm sm:px-3">
+    <section aria-label="Current forex trading sessions" className="w-full min-w-0 shrink-0 border-b border-slate-200 bg-[#F7FAFE] px-2 py-1 text-slate-800 shadow-sm sm:px-3">
       <div className="mb-1 flex flex-wrap items-center justify-between gap-1.5">
         <div className="flex items-center gap-1.5">
           <Globe2 className="h-3.5 w-3.5 text-[#65784F]" />
@@ -143,7 +143,7 @@ export const TradingSessionStrip: React.FC = () => {
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-md border border-[#D5DEC7] bg-[#F7F9F1]/95 shadow-inner">
+      <div className="overflow-x-auto rounded-md border border-slate-200 bg-white/95 shadow-inner">
         <div className="min-w-[680px] px-2 py-1.5">
           <div className="grid grid-cols-[104px_minmax(0,1fr)] gap-2">
             <div className="flex items-end pb-0 text-[10px] font-medium uppercase tracking-wider text-slate-800">Session</div>
