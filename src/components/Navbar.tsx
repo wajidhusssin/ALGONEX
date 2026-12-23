@@ -11,6 +11,7 @@ import {
   Menu,
   ShieldAlert,
   ChevronRight,
+  DoorOpen,
   User,
   LogOut,
   Settings,
@@ -225,8 +226,8 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu, onBackToLandin
           aria-label="Back to landing page"
           className="inline-flex h-8 items-center gap-1 rounded-md border border-white/25 bg-white/10 px-2 text-[11px] font-semibold text-white transition-colors hover:bg-white/20 cursor-pointer whitespace-nowrap"
         >
-          <ChevronRight className="h-3 w-3 rotate-180" />
-          <span className="hidden xl:inline">Landing</span>
+          <DoorOpen className="h-4 w-4" />
+          <span className="hidden sm:inline">Landing</span>
         </button>
 
         {/* Environment Switcher */}
