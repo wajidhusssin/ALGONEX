@@ -89,7 +89,7 @@ const readNewsFeed = (xml: string, source: string) => {
     ...[...xml.matchAll(/<(?:[\w.-]+:)?entry\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?entry>/gi)].map((match) => ({ block: match[1], atom: true }))
   ];
   const readTag = (block: string, name: string) => {
-    const match = block.match(new RegExp('<(?:[\\w.-]+:)?' + name + '\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?' + name + '\\s*>', 'i'));
+    const match = block.match(new RegExp('<(?:[\\w.-]+:)?' + name + '\b[^>]*>([\\s\\S]*?)<\/(?:[\\w.-]+:)?' + name + '\\s*>', 'i'));
     return match?.[1]?.trim() || '';
   };
   return records.slice(0, 20).map(({ block, atom }) => {
@@ -100,13 +100,13 @@ const readNewsFeed = (xml: string, source: string) => {
     const link = atom ? (rel === 'alternate' ? href : '') : (textLink || href);
     const published = readTag(block, 'pubDate') || readTag(block, 'published') || readTag(block, 'updated') || readTag(block, 'dc:date') || readTag(block, 'date');
     const summary = readTag(block, 'description') || readTag(block, 'summary') || readTag(block, 'content');
-    const mediaUrl = block.match(/<(?:media:)?(?:thumbnail|content)\\b[^>]*url=["']([^"']+)["']/i)?.[1]
-      || block.match(/<enclosure\\b[^>]*url=["']([^"']+)["']/i)?.[1]
-      || block.match(/<(?:itunes:)?image\\b[^>]*(?:href|url)=["']([^"']+)["']/i)?.[1]
-      || summary.match(/<img\\b[^>]*src=["']([^"']+)["']/i)?.[1]
+    const mediaUrl = block.match(/<(?:media:)?(?:thumbnail|content)\b[^>]*url=["']([^"']+)["']/i)?.[1]
+      || block.match(/<enclosure\b[^>]*url=["']([^"']+)["']/i)?.[1]
+      || block.match(/<(?:itunes:)?image\b[^>]*(?:href|url)=["']([^"']+)["']/i)?.[1]
+      || summary.match(/<img\b[^>]*src=["']([^"']+)["']/i)?.[1]
       || '';
     const decodedImageUrl = decodeXml(mediaUrl);
-    const imageUrl = /^https:\\/\\//i.test(decodedImageUrl) ? decodedImageUrl : '';
+    const imageUrl = /^https:\/\//i.test(decodedImageUrl) ? decodedImageUrl : '';
     return {
       title: decodeXml(readTag(block, 'title')),
       link: decodeXml(link),
