@@ -2,7 +2,7 @@
 ## Phase 1 — Repository Audit & Architecture Specification
 
 **Protocol Version:** `1.0.0`  
-**Status:** Architecture implemented locally; live broker verification requires attaching `ALGONEX X_Connector.mq5` to a real MetaTrader 5 terminal.
+**Status:** Architecture implemented locally; live broker verification requires attaching `CABNEXA_Connector.mq5` to a real MetaTrader 5 terminal.
 
 ---
 
@@ -26,7 +26,7 @@
 | `ChartsView.tsx` candlestick series | **Simulated** | Upgraded to consume genuine MT5 ticks & historical candles when connected; explicitly displays **Preview / Disconnected** banner when no terminal is attached |
 | `BacktestingView.tsx` (`/api/strategies/backtest`) | **Simulated** | Preserved and explicitly labeled `SIMULATED` (unchanged scope) |
 | WebSocket Server (`/ws/mt5`) | **Missing** | **Implemented** using `ws` attached to the Express HTTP server on port 3000 |
-| Proprietary MQL5 Connector (`ALGONEX X_Connector.mq5`) | **Missing** | **Implemented** under `/mql5/ALGONEX X_Connector.mq5` with `/mql5/README.md` |
+| Proprietary MQL5 Connector (`CABNEXA_Connector.mq5`) | **Missing** | **Implemented** under `/mql5/CABNEXA_Connector.mq5` with `/mql5/README.md` |
 | Durable Server-Side Gateway Store | **Missing** | **Implemented** as atomic JSON/JSONL repository under `./data/mt5-gateway/` with clean interface for future PostgreSQL/Firestore migration |
 | Server-Side Risk Engine (2.0% immutable ceiling) | **Incomplete (client-only)** | **Implemented** authoritatively server-side in `server/mt5/riskEngine.ts` |
 | Idempotent Command State Machine | **Missing** | **Implemented** with immutable `commandId`, `idempotencyKey`, `UNKNOWN` timeout handling, and MT5 reconciliation |
@@ -47,7 +47,7 @@ ALGONEX X Proprietary MT5 Gateway (server/mt5/gateway.ts)
         ├── Secure WebSocket (/ws/mt5) — live terminal bridge & future native clients
         └── Versioned HTTPS JSON (/api/mt5/connector/*) — native MQL5 WebRequest transport
         ▼
-ALGONEX X_Connector.mq5 (Custom MQL5 Expert Advisor)
+CABNEXA_Connector.mq5 (Custom MQL5 Expert Advisor)
         │  Official MQL5 APIs: AccountInfo*, SymbolInfo*, SymbolInfoTick, CopyRates, CTrade
         ▼
 Trader's MetaTrader 5 Terminal
@@ -133,7 +133,7 @@ To migrate to PostgreSQL or Firestore in Phase 8, implement the `GatewayStore` i
 ---
 
 ## 7. What Still Requires a Real MT5 Terminal
-- Attaching `ALGONEX X_Connector.mq5` in MetaTrader 5 Desktop (Windows/Wine/macOS) with `WebRequest` URL allowlisted.
-- Compiling `ALGONEX X_Connector.mq5` in MetaEditor (`0 errors, 0 warnings`).
+- Attaching `CABNEXA_Connector.mq5` in MetaTrader 5 Desktop (Windows/Wine/macOS) with `WebRequest` URL allowlisted.
+- Compiling `CABNEXA_Connector.mq5` in MetaEditor (`0 errors, 0 warnings`).
 - End-to-end verification against a genuine MT5 DEMO account with live broker ticks, `CopyRates` candles, and real `CTrade` execution return codes.
 - TLS certificate termination (`https://` / `wss://`) via production reverse proxy (e.g. Cloud Run).
