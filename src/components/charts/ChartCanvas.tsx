@@ -17,7 +17,7 @@ import {
   type DrawingTool,
 } from '../../lib/chartDrawings';
 
-export type ChartType = 'candlestick' | 'line';
+export type ChartType = 'candlestick' | 'line' | 'bars';
 export type TimezoneDisplay = 'UTC' | 'LOCAL';
 
 interface ChartCanvasProps {
@@ -557,6 +557,19 @@ export const ChartCanvas: React.FC<ChartCanvasProps> = ({
                 <g key={absIdx}>
                   <line x1={x} y1={yForPrice(b.high)} x2={x} y2={yForPrice(b.low)} stroke={color} strokeWidth="1.2" />
                   <rect x={x - candleW / 2} y={top} width={candleW} height={h} fill={color} rx="0.5" />
+                </g>
+              );
+            })
+          ) : chartType === 'bars' ? (
+            visibleBars.map((b, idx) => {
+              const absIdx = startIdx + idx;
+              const color = b.close >= b.open ? bullColor : bearColor;
+              const x = xForAbsBar(absIdx);
+              return (
+                <g key={absIdx} stroke={color} strokeWidth="1.25" strokeLinecap="square">
+                  <line x1={x} y1={yForPrice(b.high)} x2={x} y2={yForPrice(b.low)} />
+                  <line x1={x - candleW * 0.38} y1={yForPrice(b.open)} x2={x} y2={yForPrice(b.open)} />
+                  <line x1={x} y1={yForPrice(b.close)} x2={x + candleW * 0.38} y2={yForPrice(b.close)} />
                 </g>
               );
             })
