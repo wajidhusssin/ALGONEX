@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { cn } from './utils/cn';
+import { ProfileAvatar } from './ProfileAvatar';
 import { btnDanger, btnPrimary, btnSecondary, inputBase } from './ui';
 
 interface NavbarProps {
@@ -117,6 +118,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
           const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
           window.localStorage.setItem('algonex-trader-avatar', dataUrl);
           setTraderAvatar(dataUrl);
+          window.dispatchEvent(new Event('algonex-avatar-change'));
         } catch {
           setAvatarError('Could not save the photo in this browser. Try a smaller image.');
         }
@@ -129,6 +131,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
   const removeTraderAvatar = () => {
     window.localStorage.removeItem('algonex-trader-avatar');
     setTraderAvatar('');
+    window.dispatchEvent(new Event('algonex-avatar-change'));
     setAvatarError('');
   };
 
@@ -287,7 +290,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
             aria-label="User profile menu"
             className="w-8 h-8 rounded-full bg-slate-100 dark:bg-[#1C293B] border border-slate-200 dark:border-[#2A3B52] text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center justify-center hover:border-slate-300 dark:hover:border-slate-600 transition-colors cursor-pointer"
           >
-            {traderAvatar ? <img src={traderAvatar} alt="Trader account" className="w-full h-full rounded-full object-cover" /> : 'WT'}
+            <ProfileAvatar className="h-full w-full" />
           </button>
 
           {profileOpen && (
@@ -295,7 +298,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
               <div className="px-2.5 py-2 border-b border-slate-100 dark:border-[#1C293B] mb-1">
                 <div className="flex items-center gap-3">
                   <div className="w-11 h-11 rounded-full overflow-hidden bg-slate-100 dark:bg-[#1C293B] border border-slate-200 dark:border-[#2A3B52] flex items-center justify-center text-sm font-semibold text-slate-700 dark:text-slate-200 shrink-0">
-                    {traderAvatar ? <img src={traderAvatar} alt="Trader account" className="w-full h-full object-cover" /> : 'WT'}
+                    <ProfileAvatar className="h-full w-full" />
                   </div>
                   <div className="min-w-0">
                     <div className="text-xs font-semibold text-slate-900 dark:text-white">{userRole === 'owner' ? 'Platform Owner' : 'Trader Account'}</div>
