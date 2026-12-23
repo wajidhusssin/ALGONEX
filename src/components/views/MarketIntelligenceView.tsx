@@ -93,7 +93,7 @@ const MarketIntelligenceContent: React.FC = () => {
       }
       setLastChecked(new Date().toISOString());
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Unable to load market intelligence.');
+      setError(e instanceof Error ? e.message : 'Unable to load market news.');
     } finally {
       setLoading(false);
       setSignalLoading(false);
@@ -112,7 +112,7 @@ const MarketIntelligenceContent: React.FC = () => {
   const SignalIcon = signal?.status === 'BUY' ? TrendingUp : signal?.status === 'SELL' ? TrendingDown : Minus;
 
   return <div className="space-y-6">
-    <PageHeader title="Market Intelligence" description="Chart-confirmed market signals, central-bank headlines and economic-event risk." actions={<button onClick={() => void load()} disabled={loading || signalLoading} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-[#29364A] px-3 py-2 text-sm">{loading || signalLoading ? <RefreshCw className="w-4 h-4 animate-spin"/> : <RefreshCw className="w-4 h-4"/>} Refresh analysis</button>} />
+    <PageHeader title="Market News" description="Chart-confirmed market signals, central-bank headlines and economic-event risk." actions={<button onClick={() => void load()} disabled={loading || signalLoading} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-[#29364A] px-3 py-2 text-sm">{loading || signalLoading ? <RefreshCw className="w-4 h-4 animate-spin"/> : <RefreshCw className="w-4 h-4"/>} Refresh analysis</button>} />
     <LiveNewsMarquee />
     <ForexSessionStrip />
 
@@ -169,10 +169,10 @@ class MarketIntelligenceErrorBoundary extends React.Component<{ children: React.
     return { hasError: true, message: error instanceof Error ? error.message : 'An unexpected rendering error occurred.' };
   }
   componentDidCatch(error: Error, info: React.ErrorInfo) {
-    console.error('Market Intelligence rendering error:', error, info.componentStack);
+    console.error('Market News rendering error:', error, info.componentStack);
   }
   render() {
-    if (this.state.hasError) return <div className="space-y-4"><PageHeader title="Market Intelligence" description="Market news and chart-confirmed signals."/><Card padding="lg"><div className="flex items-center gap-2 text-red-700 dark:text-red-400 font-semibold"><WifiOff className="w-5 h-5"/>Market Intelligence could not render</div><p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{this.state.message}</p><p className="mt-2 text-xs text-slate-500">Other trading sections remain available. Refresh the page after the issue is corrected.</p></Card></div>;
+    if (this.state.hasError) return <div className="space-y-4"><PageHeader title="Market News" description="Market news and chart-confirmed signals."/><Card padding="lg"><div className="flex items-center gap-2 text-red-700 dark:text-red-400 font-semibold"><WifiOff className="w-5 h-5"/>Market News could not render</div><p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{this.state.message}</p><p className="mt-2 text-xs text-slate-500">Other trading sections remain available. Refresh the page after the issue is corrected.</p></Card></div>;
     return this.props.children;
   }
 }
