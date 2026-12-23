@@ -86,7 +86,7 @@ export async function discoverCTraderDemoAccounts(accessToken: string) {
       .map((account) => ({
         accountId: String(account.ctidTraderAccountId || ''),
         login: account.traderLogin == null ? null : String(account.traderLogin),
-        brokerName: typeof account.brokerName === 'string' ? account.brokerName : null,
+        brokerName: typeof account.brokerTitleShort === 'string' ? account.brokerTitleShort : null,
         environment: 'DEMO' as const
       }))
       .filter((account) => account.accountId.length > 0);
