@@ -150,9 +150,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunch }) => {
           <a href="#capabilities" className="transition hover:text-[#0875C9]">Capabilities</a>
           <a href="#risk" className="transition hover:text-[#0875C9]">Risk controls</a>
         </nav>
-        <button onClick={onLaunch} className="inline-flex items-center gap-2 rounded-xl bg-[#0B2F55] px-4 py-2.5 text-sm font-bold text-white shadow-md shadow-blue-950/15 transition hover:-translate-y-0.5 hover:bg-[#124675]">
-          Launch platform <ArrowRight className="h-4 w-4" />
-        </button>
       </div>
     </header>
 
