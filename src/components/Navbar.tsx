@@ -21,6 +21,7 @@ import {
 import { cn } from './utils/cn';
 import { ProfileAvatar } from './ProfileAvatar';
 import { PwaInstallButton } from './PwaInstallButton';
+import { useLanguage } from '../context/LanguageContext';
 import { btnDanger, btnPrimary, btnSecondary, inputBase } from './ui';
 
 interface NavbarProps {
@@ -28,6 +29,7 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
+  const { language, setLanguage, t } = useLanguage();
   const {
     theme,
     toggleTheme,
@@ -172,17 +174,23 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
 
         <div className="flex items-center gap-2 min-w-0 text-sm">
           <span className="hidden sm:inline text-slate-300 whitespace-nowrap">
-            {meta.section}
+            {t(meta.section)}
           </span>
           <ChevronRight className="hidden sm:inline w-3.5 h-3.5 text-slate-500 shrink-0" />
           <span className="font-semibold text-white truncate">
-            {meta.title}
+            {t(meta.title)}
           </span>
         </div>
       </div>
 
       {/* Right: Connection · Environment · Emergency Stop · Notifications · Theme · Profile */}
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        <label className="flex items-center gap-1 text-[10px] font-semibold text-white/90">
+          <span className="hidden xl:inline">{t('Language')}</span>
+          <select aria-label="Application language" value={language} onChange={(event) => setLanguage(event.target.value as 'en' | 'ur' | 'hi' | 'ar')} className="max-w-[92px] sm:max-w-[112px] rounded-md border border-white/25 bg-[#0d2747] px-1.5 py-1.5 text-[11px] font-bold text-white outline-none focus:border-sky-300">
+            <option value="en">English</option><option value="ur">اردو</option><option value="hi">हिन्दी</option><option value="ar">العربية</option>
+          </select>
+        </label>
         {/* Regional timezone selector and synchronized live clock */}
         <div className="hidden sm:flex items-center gap-2 pr-2 border-r border-[#294767] text-slate-100 whitespace-nowrap">
           <select aria-label="Select regional timezone" value={clockRegion}
@@ -266,7 +274,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
         >
           <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
           <span className="hidden md:inline">
-            {riskSettings.emergencyStop ? 'Resume Trading' : 'Emergency Stop'}
+            {riskSettings.emergencyStop ? t('Resume Trading') : t('Emergency Stop')}
           </span>
         </button>
 
@@ -304,7 +312,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
                     <ProfileAvatar className="h-full w-full" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-xs font-semibold text-slate-900 dark:text-white">{userRole === 'owner' ? 'Platform Owner' : 'Trader Account'}</div>
+                    <div className="text-xs font-semibold text-slate-900 dark:text-white">{userRole === 'owner' ? t('Platform Owner') : t('Trader Account')}</div>
                     <div className="text-[11px] text-slate-500 dark:text-slate-400">{environment} environment</div>
                   </div>
                 </div>
@@ -327,7 +335,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
                 className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#1C293B] transition-colors cursor-pointer"
               >
                 <User className="w-3.5 h-3.5 text-slate-400" />
-                <span>Switch to {userRole === 'owner' ? 'Trader View' : 'Owner Console'}</span>
+                <span>Switch to {t(userRole === 'owner' ? 'Trader View' : 'Owner Console')}</span>
               </button>
               <button
                 type="button"
@@ -338,7 +346,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
                 className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#1C293B] transition-colors cursor-pointer"
               >
                 <Settings className="w-3.5 h-3.5 text-slate-400" />
-                <span>Workspace Settings</span>
+                <span>{t('Workspace Settings')}</span>
               </button>
               {realUnlocked && (
                 <button
@@ -350,7 +358,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
                   className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors cursor-pointer"
                 >
                   <LogOut className="w-3.5 h-3.5" />
-                  <span>Lock REAL Environment</span>
+                  <span>{t('Lock REAL Environment')}</span>
                 </button>
               )}
             </div>
