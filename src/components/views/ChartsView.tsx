@@ -319,7 +319,13 @@ export const ChartsView: React.FC = () => {
         </div>
         <div className="h-5 w-px bg-[#E2E8F0] dark:bg-[#1C293B]" />
         <button type="button" onClick={() => setChartType('candlestick')} className={'h-7 px-2 rounded text-[11px] ' + (chartType === 'candlestick' ? 'bg-emerald-600 text-white' : 'text-[#475569] dark:text-[#CBD5E1]')}>Candles</button>
+        <button type="button" onClick={() => setChartType('bars')} className={'h-7 px-2 rounded text-[11px] ' + (chartType === 'bars' ? 'bg-emerald-600 text-white' : 'text-[#475569] dark:text-[#CBD5E1]')}>OHLC</button>
         <button type="button" onClick={() => setChartType('line')} className={'h-7 px-2 rounded text-[11px] ' + (chartType === 'line' ? 'bg-emerald-600 text-white' : 'text-[#475569] dark:text-[#CBD5E1]')}>Line</button>
+        <div className="flex items-center gap-0.5 border-l border-[#E2E8F0] dark:border-[#2A3B52] pl-2">
+          <button type="button" title="Zoom out" onClick={() => setVisibleCount((n) => Math.min(300, n + 10))} className="h-7 w-7 rounded text-sm text-[#475569] dark:text-[#CBD5E1] hover:bg-slate-100 dark:hover:bg-[#1C293B]">−</button>
+          <button type="button" title="Zoom in" onClick={() => setVisibleCount((n) => Math.max(20, n - 10))} className="h-7 w-7 rounded text-sm text-[#475569] dark:text-[#CBD5E1] hover:bg-slate-100 dark:hover:bg-[#1C293B]">+</button>
+          <button type="button" title="Fit latest candles" onClick={() => { setVisibleCount(90); setScrollOffset(0); }} className="h-7 px-2 rounded text-[11px] text-[#475569] dark:text-[#CBD5E1] hover:bg-slate-100 dark:hover:bg-[#1C293B]">Fit</button>
+        </div>
         <IndicatorMenu indicators={indicators} onAdd={addIndicator} onUpdate={updateIndicator} onRemove={removeIndicator} />
         <span className="ml-auto text-[10px] text-[#64748B] dark:text-[#94A3B8] inline-flex items-center gap-1"><Save className="w-3 h-3" /> Auto-save on</span>
       </div>
