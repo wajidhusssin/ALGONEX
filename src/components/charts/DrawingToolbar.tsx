@@ -15,7 +15,6 @@ import {
   Triangle,
   Target,
   MoveHorizontal,
-  TrendingUpDown,
 } from 'lucide-react';
 import type { DrawingTool } from '../../lib/chartDrawings';
 
