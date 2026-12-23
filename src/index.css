@@ -85,39 +85,39 @@
 /* High-visibility, wider scrollbars across the ALGONEX workspace */
 html {
   scrollbar-width: auto;
-  scrollbar-color: #0B2F55 #E2E8F0;
+  scrollbar-color: #60A5FA #0B2F55;
 }
 .dark html {
-  scrollbar-color: #315A83 #1E293B;
+  scrollbar-color: #60A5FA #071A30;
 }
 ::-webkit-scrollbar {
   width: 14px;
   height: 14px;
 }
 ::-webkit-scrollbar-track {
-  background: #E2E8F0;
+  background: #0B2F55;
   border-radius: 9999px;
-  border: 2px solid #F8FAFC;
+  border: 2px solid #082544;
 }
 ::-webkit-scrollbar-thumb {
-  background: #0B2F55;
-  border: 3px solid #E2E8F0;
+  background: #60A5FA;
+  border: 3px solid #0B2F55;
   border-radius: 9999px;
   min-height: 36px;
 }
 .dark ::-webkit-scrollbar-track {
-  background: #1E293B;
-  border-color: #0F172A;
+  background: #071A30;
+  border-color: #050F1D;
 }
 .dark ::-webkit-scrollbar-thumb {
-  background: #315A83;
-  border-color: #1E293B;
+  background: #4B8FD8;
+  border-color: #071A30;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #17436B;
+  background: #93C5FD;
 }
 .dark ::-webkit-scrollbar-thumb:hover {
-  background: #5B7FA3;
+  background: #7DB7F0;
 }
 
 
