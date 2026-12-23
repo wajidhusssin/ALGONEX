@@ -32,10 +32,14 @@ import { ConversationalAiWidget } from './components/ConversationalAiWidget';
 import { TradingSessionStrip } from './components/TradingSessionStrip';
 import { LiveNewsMarquee } from './components/LiveNewsMarquee';
 import { LanguageProvider } from './context/LanguageContext';
+import { LandingPage } from './components/LandingPage';
 
 const MainContent: React.FC = () => {
   const { activeTab, theme } = useTrading();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showLanding, setShowLanding] = useState(true);
+
+  if (showLanding) return <LandingPage onLaunch={() => setShowLanding(false)} />;
 
   useEffect(() => {
     const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
