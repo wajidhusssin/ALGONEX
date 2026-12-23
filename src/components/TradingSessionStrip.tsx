@@ -145,7 +145,7 @@ export const TradingSessionStrip: React.FC = () => {
 
       <div className="rounded-md border border-slate-200 bg-white/95 shadow-inner">
         <div className="w-full px-1.5 py-1">
-          <div className="grid grid-cols-[76px_minmax(0,1fr)] gap-1">
+          <div className="grid grid-cols-[88px_minmax(0,1fr)] gap-1">
             <div className="flex items-end pb-0 text-[10px] font-medium uppercase tracking-wider text-slate-800">Session</div>
             <div className="relative grid grid-cols-12 border-b border-slate-300 pb-0.5">
               {ticks.map(hour => (
@@ -160,9 +160,9 @@ export const TradingSessionStrip: React.FC = () => {
                 : [{ left, width }];
               return (
                 <React.Fragment key={session.name}>
-                  <div className="flex min-w-0 items-center gap-1 text-xs font-medium text-slate-900">
+                  <div className="flex min-w-0 items-center gap-1 whitespace-nowrap text-xs font-medium text-slate-900">
                     <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${active ? 'bg-emerald-300 shadow-[0_0_7px_rgba(110,231,183,.8)]' : 'bg-slate-400'}`} />
-                    <span className="truncate text-xs font-medium text-slate-900">{session.name}</span>
+                    <span className="whitespace-nowrap text-xs font-medium text-slate-900">{session.name}</span>
                     <span className="ml-auto font-mono text-[10px] font-normal tabular-nums text-slate-900">{clock}</span>
                   </div>
                   <div className="relative h-5 border-b border-slate-200 bg-[linear-gradient(to_right,rgba(100,116,139,.18)_1px,transparent_1px)]" style={{ backgroundSize: '8.333333% 100%' }}>
