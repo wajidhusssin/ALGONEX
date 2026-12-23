@@ -3,7 +3,7 @@ import { Activity, Globe2 } from 'lucide-react';
 
 type Session = { name: string; zone: string; openHour: number; closeHour: number };
 const SESSIONS: Session[] = [
-  { name: 'Sydney', zone: 'Australia/Sydney', openHour: 7, closeHour: 16 },
+  { name: 'Sydney', zone: 'Australia/Sydney', openHour: 8, closeHour: 17 },
   { name: 'Tokyo', zone: 'Asia/Tokyo', openHour: 9, closeHour: 18 },
   { name: 'London', zone: 'Europe/London', openHour: 8, closeHour: 17 },
   { name: 'New York', zone: 'America/New_York', openHour: 8, closeHour: 17 }
