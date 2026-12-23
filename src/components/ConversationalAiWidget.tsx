@@ -135,7 +135,7 @@ export const ConversationalAiWidget: React.FC = () => {
       {open && (
         <section className="flex h-[min(560px,calc(100dvh-110px))] w-[min(390px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-900/20 dark:border-[#2a3b52] dark:bg-[#101c2d]" aria-label="Conversational AI assistant">
           <header className="flex items-center gap-3 bg-[#0B2F55] px-4 py-3 text-white">
-            <div className="flex h-10 w-36 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#07172D] px-1"><img src="/algonex-logo-dark.svg" alt="ALGONEX" className="h-auto w-full" /></div>
+            <div className="flex h-10 w-36 shrink-0 items-center justify-center overflow-hidden px-1"><img src="/algonex-logo-dark.svg" alt="ALGONEX" className="h-auto w-full" /></div>
             <div className="min-w-0 flex-1">
               <div className="text-sm font-bold">ALGONEX AI Assistant</div>
               <div className="text-[11px] text-slate-200">Gemini AI · no browser download</div>
