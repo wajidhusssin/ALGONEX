@@ -1,7 +1,7 @@
 import React from 'react';
 import {
   ArrowRight, Activity, BrainCircuit, ChartNoAxesCombined, ShieldCheck,
-  Workflow, Layers3, Gauge, Menu, CheckCircle2, LockKeyhole, Zap
+  Workflow, Layers3, Gauge, CheckCircle2, LockKeyhole, Zap
 } from 'lucide-react';
 
 interface LandingPageProps {
