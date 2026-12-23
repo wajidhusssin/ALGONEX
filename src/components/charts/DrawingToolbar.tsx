@@ -9,6 +9,13 @@ import {
   Type,
   Ruler,
   Trash2,
+  ArrowUpRight,
+  Circle,
+  Ellipse,
+  Triangle,
+  Target,
+  MoveHorizontal,
+  TrendingUpDown,
 } from 'lucide-react';
 import type { DrawingTool } from '../../lib/chartDrawings';
 
@@ -22,7 +29,7 @@ interface DrawingToolbarProps {
 }
 
 /**
- * Exactly 8 approved CABNEXA drawing tools — no extra tools allowed.
+ * Professional drawing and position-planning toolbar.
  */
 const TOOLS: Array<{ id: DrawingTool; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'crosshair', label: 'Crosshair / Cursor', icon: Crosshair },
@@ -33,6 +40,15 @@ const TOOLS: Array<{ id: DrawingTool; label: string; icon: React.ComponentType<{
   { id: 'fib', label: 'Fibonacci Retracement', icon: SlidersHorizontal },
   { id: 'text', label: 'Text / Notes', icon: Type },
   { id: 'measure', label: 'Measure / Ruler', icon: Ruler },
+  { id: 'ray', label: 'Ray', icon: TrendingUp },
+  { id: 'arrow', label: 'Arrow', icon: ArrowUpRight },
+  { id: 'circle', label: 'Circle', icon: Circle },
+  { id: 'ellipse', label: 'Ellipse', icon: Ellipse },
+  { id: 'triangle', label: 'Triangle', icon: Triangle },
+  { id: 'fibext', label: 'Fibonacci Extension', icon: SlidersHorizontal },
+  { id: 'long', label: 'Long Position (visual plan)', icon: Target },
+  { id: 'short', label: 'Short Position (visual plan)', icon: Target },
+  { id: 'priceRange', label: 'Price Range', icon: MoveHorizontal },
 ];
 
 export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
@@ -46,7 +62,7 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
   return (
     <aside
       aria-label="Chart drawing tools"
-      className="w-10 shrink-0 flex flex-col items-center py-2 gap-1 bg-white dark:bg-[#0A101C] border-r border-[#E2E8F0] dark:border-[#1C293B] select-none"
+      className="w-10 shrink-0 flex flex-col items-center py-2 gap-1 overflow-y-auto bg-white dark:bg-[#0A101C] border-r border-[#E2E8F0] dark:border-[#1C293B] select-none"
     >
       {TOOLS.map((tool) => {
         const Icon = tool.icon;
