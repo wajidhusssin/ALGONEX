@@ -68,6 +68,8 @@ export const TradingSessionStrip: React.FC = () => {
   const states = SESSIONS.map(session => ({ session, ...getSessionState(session, now) }));
   const activeNames = states.filter(item => item.active).map(item => item.session.name);
   const marketOpen = activeNames.length > 0;
+  const nextSession = marketOpen ? null : [...states].sort((a, b) => a.remainingSeconds - b.remainingSeconds)[0];
+  const overlapActive = activeNames.length > 1;
 
   return (
     <section aria-label="Current forex trading sessions" className="shrink-0 border-b border-[#244563] bg-[#0B2F55] px-3 py-2 text-white sm:px-5">
@@ -97,9 +99,14 @@ export const TradingSessionStrip: React.FC = () => {
             </div>
           ))}
         </div>
-        <div className="hidden shrink-0 items-center gap-1.5 border-l border-white/15 pl-3 xl:flex">
-          <Clock3 className="h-3.5 w-3.5 text-sky-200" />
-          <span className="text-[10px] font-semibold text-slate-200">{marketOpen ? activeNames.join(' + ') + (activeNames.length > 1 ? ' overlap' : ' active') : 'FX market closed'}</span>
+        <div className={`flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-md border px-2.5 py-2 ${marketOpen ? 'border-emerald-300/40 bg-emerald-400/10' : 'border-amber-300/40 bg-amber-400/10'}`} aria-live="polite">
+          <Clock3 className={`h-3.5 w-3.5 shrink-0 ${marketOpen ? 'text-emerald-200' : 'text-amber-200'}`} />
+          <span className={`text-[10px] font-extrabold uppercase tracking-wide ${marketOpen ? 'text-emerald-100' : 'text-amber-100'}`}>
+            {marketOpen ? (overlapActive ? 'Session overlap active' : 'Forex market open') : 'Forex market closed'}
+          </span>
+          <span className="min-w-0 break-words text-[10px] font-semibold text-white">
+            {marketOpen ? activeNames.join(' + ') + (overlapActive ? ' are trading simultaneously' : ' session is currently active') : `Next: ${nextSession?.session.name || 'Sydney'} opens in ${countdown(nextSession?.remainingSeconds || 0)}`}
+          </span>
         </div>
       </div>
     </section>
