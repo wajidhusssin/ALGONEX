@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { TradingProvider, useTrading } from './context/TradingContext';
 import { Navbar } from './components/Navbar';
 import { Sidebar } from './components/Sidebar';
@@ -30,8 +30,15 @@ import { OwnerConsoleView } from './components/views/OwnerConsoleView';
 import { ConversationalAiWidget } from './components/ConversationalAiWidget';
 
 const MainContent: React.FC = () => {
-  const { activeTab } = useTrading();
+  const { activeTab, theme } = useTrading();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (icon) icon.href = theme === 'dark' ? '/algonex-mark.svg' : '/algonex-mark-light.svg';
+    const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (themeColor) themeColor.content = theme === 'dark' ? '#07172D' : '#FFFFFF';
+  }, [theme]);
 
   const renderView = () => {
     switch (activeTab) {
