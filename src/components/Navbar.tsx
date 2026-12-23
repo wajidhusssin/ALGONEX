@@ -154,7 +154,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
   };
 
   return (
-    <header className="h-14 sm:h-16 bg-[#071a33] border-b border-[#193657] px-2 sm:px-4 lg:px-8 flex items-center justify-between gap-2 sm:gap-4 sticky top-0 z-30 shrink-0 shadow-sm min-w-0">
+    <header className="h-14 sm:h-16 bg-[#0B2F55] border-b border-[#17436B] px-2 sm:px-4 lg:px-8 flex items-center justify-between gap-2 sm:gap-4 sticky top-0 z-30 shrink-0 shadow-sm min-w-0">
       {/* Left: Mobile menu + Breadcrumb */}
       <div className="flex items-center gap-3 min-w-0">
         <button
