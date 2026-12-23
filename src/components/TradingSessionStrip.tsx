@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Clock3, Globe2 } from 'lucide-react';
+import { useTrading } from '../context/TradingContext';
 
 type Session = { name: string; zone: string; open: number; close: number };
 
@@ -94,6 +95,7 @@ const formatAxisTime = (hour: number, zone: string, now: Date) => {
 export const TradingSessionStrip: React.FC = () => {
   const [now, setNow] = useState(() => new Date());
   const [region, setRegion] = useState(() => window.localStorage.getItem('algonex-session-region') || 'Asia/Dubai');
+  const { marketPrices, mt5FeedLive } = useTrading();
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
@@ -123,6 +125,8 @@ export const TradingSessionStrip: React.FC = () => {
   const currentHour = positionInZone(now.getTime(), region);
   const ticks = Array.from({ length: 12 }, (_, i) => i * 2);
   const regionLabel = REGION_LABELS[region] || region;
+  const majorPairs = ['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'USDCAD', 'USDCHF', 'NZDUSD'];
+  const pairQuotes = majorPairs.map(pair => marketPrices.find(item => item.category === 'Forex' && item.symbol.toUpperCase().replace(/[^A-Z]/g, '').startsWith(pair))).filter(Boolean);
 
   return (
     <section aria-label="Current forex trading sessions" className="mr-auto ml-0 w-1/2 min-w-[340px] max-w-[760px] shrink-0 rounded-lg border border-slate-200 bg-[#F7FAFE] px-2 py-1 text-slate-800 shadow-sm">
@@ -185,6 +189,29 @@ export const TradingSessionStrip: React.FC = () => {
             <span className="font-normal text-slate-800">All times: {regionLabel}</span>
           </div>
         </div>
+      </div>
+
+      <div className="mt-1 rounded-md border border-slate-200 bg-white/95 px-2 py-1.5">
+        <div className="mb-1 flex items-center justify-between gap-2">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-700">Today’s Major Pair Conditions</span>
+          <span className={`rounded px-1.5 py-0.5 text-[9px] font-semibold ${mt5FeedLive ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
+            {mt5FeedLive ? 'BROKER FEED LIVE' : 'AWAITING LIVE FEED'}
+          </span>
+        </div>
+        {pairQuotes.length ? (
+          <div className="grid grid-cols-2 gap-x-3 gap-y-1 sm:grid-cols-3">
+            {pairQuotes.map(quote => quote && (
+              <div key={quote.symbol} className="flex min-w-0 items-center justify-between gap-2 border-b border-slate-100 py-0.5">
+                <span className="text-[10px] font-semibold text-slate-800">{quote.symbol}</span>
+                <span className="truncate text-[10px] font-mono tabular-nums text-slate-600">{quote.bid.toFixed(quote.bid < 10 ? 5 : 3)} / {quote.ask.toFixed(quote.ask < 10 ? 5 : 3)}</span>
+                <span className="shrink-0 text-[9px] font-medium text-slate-500">Trend N/A</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="py-1 text-[10px] text-slate-500">Connect a broker with live market data to display today’s pair quotes. Trend conditions will appear when reliable daily candle data is available.</div>
+        )}
+        <div className="mt-1 text-[9px] text-slate-500">Prices are live broker quotes. Directional conditions require verified daily open/high/low data; no trend is guessed.</div>
       </div>
     </section>
   );
