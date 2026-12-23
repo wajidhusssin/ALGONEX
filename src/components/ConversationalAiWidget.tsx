@@ -6,6 +6,20 @@ import { askGeminiTradingAssistant, needsLiveMarketContext, preloadGeminiMarketF
 import { X, Send, MessageCircle, Minimize2, ImagePlus } from 'lucide-react';
 
 type ChatMessage = { id?: string; role: 'user' | 'assistant'; text: string; imageDataUrl?: string; sources?: { title: string; url: string }[] };
+const AssistantAvatar: React.FC<{ className?: string }> = ({ className = '' }) => (
+  <div
+    role="img"
+    aria-label="ALGONEX X AI robot companion"
+    className={`shrink-0 overflow-hidden rounded-full border border-sky-200 bg-white shadow-sm ${className}`}
+    style={{
+      backgroundImage: "url('/algonex-ai-assistant-options.png')",
+      backgroundRepeat: 'no-repeat',
+      backgroundSize: '300% 200%',
+      backgroundPosition: '50% 100%',
+    }}
+  />
+);
+
 
 export const ConversationalAiWidget: React.FC = () => {
   const { marketPrices, mt5Snapshot, environment, realUnlocked } = useTrading();
@@ -136,7 +150,7 @@ export const ConversationalAiWidget: React.FC = () => {
       {open && (
         <section className="flex h-[min(560px,calc(100dvh-110px))] w-[min(390px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-900/20 dark:border-[#2a3b52] dark:bg-[#101c2d]" aria-label="Conversational AI assistant">
           <header className="flex items-center gap-3 bg-[#0B2F55] px-4 py-3 text-white">
-            <div className="flex h-10 w-36 shrink-0 items-center justify-center overflow-hidden px-1"><img src="/algonex-logo-dark.svg" alt="ALGONEX X" className="h-auto w-full" /></div>
+            <AssistantAvatar className="h-11 w-11" />
             <div className="min-w-0 flex-1">
               <div className="text-sm font-bold">ALGONEX X AI Assistant</div>
               <div className="text-[11px] text-slate-200">Gemini AI · no browser download</div>
@@ -154,7 +168,7 @@ export const ConversationalAiWidget: React.FC = () => {
           <div ref={feedRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-slate-50 p-3 dark:bg-[#0c1523]">
             {messages.map((message, index) => (
               <div key={index} className={message.role === 'user' ? 'flex items-end justify-end gap-2' : 'flex items-end justify-start gap-2'}>
-                {message.role === 'user' ? <ProfileAvatar className="h-7 w-7" /> : <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#0B2F55] text-[10px] font-bold text-white">AX</span>}
+                {message.role === 'user' ? <ProfileAvatar className="h-7 w-7" /> : <AssistantAvatar className="h-7 w-7" />}
                 <div className={message.role === 'user' ? 'max-w-[88%] rounded-2xl rounded-tr-sm bg-[#0B2F55] px-3 py-2.5 text-sm leading-relaxed text-white dark:bg-[#16436D] dark:text-white' : 'max-w-[92%] rounded-2xl rounded-tl-sm border border-slate-200 bg-white px-3 py-2.5 text-sm leading-relaxed text-slate-800 dark:border-[#26364b] dark:bg-[#152238] dark:text-slate-100'}>
                   {message.imageDataUrl && <img src={message.imageDataUrl} alt="Posted market chart" className="mb-2 max-h-48 w-full rounded-lg border border-slate-200 object-contain dark:border-slate-700" />}
                   <p className="whitespace-pre-wrap">{message.text}</p>
@@ -177,7 +191,7 @@ export const ConversationalAiWidget: React.FC = () => {
         </section>
       )}
       <button type="button" onClick={() => setOpen(value => !value)} aria-label={open ? 'Close AI assistant' : 'Open AI assistant'} aria-expanded={open} className="group flex h-14 items-center gap-2 rounded-full bg-[#0B2F55] px-4 text-white shadow-lg shadow-slate-900/25 transition hover:-translate-y-0.5 hover:bg-[#124574] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-300">
-        {open ? <X className="h-5 w-5" /> : <img src="/algonex-mark.svg" alt="" className="h-9 w-9 rounded-lg object-contain" />}
+        {open ? <X className="h-5 w-5" /> : <AssistantAvatar className="h-9 w-9 rounded-xl border-white/40" />}
         <span className="text-sm font-semibold">{open ? 'Close' : 'Ask ALGONEX X'}</span>
         {!open && <MessageCircle className="h-4 w-4 opacity-90" />}
       </button>
