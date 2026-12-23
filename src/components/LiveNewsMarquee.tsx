@@ -69,7 +69,7 @@ export const LiveNewsMarquee: React.FC = () => {
             <div className="news-terminal-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-lg"><Activity className="h-4.5 w-4.5" /></div>
             <div className="min-w-0">
               <div className="flex items-center gap-2"><span className="text-xs font-extrabold tracking-[0.16em] text-white">LIVE MARKET NEWS</span><span className="rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-[9px] font-bold tracking-wider text-emerald-200">NEWSWIRE</span></div>
-              <div className="mt-0.5 text-[10px] text-slate-300">Market headlines from available public news providers · refreshes every minute</div>
+              <div className="mt-0.5 text-[10px] text-slate-300">Current forex trading day only · resets 5:00 PM New York · refreshes every minute</div>
               <div className="mt-1 text-[10px] font-semibold tabular-nums text-emerald-200">Last updated: {updatedAt ? new Date(updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' }) : 'Waiting for first feed update'} · Local time</div>
             </div>
           </div>
