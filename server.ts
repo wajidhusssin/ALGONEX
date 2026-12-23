@@ -338,12 +338,26 @@ app.get('/api/market-intelligence/news', async (_req, res) => {
         }));
         items.sort((a, b) => (Date.parse(b.publishedAt || '') || 0) - (Date.parse(a.publishedAt || '') || 0));
         if (!items.length) throw new Error('All public news providers are temporarily unavailable.');
-        const currentSessionItems = filterCurrentForexSessionNews(items, Date.now());
+        const fetchedAt = Date.now();
+        const currentSessionItems = filterCurrentForexSessionNews(items, fetchedAt);
+        // Some providers publish delayed/UTC-normalized timestamps or pause updates around holidays.
+        // Do not mark a healthy RSS response offline just because the strict forex-session filter is empty.
+        const recentFallbackItems = items.filter((item) => {
+          const publishedMs = Date.parse(item.publishedAt || '');
+          return Number.isFinite(publishedMs) && publishedMs <= fetchedAt + 5 * 60_000 && publishedMs >= fetchedAt - 72 * 60 * 60_000;
+        });
+        const selectedItems = currentSessionItems.length ? currentSessionItems : recentFallbackItems;
+        const deduplicatedItems = selectedItems.filter((item, index, all) =>
+          all.findIndex(other => other.link === item.link || other.title === item.title) === index
+        ).slice(0, 35);
         const payload: NewsPayload = {
-          items: currentSessionItems.filter((item, index, all) => all.findIndex(other => other.link === item.link || other.title === item.title) === index).slice(0, 35),
+          items: deduplicatedItems,
           sources: feedStatus.filter(feed => feed.status === 'online').map(feed => feed.name),
           feedStatus,
-          updatedAt: new Date().toISOString()
+          updatedAt: new Date().toISOString(),
+          ...(!currentSessionItems.length && deduplicatedItems.length
+            ? { warning: 'No headlines matched the current forex session; showing recent provider headlines from the last 72 hours.' }
+            : {})
         };
         newsCache = { payload, fetchedAt: Date.now() };
         return payload;
