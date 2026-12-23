@@ -85,18 +85,17 @@ const decodeXml = (value: string) => value
 
 const readNewsFeed = (xml: string, source: string) => {
   const records = [
-    ...[...xml.matchAll(/<item\\b[^>]*>([\\s\\S]*?)<\\/item>/gi)].map((match) => ({ block: match[1], atom: false })),
-    ...[...xml.matchAll(/<(?:[\\w.-]+:)?entry\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?entry>/gi)].map((match) => ({ block: match[1], atom: true }))
+    ...[...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].map((match) => ({ block: match[1], atom: false })),
+    ...[...xml.matchAll(/<(?:[\w.-]+:)?entry\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?entry>/gi)].map((match) => ({ block: match[1], atom: true }))
   ];
   const readTag = (block: string, name: string) => {
-    const escaped = name.replace(/[.*+?^{}()|[\\]\\\\]/g, '\\$&');
-    const match = block.match(new RegExp('<(?:[\\\\w.-]+:)?' + escaped + '\\b[^>]*>([\\\\s\\\\S]*?)<\\\\/(?:[\\\\w.-]+:)?' + escaped + '\\s*>', 'i'));
+    const match = block.match(new RegExp('<(?:[\\w.-]+:)?' + name + '\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?' + name + '\\s*>', 'i'));
     return match?.[1]?.trim() || '';
   };
   return records.slice(0, 20).map(({ block, atom }) => {
-    const linkOpen = block.match(/<(?:[\\w.-]+:)?link\\b([^>]*)\\/?\\s*>/i);
-    const href = linkOpen?.[1]?.match(/href\\s*=\\s*["']([^"']+)["']/i)?.[1] || '';
-    const rel = linkOpen?.[1]?.match(/rel\\s*=\\s*["']([^"']+)["']/i)?.[1] || 'alternate';
+    const linkOpen = block.match(/<(?:[\w.-]+:)?link\b([^>]*)\/?\s*>/i);
+    const href = linkOpen?.[1]?.match(/href\s*=\s*["']([^"']+)["']/i)?.[1] || '';
+    const rel = linkOpen?.[1]?.match(/rel\s*=\s*["']([^"']+)["']/i)?.[1] || 'alternate';
     const textLink = readTag(block, 'link');
     const link = atom ? (rel === 'alternate' ? href : '') : (textLink || href);
     const published = readTag(block, 'pubDate') || readTag(block, 'published') || readTag(block, 'updated') || readTag(block, 'dc:date') || readTag(block, 'date');
@@ -108,7 +107,7 @@ const readNewsFeed = (xml: string, source: string) => {
       publishedAt: decodeXml(published),
       summary: decodeXml(summary).slice(0, 360)
     };
-  }).filter((item) => item.title && /^https?:\\/\\//i.test(item.link));
+  }).filter((item) => item.title && /^https?:\/\//i.test(item.link));
 };
 
 // Cache calendar responses in-process to avoid repeatedly hitting the upstream feed.
