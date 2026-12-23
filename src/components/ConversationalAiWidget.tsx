@@ -3,7 +3,7 @@ import { useTrading } from '../context/TradingContext';
 import { ProfileAvatar } from './ProfileAvatar';
 import { mt5Client } from '../lib/mt5Client';
 import { askGeminiTradingAssistant, needsLiveMarketContext, preloadGeminiMarketFeeds } from '../lib/geminiTradingChat';
-import { X, Send, MessageCircle, Minimize2, ImagePlus } from 'lucide-react';
+import { X, Send, Minimize2, ImagePlus } from 'lucide-react';
 
 type ChatMessage = { id?: string; role: 'user' | 'assistant'; text: string; imageDataUrl?: string; sources?: { title: string; url: string }[] };
 const AssistantAvatar: React.FC<{ className?: string }> = ({ className = '' }) => (
@@ -190,10 +190,19 @@ export const ConversationalAiWidget: React.FC = () => {
           <div className="px-3 pb-2 text-[10px] text-slate-500 dark:text-slate-400">Educational only · No live prices guaranteed · Cannot execute trades</div></>}
         </section>
       )}
-      <button type="button" onClick={() => setOpen(value => !value)} aria-label={open ? 'Close AI assistant' : 'Open AI assistant'} aria-expanded={open} className="group flex h-14 items-center gap-2 rounded-full bg-[#0B2F55] px-4 text-white shadow-lg shadow-slate-900/25 transition hover:-translate-y-0.5 hover:bg-[#124574] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-300">
-        {open ? <X className="h-5 w-5" /> : <AssistantAvatar className="h-9 w-9 rounded-xl border-white/40" />}
-        <span className="text-sm font-semibold">{open ? 'Close' : 'Ask ALGONEX X'}</span>
-        {!open && <MessageCircle className="h-4 w-4 opacity-90" />}
+      <button
+        type="button"
+        onClick={() => setOpen(value => !value)}
+        aria-label={open ? 'Close AI assistant' : 'Open ALGONEX X AI Assistant'}
+        aria-expanded={open}
+        title={open ? 'Close AI assistant' : 'Chat with ALGONEX X AI Assistant'}
+        className={open
+          ? "flex h-14 w-14 items-center justify-center rounded-full bg-[#0B2F55] text-white shadow-lg shadow-slate-900/25 transition hover:scale-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-300"
+          : "group flex h-[88px] w-[88px] items-center justify-center rounded-full bg-transparent p-0 shadow-[0_8px_24px_rgba(11,47,85,0.22)] transition hover:-translate-y-1 hover:scale-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-300"}
+      >
+        {open
+          ? <X className="h-6 w-6" />
+          : <AssistantAvatar className="h-[88px] w-[88px] rounded-full border-2 border-white shadow-xl" />}
       </button>
     </div>
   );
