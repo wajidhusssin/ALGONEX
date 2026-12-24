@@ -11,7 +11,7 @@ const TOOLS: { id: Tool; label: string; glyph: string; title: string }[] = [
   { id: 'rectangle', label: 'Zone', glyph: '▱', title: 'Rectangle / price zone' },
 ];
 
-export const LiveMarketDrawingLayer: React.FC<{ symbol: string; timeframe: string; isDark: boolean }> = ({ symbol, timeframe, isDark }) => {
+export const LiveMarketDrawingLayer: React.FC<{ symbol: string; timeframe: string; isDark: boolean; chartUrl: string }> = ({ symbol, timeframe, isDark, chartUrl }) => {
   const storageKey = useMemo(() => 'algonex-live-market-drawings:' + encodeURIComponent(symbol), [symbol]);
   const [tool, setTool] = useState<Tool>('cursor');
   const [marks, setMarks] = useState<Mark[]>([]);
@@ -87,7 +87,7 @@ export const LiveMarketDrawingLayer: React.FC<{ symbol: string; timeframe: strin
       </aside>
       <div className="relative min-w-0 flex-1">
         <div className="pointer-events-none absolute right-2 top-2 z-20 rounded bg-slate-900/75 px-2 py-1 text-[9px] text-white">{tool === 'cursor' ? 'Chart controls active' : 'Drawing mode · ' + itemLabel(tool)}</div>
-        <iframe title={'TradingView chart for ' + symbol + ' ' + timeframe} className="absolute inset-0 h-full w-full border-0" src={undefined} />
+        <iframe title={'TradingView chart for ' + symbol + ' ' + timeframe} className="absolute inset-0 h-full w-full border-0" src={chartUrl} />
         <svg ref={svgRef} viewBox="0 0 1000 600" preserveAspectRatio="none" className={'absolute inset-0 h-full w-full ' + (tool === 'cursor' ? 'pointer-events-none' : 'cursor-crosshair touch-none')} style={{ pointerEvents: tool === 'cursor' ? 'none' : 'auto' }} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
           {marks.map(renderMark)}
           {draft && renderMark(draft)}
