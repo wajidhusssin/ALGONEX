@@ -19,6 +19,7 @@ import {
   Clock3,
   Camera,
   X,
+  Play,
 } from 'lucide-react';
 import { cn } from './utils/cn';
 import { ProfileAvatar } from './ProfileAvatar';
@@ -230,6 +231,18 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu, onBackToLandin
           <DoorOpen className="h-4 w-4" />
           <span className="hidden sm:inline">HOME</span>
         </button>
+
+        {userRole === 'trader' && (
+          <button
+            type="button"
+            onClick={() => { setEnvironment('DEMO'); setActiveTab('mt5_web_terminal'); }}
+            title="Open the Web Terminal in DEMO mode"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-emerald-300 bg-emerald-500 px-3 text-[11px] font-extrabold text-white shadow-sm transition-colors hover:bg-emerald-600 cursor-pointer whitespace-nowrap"
+          >
+            <Play className="h-3.5 w-3.5 fill-current" />
+            <span>START TRADING · DEMO</span>
+          </button>
+        )}
 
         {/* Environment Switcher */}
         <div className="hidden sm:flex items-center p-0.5 rounded-lg bg-[#0B2F55] border border-[#17436B]">
