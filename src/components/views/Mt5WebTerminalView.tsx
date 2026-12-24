@@ -69,12 +69,8 @@ export const Mt5WebTerminalView: React.FC = () => {
   const [newBrokerLogoUrl, setNewBrokerLogoUrl] = useState('');
   const [saveBrokerForFuture, setSaveBrokerForFuture] = useState(true);
   const [brokerFormError, setBrokerFormError] = useState('');
-  const [brokerUnlocked, setBrokerUnlocked] = useState(() => {
-    try { return window.sessionStorage.getItem(BROKER_UNLOCKED_KEY) === '1'; } catch { return false; }
-  });
-  const [brokerLockPromptOpen, setBrokerLockPromptOpen] = useState(() => {
-    try { return window.sessionStorage.getItem(BROKER_UNLOCKED_KEY) !== '1'; } catch { return true; }
-  });
+  const [brokerUnlocked, setBrokerUnlocked] = useState(true);
+  const [brokerLockPromptOpen, setBrokerLockPromptOpen] = useState(false);
   const [brokerPassword, setBrokerPassword] = useState('');
   const [brokerPasswordError, setBrokerPasswordError] = useState('');
   const [brokerPasswordBusy, setBrokerPasswordBusy] = useState(false);
@@ -196,7 +192,6 @@ export const Mt5WebTerminalView: React.FC = () => {
   useEffect(() => { try { window.localStorage.setItem('algonex-broker-terminal-url', terminalUrl); } catch { /* Storage may be unavailable. */ } }, [terminalUrl]);
   useEffect(() => { try { window.localStorage.setItem('algonex-saved-brokers', JSON.stringify(savedBrokers)); } catch { /* Storage may be unavailable. */ } }, [savedBrokers]);
   const validTerminalUrl = (() => {
-    if (!brokerUnlocked) return '';
     const entered = terminalUrl.trim();
     if (!/^https?:\/\//i.test(entered)) return '';
     try {
@@ -403,8 +398,7 @@ export const Mt5WebTerminalView: React.FC = () => {
           <span className="min-w-0 flex-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300">{brokerPanelVisible ? 'Side-by-side chart and broker workspace' : 'Full-width TradingView chart'} · Layout saved on this device</span>
           <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
             <button type="button" onClick={() => setBrokerPanelVisible((visible) => !visible)} aria-pressed={brokerPanelVisible} className={`shrink-0 rounded-md border px-2 py-1.5 text-[11px] font-bold leading-tight ${brokerPanelVisible ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200' : 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'}`}>{brokerPanelVisible ? 'Hide Broker' : 'Show Broker'}</button>
-            {!brokerUnlocked && <button type="button" onClick={() => { setBrokerPassword(''); setBrokerPasswordError(''); setBrokerLockPromptOpen(true); }} className="shrink-0 rounded-md border border-emerald-300 px-2 py-1.5 text-[11px] font-bold leading-tight text-emerald-800 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-300 dark:hover:bg-emerald-950/30">Unlock Broker</button>}
-            {brokerUnlocked && <button type="button" onClick={lockBrokerTerminal} className="shrink-0 rounded-md border border-amber-300 px-2 py-1.5 text-[11px] font-bold leading-tight text-amber-800 hover:bg-amber-50 dark:border-amber-800 dark:text-amber-300 dark:hover:bg-amber-950/30">Lock Broker</button>}
+
             <button type="button" onClick={() => setResizeEnabled((enabled) => !enabled)} aria-pressed={resizeEnabled} className={`shrink-0 rounded-md border px-2 py-1.5 text-[11px] font-bold leading-tight ${resizeEnabled ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300' : 'border-slate-300 text-slate-700 dark:border-slate-600 dark:text-slate-200'}`}>Resize: {resizeEnabled ? 'ON' : 'OFF'}</button>
             {!isFullscreen && <button type="button" onClick={resetWorkspaceSize} className="shrink-0 rounded-md border border-slate-300 px-2 py-1.5 text-[11px] font-bold leading-tight text-slate-700 hover:bg-white dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">Reset Size</button>}
             <button type="button" onClick={toggleWorkspaceFullscreen} className="inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-300 bg-emerald-700 px-2 py-1.5 text-[11px] font-bold leading-tight text-white hover:bg-emerald-800" aria-label={isFullscreen ? 'Exit full screen chart and broker workspace' : 'View chart and broker side by side in full screen'}>{isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}{isFullscreen ? 'Exit Full Screen' : 'Full Screen'}</button>
