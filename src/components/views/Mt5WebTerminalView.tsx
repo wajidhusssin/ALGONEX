@@ -217,7 +217,11 @@ export const Mt5WebTerminalView: React.FC = () => {
     }
     const broker: SavedBroker = { id: `${Date.now()}-${parsed.hostname}`, name, url, logoUrl };
     if (saveBrokerForFuture) {
-      setSavedBrokers((current) => [...current.filter((item) => item.url !== url), broker]);
+      setSavedBrokers((current) => {
+        const next = [...current.filter((item) => item.url !== url), broker];
+        try { window.localStorage.setItem('algonex-saved-brokers', JSON.stringify(next)); } catch { setBrokerFormError('Could not save this broker in this browser. Check browser storage settings.'); }
+        return next;
+      });
     }
     setTerminalUrl(url);
     setNewBrokerName('');
@@ -376,7 +380,7 @@ export const Mt5WebTerminalView: React.FC = () => {
                   }} />
                   {broker.name}
                 </button>
-                <button type="button" onClick={() => { if (window.confirm(`Remove ${broker.name} from your saved brokers?`)) { setSavedBrokers((current) => current.filter((item) => item.id !== broker.id)); if (terminalUrl === broker.url) setTerminalUrl(''); } }} aria-label={`Remove ${broker.name}`} title={`Remove ${broker.name}`} className="inline-flex h-6 w-6 items-center justify-center rounded text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"><X className="h-3.5 w-3.5" /></button>
+                <button type="button" onClick={() => { if (window.confirm(`Remove ${broker.name} from your saved brokers?`)) { setSavedBrokers((current) => { const next = current.filter((item) => item.id !== broker.id); try { window.localStorage.setItem('algonex-saved-brokers', JSON.stringify(next)); } catch { /* Storage may be unavailable. */ } return next; }); if (terminalUrl === broker.url) setTerminalUrl(''); } }} aria-label={`Remove ${broker.name}`} title={`Remove ${broker.name}`} className="inline-flex h-6 w-6 items-center justify-center rounded text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"><X className="h-3.5 w-3.5" /></button>
               </div>)}
             </div>}
             {validTerminalUrl ? <iframe ref={brokerIframeRef} title="Broker Web Terminal" src={validTerminalUrl} className={`w-full flex-1 border-0 bg-white ${brokerFocusMode ? 'h-full min-h-0' : 'h-full min-h-[500px]'}`} loading="eager" allow="clipboard-read; clipboard-write; fullscreen; payment; storage-access" referrerPolicy="strict-origin-when-cross-origin" /> : <div className="flex min-h-[500px] flex-1 flex-col items-center justify-center gap-3 bg-slate-50 px-6 text-center dark:bg-slate-950"><Monitor className="h-10 w-10 text-slate-400" /><div><p className="text-sm font-semibold text-slate-800 dark:text-slate-200">Your broker terminal goes here</p><p className="mt-1 max-w-md text-xs leading-5 text-slate-500 dark:text-slate-400">Paste your broker’s WebTrader URL above. The address is saved on this device.</p></div></div>}
@@ -415,10 +419,20 @@ export const Mt5WebTerminalView: React.FC = () => {
               <button type="button" onClick={() => setBrokerSuggestionsOpen((open) => !open)} className="shrink-0 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">Suggest me</button>
             </div>
             {brokerSuggestionsOpen && matchingBrokerSuggestions.length > 0 && <div className="mt-2 max-h-48 overflow-y-auto rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-950">
-              {matchingBrokerSuggestions.map((broker) => <button key={broker.id} type="button" onClick={() => chooseBrokerSuggestion(broker)} className="block w-full border-b border-slate-100 px-3 py-2 text-left last:border-0 hover:bg-emerald-50 dark:border-slate-800 dark:hover:bg-emerald-950/30">
-                <span className="block text-xs font-bold text-slate-800 dark:text-slate-100">{broker.name}</span>
-                <span className="mt-0.5 block break-all text-[11px] text-emerald-700 dark:text-emerald-400">{broker.url}</span>
-              </button>)}
+              {matchingBrokerSuggestions.map((broker) => <div key={broker.id} className="flex items-center gap-2 border-b border-slate-100 px-3 py-2 last:border-0 dark:border-slate-800">
+                <button type="button" onClick={() => chooseBrokerSuggestion(broker)} className="min-w-0 flex-1 text-left hover:text-emerald-700 dark:hover:text-emerald-300">
+                  <span className="block text-xs font-bold text-slate-800 dark:text-slate-100">{broker.name}</span>
+                  <span className="mt-0.5 block break-all text-[11px] text-emerald-700 dark:text-emerald-400">{broker.url}</span>
+                </button>
+                {savedBrokers.some((item) => item.url === broker.url) && <button type="button" onClick={() => {
+                  setSavedBrokers((current) => {
+                    const next = current.filter((item) => item.url !== broker.url);
+                    try { window.localStorage.setItem('algonex-saved-brokers', JSON.stringify(next)); } catch { /* Storage may be unavailable. */ }
+                    return next;
+                  });
+                  if (terminalUrl === broker.url) setTerminalUrl('');
+                }} aria-label={`Remove ${broker.name} from saved brokers`} title="Remove saved broker" className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"><X className="h-4 w-4" /></button>}
+              </div>)}
             </div>}
           </label>
           <label className="mt-3 block text-xs font-semibold text-slate-700 dark:text-slate-300">Broker WebTrader URL
