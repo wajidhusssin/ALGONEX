@@ -808,8 +808,7 @@ app.post('/api/ai/chat', async (req, res) => {
     'For educational questions, answer directly even when live market data is absent.',
     'Choose the depth and length yourself based on the complexity of the question. Give complete, thoughtful answers when useful; explain market structure, evidence, assumptions, scenarios, calculations, and uncertainty clearly. Keep simple questions simple, but never truncate a useful answer merely to be brief.',
     'Do not add generic introductions, unrelated market summaries, or unsolicited suggestions. Do not restate the question.'
-  ].join('
-');
+  ].join('\\n');
 
   try {
     const stream = await ai.models.generateContentStream({
