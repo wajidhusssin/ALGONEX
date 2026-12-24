@@ -7,6 +7,12 @@ const BROKER_TERMINAL_URL = 'https://webtrader-sc.ic.com/';
 
 export const Mt5WebTerminalView: React.FC = () => {
   const [chartSymbol, setChartSymbol] = useState('FX:EURUSD');
+  const [analysisWidth, setAnalysisWidth] = useState(() => {
+    try {
+      const saved = Number(window.localStorage.getItem('algonex-mt5-panel-split'));
+      return Number.isFinite(saved) && saved >= 25 && saved <= 75 ? saved : 50;
+    } catch { return 50; }
+  });
   const workspaceRef = useRef<HTMLElement | null>(null);
   const [workspaceSize, setWorkspaceSize] = useState<{ width: number | null; height: number }>(() => {
     try {
@@ -36,6 +42,18 @@ export const Mt5WebTerminalView: React.FC = () => {
     return () => { observer.disconnect(); window.clearTimeout(saveTimer); };
   }, []);
 
+  useEffect(() => {
+    try { window.localStorage.setItem('algonex-mt5-panel-split', String(analysisWidth)); } catch { /* Storage may be unavailable. */ }
+  }, [analysisWidth]);
+
+  const resizePanels = (clientX: number) => {
+    const grid = workspaceRef.current?.querySelector('[data-panel-grid]');
+    if (!grid) return;
+    const bounds = grid.getBoundingClientRect();
+    const next = ((clientX - bounds.left) / bounds.width) * 100;
+    setAnalysisWidth(Math.max(25, Math.min(75, next)));
+  };
+
   const resetWorkspaceSize = () => {
     try { window.localStorage.removeItem(WORKSPACE_SIZE_KEY); } catch { /* Storage may be unavailable. */ }
     setWorkspaceSize({ width: null, height: DEFAULT_WORKSPACE_HEIGHT });
@@ -63,11 +81,11 @@ export const Mt5WebTerminalView: React.FC = () => {
 
       <section ref={workspaceRef} style={{ width: workspaceSize.width ? `${workspaceSize.width}px` : '100%', height: `${workspaceSize.height}px`, resize: 'both', maxWidth: '100%', overflow: 'auto' }} className="flex min-h-[600px] min-w-0 max-w-full flex-none flex-col rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-950">
-          <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Side-by-side workspace · Drag the bottom-right corner to resize · Size saved on this device</span>
+          <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Side-by-side workspace · Drag the centre divider to resize each panel · Layout saved on this device</span>
           <button type="button" onClick={resetWorkspaceSize} className="shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-white dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">Reset Size</button>
         </div>
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-0 lg:grid-cols-2">
-          <section className="flex min-h-[560px] min-w-0 flex-col border-b border-slate-200 dark:border-slate-700 lg:border-b-0 lg:border-r">
+        <div data-panel-grid className="grid min-h-0 flex-1 grid-cols-1 gap-0 lg:grid-cols-[minmax(0,var(--analysis-width))_8px_minmax(0,1fr)]" style={{ '--analysis-width': `${analysisWidth}%` } as React.CSSProperties}>
+          <section className="flex min-h-[560px] min-w-0 flex-col border-b border-slate-200 dark:border-slate-700 lg:border-b-0">
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-950">
               <div><h2 className="text-sm font-bold text-slate-900 dark:text-white">TradingView · Analysis</h2><p className="text-[11px] text-slate-500 dark:text-slate-400">Chart analysis only · No broker orders sent here</p></div>
               <label className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">Symbol
@@ -78,6 +96,8 @@ export const Mt5WebTerminalView: React.FC = () => {
             </div>
             <iframe title="TradingView market analysis chart" src={tradingViewUrl} className="h-full min-h-[500px] w-full flex-1 border-0 bg-white" loading="lazy" allow="fullscreen" />
           </section>
+
+          <div role="separator" aria-orientation="vertical" aria-label="Resize TradingView and broker panels" aria-valuenow={Math.round(analysisWidth)} aria-valuemin={25} aria-valuemax={75} tabIndex={0} onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); resizePanels(event.clientX); }} onPointerMove={(event) => { if (event.buttons === 1) resizePanels(event.clientX); }} onKeyDown={(event) => { if (event.key === 'ArrowLeft') { event.preventDefault(); setAnalysisWidth((value) => Math.max(25, value - 2)); } else if (event.key === 'ArrowRight') { event.preventDefault(); setAnalysisWidth((value) => Math.min(75, value + 2)); } else if (event.key === 'Home') { event.preventDefault(); setAnalysisWidth(50); } }} className="group relative hidden cursor-col-resize touch-none items-center justify-center bg-slate-100 outline-none hover:bg-emerald-100 focus-visible:bg-emerald-100 dark:bg-slate-800 dark:hover:bg-emerald-950 lg:flex" title="Drag to resize panels; use arrow keys for fine adjustment"><span className="h-12 w-1 rounded-full bg-slate-400 transition-colors group-hover:bg-emerald-600 group-focus-visible:bg-emerald-600 dark:bg-slate-500" /><span className="absolute inset-y-0 -left-2 -right-2" /></div>
 
           <section className="flex min-h-[560px] min-w-0 flex-col">
             <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-950">
