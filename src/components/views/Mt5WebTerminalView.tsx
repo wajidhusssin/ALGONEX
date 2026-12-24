@@ -5,6 +5,15 @@ const WORKSPACE_SIZE_KEY = 'algonex-mt5-workspace-size';
 const DEFAULT_WORKSPACE_HEIGHT = 820;
 type SavedBroker = { id: string; name: string; url: string; logoUrl: string };
 
+const BROKER_LOCK_SALT_KEY = 'algonex-broker-lock-salt';
+const BROKER_LOCK_HASH_KEY = 'algonex-broker-lock-hash';
+const BROKER_UNLOCKED_KEY = 'algonex-broker-lock-unlocked';
+const hashBrokerLockPassword = async (password: string, salt: Uint8Array) => {
+  const key = await window.crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await window.crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 210000, hash: 'SHA-256' }, key, 256);
+  return Array.from(new Uint8Array(bits), (byte) => byte.toString(16).padStart(2, '0')).join('');
+};
+
 export const Mt5WebTerminalView: React.FC = () => {
   const [chartSymbol, setChartSymbol] = useState('FX:EURUSD');
   const [terminalUrl, setTerminalUrl] = useState(() => {
@@ -20,6 +29,15 @@ export const Mt5WebTerminalView: React.FC = () => {
   const [newBrokerName, setNewBrokerName] = useState('');
   const [newBrokerUrl, setNewBrokerUrl] = useState('');
   const [brokerFormError, setBrokerFormError] = useState('');
+  const [brokerUnlocked, setBrokerUnlocked] = useState(() => {
+    try { return window.sessionStorage.getItem(BROKER_UNLOCKED_KEY) === '1'; } catch { return false; }
+  });
+  const [brokerPassword, setBrokerPassword] = useState('');
+  const [brokerPasswordError, setBrokerPasswordError] = useState('');
+  const [brokerPasswordBusy, setBrokerPasswordBusy] = useState(false);
+  const [brokerLockConfigured, setBrokerLockConfigured] = useState(() => {
+    try { return !!(window.localStorage.getItem(BROKER_LOCK_SALT_KEY) && window.localStorage.getItem(BROKER_LOCK_HASH_KEY)); } catch { return false; }
+  });
   const [resizeEnabled, setResizeEnabled] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [incognitoHelpOpen, setIncognitoHelpOpen] = useState(false);
@@ -90,6 +108,7 @@ export const Mt5WebTerminalView: React.FC = () => {
   useEffect(() => { try { window.localStorage.setItem('algonex-broker-terminal-url', terminalUrl); } catch { /* Storage may be unavailable. */ } }, [terminalUrl]);
   useEffect(() => { try { window.localStorage.setItem('algonex-saved-brokers', JSON.stringify(savedBrokers)); } catch { /* Storage may be unavailable. */ } }, [savedBrokers]);
   const validTerminalUrl = (() => {
+    if (!brokerUnlocked) return '';
     const entered = terminalUrl.trim();
     if (!/^https?:\/\//i.test(entered)) return '';
     try {
@@ -117,6 +136,39 @@ export const Mt5WebTerminalView: React.FC = () => {
     setNewBrokerUrl('');
     setBrokerFormError('');
     setAddBrokerOpen(false);
+  };
+
+  const submitBrokerPassword = async () => {
+    if (brokerPassword.length < 8) { setBrokerPasswordError('Use at least 8 characters.'); return; }
+    setBrokerPasswordBusy(true);
+    setBrokerPasswordError('');
+    try {
+      if (!brokerLockConfigured) {
+        const salt = window.crypto.getRandomValues(new Uint8Array(16));
+        const hash = await hashBrokerLockPassword(brokerPassword, salt);
+        window.localStorage.setItem(BROKER_LOCK_SALT_KEY, Array.from(salt, (byte) => byte.toString(16).padStart(2, '0')).join(''));
+        window.localStorage.setItem(BROKER_LOCK_HASH_KEY, hash);
+        setBrokerLockConfigured(true);
+      } else {
+        const saltHex = window.localStorage.getItem(BROKER_LOCK_SALT_KEY) || '';
+        const salt = new Uint8Array(saltHex.match(/.{1,2}/g)?.map((part) => parseInt(part, 16)) || []);
+        const expected = window.localStorage.getItem(BROKER_LOCK_HASH_KEY) || '';
+        const actual = await hashBrokerLockPassword(brokerPassword, salt);
+        if (actual !== expected) { setBrokerPasswordError('Incorrect password. Try again.'); return; }
+      }
+      window.sessionStorage.setItem(BROKER_UNLOCKED_KEY, '1');
+      setBrokerUnlocked(true);
+      setBrokerPassword('');
+    } catch {
+      setBrokerPasswordError('Password lock is unavailable in this browser. Please use a secure, up-to-date browser.');
+    } finally { setBrokerPasswordBusy(false); }
+  };
+
+  const lockBrokerTerminal = () => {
+    try { window.sessionStorage.removeItem(BROKER_UNLOCKED_KEY); } catch { /* Storage may be unavailable. */ }
+    setBrokerUnlocked(false);
+    setBrokerPassword('');
+    setBrokerPasswordError('');
   };
 
   const resetWorkspaceSize = () => {
@@ -177,6 +229,7 @@ export const Mt5WebTerminalView: React.FC = () => {
       <section ref={workspaceRef} style={{ width: isFullscreen ? '100vw' : workspaceSize.width ? `${workspaceSize.width}px` : '100%', height: isFullscreen ? '100dvh' : `${workspaceSize.height}px`, resize: isFullscreen || !resizeEnabled ? 'none' : 'both', maxWidth: isFullscreen ? '100vw' : '100%', overflow: 'auto' }} className="flex min-h-[600px] min-w-0 max-w-full flex-none flex-col rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-950">
           <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Side-by-side workspace · Drag the centre divider to resize each panel · Layout saved on this device</span>
+          {brokerUnlocked && <button type="button" onClick={lockBrokerTerminal} className="shrink-0 rounded-md border border-amber-300 px-3 py-1.5 text-xs font-bold text-amber-800 hover:bg-amber-50 dark:border-amber-800 dark:text-amber-300 dark:hover:bg-amber-950/30">Lock Broker</button>}
           <button type="button" onClick={() => setResizeEnabled((enabled) => !enabled)} aria-pressed={resizeEnabled} className={`shrink-0 rounded-md border px-3 py-1.5 text-xs font-bold ${resizeEnabled ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300' : 'border-slate-300 text-slate-700 dark:border-slate-600 dark:text-slate-200'}`}>Resize: {resizeEnabled ? 'ON' : 'OFF'}</button>
           {!isFullscreen && <button type="button" onClick={resetWorkspaceSize} className="shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-white dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">Reset Size</button>}
           <button type="button" onClick={toggleWorkspaceFullscreen} className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-emerald-300 bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-800" aria-label={isFullscreen ? 'Exit full screen chart and broker workspace' : 'View chart and broker side by side in full screen'}>{isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}{isFullscreen ? 'Exit Full Screen' : 'View Full Screen'}</button>
@@ -216,6 +269,20 @@ export const Mt5WebTerminalView: React.FC = () => {
         </div>
       </section>
 
+
+      {!brokerUnlocked && <div className="fixed inset-0 z-[140] flex items-center justify-center bg-slate-950/70 p-4" role="dialog" aria-modal="true" aria-labelledby="broker-password-title">
+        <div className="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-slate-900">
+          <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"><ShieldCheck className="h-5 w-5" /></div>
+          <h2 id="broker-password-title" className="text-lg font-bold text-slate-900 dark:text-white">{brokerLockConfigured ? 'Unlock Broker Terminal' : 'Set Broker Terminal Password'}</h2>
+          <p className="mt-1 text-sm leading-5 text-slate-500 dark:text-slate-400">{brokerLockConfigured ? 'Enter your ALGONEX broker-terminal password to access saved broker URLs.' : 'Create a password to protect access to your saved broker URLs on this device.'}</p>
+          <label className="mt-4 block text-xs font-semibold text-slate-700 dark:text-slate-300">Your password
+            <input type="password" autoComplete="current-password" value={brokerPassword} onChange={(event) => setBrokerPassword(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !brokerPasswordBusy) void submitBrokerPassword(); }} placeholder="At least 8 characters" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-emerald-500 dark:border-slate-600 dark:bg-slate-950 dark:text-white" />
+          </label>
+          {brokerPasswordError && <p className="mt-2 text-xs font-medium text-red-600">{brokerPasswordError}</p>}
+          <button type="button" disabled={brokerPasswordBusy || brokerPassword.length < 8} onClick={() => void submitBrokerPassword()} className="mt-4 w-full rounded-md bg-emerald-700 px-3 py-2.5 text-sm font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50">{brokerPasswordBusy ? 'Please wait…' : brokerLockConfigured ? 'Unlock Terminal' : 'Set Password & Continue'}</button>
+          <p className="mt-3 text-[11px] leading-4 text-slate-500 dark:text-slate-400">This is an ALGONEX screen lock, not your broker account password. It is stored as a salted password hash on this browser. It is a local access deterrent, not server-side account security.</p>
+        </div>
+      </div>}
 
       {addBrokerOpen && <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="add-broker-title">
         <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-slate-900">
