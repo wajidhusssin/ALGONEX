@@ -13,9 +13,9 @@ export const NAV_META: Record<ActiveTab, NavMeta> = {
     description: 'Portfolio balances, live market quotes, equity curve, and active exposure.',
   },
   mt5_web_terminal: {
-    title: 'MT5 Web Terminal',
+    title: 'TradingView + Broker',
     section: 'Trading',
-    description: 'Open IC Markets WebTrader or the MetaTrader demo terminal in a secure separate tab.',
+    description: 'Analyse on TradingView and execute manually in the IC Markets WebTrader side by side.',
   },
   live_trading: {
     title: 'Live Trading',
