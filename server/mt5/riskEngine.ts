@@ -81,11 +81,6 @@ export function evaluateCommandRisk(input: RiskCheckInput): RiskEvaluationResult
     );
   }
 
-  // 2. REAL locked check (never allows new risk commands while REAL is locked)
-  if (account.accountMode === 'REAL' && !globalState.realAuthorized && !isSafeManagement) {
-    return reject('REAL trading environment is LOCKED server-side. Unlock REAL explicitly before submitting live entry orders.');
-  }
-
   // 3. Emergency Stop check (highest priority)
   if (globalState.emergencyStop && !isSafeManagement) {
     return reject(
