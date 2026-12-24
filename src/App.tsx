@@ -48,6 +48,15 @@ const MainContent: React.FC = () => {
     }
   });
 
+  useEffect(() => {
+    const openTerminal = () => {
+      try { window.sessionStorage.setItem('algonex-workspace-launched', 'true'); } catch { /* Storage may be unavailable. */ }
+      setShowLanding(false);
+    };
+    window.addEventListener('algonex-open-web-terminal', openTerminal);
+    return () => window.removeEventListener('algonex-open-web-terminal', openTerminal);
+  }, []);
+
   const launchWorkspace = () => {
     try { window.sessionStorage.setItem('algonex-workspace-launched', 'true'); } catch { /* Storage may be unavailable. */ }
     setShowLanding(false);
