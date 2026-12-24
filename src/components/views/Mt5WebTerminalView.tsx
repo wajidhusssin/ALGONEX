@@ -281,7 +281,7 @@ export const Mt5WebTerminalView: React.FC = () => {
   }, [chartSymbol]);
 
   return (
-    <div className="flex min-h-[calc(100dvh-8rem)] w-full max-w-none flex-col gap-3">
+    <div className="algonex-terminal-page flex min-h-[calc(100dvh-8rem)] w-full max-w-none flex-col gap-3">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-emerald-700 dark:text-emerald-400"><Monitor className="h-4 w-4" /> Broker trading workspace</div>
@@ -295,7 +295,7 @@ export const Mt5WebTerminalView: React.FC = () => {
         </div>
       </div>
 
-      <section ref={workspaceRef} style={{ width: isFullscreen ? '100vw' : workspaceSize.width ? `${workspaceSize.width}px` : '100%', height: isFullscreen ? '100dvh' : `${workspaceSize.height}px`, resize: isFullscreen || !resizeEnabled ? 'none' : 'both', maxWidth: isFullscreen ? '100vw' : '100%', overflow: 'auto' }} className="flex min-h-[600px] min-w-0 max-w-full flex-none flex-col rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
+      <section ref={workspaceRef} style={{ width: isFullscreen ? '100vw' : workspaceSize.width ? `${workspaceSize.width}px` : '100%', height: isFullscreen ? '100dvh' : undefined, resize: isFullscreen || !resizeEnabled ? 'none' : 'both', maxWidth: isFullscreen ? '100vw' : '100%', overflow: 'auto' }} className="algonex-terminal-workspace flex min-h-[600px] min-w-0 max-w-full flex-none flex-col rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-950">
           <span className="min-w-0 flex-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300">{brokerPanelVisible ? 'Side-by-side chart and broker workspace' : 'Full-width TradingView chart'} · Layout saved on this device</span>
           <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
@@ -307,7 +307,7 @@ export const Mt5WebTerminalView: React.FC = () => {
             <button type="button" onClick={toggleWorkspaceFullscreen} className="inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-300 bg-emerald-700 px-2 py-1.5 text-[11px] font-bold leading-tight text-white hover:bg-emerald-800" aria-label={isFullscreen ? 'Exit full screen chart and broker workspace' : 'View chart and broker side by side in full screen'}>{isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}{isFullscreen ? 'Exit Full Screen' : 'Full Screen'}</button>
           </div>
         </div>
-        <div data-panel-grid className={`grid min-h-0 flex-1 gap-0 ${brokerFocusMode || !brokerPanelVisible ? 'grid-cols-1' : 'grid-cols-[minmax(0,var(--analysis-width))_8px_minmax(0,1fr)]'}`} style={{ '--analysis-width': `${resizeEnabled ? analysisWidth : 50}%` } as React.CSSProperties}>
+        <div data-panel-grid className={`algonex-terminal-grid grid min-h-0 flex-1 gap-0 grid-cols-1 lg:${brokerFocusMode || !brokerPanelVisible ? 'grid-cols-1' : 'grid-cols-[minmax(0,var(--analysis-width))_8px_minmax(0,1fr)]'}`} style={{ '--analysis-width': `${resizeEnabled ? analysisWidth : 50}%` } as React.CSSProperties}>
           {!brokerFocusMode && <section className={`flex min-h-[560px] min-w-0 flex-col ${brokerPanelVisible ? 'border-r border-slate-200 dark:border-slate-700' : 'w-full'}`}>
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-950">
               <div><h2 className="text-sm font-bold text-slate-900 dark:text-white">TradingView · Analysis</h2><p className="text-[11px] text-slate-500 dark:text-slate-400">Chart analysis only · No broker orders sent here</p></div>
