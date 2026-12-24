@@ -1,4 +1,5 @@
-import express, { type Request, type Response, type NextFunction } from 'express';\nimport crypto from 'node:crypto';
+import express, { type Request, type Response, type NextFunction } from 'express';
+import crypto from 'node:crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -35,7 +36,10 @@ function handleError(res: Response, err: unknown) {
   return res.status(500).json({ error: message, code: 'INTERNAL_ERROR' });
 }
 
-export function createMT5Router(gateway: MT5GatewayService, ownerCredentials: {\n  getOwnerPasswordHash: () => Promise<string>;\n  setOwnerPasswordHash: (hash: string, updatedBy: string) => Promise<void>;\n}) {
+export function createMT5Router(gateway: MT5GatewayService, ownerCredentials: {
+  getOwnerPasswordHash: () => Promise<string>;
+  setOwnerPasswordHash: (hash: string, updatedBy: string) => Promise<void>;
+}) {
   const router = express.Router();
   const ownerLoginLimiter = new RateLimiter();
   const workspaceSessionLimiter = new RateLimiter();
