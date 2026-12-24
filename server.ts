@@ -815,7 +815,13 @@ app.post('/api/ai/chat', async (req, res) => {
       model: process.env.GEMINI_MODEL || 'gemini-3.8-flash',
       contents: [
         ...messages.slice(0, -1),
-        { role: 'user', parts: [{ text: 'Respond in the same language as this latest user question.\\n\\nCURRENT ALGONEX MARKET CONTEXT:\\n' + marketContext + '\\n\\nUSER QUESTION:\\n' + latestQuestion }, ...(chartImage ? [{ inlineData: chartImage }] : [])] }
+        { role: 'user', parts: [{ text: `Respond in the same language as this latest user question.
+
+CURRENT ALGONEX MARKET CONTEXT:
+${marketContext}
+
+USER QUESTION:
+${latestQuestion}` }, ...(chartImage ? [{ inlineData: chartImage }] : [])] }
       ],
       config: { systemInstruction, temperature: 0.2 }
     });
@@ -827,9 +833,9 @@ app.post('/api/ai/chat', async (req, res) => {
     res.flushHeaders();
     for await (const chunk of stream) {
       const text = String(chunk.text || '');
-      if (text) res.write('data: ' + JSON.stringify({ text }) + '\\n\\n');
+      if (text) res.write('data: ' + JSON.stringify({ text }) + '\n\n');
     }
-    res.write('data: [DONE]\\n\\n');
+    res.write('data: [DONE]\n\n');
     return res.end();
   } catch (error: any) {
     const rawStatus = error?.status ?? error?.statusCode ?? error?.response?.status;
