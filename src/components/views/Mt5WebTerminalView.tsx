@@ -66,7 +66,7 @@ export const Mt5WebTerminalView: React.FC = () => {
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-emerald-700 dark:text-emerald-400"><Monitor className="h-4 w-4" /> Broker trading workspace</div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">TradingView + Broker Web Terminal</h1>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">Trading + Broker MT5 & MT4 Web Terminal</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Analyse on TradingView and place trades in your IC Markets WebTrader alongside it.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
