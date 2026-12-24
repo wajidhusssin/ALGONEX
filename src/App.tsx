@@ -9,6 +9,7 @@ import { Navbar } from './components/Navbar';
 import { Sidebar } from './components/Sidebar';
 const DashboardView = lazy(() => import('./components/views/DashboardView').then((module) => ({ default: module.DashboardView })));
 const LiveTradingView = lazy(() => import('./components/views/LiveTradingView').then((module) => ({ default: module.LiveTradingView })));
+const Mt5WebTerminalView = lazy(() => import('./components/views/Mt5WebTerminalView').then((module) => ({ default: module.Mt5WebTerminalView })));
 const ChartsView = lazy(() => import('./components/views/ChartsView').then((module) => ({ default: module.ChartsView })));
 const BrokerConnectionsView = lazy(() => import('./components/views/BrokerConnectionsView').then((module) => ({ default: module.BrokerConnectionsView })));
 const BrokerFinderView = lazy(() => import('./components/views/BrokerFinderView').then((module) => ({ default: module.BrokerFinderView })));
@@ -106,6 +107,7 @@ const MainContent: React.FC = () => {
     switch (activeTab) {
       case 'dashboard': return <DashboardView />;
       case 'live_trading': return <LiveTradingView />;
+      case 'mt5_web_terminal': return <Mt5WebTerminalView />;
       case 'charts': return <ChartsView />;
       case 'broker_connections': return <BrokerConnectionsView />;
       case 'broker_finder': return <BrokerFinderView />;
