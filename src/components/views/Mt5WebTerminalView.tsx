@@ -37,10 +37,16 @@ export const Mt5WebTerminalView: React.FC = () => {
   const [newBrokerLogoUrl, setNewBrokerLogoUrl] = useState('');
   const [brokerFormError, setBrokerFormError] = useState('');
   const [brokerUnlocked, setBrokerUnlocked] = useState(() => {
-    try { return window.sessionStorage.getItem(BROKER_UNLOCKED_KEY) === '1'; } catch { return false; }
+    try {
+      const configured = !!(window.localStorage.getItem(BROKER_LOCK_SALT_KEY) && window.localStorage.getItem(BROKER_LOCK_HASH_KEY));
+      return window.sessionStorage.getItem(BROKER_UNLOCKED_KEY) === '1' || !configured;
+    } catch { return true; }
   });
   const [brokerLockPromptOpen, setBrokerLockPromptOpen] = useState(() => {
-    try { return window.sessionStorage.getItem(BROKER_UNLOCKED_KEY) !== '1'; } catch { return true; }
+    try {
+      const configured = !!(window.localStorage.getItem(BROKER_LOCK_SALT_KEY) && window.localStorage.getItem(BROKER_LOCK_HASH_KEY));
+      return configured && window.sessionStorage.getItem(BROKER_UNLOCKED_KEY) !== '1';
+    } catch { return false; }
   });
   const [brokerPassword, setBrokerPassword] = useState('');
   const [brokerPasswordError, setBrokerPasswordError] = useState('');
