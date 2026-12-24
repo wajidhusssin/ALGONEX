@@ -32,7 +32,14 @@ const BROKER_SUGGESTIONS: SavedBroker[] = [
   { id: 'roboforex-rstocks', name: 'RoboForex R StocksTrader', url: 'https://www.roboforex.com/', logoUrl: 'https://www.roboforex.com/favicon.ico' },
   { id: 'marketscom-web', name: 'Markets.com Web Platform', url: 'https://www.markets.com/', logoUrl: 'https://www.markets.com/favicon.ico' },
   { id: 'fxcm-trading-station', name: 'FXCM Trading Station Web', url: 'https://www.fxcm.com/', logoUrl: 'https://www.fxcm.com/favicon.ico' },
-  { id: 'admirals-platform', name: 'Admirals Web Platform', url: 'https://admiralmarkets.com/', logoUrl: 'https://admiralmarkets.com/favicon.ico' }
+  { id: 'admirals-platform', name: 'Admirals Web Platform', url: 'https://admiralmarkets.com/', logoUrl: 'https://admiralmarkets.com/favicon.ico' },
+  { id: 'ic-markets-webtrader', name: 'IC Markets MetaTrader WebTrader', url: 'https://webtrader.icmarkets.com/', logoUrl: 'https://www.icmarkets.com/favicon.ico' },
+  { id: 'fp-markets-webtrader', name: 'FP Markets MT4/MT5 WebTrader', url: 'https://www.fpmarkets.com/en-ae/platforms/mt4-and-mt5-for-webtrader/', logoUrl: 'https://www.fpmarkets.com/favicon.ico' },
+  { id: 'fbs-mt5-webtrader', name: 'FBS MT5 WebTrader', url: 'https://fbs.com/trading/metatrader-5/mt5-web', logoUrl: 'https://fbs.com/favicon.ico' },
+  { id: 'instaforex-webtrader', name: 'InstaForex WebTrader', url: 'https://www.instaforex.com/', logoUrl: 'https://www.instaforex.com/favicon.ico' },
+  { id: 'zero-markets-webtrader', name: 'ZERO Markets MT4/MT5 WebTrader', url: 'https://www.zeromarkets.com/platforms/webtrader-mt4-mt5/', logoUrl: 'https://www.zeromarkets.com/favicon.ico' },
+  { id: 'fxt-webtrader', name: 'FXT WebTrader', url: 'https://www.fxt.com/', logoUrl: 'https://www.fxt.com/favicon.ico' },
+  { id: 'mh-markets-webtrader', name: 'MH Markets MT5 WebTrader', url: 'https://www.mhmarkets.com/', logoUrl: 'https://www.mhmarkets.com/favicon.ico' }
 ];;
 type SavedBroker = { id: string; name: string; url: string; logoUrl: string };
 
