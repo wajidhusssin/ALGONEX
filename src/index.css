@@ -328,3 +328,79 @@ body { overscroll-behavior-y: none; }
   .algonex-terminal-workspace:fullscreen .algonex-terminal-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; grid-template-rows: minmax(0, 1fr) !important; }
   .algonex-terminal-workspace:fullscreen .algonex-terminal-grid > section:nth-of-type(2) { border-top: 0 !important; border-left: 1px solid #e2e8f0; }
 }
+
+
+/* ALGONEX responsive pass: compact phone navigation and prevent page-level overflow. */
+@media (max-width: 767px) {
+  html, body, #root { width: 100%; max-width: 100%; overflow-x: clip; }
+  #root > div { width: 100%; min-width: 0; }
+  .algonex-navbar {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: .35rem !important;
+    padding: .45rem .6rem !important;
+  }
+  .algonex-navbar > div:first-child { flex: 1 1 100%; min-width: 0; }
+  .algonex-navbar-actions {
+    display: flex !important;
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: .4rem !important;
+  }
+  .algonex-navbar-actions > * { max-width: 100%; }
+  .algonex-navbar-actions button { min-height: 2.35rem; }
+  main.app-main-background {
+    width: 100%;
+    min-width: 0;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+  }
+  main.app-main-background > div { width: 100%; min-width: 0; max-width: 100%; }
+  .app-main-background :where(.grid) { grid-template-columns: minmax(0, 1fr) !important; }
+  .app-main-background :where(.grid > *) { width: 100%; min-width: 0; max-width: 100%; }
+  .app-main-background :where(.flex) { min-width: 0; }
+  .app-main-background :where(.flex-wrap) { row-gap: .5rem; }
+  .app-main-background :where(.rounded-xl, .rounded-2xl, .rounded-lg) { max-width: 100%; }
+  .app-main-background :where(input, select, textarea) { font-size: 16px; }
+  .app-main-background :where(dialog, [role="dialog"]) {
+    max-height: calc(100dvh - 1.5rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .app-main-background :where(canvas, svg, img, video, iframe) { max-width: 100%; }
+  .app-main-background :where(table) { display: block; width: 100%; max-width: 100%; overflow-x: auto; }
+  .app-main-background :where(.min-w-\[\d+px\]) { min-width: 0 !important; }
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { background: rgba(148,163,184,.12); border: 0; }
+  ::-webkit-scrollbar-thumb { background: #94a3b8; border: 1px solid transparent; }
+}
+@media (max-width: 479px) {
+  .algonex-navbar { padding-left: .45rem !important; padding-right: .45rem !important; }
+  .algonex-navbar-actions { justify-content: flex-start !important; }
+  .algonex-navbar-actions > button { padding-left: .55rem !important; padding-right: .55rem !important; }
+  .app-main-background :where(.px-5, .px-6, .px-8) { padding-left: .75rem; padding-right: .75rem; }
+  .app-main-background :where(.p-5, .p-6) { padding: .75rem; }
+  .app-main-background :where(.gap-5, .gap-6) { gap: .65rem; }
+  .app-main-background :where(.text-4xl) { font-size: 1.65rem; line-height: 2rem; }
+  .app-main-background :where(.text-3xl) { font-size: 1.4rem; line-height: 1.8rem; }
+  .app-main-background :where(.text-2xl) { font-size: 1.2rem; line-height: 1.65rem; }
+  .app-main-background :where(.overflow-x-auto) { max-width: 100%; }
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  .app-main-background :where(.grid) { min-width: 0; }
+  .app-main-background :where(.grid > *) { min-width: 0; }
+  .app-main-background :where(table) { max-width: 100%; }
+}
+/* Keep the phone's document scroll natural while preserving desktop workspace sizing. */
+@media (max-width: 767px) {
+  .app-main-background { overscroll-behavior: auto; }
+  .app-main-background :where(.h-screen, .h-\[100dvh\], .h-\[100vh\]) { height: auto; min-height: 0; }
+}
