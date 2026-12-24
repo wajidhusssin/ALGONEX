@@ -121,17 +121,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
   const [recoveryError, setRecoveryError] = useState('');
   const toggleGroup = (label: string) => setCollapsedGroups((current) => ({ ...current, [label]: !current[label] }));
   const handleSelect = (id: ActiveTab) => {
-    if (id === 'mt5_web_terminal') {
-      try {
-        if (window.sessionStorage.getItem('algonex-broker-lock-unlocked') !== '1') {
-          setTerminalPassword('');
-          setTerminalPasswordError('');
-          setTerminalPasswordOpen(true);
-          onCloseMobile();
-          return;
-        }
-      } catch { /* Fall through to the password gate if session storage is unavailable. */ }
-    }
     setActiveTab(id);
     onCloseMobile();
   };
