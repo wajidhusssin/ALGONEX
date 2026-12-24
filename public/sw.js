@@ -1,4 +1,4 @@
-const CACHE_NAME = 'algonex-shell-v1';
+const CACHE_NAME = 'algonex-shell-v2';
 const APP_SHELL = ['/', '/manifest.webmanifest', '/algonex-mark.svg'];
 
 self.addEventListener('install', (event) => {
@@ -16,14 +16,20 @@ self.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate') {
     event.respondWith(fetch(request).then((response) => {
-      if (response.ok) caches.open(CACHE_NAME).then((cache) => cache.put('/', response.clone()));
+      if (response.ok) {
+        const cacheCopy = response.clone();
+        event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put('/', cacheCopy)));
+      }
       return response;
     }).catch(async () => (await caches.match(request)) || (await caches.match('/'))));
     return;
   }
 
   event.respondWith(caches.match(request).then((cached) => cached || fetch(request).then((response) => {
-    if (response.ok && response.type === 'basic') caches.open(CACHE_NAME).then((cache) => cache.put(request, response.clone()));
+    if (response.ok && response.type === 'basic') {
+      const cacheCopy = response.clone();
+      event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(request, cacheCopy)));
+    }
     return response;
   })));
 });
