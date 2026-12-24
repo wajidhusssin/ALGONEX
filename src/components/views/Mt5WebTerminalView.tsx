@@ -171,10 +171,27 @@ export const Mt5WebTerminalView: React.FC = () => {
       }
       window.sessionStorage.setItem(BROKER_UNLOCKED_KEY, '1');
       setBrokerUnlocked(true);
+      setBrokerLockPromptOpen(false);
       setBrokerPassword('');
     } catch {
       setBrokerPasswordError('Password lock is unavailable in this browser. Please use a secure, up-to-date browser.');
     } finally { setBrokerPasswordBusy(false); }
+  };
+
+  const resetBrokerTerminalPassword = () => {
+    const confirmed = window.confirm('Reset the ALGONEX broker-terminal screen lock on this browser? This removes the current password hash and lets you create a new password. Anyone with access to this browser can do this, because this is a local screen lock only.');
+    if (!confirmed) return;
+    try {
+      window.localStorage.removeItem(BROKER_LOCK_SALT_KEY);
+      window.localStorage.removeItem(BROKER_LOCK_HASH_KEY);
+      window.sessionStorage.removeItem(BROKER_UNLOCKED_KEY);
+      setBrokerLockConfigured(false);
+      setBrokerUnlocked(false);
+      setBrokerPassword('');
+      setBrokerPasswordError('');
+    } catch {
+      setBrokerPasswordError('Could not reset the password in this browser.');
+    }
   };
 
   const lockBrokerTerminal = () => {
@@ -305,7 +322,10 @@ export const Mt5WebTerminalView: React.FC = () => {
           </label>
           {brokerPasswordError && <p className="mt-2 text-xs font-medium text-red-600">{brokerPasswordError}</p>}
           <button type="button" disabled={brokerPasswordBusy || brokerPassword.length < 8} onClick={() => void submitBrokerPassword()} className="mt-4 w-full rounded-md bg-emerald-700 px-3 py-2.5 text-sm font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50">{brokerPasswordBusy ? 'Please wait…' : brokerLockConfigured ? 'Unlock Terminal' : 'Set Password & Continue'}</button>
-          <div className="mt-3 flex justify-end"><button type="button" onClick={() => { setBrokerPassword(''); setBrokerPasswordError(''); setBrokerLockPromptOpen(false); }} className="rounded-md border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">Cancel</button></div>
+          <div className="mt-3 flex items-center justify-between gap-2">
+            {brokerLockConfigured ? <button type="button" onClick={resetBrokerTerminalPassword} className="rounded-md px-2 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/30">Reset Password</button> : <span />}
+            <button type="button" onClick={() => { setBrokerPassword(''); setBrokerPasswordError(''); setBrokerLockPromptOpen(false); }} className="rounded-md border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">Cancel</button>
+          </div>
           <p className="mt-3 text-[11px] leading-4 text-slate-500 dark:text-slate-400">This is an ALGONEX screen lock, not your broker account password. It is stored as a salted password hash on this browser. It is a local access deterrent, not server-side account security.</p>
         </div>
       </div>}
