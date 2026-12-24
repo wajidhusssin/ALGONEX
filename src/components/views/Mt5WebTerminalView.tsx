@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ExternalLink, ShieldCheck, Monitor, Info, Link2, AlertTriangle, Copy, Check } from 'lucide-react';
+import { ExternalLink, ShieldCheck, Monitor, Info, Link2, AlertTriangle, Copy, Check, Globe2 } from 'lucide-react';
 
 const OFFICIAL_DEMO_URL = 'https://web.metatrader.app/terminal';
 const STORAGE_KEY = 'algonex-mt5-broker-terminal-url';
@@ -10,6 +10,7 @@ export const Mt5WebTerminalView: React.FC = () => {
   });
   const [saved, setSaved] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [showIcMarketsConfirm, setShowIcMarketsConfirm] = useState(false);
 
   const validBrokerUrl = useMemo(() => {
     if (!brokerUrl.trim()) return false;
@@ -63,6 +64,21 @@ export const Mt5WebTerminalView: React.FC = () => {
         </span>
       </div>
 
+      <section className="rounded-2xl border border-blue-200 bg-gradient-to-r from-blue-50 to-white p-5 shadow-sm dark:border-blue-900/60 dark:from-blue-950/40 dark:to-slate-900 sm:p-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#0B2F55] text-white"><Globe2 className="h-6 w-6" /></div>
+            <div>
+              <div className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">Broker web terminal · IC Markets</div>
+              <h2 className="mt-1 text-xl font-bold text-slate-900 dark:text-white">IC Markets MetaTrader WebTrader</h2>
+              <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600 dark:text-slate-300">Open the IC Markets WebTrader page you supplied. Choose MT4 or MT5 and your broker server on the IC Markets page, then sign in directly with the broker.</p>
+              <p className="mt-2 break-all font-mono text-xs text-slate-500 dark:text-slate-400">https://webtrader-sc.ic.com/</p>
+            </div>
+          </div>
+          <button type="button" onClick={() => setShowIcMarketsConfirm(true)} className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0B2F55] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#17436B]"><ExternalLink className="h-4 w-4" /> Open IC Markets WebTrader</button>
+        </div>
+      </section>
+
       <section className="grid gap-4 xl:grid-cols-[1.15fr_0.85fr]">
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 sm:p-6">
           <div className="flex items-start justify-between gap-4">
@@ -115,6 +131,17 @@ export const Mt5WebTerminalView: React.FC = () => {
       <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs leading-5 text-slate-600 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-400">
         <strong className="text-slate-800 dark:text-slate-200">ALGONEX safety:</strong> This launcher does not change ALGONEX's REAL lock or Emergency Stop. Orders placed directly in an external MT5 terminal are outside ALGONEX's gateway, 2.0% risk ceiling, and monitoring. Use ALGONEX's own order gateway when you need those platform controls.
       </div>
+      {showIcMarketsConfirm && <div className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-950/70 p-4" role="dialog" aria-modal="true" aria-labelledby="icmarkets-live-confirm-title">
+        <div className="w-full max-w-md rounded-2xl border border-amber-300 bg-white p-5 shadow-2xl dark:border-amber-800 dark:bg-slate-900 sm:p-6">
+          <div className="flex items-center gap-2 text-amber-700 dark:text-amber-300"><AlertTriangle className="h-5 w-5" /><span className="text-xs font-extrabold uppercase tracking-wider">Live trading warning</span></div>
+          <h2 id="icmarkets-live-confirm-title" className="mt-3 text-lg font-bold text-slate-900 dark:text-white">You are leaving ALGONEX for IC Markets</h2>
+          <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">The IC Markets WebTrader may allow access to a REAL account. Orders placed there are not protected or monitored by ALGONEX's REAL lock, Emergency Stop, or 2.0% risk ceiling. Confirm only if you intend to continue to the broker's official site.</p>
+          <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button type="button" onClick={() => setShowIcMarketsConfirm(false)} className="min-h-10 rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">Cancel</button>
+            <button type="button" onClick={() => { setShowIcMarketsConfirm(false); window.open('https://webtrader-sc.ic.com/', '_blank', 'noopener,noreferrer'); }} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-amber-600 px-4 py-2 text-sm font-bold text-white hover:bg-amber-700">Continue to IC Markets <ExternalLink className="h-4 w-4" /></button>
+          </div>
+        </div>
+      </div>}
     </div>
   );
 };
