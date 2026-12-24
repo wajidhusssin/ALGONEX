@@ -6,6 +6,7 @@ const WORKSPACE_SIZE_KEY = 'algonex-mt5-workspace-size';
 const DEFAULT_WORKSPACE_HEIGHT = 820;
 
 export const Mt5WebTerminalView: React.FC = () => {
+  const { userRole, realUnlocked, unlockRealEnvironment } = useTrading();
   const [chartSymbol, setChartSymbol] = useState('FX:EURUSD');
   const workspaceRef = useRef<HTMLElement | null>(null);
   const [workspaceSize, setWorkspaceSize] = useState<{ width: number | null; height: number }>(() => {
