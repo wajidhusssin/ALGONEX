@@ -240,7 +240,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu, onBackToLandin
             className="inline-flex h-8 items-center gap-1.5 rounded-md border border-emerald-300 bg-emerald-500 px-3 text-[11px] font-extrabold text-white shadow-sm transition-colors hover:bg-emerald-600 cursor-pointer whitespace-nowrap"
           >
             <Play className="h-3.5 w-3.5 fill-current" />
-            <span>START TRADING · DEMO</span>
+            <span>START TRADING</span>
           </button>
         )}
 
