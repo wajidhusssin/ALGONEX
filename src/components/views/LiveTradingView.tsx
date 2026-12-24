@@ -49,6 +49,8 @@ export const LiveTradingView: React.FC = () => {
   const [chartSymbol, setChartSymbol] = useState('FX:EURUSD');
   const [timeframe, setTimeframe] = useState('15');
   const [showVolume, setShowVolume] = useState(true);
+  const [chartTemplates, setChartTemplates] = useState<{ id: string; name: string; symbol: string; timeframe: string; showVolume: boolean }[]>([]);
+  const [templatesLoaded, setTemplatesLoaded] = useState(false);
   const [selectedBrokerSymbol, setSelectedBrokerSymbol] = useState('');
   const [side, setSide] = useState<'BUY' | 'SELL'>('BUY');
   const [volume, setVolume] = useState('0.01');
@@ -81,6 +83,21 @@ export const LiveTradingView: React.FC = () => {
     [mt5Snapshot, selectedAccount]
   );
   const selectedSpec = brokerSymbols.find((item) => item.symbol === selectedBrokerSymbol) || null;
+
+  useEffect(() => {
+    try { const raw = localStorage.getItem('algonex-live-chart-templates'); const parsed = raw ? JSON.parse(raw) : []; setChartTemplates(Array.isArray(parsed) ? parsed : []); } catch { setChartTemplates([]); }
+    setTemplatesLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    if (templatesLoaded) { try { localStorage.setItem('algonex-live-chart-templates', JSON.stringify(chartTemplates)); } catch { /* Browser storage unavailable */ } }
+  }, [chartTemplates, templatesLoaded]);
+
+  const saveChartTemplate = () => {
+    const name = window.prompt('Name this Live Market Chart template:');
+    if (!name?.trim()) return;
+    setChartTemplates((current) => [...current, { id: 'chart-' + Date.now().toString(36), name: name.trim().slice(0, 48), symbol: chartSymbol, timeframe, showVolume }]);
+  };
 
   useEffect(() => {
     if (brokerSymbols.length && !brokerSymbols.some((item) => item.symbol === selectedBrokerSymbol)) {
@@ -288,6 +305,8 @@ export const LiveTradingView: React.FC = () => {
               className="rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs text-slate-800 dark:text-slate-100">
               {chartOptions.map((item) => <option key={item.value} value={item.symbol}>{item.label}</option>)}
             </select>
+            <button type="button" onClick={saveChartTemplate} className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300" title="Save symbol, timeframe and indicator visibility">Save Template</button>
+            <select aria-label="Load saved chart template" defaultValue="" onChange={(event) => { const item = chartTemplates.find((template) => template.id === event.target.value); if (item) { setChartSymbol(item.symbol); setTimeframe(item.timeframe); setShowVolume(item.showVolume); } event.target.value = ''; }} disabled={!chartTemplates.length} className="max-w-36 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-2 text-xs text-slate-700 dark:text-slate-200"><option value="">Templates ({chartTemplates.length})</option>{chartTemplates.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
             <button type="button" onClick={() => setShowVolume((current) => !current)}
               aria-pressed={showVolume}
               className={`rounded-md border px-3 py-2 text-xs font-semibold ${showVolume ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300' : 'border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'}`}
