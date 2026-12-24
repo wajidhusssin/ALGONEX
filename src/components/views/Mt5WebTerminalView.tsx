@@ -1,12 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Monitor, ShieldCheck } from 'lucide-react';
-import { useTrading } from '../../context/TradingContext';
 
 const WORKSPACE_SIZE_KEY = 'algonex-mt5-workspace-size';
 const DEFAULT_WORKSPACE_HEIGHT = 820;
 
 export const Mt5WebTerminalView: React.FC = () => {
-  const { } = useTrading();
   const [chartSymbol, setChartSymbol] = useState('FX:EURUSD');
   const workspaceRef = useRef<HTMLElement | null>(null);
   const [workspaceSize, setWorkspaceSize] = useState<{ width: number | null; height: number }>(() => {
