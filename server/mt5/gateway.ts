@@ -393,8 +393,8 @@ export class MT5GatewayService {
     connectorVersion: string;
     protocolVersion: string;
   }) {
-    // DEMO terminal is strictly DEMO-only. Reject REAL and CONTEST before consuming a pairing code.
-    if (input.accountMode !== 'DEMO') {
+    // DEMO is always allowed. REAL requires an explicit authenticated Owner unlock; CONTEST is never accepted.
+    if (input.accountMode !== 'DEMO' && !(input.accountMode === 'REAL' && this.store.getState().realAuthorized)) {
       this.audit('WARN', 'NON_DEMO_TERMINAL_REJECTED', 'MT5 terminal registration rejected: only broker DEMO accounts are accepted.', {
         meta: { broker: input.broker, server: input.server, accountMode: input.accountMode }
       });
@@ -508,8 +508,8 @@ export class MT5GatewayService {
     if (!terminal || terminal.status === 'REVOKED') {
       throw new GatewayError(401, 'TERMINAL_INVALID', 'Terminal not found or revoked.');
     }
-    if (terminal.accountMode !== 'DEMO' || (input.accountMode !== undefined && input.accountMode !== 'DEMO')) {
-      throw new GatewayError(403, 'DEMO_ACCOUNT_REQUIRED', 'Only broker DEMO accounts can use the ALGONEX Demo Terminal. Re-pair using a DEMO account.');
+    if ((terminal.accountMode !== 'DEMO' && !(terminal.accountMode === 'REAL' && this.store.getState().realAuthorized)) || (input.accountMode !== undefined && input.accountMode !== 'DEMO' && !(input.accountMode === 'REAL' && this.store.getState().realAuthorized))) {
+      throw new GatewayError(403, 'REAL_LOCKED', 'REAL accounts are blocked. An authenticated Owner must enable REAL access before pairing or reconnecting.');
     }
 
     const tokenHash = sha256Hex(input.refreshToken);
@@ -765,8 +765,8 @@ export class MT5GatewayService {
       throw new GatewayError(400, 'INVALID_ENVELOPE', parsed.error.issues.map((i) => i.message).join('; '));
     }
     const env = parsed.data;
-    if (env.payload.accountMode !== 'DEMO' || auth.terminal.accountMode !== 'DEMO') {
-      throw new GatewayError(403, 'DEMO_ACCOUNT_REQUIRED', 'Only broker DEMO accounts are accepted by the ALGONEX Demo Terminal.');
+    if ((env.payload.accountMode !== 'DEMO' && !(env.payload.accountMode === 'REAL' && this.store.getState().realAuthorized)) || (auth.terminal.accountMode !== 'DEMO' && !(auth.terminal.accountMode === 'REAL' && this.store.getState().realAuthorized))) {
+      throw new GatewayError(403, 'REAL_LOCKED', 'REAL accounts are blocked until an authenticated Owner enables REAL access.');
     }
     this.assertEnvelopeReplay(auth.terminal.terminalId, env.messageId, env.timestampUtc);
 
@@ -820,8 +820,8 @@ export class MT5GatewayService {
 
     const nowIso = this.nowIso();
     const { account, symbols, positions, orders, deals, candleSeries } = env.payload;
-    if (account.accountMode !== 'DEMO' || auth.terminal.accountMode !== 'DEMO') {
-      throw new GatewayError(403, 'DEMO_ACCOUNT_REQUIRED', 'Only broker DEMO accounts are accepted by the ALGONEX Demo Terminal.');
+    if ((account.accountMode !== 'DEMO' && !(account.accountMode === 'REAL' && this.store.getState().realAuthorized)) || (auth.terminal.accountMode !== 'DEMO' && !(auth.terminal.accountMode === 'REAL' && this.store.getState().realAuthorized))) {
+      throw new GatewayError(403, 'REAL_LOCKED', 'REAL accounts are blocked until an authenticated Owner enables REAL access.');
     }
     const { terminalId, userId } = auth.terminal;
     const accountId = auth.session.accountId;
