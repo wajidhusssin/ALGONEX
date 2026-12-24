@@ -386,6 +386,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu, onBackToLandin
                 setShowAddBrokerPrompt(false);
                 setEnvironment('DEMO');
                 setActiveTab('mt5_web_terminal');
+                window.dispatchEvent(new Event('algonex-open-add-broker'));
               }} className={btnPrimary}>Add Broker</button>
             </div>
           </div>
