@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Copy, ExternalLink, Maximize2, Minimize2, Monitor, Plus, ShieldCheck, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Copy, ExternalLink, Maximize2, Minimize2, Monitor, Plus, ShieldCheck, X } from 'lucide-react';
 
 const WORKSPACE_SIZE_KEY = 'algonex-mt5-workspace-size';
 const DEFAULT_WORKSPACE_HEIGHT = 820;
@@ -67,6 +67,7 @@ export const Mt5WebTerminalView: React.FC = () => {
     } catch { return 50; }
   });
   const workspaceRef = useRef<HTMLElement | null>(null);
+  const brokerIframeRef = useRef<HTMLIFrameElement | null>(null);
 
   const toggleBrokerFocusMode = async () => {
     if (brokerFocusMode) {
@@ -331,7 +332,7 @@ export const Mt5WebTerminalView: React.FC = () => {
           {brokerPanelVisible && <section className={`flex min-h-0 min-w-0 flex-col ${brokerFocusMode ? 'h-full w-full' : 'min-h-[560px]'}`}>
             <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-950">
               <div className="min-w-0 flex-[1_1_180px]"><h2 className="text-sm font-bold text-slate-900 dark:text-white">Broker Web Terminal</h2><p className="text-[11px] text-slate-500 dark:text-slate-400">{brokerFocusMode ? 'Expanded broker workspace' : 'Choose a saved broker or add your own'}</p></div>
-              <button type="button" onClick={() => void toggleBrokerFocusMode()} className="inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-300 bg-emerald-700 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-800">{brokerFocusMode ? 'Exit Broker Full Screen' : 'Broker Full Screen'}</button>
+              <button type="button" onClick={() => { try { brokerIframeRef.current?.contentWindow?.history.back(); } catch { /* Broker may restrict embedded history navigation. */ } }} disabled={!validTerminalUrl} title="Go back in broker terminal" aria-label="Go back in broker terminal" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"><ArrowLeft className="h-4 w-4" /></button><button type="button" onClick={() => void toggleBrokerFocusMode()} className="inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-300 bg-emerald-700 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-800">{brokerFocusMode ? 'Exit Broker Full Screen' : 'Broker Full Screen'}</button>
               <button type="button" onClick={() => { setBrokerFormError(''); setAddBrokerOpen(true); }} className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"><Plus className="h-3.5 w-3.5" /> Add Your Broker</button>
               {validTerminalUrl && <><button type="button" onClick={() => window.open(validTerminalUrl, '_blank', 'noopener,noreferrer')} className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"><ExternalLink className="h-3.5 w-3.5" /> Open in new tab</button><button type="button" onClick={() => { setIncognitoUrlCopied(false); setIncognitoHelpOpen(true); }} className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">Incognito help</button></>}
             </div>
@@ -352,7 +353,7 @@ export const Mt5WebTerminalView: React.FC = () => {
                 <button type="button" onClick={() => { if (window.confirm(`Remove ${broker.name} from your saved brokers?`)) { setSavedBrokers((current) => current.filter((item) => item.id !== broker.id)); if (terminalUrl === broker.url) setTerminalUrl(''); } }} aria-label={`Remove ${broker.name}`} title={`Remove ${broker.name}`} className="inline-flex h-6 w-6 items-center justify-center rounded text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"><X className="h-3.5 w-3.5" /></button>
               </div>)}
             </div>}
-            {validTerminalUrl ? <iframe title="Broker Web Terminal" src={validTerminalUrl} className={`w-full flex-1 border-0 bg-white ${brokerFocusMode ? 'h-full min-h-0' : 'h-full min-h-[500px]'}`} loading="eager" allow="clipboard-read; clipboard-write; fullscreen; payment; storage-access" referrerPolicy="strict-origin-when-cross-origin" /> : <div className="flex min-h-[500px] flex-1 flex-col items-center justify-center gap-3 bg-slate-50 px-6 text-center dark:bg-slate-950"><Monitor className="h-10 w-10 text-slate-400" /><div><p className="text-sm font-semibold text-slate-800 dark:text-slate-200">Your broker terminal goes here</p><p className="mt-1 max-w-md text-xs leading-5 text-slate-500 dark:text-slate-400">Paste your broker’s WebTrader URL above. The address is saved on this device.</p></div></div>}
+            {validTerminalUrl ? <iframe ref={brokerIframeRef} title="Broker Web Terminal" src={validTerminalUrl} className={`w-full flex-1 border-0 bg-white ${brokerFocusMode ? 'h-full min-h-0' : 'h-full min-h-[500px]'}`} loading="eager" allow="clipboard-read; clipboard-write; fullscreen; payment; storage-access" referrerPolicy="strict-origin-when-cross-origin" /> : <div className="flex min-h-[500px] flex-1 flex-col items-center justify-center gap-3 bg-slate-50 px-6 text-center dark:bg-slate-950"><Monitor className="h-10 w-10 text-slate-400" /><div><p className="text-sm font-semibold text-slate-800 dark:text-slate-200">Your broker terminal goes here</p><p className="mt-1 max-w-md text-xs leading-5 text-slate-500 dark:text-slate-400">Paste your broker’s WebTrader URL above. The address is saved on this device.</p></div></div>}
           </section>}
         </div>
       </section>
