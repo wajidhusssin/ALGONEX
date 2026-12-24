@@ -284,7 +284,7 @@ export const Mt5WebTerminalView: React.FC = () => {
               </div>)}
             </div>}
             {validTerminalUrl ? <iframe title="Broker Web Terminal" src={validTerminalUrl} className="h-full min-h-[500px] w-full flex-1 border-0 bg-white" loading="eager" allow="clipboard-read; clipboard-write; fullscreen; payment" sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-modals allow-pointer-lock allow-presentation" referrerPolicy="strict-origin-when-cross-origin" /> : <div className="flex min-h-[500px] flex-1 flex-col items-center justify-center gap-3 bg-slate-50 px-6 text-center dark:bg-slate-950"><Monitor className="h-10 w-10 text-slate-400" /><div><p className="text-sm font-semibold text-slate-800 dark:text-slate-200">Your broker terminal goes here</p><p className="mt-1 max-w-md text-xs leading-5 text-slate-500 dark:text-slate-400">Paste your broker’s WebTrader URL above. The address is saved on this device.</p></div></div>}
-          </section>
+          </section>}
         </div>
       </section>
 
