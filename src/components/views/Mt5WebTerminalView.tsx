@@ -28,6 +28,7 @@ export const Mt5WebTerminalView: React.FC = () => {
   const [addBrokerOpen, setAddBrokerOpen] = useState(false);
   const [newBrokerName, setNewBrokerName] = useState('');
   const [newBrokerUrl, setNewBrokerUrl] = useState('');
+  const [newBrokerLogoUrl, setNewBrokerLogoUrl] = useState('');
   const [brokerFormError, setBrokerFormError] = useState('');
   const [brokerUnlocked, setBrokerUnlocked] = useState(() => {
     try { return window.sessionStorage.getItem(BROKER_UNLOCKED_KEY) === '1'; } catch { return false; }
@@ -128,12 +129,20 @@ export const Mt5WebTerminalView: React.FC = () => {
     try { parsed = new URL(enteredUrl); } catch { setBrokerFormError('Enter a valid broker WebTrader URL.'); return; }
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') { setBrokerFormError('Broker URL must start with http:// or https://.'); return; }
     const url = parsed.href;
-    const logoUrl = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(parsed.hostname)}&sz=64`;
+    let logoUrl = 'https://' + parsed.hostname + '/favicon.ico';
+    if (newBrokerLogoUrl.trim()) {
+      try {
+        const logo = new URL(newBrokerLogoUrl.trim());
+        if (logo.protocol !== 'https:' && logo.protocol !== 'http:') { setBrokerFormError('Broker icon URL must start with http:// or https://.'); return; }
+        logoUrl = logo.href;
+      } catch { setBrokerFormError('Enter a valid broker icon image URL.'); return; }
+    }
     const broker: SavedBroker = { id: `${Date.now()}-${parsed.hostname}`, name, url, logoUrl };
     setSavedBrokers((current) => [...current.filter((item) => item.url !== url), broker]);
     setTerminalUrl(url);
     setNewBrokerName('');
     setNewBrokerUrl('');
+    setNewBrokerLogoUrl('');
     setBrokerFormError('');
     setAddBrokerOpen(false);
   };
@@ -258,7 +267,15 @@ export const Mt5WebTerminalView: React.FC = () => {
             {savedBrokers.length > 0 && <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900">
               {savedBrokers.map((broker) => <div key={broker.id} className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 ${terminalUrl === broker.url ? 'border-emerald-400 bg-emerald-50 dark:border-emerald-700 dark:bg-emerald-950/40' : 'border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-950'}`}>
                 <button type="button" onClick={() => setTerminalUrl(broker.url)} title={`Connect to ${broker.name}`} className="inline-flex items-center gap-2 px-1 py-0.5 text-xs font-semibold text-slate-700 dark:text-slate-200">
-                  <img src={broker.logoUrl} alt="" className="h-5 w-5 rounded object-contain" onError={(event) => { event.currentTarget.style.display = 'none'; }} />
+                  <img src={broker.logoUrl} alt="" className="h-5 w-5 rounded object-contain" onError={(event) => {
+                    const image = event.currentTarget;
+                    const stage = Number(image.dataset.fallback || '0');
+                    let host = '';
+                    try { host = new URL(broker.url).hostname; } catch { /* Invalid saved URL. */ }
+                    if (stage === 0 && host) { image.dataset.fallback = '1'; image.src = 'https://www.google.com/s2/favicons?domain=' + encodeURIComponent(host) + '&sz=128'; }
+                    else if (stage === 1 && host) { image.dataset.fallback = '2'; image.src = 'https://icon.horse/icon/' + host; }
+                    else { image.style.display = 'none'; }
+                  }} />
                   {broker.name}
                 </button>
                 <button type="button" onClick={() => { if (window.confirm(`Remove ${broker.name} from your saved brokers?`)) { setSavedBrokers((current) => current.filter((item) => item.id !== broker.id)); if (terminalUrl === broker.url) setTerminalUrl(''); } }} aria-label={`Remove ${broker.name}`} title={`Remove ${broker.name}`} className="inline-flex h-6 w-6 items-center justify-center rounded text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"><X className="h-3.5 w-3.5" /></button>
@@ -296,8 +313,11 @@ export const Mt5WebTerminalView: React.FC = () => {
           <label className="mt-3 block text-xs font-semibold text-slate-700 dark:text-slate-300">Broker WebTrader URL
             <input type="url" value={newBrokerUrl} onChange={(event) => setNewBrokerUrl(event.target.value)} placeholder="https://broker.com/webtrader" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-500 dark:border-slate-600 dark:bg-slate-950 dark:text-white" />
           </label>
+          <label className="mt-3 block text-xs font-semibold text-slate-700 dark:text-slate-300">Broker icon image URL (optional)
+            <input type="url" value={newBrokerLogoUrl} onChange={(event) => setNewBrokerLogoUrl(event.target.value)} placeholder="https://broker.com/logo.png" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-500 dark:border-slate-600 dark:bg-slate-950 dark:text-white" />
+          </label>
           {brokerFormError && <p className="mt-2 text-xs font-medium text-red-600">{brokerFormError}</p>}
-          <p className="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">The broker icon is loaded from its website favicon. Your saved broker list is stored only in this browser.</p>
+          <p className="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">ALGONEX first tries the broker website favicon, then two fallback icon services. You can paste a direct logo image URL if the automatic icon is missing. Your saved broker list is stored only in this browser.</p>
           <div className="mt-4 flex justify-end gap-2">
             <button type="button" onClick={() => setAddBrokerOpen(false)} className="rounded-md border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">Cancel</button>
             <button type="button" onClick={addBroker} className="rounded-md bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800">Save & Connect</button>
