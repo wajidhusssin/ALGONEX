@@ -98,7 +98,7 @@ export const ChartsView: React.FC = () => {
   useEffect(() => { try { localStorage.setItem('algonex-chart-display-mode', chartType); } catch { /* Storage may be unavailable. */ } }, [chartType]);
   const [visibleCount, setVisibleCount] = useState(90);
   const [scrollOffset, setScrollOffset] = useState(0);
-  const [showAnalysis, setShowAnalysis] = useState(true);
+  const [showAnalysis, setShowAnalysis] = useState(false);
   const [analysisNotes, setAnalysisNotes] = useState('');
   const [notesLoadedKey, setNotesLoadedKey] = useState('');
   const [fullscreen, setFullscreen] = useState(false);
@@ -286,7 +286,7 @@ export const ChartsView: React.FC = () => {
 
   const rootClass = fullscreen
     ? 'fixed inset-0 z-[80] flex flex-col bg-white dark:bg-[#0B1220]'
-    : 'flex flex-col h-[calc(100vh-5.5rem)] min-h-[620px] rounded-lg border border-[#E2E8F0] dark:border-[#1C293B] bg-white dark:bg-[#0B1220] overflow-hidden';
+    : 'flex flex-col h-[calc(100vh-5.5rem)] min-h-[620px] w-full bg-white dark:bg-[#0B1220] overflow-hidden';
 
   return (
     <section className={rootClass}>
