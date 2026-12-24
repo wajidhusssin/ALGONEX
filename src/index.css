@@ -285,3 +285,23 @@ body { overscroll-behavior-y: none; }
 .app-main-background { background-image: url('/algonex-watermark-light.svg'), radial-gradient(ellipse at 0% 0%, rgba(16, 185, 129, 0.065), transparent 34rem), radial-gradient(ellipse at 100% 0%, rgba(201, 155, 57, 0.055), transparent 30rem), linear-gradient(rgba(148, 163, 184, 0.028) 1px, transparent 1px), linear-gradient(90deg, rgba(148, 163, 184, 0.028) 1px, transparent 1px); background-repeat: no-repeat, no-repeat, no-repeat, repeat, repeat; background-position: center 54%, 0 0, 100% 0, 0 0, 0 0; background-size: min(54vw, 520px) auto, auto, auto, 36px 36px, 36px 36px; }
 .dark .app-main-background { background-image: url('/algonex-watermark-dark.svg'), radial-gradient(ellipse at 0% 0%, rgba(16, 185, 129, 0.07), transparent 34rem), radial-gradient(ellipse at 100% 0%, rgba(201, 155, 57, 0.035), transparent 30rem); background-repeat: no-repeat, no-repeat, no-repeat; background-position: center 54%, 0 0, 100% 0; background-size: min(54vw, 520px) auto, auto, auto; }
 @media (max-width: 767px) { .app-main-background { background-size: min(82vw, 360px) auto, auto, auto, 28px 28px, 28px 28px; background-position: center 45%, 0 0, 100% 0, 0 0, 0 0; } .dark .app-main-background { background-size: min(82vw, 360px) auto, auto, auto; background-position: center 45%, 0 0, 100% 0; } }
+
+
+/* iPhone and narrow-screen layout corrections. */
+@media (max-width: 767px) {
+  .algonex-navbar { height: auto !important; min-height: 3.5rem; padding-top: .45rem !important; padding-bottom: .45rem !important; align-items: center; flex-wrap: wrap; row-gap: .35rem !important; }
+  .algonex-navbar > div:first-child { flex: 1 1 110px; }
+  .algonex-navbar-actions { flex: 1 1 100%; width: 100%; min-width: 0; flex-wrap: wrap; justify-content: flex-end; gap: .4rem !important; }
+  .algonex-navbar-actions > button { min-height: 2rem; }
+  .algonex-terminal-page { min-height: 0 !important; }
+  .algonex-terminal-workspace { width: 100% !important; max-width: 100% !important; height: min(760px, 76dvh) !important; min-height: 560px !important; resize: none !important; overflow: auto; }
+  .algonex-terminal-grid { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: minmax(420px, 1fr) minmax(420px, 1fr); }
+  .algonex-terminal-grid > section { width: 100%; min-width: 0; min-height: 420px !important; border-right: 0 !important; }
+  .algonex-terminal-grid > section + section { border-top: 1px solid #e2e8f0; }
+  .algonex-terminal-grid iframe { width: 100%; min-width: 0; }
+}
+@media (max-width: 390px) {
+  .algonex-navbar-actions { justify-content: space-between; }
+  .algonex-navbar-actions > button { padding-left: .45rem !important; padding-right: .45rem !important; }
+  .algonex-terminal-workspace > div:first-child { align-items: flex-start; }
+}
