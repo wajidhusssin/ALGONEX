@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { cn } from './utils/cn';
 import { useLanguage } from '../context/LanguageContext';
+import { mt5Client } from '../lib/mt5Client';
 
 interface NavItem {
   id: ActiveTab;
@@ -115,6 +116,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
   const [terminalPassword, setTerminalPassword] = useState('');
   const [terminalPasswordError, setTerminalPasswordError] = useState('');
   const [terminalPasswordBusy, setTerminalPasswordBusy] = useState(false);
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const [recoveryNewPassword, setRecoveryNewPassword] = useState('');
+  const [recoveryError, setRecoveryError] = useState('');
   const toggleGroup = (label: string) => setCollapsedGroups((current) => ({ ...current, [label]: !current[label] }));
   const handleSelect = (id: ActiveTab) => {
     if (id === 'mt5_web_terminal') {
@@ -156,6 +160,41 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
       setTerminalPasswordError('Unable to contact ALGONEX. Please try again.');
     } finally { setTerminalPasswordBusy(false); }
   };;
+
+  const submitOwnerRecovery = async () => {
+    if (!mt5Client.hasOwnerSession() || !mt5Client.getToken()) {
+      setRecoveryError('Please sign in through the Owner menu first, then return here to reset the password.');
+      return;
+    }
+    if (recoveryNewPassword.length < 8) {
+      setRecoveryError('New password must contain at least 8 characters.');
+      return;
+    }
+    setTerminalPasswordBusy(true);
+    setRecoveryError('');
+    try {
+      const response = await fetch('/api/web-terminal/admin-reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + mt5Client.getToken() },
+        body: JSON.stringify({ newPassword: recoveryNewPassword }),
+        cache: 'no-store'
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setRecoveryError(result.error || 'Owner-authorized reset failed.');
+        return;
+      }
+      window.sessionStorage.setItem('algonex-broker-lock-unlocked', '1');
+      setRecoveryOpen(false);
+      setTerminalPasswordOpen(false);
+      setRecoveryNewPassword('');
+      setTerminalPassword('');
+      setActiveTab('mt5_web_terminal');
+      onCloseMobile();
+    } catch {
+      setRecoveryError('Unable to contact ALGONEX. Please try again.');
+    } finally { setTerminalPasswordBusy(false); }
+  };
 
   const sidebarContent = (
     <div className={cn("flex flex-col h-full bg-[#0B2F55] transition-all duration-200", sidebarCollapsed && "sidebar-compact")}>
@@ -244,8 +283,26 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
             <button type="submit" disabled={terminalPasswordBusy || terminalPassword.length < 1} className="rounded-md bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50">{terminalPasswordBusy ? 'Please wait…' : 'Unlock Web Terminal'}</button>
           </div>
         </form>
+        <div className="mt-3 flex justify-start">
+          <button type="button" onClick={() => { setRecoveryNewPassword(''); setRecoveryError(''); setRecoveryOpen(true); }} className="rounded-md px-2 py-2 text-xs font-semibold text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/30">Forgot password? Owner recovery</button>
+        </div>
         <p className="mt-3 text-[11px] leading-4 text-slate-500 dark:text-slate-400">Password is checked securely by the ALGONEX server. Your broker login password is not used here.</p>
       </div>
     </div>}
+    {recoveryOpen && <div className="fixed inset-0 z-[190] flex items-center justify-center bg-slate-950/75 p-4" role="dialog" aria-modal="true" aria-labelledby="web-terminal-owner-recovery-title">
+      <div className="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-slate-900">
+        <h2 id="web-terminal-owner-recovery-title" className="text-lg font-bold text-slate-900 dark:text-white">Owner Password Recovery</h2>
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">An authenticated ALGONEX Owner session is required. No admin password is stored or requested here.</p>
+        <label className="mt-4 block text-xs font-semibold text-slate-700 dark:text-slate-300">New Web Terminal password
+          <input autoFocus type="password" autoComplete="new-password" value={recoveryNewPassword} onChange={(event) => setRecoveryNewPassword(event.target.value)} placeholder="At least 8 characters" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 dark:border-slate-600 dark:bg-slate-950 dark:text-white" />
+        </label>
+        {recoveryError && <p className="mt-2 text-xs font-medium text-red-600">{recoveryError}</p>}
+        <div className="mt-4 flex justify-end gap-2">
+          <button type="button" onClick={() => { setRecoveryOpen(false); setRecoveryNewPassword(''); setRecoveryError(''); }} className="rounded-md border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 dark:border-slate-600 dark:text-slate-200">Cancel</button>
+          <button type="button" disabled={terminalPasswordBusy || recoveryNewPassword.length < 8} onClick={() => void submitOwnerRecovery()} className="rounded-md bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">{terminalPasswordBusy ? 'Please wait…' : 'Owner Reset Password'}</button>
+        </div>
+      </div>
+    </div>}
+
   </>;
 };
