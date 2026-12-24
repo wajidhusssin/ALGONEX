@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Monitor, ShieldCheck } from 'lucide-react';
 
 const WORKSPACE_SIZE_KEY = 'algonex-mt5-workspace-size';
@@ -17,6 +17,7 @@ export const Mt5WebTerminalView: React.FC = () => {
     } catch { return 50; }
   });
   const workspaceRef = useRef<HTMLElement | null>(null);
+  const chartContainerRef = useRef<HTMLDivElement | null>(null);
   const [workspaceSize, setWorkspaceSize] = useState<{ width: number | null; height: number }>(() => {
     try {
       const savedSize = JSON.parse(window.localStorage.getItem(WORKSPACE_SIZE_KEY) || 'null');
@@ -65,7 +66,40 @@ export const Mt5WebTerminalView: React.FC = () => {
     setWorkspaceSize({ width: null, height: DEFAULT_WORKSPACE_HEIGHT });
   };
 
-  const tradingViewUrl = useMemo(() => `https://www.tradingview.com/widgetembed/?symbol=${encodeURIComponent(chartSymbol)}&interval=60&hide_top_toolbar=0&hide_side_toolbar=0&allow_symbol_change=1&save_image=1&details=1&calendar=0&hotlist=0&theme=light&style=1&timezone=Etc%2FUTC&withdateranges=1&locale=en`, [chartSymbol]);
+  useEffect(() => {
+    const container = chartContainerRef.current;
+    if (!container) return;
+    container.replaceChildren();
+    const widget = document.createElement('div');
+    widget.className = 'tradingview-widget-container__widget';
+    widget.style.height = '100%';
+    widget.style.width = '100%';
+    const script = document.createElement('script');
+    script.type = 'text/javascript';
+    script.async = true;
+    script.src = 'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js';
+    script.text = JSON.stringify({
+      autosize: true,
+      symbol: chartSymbol,
+      interval: '60',
+      timezone: 'Etc/UTC',
+      theme: 'light',
+      style: '1',
+      locale: 'en',
+      allow_symbol_change: true,
+      hide_top_toolbar: false,
+      hide_side_toolbar: false,
+      withdateranges: true,
+      details: true,
+      hotlist: false,
+      calendar: false,
+      hide_volume: false,
+      save_image: true,
+      support_host: 'https://www.tradingview.com'
+    });
+    container.append(widget, script);
+    return () => { container.replaceChildren(); };
+  }, [chartSymbol]);
 
   return (
     <div className="flex min-h-[calc(100dvh-8rem)] w-full max-w-none flex-col gap-3">
@@ -98,7 +132,7 @@ export const Mt5WebTerminalView: React.FC = () => {
                 </select>
               </label>
             </div>
-            <iframe title="TradingView market analysis chart" src={tradingViewUrl} className="h-full min-h-[500px] w-full flex-1 border-0 bg-white" loading="lazy" allow="fullscreen" />
+            <div ref={chartContainerRef} className="tradingview-widget-container h-full min-h-[500px] w-full flex-1 bg-white" />
           </section>
 
           <div role="separator" aria-orientation="vertical" aria-label="Resize TradingView and broker panels" aria-valuenow={Math.round(analysisWidth)} aria-valuemin={25} aria-valuemax={75} tabIndex={0} onPointerDown={(event) => { if (!resizeEnabled) return; event.currentTarget.setPointerCapture(event.pointerId); resizePanels(event.clientX); }} onPointerMove={(event) => { if (resizeEnabled && event.buttons === 1) resizePanels(event.clientX); }} onKeyDown={(event) => { if (!resizeEnabled) return; if (event.key === 'ArrowLeft') { event.preventDefault(); setAnalysisWidth((value) => Math.max(25, value - 2)); } else if (event.key === 'ArrowRight') { event.preventDefault(); setAnalysisWidth((value) => Math.min(75, value + 2)); } else if (event.key === 'Home') { event.preventDefault(); setAnalysisWidth(50); } }} className={`group relative hidden touch-none items-center justify-center outline-none lg:flex ${resizeEnabled ? 'cursor-col-resize bg-slate-100 hover:bg-emerald-100 focus-visible:bg-emerald-100 dark:bg-slate-800 dark:hover:bg-emerald-950' : 'cursor-default bg-slate-100/60 dark:bg-slate-800/60'}`} aria-disabled={!resizeEnabled} title={resizeEnabled ? 'Drag to resize panels; use arrow keys for fine adjustment' : 'Panel resizing is turned off'}><span className="h-12 w-1 rounded-full bg-slate-400 transition-colors group-hover:bg-emerald-600 group-focus-visible:bg-emerald-600 dark:bg-slate-500" /><span className="absolute inset-y-0 -left-2 -right-2" /></div>
