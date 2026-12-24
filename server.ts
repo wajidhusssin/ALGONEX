@@ -73,6 +73,9 @@ const getWebTerminalOwner = (req: express.Request) => {
 };
 if (webTerminalDb) {
   await webTerminalDb.unsafe(
+    'CREATE TABLE IF NOT EXISTS algonex_landing_login_credentials (id SMALLINT PRIMARY KEY CHECK (id = 1), password_hash TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_by TEXT NOT NULL DEFAULT \'owner\')'
+  );
+  await webTerminalDb.unsafe(
     'CREATE TABLE IF NOT EXISTS algonex_web_terminal_credentials (id SMALLINT PRIMARY KEY CHECK (id = 1), password_hash TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_by TEXT NOT NULL DEFAULT \'system\')'
   );
   if (process.env.WEB_TERMINAL_PASSWORD) {
@@ -82,6 +85,52 @@ if (webTerminalDb) {
     );
   }
 }
+
+const landingLoginAttempts = new Map<string, { count: number; resetAt: number }>();
+
+app.post('/api/landing-login/unlock', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
+  const now = Date.now();
+  const bucket = landingLoginAttempts.get(ip);
+  if (bucket && bucket.resetAt > now && bucket.count >= 8) return res.status(429).json({ error: 'Too many attempts. Please wait 15 minutes and try again.' });
+  if (!webTerminalDb) return res.status(503).json({ error: 'Password database is unavailable. Please contact the Owner.' });
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  if (!password || password.length > 256) return res.status(400).json({ error: 'Enter your password.' });
+  try {
+    const rows = await webTerminalDb.unsafe('SELECT password_hash FROM algonex_landing_login_credentials WHERE id = 1');
+    if (!rows.length) return res.status(409).json({ error: 'Landing-page password has not been set. Use Owner recovery to create it.' });
+    if (!verifyWebTerminalPassword(password, rows[0].password_hash)) {
+      if (!bucket || bucket.resetAt <= now) landingLoginAttempts.set(ip, { count: 1, resetAt: now + 15 * 60_000 });
+      else bucket.count++;
+      return res.status(401).json({ error: 'Incorrect landing-page password.' });
+    }
+    landingLoginAttempts.delete(ip);
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error('Landing login verification failed:', error instanceof Error ? error.message : 'unknown');
+    return res.status(503).json({ error: 'Password verification is temporarily unavailable.' });
+  }
+});
+
+app.post('/api/landing-login/owner-reset', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  if (!getWebTerminalOwner(req)) return res.status(401).json({ error: 'Valid ALGONEX Owner login is required.' });
+  if (!webTerminalDb) return res.status(503).json({ error: 'Password database is unavailable.' });
+  const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+  if (newPassword.length < 8 || newPassword.length > 256) return res.status(400).json({ error: 'New password must be 8–256 characters.' });
+  try {
+    await webTerminalDb.unsafe(
+      'INSERT INTO algonex_landing_login_credentials (id, password_hash, updated_at, updated_by) VALUES (1, $1, NOW(), $2) ON CONFLICT (id) DO UPDATE SET password_hash = EXCLUDED.password_hash, updated_at = NOW(), updated_by = EXCLUDED.updated_by',
+      [hashWebTerminalPassword(newPassword), 'owner_recovery']
+    );
+    landingLoginAttempts.clear();
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error('Landing password reset failed:', error instanceof Error ? error.message : 'unknown');
+    return res.status(503).json({ error: 'Password could not be saved. Please try again.' });
+  }
+});
 
 app.post('/api/web-terminal/unlock', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
