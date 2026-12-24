@@ -393,6 +393,13 @@ export class MT5GatewayService {
     connectorVersion: string;
     protocolVersion: string;
   }) {
+    // DEMO terminal is strictly DEMO-only. Reject REAL and CONTEST before consuming a pairing code.
+    if (input.accountMode !== 'DEMO') {
+      this.audit('WARN', 'NON_DEMO_TERMINAL_REJECTED', 'MT5 terminal registration rejected: only broker DEMO accounts are accepted.', {
+        meta: { broker: input.broker, server: input.server, accountMode: input.accountMode }
+      });
+      throw new GatewayError(403, 'DEMO_ACCOUNT_REQUIRED', 'Only broker DEMO accounts can connect to the ALGONEX Demo Terminal. REAL and CONTEST accounts are not accepted.');
+    }
     const normalizedCode = input.pairingCode.trim().toUpperCase();
     if (!this.rateLimiter.allow('register:global', 30, 60_000, this.now())) {
       throw new GatewayError(429, 'RATE_LIMITED', 'Too many registration attempts. Please try again shortly.');
@@ -500,6 +507,9 @@ export class MT5GatewayService {
     const terminal = terminals.find((t) => t.terminalId === input.terminalId);
     if (!terminal || terminal.status === 'REVOKED') {
       throw new GatewayError(401, 'TERMINAL_INVALID', 'Terminal not found or revoked.');
+    }
+    if (terminal.accountMode !== 'DEMO' || (input.accountMode !== undefined && input.accountMode !== 'DEMO')) {
+      throw new GatewayError(403, 'DEMO_ACCOUNT_REQUIRED', 'Only broker DEMO accounts can use the ALGONEX Demo Terminal. Re-pair using a DEMO account.');
     }
 
     const tokenHash = sha256Hex(input.refreshToken);
@@ -755,6 +765,9 @@ export class MT5GatewayService {
       throw new GatewayError(400, 'INVALID_ENVELOPE', parsed.error.issues.map((i) => i.message).join('; '));
     }
     const env = parsed.data;
+    if (env.payload.accountMode !== 'DEMO' || auth.terminal.accountMode !== 'DEMO') {
+      throw new GatewayError(403, 'DEMO_ACCOUNT_REQUIRED', 'Only broker DEMO accounts are accepted by the ALGONEX Demo Terminal.');
+    }
     this.assertEnvelopeReplay(auth.terminal.terminalId, env.messageId, env.timestampUtc);
 
     const nowIso = this.nowIso();
@@ -807,6 +820,9 @@ export class MT5GatewayService {
 
     const nowIso = this.nowIso();
     const { account, symbols, positions, orders, deals, candleSeries } = env.payload;
+    if (account.accountMode !== 'DEMO' || auth.terminal.accountMode !== 'DEMO') {
+      throw new GatewayError(403, 'DEMO_ACCOUNT_REQUIRED', 'Only broker DEMO accounts are accepted by the ALGONEX Demo Terminal.');
+    }
     const { terminalId, userId } = auth.terminal;
     const accountId = auth.session.accountId;
 
