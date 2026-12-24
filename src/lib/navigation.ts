@@ -12,6 +12,11 @@ export const NAV_META: Record<ActiveTab, NavMeta> = {
     section: 'Workspace',
     description: 'Portfolio balances, live market quotes, equity curve, and active exposure.',
   },
+  mt5_web_terminal: {
+    title: 'MT5 Web Terminal',
+    section: 'Trading',
+    description: 'Launch the official MetaTrader 5 demo terminal or your broker-provided web terminal.',
+  },
   live_trading: {
     title: 'Live Trading',
     section: 'Trading',
