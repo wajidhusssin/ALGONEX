@@ -15,7 +15,7 @@ export const NAV_META: Record<ActiveTab, NavMeta> = {
   mt5_web_terminal: {
     title: 'MT5 Web Terminal',
     section: 'Trading',
-    description: 'Launch the official MetaTrader 5 demo terminal or your broker-provided web terminal.',
+    description: 'Open IC Markets WebTrader or the MetaTrader demo terminal in a secure separate tab.',
   },
   live_trading: {
     title: 'Live Trading',
