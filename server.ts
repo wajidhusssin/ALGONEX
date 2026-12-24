@@ -52,11 +52,102 @@ const webTerminalAttempts = new Map<string, { count: number; resetAt: number }>(
 const hashWebTerminalPassword = (password: string) => {
   const salt = randomBytes(16);
   const derived = scryptSync(password, salt, 64);
-  return `scrypt${salt.toString('hex')}${derived.toString('hex')}`;
+  return 'scrypt$' + salt.toString('hex') + '$' + derived.toString('hex');
 };
 const verifyWebTerminalPassword = (password: string, encoded: string) => {
   try {
-    const [scheme, saltHex, hashHex] = encoded.split('app.use('/api/ctrader', createCTraderOAuthRouter(mt5Gateway));
+    const [scheme, saltHex, hashHex] = encoded.split('$');
+    if (scheme !== 'scrypt' || !/^[a-f0-9]{32}$/i.test(saltHex) || !/^[a-f0-9]{128}$/i.test(hashHex)) return false;
+    const expected = Buffer.from(hashHex, 'hex');
+    const actual = scryptSync(password, Buffer.from(saltHex, 'hex'), expected.length);
+    return actual.length === expected.length && timingSafeEqual(actual, expected);
+  } catch { return false; }
+};
+const getWebTerminalOwner = (req: express.Request) => {
+  const header = req.headers.authorization || '';
+  if (!header.startsWith('Bearer ')) return null;
+  try {
+    const user = mt5Gateway.verifyWorkspaceToken(header.slice(7).trim(), req.ip || req.socket.remoteAddress);
+    return user.role === 'OWNER' ? user : null;
+  } catch { return null; }
+};
+if (webTerminalDb) {
+  await webTerminalDb.unsafe(
+    'CREATE TABLE IF NOT EXISTS algonex_web_terminal_credentials (id SMALLINT PRIMARY KEY CHECK (id = 1), password_hash TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_by TEXT NOT NULL DEFAULT \'system\')'
+  );
+  if (process.env.WEB_TERMINAL_PASSWORD) {
+    await webTerminalDb.unsafe(
+      'INSERT INTO algonex_web_terminal_credentials (id, password_hash, updated_by) VALUES (1, $1, $2) ON CONFLICT (id) DO NOTHING',
+      [hashWebTerminalPassword(process.env.WEB_TERMINAL_PASSWORD), 'render_environment']
+    );
+  }
+}
+
+app.post('/api/web-terminal/unlock', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
+  const now = Date.now();
+  const bucket = webTerminalAttempts.get(ip);
+  if (bucket && bucket.resetAt > now && bucket.count >= 8) return res.status(429).json({ error: 'Too many attempts. Please wait 15 minutes and try again.' });
+  if (!webTerminalDb) return res.status(503).json({ error: 'Web Terminal database is not configured. Add DATABASE_URL in Render.' });
+  try {
+    const rows = await webTerminalDb.unsafe('SELECT password_hash FROM algonex_web_terminal_credentials WHERE id = 1');
+    if (!rows.length) return res.status(409).json({ error: 'Web Terminal password is not set. Ask the ALGONEX admin to initialize it.' });
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (!verifyWebTerminalPassword(password, rows[0].password_hash)) {
+      if (!bucket || bucket.resetAt <= now) webTerminalAttempts.set(ip, { count: 1, resetAt: now + 15 * 60_000 });
+      else bucket.count++;
+      return res.status(401).json({ error: 'Incorrect Web Terminal password.' });
+    }
+    webTerminalAttempts.delete(ip);
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error('Web Terminal database unlock failed:', error instanceof Error ? error.message : 'unknown');
+    return res.status(503).json({ error: 'Web Terminal password service is temporarily unavailable.' });
+  }
+});
+
+app.post('/api/web-terminal/change-password', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  if (!webTerminalDb) return res.status(503).json({ error: 'Web Terminal database is not configured.' });
+  const oldPassword = typeof req.body?.oldPassword === 'string' ? req.body.oldPassword : '';
+  const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+  if (oldPassword.length < 1 || newPassword.length < 8 || newPassword.length > 256) return res.status(400).json({ error: 'Enter the current password and a new password of 8–256 characters.' });
+  try {
+    const rows = await webTerminalDb.unsafe('SELECT password_hash FROM algonex_web_terminal_credentials WHERE id = 1');
+    if (!rows.length || !verifyWebTerminalPassword(oldPassword, rows[0].password_hash)) return res.status(401).json({ error: 'Current password is incorrect. Password was not changed.' });
+    await webTerminalDb.unsafe(
+      'UPDATE algonex_web_terminal_credentials SET password_hash = $1, updated_at = NOW(), updated_by = $2 WHERE id = 1',
+      [hashWebTerminalPassword(newPassword), 'self_service']
+    );
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error('Web Terminal password change failed:', error instanceof Error ? error.message : 'unknown');
+    return res.status(503).json({ error: 'Unable to update Web Terminal password right now.' });
+  }
+});
+
+app.post('/api/web-terminal/admin-reset-password', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const owner = getWebTerminalOwner(req);
+  if (!owner) return res.status(401).json({ error: 'Valid ALGONEX Owner login is required to reset this password.' });
+  if (!webTerminalDb) return res.status(503).json({ error: 'Web Terminal database is not configured.' });
+  const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+  if (newPassword.length < 8 || newPassword.length > 256) return res.status(400).json({ error: 'New password must be 8–256 characters.' });
+  try {
+    await webTerminalDb.unsafe(
+      'INSERT INTO algonex_web_terminal_credentials (id, password_hash, updated_at, updated_by) VALUES (1, $1, NOW(), $2) ON CONFLICT (id) DO UPDATE SET password_hash = EXCLUDED.password_hash, updated_at = NOW(), updated_by = EXCLUDED.updated_by',
+      [hashWebTerminalPassword(newPassword), owner.userId]
+    );
+    mt5Gateway.audit('WARN', 'WEB_TERMINAL_PASSWORD_ADMIN_RESET', 'Web Terminal password reset by Owner.', { userId: owner.userId });
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error('Web Terminal admin password reset failed:', error instanceof Error ? error.message : 'unknown');
+    return res.status(503).json({ error: 'Unable to reset Web Terminal password right now.' });
+  }
+});
+
+app.use('/api/ctrader', createCTraderOAuthRouter(mt5Gateway));
 
 // API Routes
 app.get('/api/health', (_req, res) => {
