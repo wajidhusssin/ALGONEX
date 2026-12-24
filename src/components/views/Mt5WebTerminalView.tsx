@@ -409,12 +409,6 @@ export const Mt5WebTerminalView: React.FC = () => {
         </div>
       </div>}
 
-      <section className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-900/50 dark:bg-amber-950/20">
-        <div className="flex gap-3">
-          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-300" />
-          <div><h2 className="text-sm font-bold text-amber-950 dark:text-amber-200">Broker website compatibility</h2><p className="mt-1 text-sm leading-6 text-amber-900 dark:text-amber-300">The broker controls whether WebTrader can be embedded in another website. If the panel is blank or shows a browser security message, this broker may block embedded access. Broker login and trading remain on the broker’s website; ALGONEX does not store your broker password or synchronize chart drawings with broker orders.</p></div>
-        </div>
-      </section>
     </div>
   );
 };
