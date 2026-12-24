@@ -89,8 +89,19 @@ export const Mt5WebTerminalView: React.FC = () => {
     const element = workspaceRef.current;
     if (!element) return;
     try {
-      if (document.fullscreenElement === element) await document.exitFullscreen();
-      else await element.requestFullscreen();
+      if (document.fullscreenElement === element) {
+        await document.exitFullscreen();
+        try { (screen.orientation as ScreenOrientation & { unlock?: () => void }).unlock?.(); } catch { /* Orientation lock is not supported in every browser. */ }
+      } else {
+        await element.requestFullscreen();
+        // Android browsers and installed PWAs may support automatic landscape.
+        // iPhone Safari does not currently expose this API; its layout adapts when
+        // the user rotates the device.
+        try {
+          const orientation = screen.orientation as ScreenOrientation & { lock?: (value: 'landscape') => Promise<void> };
+          await orientation.lock?.('landscape');
+        } catch { /* Keep fullscreen usable when orientation locking is unavailable. */ }
+      }
     } catch { /* Fullscreen may be blocked by browser or embedding permissions. */ }
   };
 
