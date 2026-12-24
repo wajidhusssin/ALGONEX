@@ -1,9 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, ShieldCheck, Monitor, Info, Link2, AlertTriangle, Copy, Check, Globe2 } from 'lucide-react';
 
 const OFFICIAL_DEMO_URL = 'https://web.metatrader.app/terminal';
 const IC_MARKETS_WEBTRADER_URL = 'https://webtrader-sc.ic.com/';
 const STORAGE_KEY = 'algonex-mt5-broker-terminal-url';
+const WORKSPACE_SIZE_KEY = 'algonex-mt5-workspace-size';
+const DEFAULT_WORKSPACE_HEIGHT = 820;
 
 export const Mt5WebTerminalView: React.FC = () => {
   const [brokerUrl, setBrokerUrl] = useState(() => {
@@ -13,6 +15,36 @@ export const Mt5WebTerminalView: React.FC = () => {
   const [copied, setCopied] = useState(false);
   const [showIcMarketsConfirm, setShowIcMarketsConfirm] = useState(false);
   const [chartSymbol, setChartSymbol] = useState('FX:EURUSD');
+  const workspaceRef = useRef<HTMLElement | null>(null);
+  const [workspaceSize, setWorkspaceSize] = useState<{ width: number | null; height: number }>(() => {
+    try {
+      const savedSize = JSON.parse(window.localStorage.getItem(WORKSPACE_SIZE_KEY) || 'null');
+      return {
+        width: Number.isFinite(savedSize?.width) && savedSize.width >= 720 ? savedSize.width : null,
+        height: Number.isFinite(savedSize?.height) && savedSize.height >= 600 ? savedSize.height : DEFAULT_WORKSPACE_HEIGHT
+      };
+    } catch { return { width: null, height: DEFAULT_WORKSPACE_HEIGHT }; }
+  });
+  useEffect(() => {
+    const element = workspaceRef.current;
+    if (!element || typeof ResizeObserver === 'undefined') return;
+    let saveTimer: number | undefined;
+    const observer = new ResizeObserver(([entry]) => {
+      const width = Math.round(entry.contentRect.width);
+      const height = Math.round(entry.contentRect.height);
+      setWorkspaceSize((current) => current.width === width && current.height === height ? current : { width, height });
+      window.clearTimeout(saveTimer);
+      saveTimer = window.setTimeout(() => {
+        try { window.localStorage.setItem(WORKSPACE_SIZE_KEY, JSON.stringify({ width, height })); } catch { /* Storage may be unavailable. */ }
+      }, 250);
+    });
+    observer.observe(element);
+    return () => { observer.disconnect(); window.clearTimeout(saveTimer); };
+  }, []);
+  const resetWorkspaceSize = () => {
+    try { window.localStorage.removeItem(WORKSPACE_SIZE_KEY); } catch { /* Storage may be unavailable. */ }
+    setWorkspaceSize({ width: null, height: DEFAULT_WORKSPACE_HEIGHT });
+  };
   const tradingViewUrl = useMemo(() => `https://www.tradingview.com/widgetembed/?symbol=${encodeURIComponent(chartSymbol)}&interval=60&hide_top_toolbar=0&hide_side_toolbar=0&allow_symbol_change=1&save_image=1&details=1&calendar=0&hotlist=0&theme=light&style=1&timezone=Etc%2FUTC&withdateranges=1&locale=en`, [chartSymbol]);
 
   const validBrokerUrl = useMemo(() => {
@@ -67,7 +99,11 @@ export const Mt5WebTerminalView: React.FC = () => {
         </span>
       </div>
 
-      <section className="flex min-h-[720px] flex-1 flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
+      <section ref={workspaceRef} style={{ width: workspaceSize.width ? `${workspaceSize.width}px` : '100%', height: `${workspaceSize.height}px`, resize: 'both', maxWidth: '100%', overflow: 'auto' }} className="flex min-h-[600px] min-w-0 max-w-full flex-none flex-col rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-950">
+          <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Resize workspace using the bottom-right corner. Size is saved on this device.</span>
+          <button type="button" onClick={resetWorkspaceSize} className="shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-white dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">Reset Size</button>
+        </div>
         <div className="flex flex-col gap-3 border-b border-slate-200 p-4 dark:border-slate-700 sm:flex-row sm:items-center sm:justify-between">
           <div><h2 className="text-lg font-bold text-slate-900 dark:text-white">Parallel Trading Workspace</h2><p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Analyse on TradingView and execute manually in IC Markets WebTrader.</p></div>
           <label className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">Chart symbol
