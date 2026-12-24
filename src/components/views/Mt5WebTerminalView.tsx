@@ -382,8 +382,8 @@ export const Mt5WebTerminalView: React.FC = () => {
           </label>
           {brokerFormError && <p className="mt-2 text-xs font-medium text-red-600">{brokerFormError}</p>}
           <p className="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">ALGONEX first tries the broker website favicon, then two fallback icon services. You can paste a direct logo image URL if the automatic icon is missing. Your saved broker list is stored only in this browser.</p>
-          <div className="mt-4 flex justify-end gap-2">
-            <button type="button" onClick={() => setAddBrokerOpen(false)} className="rounded-md border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">Cancel</button>
+          <div className="mt-4 flex items-center justify-between gap-2">
+            <button type="button" onClick={() => { setBrokerFormError(''); setAddBrokerOpen(false); }} className="rounded-md border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">← Back to Broker Terminal</button>
             <button type="button" onClick={addBroker} className="rounded-md bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800">Save & Connect</button>
           </div>
         </div>
