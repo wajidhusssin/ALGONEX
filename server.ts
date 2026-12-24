@@ -802,8 +802,17 @@ if (process.env.NODE_ENV !== 'production') {
   app.use(vite.middlewares);
 } else {
   const distPath = path.resolve(__dirname, 'dist');
-  app.use(express.static(distPath));
+  app.use(express.static(distPath, {
+    maxAge: '1h',
+    setHeaders(res, filePath) {
+      // Vite fingerprints production bundles, so they can be cached safely for a year.
+      if (filePath.includes(path.sep + 'assets' + path.sep)) {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      }
+    }
+  }));
   app.get('*', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-cache');
     res.sendFile(path.resolve(distPath, 'index.html'));
   });
 }
