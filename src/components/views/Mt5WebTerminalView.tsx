@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Monitor, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, Monitor, ShieldCheck, Lock, Unlock } from 'lucide-react';
+import { useTrading } from '../../context/TradingContext';
 
 const WORKSPACE_SIZE_KEY = 'algonex-mt5-workspace-size';
 const DEFAULT_WORKSPACE_HEIGHT = 820;
@@ -50,7 +51,28 @@ export const Mt5WebTerminalView: React.FC = () => {
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">MetaTrader 5 Web Terminal</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Analyse the market here. Connect a DEMO account through ALGONEX Broker Connections.</p>
         </div>
-        <span className="inline-flex w-fit items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300"><ShieldCheck className="h-4 w-4" /> REAL accounts blocked in ALGONEX</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className={`inline-flex w-fit items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-bold ${realUnlocked ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200' : 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300'}`}>
+            {realUnlocked ? <Unlock className="h-4 w-4" /> : <ShieldCheck className="h-4 w-4" />}
+            {realUnlocked ? 'REAL accounts enabled' : 'REAL accounts blocked in ALGONEX'}
+          </span>
+          {userRole === 'owner' && <button type="button" onClick={async () => {
+            if (realUnlocked) {
+              if (!window.confirm('Disable REAL account access now? ALGONEX will block REAL account connections and return the workspace to DEMO.')) return;
+              const result = await unlockRealEnvironment(false);
+              if (!result.ok) window.alert(result.error || 'Unable to disable REAL access.');
+              return;
+            }
+            if (!window.confirm('OWNER SECURITY CONFIRMATION\n\nEnable REAL broker account access? This permits REAL accounts to connect to ALGONEX. Emergency Stop and the 2.0% risk ceiling remain enforced.')) return;
+            const phrase = window.prompt('Type exactly: ENABLE REAL TRADING');
+            if (phrase !== 'ENABLE REAL TRADING') { window.alert('Confirmation did not match. REAL access remains blocked.'); return; }
+            const result = await unlockRealEnvironment(true);
+            if (!result.ok) window.alert(result.error || 'Unable to enable REAL access.');
+          }} className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-bold text-white ${realUnlocked ? 'bg-rose-600 hover:bg-rose-700' : 'bg-amber-600 hover:bg-amber-700'}`}>
+            {realUnlocked ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
+            {realUnlocked ? 'Disable REAL' : 'Enable REAL'}
+          </button>}
+        </div>
       </div>
 
       <section ref={workspaceRef} style={{ width: workspaceSize.width ? `${workspaceSize.width}px` : '100%', height: `${workspaceSize.height}px`, resize: 'both', maxWidth: '100%', overflow: 'auto' }} className="flex min-h-[600px] min-w-0 max-w-full flex-none flex-col rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
@@ -72,7 +94,7 @@ export const Mt5WebTerminalView: React.FC = () => {
       <section className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-900/50 dark:bg-emerald-950/20">
         <div className="flex gap-3">
           <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700 dark:text-emerald-300" />
-          <div><h2 className="text-sm font-bold text-emerald-950 dark:text-emerald-200">DEMO-only broker connection</h2><p className="mt-1 text-sm leading-6 text-emerald-900 dark:text-emerald-300">Use ALGONEX Broker Connections to pair your MT5 terminal. The ALGONEX gateway rejects REAL account registration and sync requests. REAL authorization remains disabled by default.</p></div>
+          <div><h2 className="text-sm font-bold text-emerald-950 dark:text-emerald-200">DEMO-only broker connection</h2><p className="mt-1 text-sm leading-6 text-emerald-900 dark:text-emerald-300">Use ALGONEX Broker Connections to pair your MT5 terminal. The ALGONEX gateway rejects REAL account registration and sync requests while REAL access is disabled. Only an authenticated Owner can enable it.</p></div>
         </div>
       </section>
 
