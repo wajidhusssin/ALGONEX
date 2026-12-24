@@ -271,9 +271,16 @@ export const ChartsView: React.FC = () => {
     setIndicators((current) => current.map((item) => item.id === id ? { ...item, ...patch } : item));
   };
   const removeIndicator = (id: string) => setIndicators((current) => current.filter((item) => item.id !== id));
+  // Write each drawing change to localStorage immediately, not only in a later effect.
+  // This protects the latest stroke if the user reloads or closes the tab straight away.
+  const commitDrawings = (next: DrawingObject[]) => {
+    if (layoutKey && loadedDrawingKey === layoutKey) saveDrawings(layoutKey, next);
+    setDrawings(next);
+  };
+
   const deleteSelectedDrawing = () => {
     if (!selectedDrawingId) return;
-    setDrawings((current) => current.filter((item) => item.id !== selectedDrawingId));
+    commitDrawings(drawings.filter((item) => item.id !== selectedDrawingId));
     setSelectedDrawingId(null);
   };
 
@@ -344,7 +351,7 @@ export const ChartsView: React.FC = () => {
           hasSelected={Boolean(selectedDrawingId)}
           onDeleteSelected={deleteSelectedDrawing}
           drawingCount={drawings.length}
-          onClearAll={() => { setDrawings([]); setSelectedDrawingId(null); }}
+          onClearAll={() => { commitDrawings([]); setSelectedDrawingId(null); }}
         />
         <div className="flex-1 min-w-0 min-h-[360px] flex flex-col">
           {bars.length > 0 ? (
@@ -366,7 +373,7 @@ export const ChartsView: React.FC = () => {
               drawings={drawings}
               selectedDrawingId={selectedDrawingId}
               onSelectDrawing={setSelectedDrawingId}
-              onCommitDrawings={setDrawings}
+              onCommitDrawings={commitDrawings}
               onZoom={(delta) => setVisibleCount((current) => Math.max(20, Math.min(300, current + delta)))}
               onPan={(delta) => setScrollOffset((current) => Math.max(0, Math.min(Math.max(0, bars.length - visibleCount), current + delta)))}
             />
