@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, ExternalLink, Monitor, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, Copy, ExternalLink, Monitor, ShieldCheck, X } from 'lucide-react';
 
 const WORKSPACE_SIZE_KEY = 'algonex-mt5-workspace-size';
 const DEFAULT_WORKSPACE_HEIGHT = 820;
@@ -10,6 +10,8 @@ export const Mt5WebTerminalView: React.FC = () => {
     try { return window.localStorage.getItem('algonex-broker-terminal-url') || ''; } catch { return ''; }
   });
   const [resizeEnabled, setResizeEnabled] = useState(true);
+  const [incognitoHelpOpen, setIncognitoHelpOpen] = useState(false);
+  const [incognitoUrlCopied, setIncognitoUrlCopied] = useState(false);
   const [analysisWidth, setAnalysisWidth] = useState(() => {
     try {
       const saved = Number(window.localStorage.getItem('algonex-mt5-panel-split'));
@@ -150,13 +152,33 @@ export const Mt5WebTerminalView: React.FC = () => {
           <section className="flex min-h-[560px] min-w-0 flex-col">
             <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-950">
               <div className="min-w-0 flex-[1_1_180px]"><h2 className="text-sm font-bold text-slate-900 dark:text-white">Broker Web Terminal</h2><p className="text-[11px] text-slate-500 dark:text-slate-400">Connect to your preferred broker</p></div>
-              {validTerminalUrl && <button type="button" onClick={() => window.open(validTerminalUrl, '_blank', 'noopener,noreferrer')} className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"><ExternalLink className="h-3.5 w-3.5" /> Open in new tab</button>}
+              {validTerminalUrl && <><button type="button" onClick={() => window.open(validTerminalUrl, '_blank', 'noopener,noreferrer')} className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"><ExternalLink className="h-3.5 w-3.5" /> Open in new tab</button><button type="button" onClick={() => { setIncognitoUrlCopied(false); setIncognitoHelpOpen(true); }} className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">Incognito help</button></>}
               <input aria-label="Broker web terminal URL" type="url" value={terminalUrl} onChange={(event) => setTerminalUrl(event.target.value)} placeholder="Paste broker web terminal URL" className="min-w-0 w-full max-w-[320px] flex-[1_1_220px] rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-900 outline-none focus:border-emerald-500 dark:border-slate-600 dark:bg-slate-900 dark:text-white" />
             </div>
             {validTerminalUrl ? <iframe title="Broker Web Terminal" src={validTerminalUrl} className="h-full min-h-[500px] w-full flex-1 border-0 bg-white" loading="eager" allow="clipboard-read; clipboard-write; fullscreen; payment" sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-modals allow-pointer-lock allow-presentation" referrerPolicy="strict-origin-when-cross-origin" /> : <div className="flex min-h-[500px] flex-1 flex-col items-center justify-center gap-3 bg-slate-50 px-6 text-center dark:bg-slate-950"><Monitor className="h-10 w-10 text-slate-400" /><div><p className="text-sm font-semibold text-slate-800 dark:text-slate-200">Your broker terminal goes here</p><p className="mt-1 max-w-md text-xs leading-5 text-slate-500 dark:text-slate-400">Paste your broker’s WebTrader URL above. The address is saved on this device.</p></div></div>}
           </section>
         </div>
       </section>
+
+
+      {incognitoHelpOpen && validTerminalUrl && <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="incognito-help-title">
+        <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-slate-900">
+          <div className="flex items-start justify-between gap-3">
+            <div><h2 id="incognito-help-title" className="text-base font-bold text-slate-900 dark:text-white">Open broker in Incognito</h2><p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Chrome controls private windows. ALGONEX cannot launch Incognito directly.</p></div>
+            <button type="button" onClick={() => setIncognitoHelpOpen(false)} aria-label="Close incognito help" className="rounded-md p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"><X className="h-5 w-5" /></button>
+          </div>
+          <ol className="mt-4 list-decimal space-y-2 pl-5 text-sm text-slate-700 dark:text-slate-300">
+            <li>Press <strong>Ctrl + Shift + N</strong> to open a Chrome Incognito window.</li>
+            <li>Copy the broker address below.</li>
+            <li>Paste it into the Incognito window and sign in there.</li>
+          </ol>
+          <div className="mt-4 break-all rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300">{validTerminalUrl}</div>
+          <div className="mt-4 flex flex-wrap justify-end gap-2">
+            <button type="button" onClick={() => setIncognitoHelpOpen(false)} className="rounded-md border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">Close</button>
+            <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(validTerminalUrl); setIncognitoUrlCopied(true); } catch { setIncognitoUrlCopied(false); } }} className="inline-flex items-center gap-2 rounded-md bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800"><Copy className="h-3.5 w-3.5" /> {incognitoUrlCopied ? 'Copied' : 'Copy broker URL'}</button>
+          </div>
+        </div>
+      </div>}
 
       <section className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-900/50 dark:bg-amber-950/20">
         <div className="flex gap-3">
