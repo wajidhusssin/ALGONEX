@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { useTrading } from '../context/TradingContext';
 import {
-  ArrowRight, Activity, BrainCircuit, ChartNoAxesCombined, ShieldCheck,
+  ArrowRight, Activity, BrainCircuit, ChartNoAxesCombined, ShieldCheck, LogIn,
   Workflow, Layers3, Gauge, CheckCircle2, LockKeyhole, Zap
 } from 'lucide-react';
 
 interface LandingPageProps {
   onLaunch: () => void;
+  onLogin: () => void;
 }
 
 const features = [
@@ -159,7 +160,7 @@ const LiveHotPairs: React.FC = () => {
   </>;
 };
 
-export const LandingPage: React.FC<LandingPageProps> = ({ onLaunch }) => {
+export const LandingPage: React.FC<LandingPageProps> = ({ onLaunch, onLogin }) => {
   const { riskSettings } = useTrading();
   return (
   <div className="min-h-screen bg-[#F7FAFE] text-[#10243D] selection:bg-sky-100">
@@ -175,6 +176,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunch }) => {
           <a href="#capabilities" className="transition hover:text-[#0875C9]">Capabilities</a>
           <a href="#risk" className="transition hover:text-[#0875C9]">Risk controls</a>
         </nav>
+        <button onClick={onLogin} className="inline-flex items-center gap-2 rounded-lg bg-[#0B2F55] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#124675]">
+          <LogIn className="h-4 w-4" /> Login
+        </button>
       </div>
     </header>
 
@@ -200,6 +204,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunch }) => {
             <div className="mt-9 flex flex-col gap-3 sm:flex-row">
               <button onClick={onLaunch} className="inline-flex items-center justify-center gap-3 rounded-xl bg-[#0B2F55] px-7 py-4 text-base font-bold text-white shadow-xl shadow-blue-950/15 transition hover:-translate-y-1 hover:bg-[#124675]">
                 Explore ALGONEX X <ArrowRight className="h-5 w-5" />
+              </button>
+              <button onClick={onLogin} className="inline-flex items-center justify-center gap-3 rounded-xl border border-emerald-300 bg-emerald-50 px-7 py-4 text-base font-bold text-emerald-800 transition hover:bg-emerald-100">
+                <LogIn className="h-5 w-5" /> Login to Trading
               </button>
               <a href="#capabilities" className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-7 py-4 text-base font-bold text-[#173B5D] transition hover:border-sky-300 hover:bg-sky-50">
                 Discover capabilities
