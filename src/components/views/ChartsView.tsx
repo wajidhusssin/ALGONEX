@@ -365,7 +365,7 @@ export const ChartsView: React.FC = () => {
               chartType={chartType}
               indicators={indicators}
               isDark={isDark}
-              timezone="UTC"
+              timezone="NEW_YORK"
               visibleCount={visibleCount}
               scrollOffset={scrollOffset}
               chartShift={true}
