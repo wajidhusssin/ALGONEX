@@ -59,7 +59,17 @@ export const Mt5WebTerminalView: React.FC = () => {
   };
 
   useEffect(() => { try { window.localStorage.setItem('algonex-broker-terminal-url', terminalUrl); } catch { /* Storage may be unavailable. */ } }, [terminalUrl]);
-  const validTerminalUrl = /^https?:\/\//i.test(terminalUrl.trim()) ? terminalUrl.trim() : '';
+  const validTerminalUrl = (() => {
+    const entered = terminalUrl.trim();
+    if (!/^https?:\\/\\//i.test(entered)) return '';
+    try {
+      const parsed = new URL(entered);
+      if (parsed.hostname === 'my.exness.com' && parsed.pathname.startsWith('/webtrading')) {
+        return 'https://www.exness.com/webterminal/';
+      }
+      return parsed.href;
+    } catch { return ''; }
+  })();
 
   const resetWorkspaceSize = () => {
     try { window.localStorage.removeItem(WORKSPACE_SIZE_KEY); } catch { /* Storage may be unavailable. */ }
