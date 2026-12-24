@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ExternalLink, Monitor, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, Monitor, ShieldCheck } from 'lucide-react';
 
 const WORKSPACE_SIZE_KEY = 'algonex-mt5-workspace-size';
 const DEFAULT_WORKSPACE_HEIGHT = 820;
@@ -78,7 +78,6 @@ export const Mt5WebTerminalView: React.FC = () => {
           <span className="inline-flex w-fit items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300">
             <ShieldCheck className="h-4 w-4" /> Separate chart and broker panels
           </span>
-          {validTerminalUrl && <a href={validTerminalUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">Open Web Terminal <ExternalLink className="h-3.5 w-3.5" /></a>}
         </div>
       </div>
 
@@ -106,7 +105,6 @@ export const Mt5WebTerminalView: React.FC = () => {
             <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-950">
               <div className="min-w-0 flex-[1_1_180px]"><h2 className="text-sm font-bold text-slate-900 dark:text-white">Broker Web Terminal</h2><p className="text-[11px] text-slate-500 dark:text-slate-400">Connect to your preferred broker</p></div>
               <input aria-label="Broker web terminal URL" type="url" value={terminalUrl} onChange={(event) => setTerminalUrl(event.target.value)} placeholder="Paste broker web terminal URL" className="min-w-0 w-full max-w-[320px] flex-[1_1_220px] rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-900 outline-none focus:border-emerald-500 dark:border-slate-600 dark:bg-slate-900 dark:text-white" />
-              {validTerminalUrl && <a href={validTerminalUrl} target="_blank" rel="noopener noreferrer" className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-300 px-2 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-white dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">Pop out <ExternalLink className="h-3 w-3" /></a>}
             </div>
             {validTerminalUrl ? <iframe title="Broker Web Terminal" src={validTerminalUrl} className="h-full min-h-[500px] w-full flex-1 border-0 bg-white" loading="eager" allow="clipboard-read; clipboard-write; fullscreen; payment" referrerPolicy="strict-origin-when-cross-origin" /> : <div className="flex min-h-[500px] flex-1 flex-col items-center justify-center gap-3 bg-slate-50 px-6 text-center dark:bg-slate-950"><Monitor className="h-10 w-10 text-slate-400" /><div><p className="text-sm font-semibold text-slate-800 dark:text-slate-200">Your broker terminal goes here</p><p className="mt-1 max-w-md text-xs leading-5 text-slate-500 dark:text-slate-400">Paste your broker’s WebTrader URL above. The address is saved on this device.</p></div></div>}
           </section>
@@ -116,7 +114,7 @@ export const Mt5WebTerminalView: React.FC = () => {
       <section className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-900/50 dark:bg-amber-950/20">
         <div className="flex gap-3">
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-300" />
-          <div><h2 className="text-sm font-bold text-amber-950 dark:text-amber-200">Broker website compatibility</h2><p className="mt-1 text-sm leading-6 text-amber-900 dark:text-amber-300">The broker controls whether WebTrader can be embedded in another website. If the panel is blank or shows a browser security message, use “Open Web Terminal”. Broker login and trading remain on the broker’s website; ALGONEX does not store your broker password or synchronize chart drawings with broker orders.</p></div>
+          <div><h2 className="text-sm font-bold text-amber-950 dark:text-amber-200">Broker website compatibility</h2><p className="mt-1 text-sm leading-6 text-amber-900 dark:text-amber-300">The broker controls whether WebTrader can be embedded in another website. If the panel is blank or shows a browser security message, this broker may block embedded access. Broker login and trading remain on the broker’s website; ALGONEX does not store your broker password or synchronize chart drawings with broker orders.</p></div>
         </div>
       </section>
     </div>
