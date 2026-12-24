@@ -25,7 +25,13 @@ export const Mt5WebTerminalView: React.FC = () => {
       return Array.isArray(saved) ? saved.filter((item) => item && typeof item.name === 'string' && typeof item.url === 'string') : [];
     } catch { return []; }
   });
-  const [addBrokerOpen, setAddBrokerOpen] = useState(false);
+  const [addBrokerOpen, setAddBrokerOpen] = useState(() => {
+    try {
+      const shouldOpen = window.sessionStorage.getItem('algonex-open-add-broker') === '1';
+      if (shouldOpen) window.sessionStorage.removeItem('algonex-open-add-broker');
+      return shouldOpen;
+    } catch { return false; }
+  });
   const [newBrokerName, setNewBrokerName] = useState('');
   const [newBrokerUrl, setNewBrokerUrl] = useState('');
   const [newBrokerLogoUrl, setNewBrokerLogoUrl] = useState('');
@@ -330,7 +336,7 @@ export const Mt5WebTerminalView: React.FC = () => {
         </div>
       </div>}
 
-      {addBrokerOpen && <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="add-broker-title">
+      {addBrokerOpen && <div className="fixed inset-0 z-[150] flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="add-broker-title">
         <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-slate-900">
           <div className="flex items-start justify-between gap-3">
             <div><h2 id="add-broker-title" className="text-base font-bold text-slate-900 dark:text-white">Add Your Broker</h2><p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Save the broker WebTrader address. ALGONEX will use it in the terminal panel.</p></div>
