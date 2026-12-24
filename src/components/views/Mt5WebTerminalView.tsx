@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Monitor, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, ExternalLink, Monitor, ShieldCheck } from 'lucide-react';
 
 const WORKSPACE_SIZE_KEY = 'algonex-mt5-workspace-size';
 const DEFAULT_WORKSPACE_HEIGHT = 820;
+const BROKER_TERMINAL_URL = 'https://webtrader-sc.ic.com/';
 
 export const Mt5WebTerminalView: React.FC = () => {
   const [chartSymbol, setChartSymbol] = useState('FX:EURUSD');
@@ -11,7 +12,7 @@ export const Mt5WebTerminalView: React.FC = () => {
     try {
       const savedSize = JSON.parse(window.localStorage.getItem(WORKSPACE_SIZE_KEY) || 'null');
       return {
-        width: Number.isFinite(savedSize?.width) && savedSize.width >= 720 ? savedSize.width : null,
+        width: Number.isFinite(savedSize?.width) && savedSize.width >= 900 ? savedSize.width : null,
         height: Number.isFinite(savedSize?.height) && savedSize.height >= 600 ? savedSize.height : DEFAULT_WORKSPACE_HEIGHT
       };
     } catch { return { width: null, height: DEFAULT_WORKSPACE_HEIGHT }; }
@@ -47,43 +48,51 @@ export const Mt5WebTerminalView: React.FC = () => {
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-emerald-700 dark:text-emerald-400"><Monitor className="h-4 w-4" /> Broker trading workspace</div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">MetaTrader 5 Web Terminal</h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Analyse the market here. Connect a DEMO or REAL account through ALGONEX Broker Connections.</p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">TradingView + Broker Web Terminal</h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Analyse on TradingView and place trades in your IC Markets WebTrader alongside it.</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex w-fit items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300">
-            <ShieldCheck className="h-4 w-4" /> DEMO &amp; REAL accounts supported
+            <ShieldCheck className="h-4 w-4" /> Separate chart and broker panels
           </span>
+          <a href={BROKER_TERMINAL_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">
+            Open Broker in New Tab <ExternalLink className="h-3.5 w-3.5" />
+          </a>
         </div>
       </div>
 
       <section ref={workspaceRef} style={{ width: workspaceSize.width ? `${workspaceSize.width}px` : '100%', height: `${workspaceSize.height}px`, resize: 'both', maxWidth: '100%', overflow: 'auto' }} className="flex min-h-[600px] min-w-0 max-w-full flex-none flex-col rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-950">
-          <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Drag the bottom-right corner to resize. Your size is saved on this device.</span>
+          <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Side-by-side workspace · Drag the bottom-right corner to resize · Size saved on this device</span>
           <button type="button" onClick={resetWorkspaceSize} className="shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-white dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">Reset Size</button>
         </div>
-        <div className="flex shrink-0 flex-col gap-3 border-b border-slate-200 p-4 dark:border-slate-700 sm:flex-row sm:items-center sm:justify-between">
-          <div><h2 className="text-lg font-bold text-slate-900 dark:text-white">TradingView · Market Analysis</h2><p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Analysis only. This chart cannot log in to a broker or place orders.</p></div>
-          <label className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">Chart symbol
-            <select value={chartSymbol} onChange={(e) => setChartSymbol(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-600 dark:bg-slate-950 dark:text-white">
-              <option value="FX:EURUSD">EUR/USD</option><option value="FX:GBPUSD">GBP/USD</option><option value="FX:USDJPY">USD/JPY</option><option value="OANDA:XAUUSD">Gold (XAU/USD)</option><option value="OANDA:US30USD">US30</option><option value="BINANCE:BTCUSDT">BTC/USDT</option>
-            </select>
-          </label>
-        </div>
-        <iframe title="TradingView market analysis chart" src={tradingViewUrl} className="h-full min-h-[500px] w-full flex-1 border-0 bg-white" loading="lazy" allow="fullscreen" />
-      </section>
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-0 lg:grid-cols-2">
+          <section className="flex min-h-[560px] min-w-0 flex-col border-b border-slate-200 dark:border-slate-700 lg:border-b-0 lg:border-r">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-950">
+              <div><h2 className="text-sm font-bold text-slate-900 dark:text-white">TradingView · Analysis</h2><p className="text-[11px] text-slate-500 dark:text-slate-400">Chart analysis only · No broker orders sent here</p></div>
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">Symbol
+                <select value={chartSymbol} onChange={(e) => setChartSymbol(e.target.value)} className="max-w-[150px] rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-white">
+                  <option value="FX:EURUSD">EUR/USD</option><option value="FX:GBPUSD">GBP/USD</option><option value="FX:USDJPY">USD/JPY</option><option value="OANDA:XAUUSD">Gold (XAU/USD)</option><option value="OANDA:US30USD">US30</option><option value="BINANCE:BTCUSDT">BTC/USDT</option>
+                </select>
+              </label>
+            </div>
+            <iframe title="TradingView market analysis chart" src={tradingViewUrl} className="h-full min-h-[500px] w-full flex-1 border-0 bg-white" loading="lazy" allow="fullscreen" />
+          </section>
 
-      <section className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-900/50 dark:bg-emerald-950/20">
-        <div className="flex gap-3">
-          <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700 dark:text-emerald-300" />
-          <div><h2 className="text-sm font-bold text-emerald-950 dark:text-emerald-200">Broker account access</h2><p className="mt-1 text-sm leading-6 text-emerald-900 dark:text-emerald-300">Use ALGONEX Broker Connections to pair either a DEMO or REAL MT5 account. REAL access no longer requires a separate Owner unlock.</p></div>
+          <section className="flex min-h-[560px] min-w-0 flex-col">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-950">
+              <div><h2 className="text-sm font-bold text-slate-900 dark:text-white">IC Markets · Broker WebTrader</h2><p className="text-[11px] text-slate-500 dark:text-slate-400">Broker login, quotes and order execution</p></div>
+              <a href={BROKER_TERMINAL_URL} target="_blank" rel="noopener noreferrer" className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-300 px-2 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-white dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">Pop out <ExternalLink className="h-3 w-3" /></a>
+            </div>
+            <iframe title="IC Markets Broker WebTrader" src={BROKER_TERMINAL_URL} className="h-full min-h-[500px] w-full flex-1 border-0 bg-white" loading="eager" allow="clipboard-read; clipboard-write; fullscreen; payment" referrerPolicy="strict-origin-when-cross-origin" />
+          </section>
         </div>
       </section>
 
       <section className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-900/50 dark:bg-amber-950/20">
         <div className="flex gap-3">
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-300" />
-          <div><h2 className="text-sm font-bold text-amber-950 dark:text-amber-200">External broker terminals disabled</h2><p className="mt-1 text-sm leading-6 text-amber-900 dark:text-amber-300">The IC Markets WebTrader and custom broker URL launchers have been removed from this page because the broker controls their login forms and they may accept REAL accounts. ALGONEX cannot enforce DEMO-only mode inside an external broker website.</p></div>
+          <div><h2 className="text-sm font-bold text-amber-950 dark:text-amber-200">Broker website compatibility</h2><p className="mt-1 text-sm leading-6 text-amber-900 dark:text-amber-300">The broker controls whether WebTrader can be embedded in another website. If the panel is blank or shows a browser security message, use “Open Broker in New Tab”. Broker login and trading remain on the broker’s website; ALGONEX does not store your broker password or synchronize chart drawings with broker orders.</p></div>
         </div>
       </section>
     </div>
