@@ -17,7 +17,7 @@ import {
   type DrawingTool,
 } from '../../lib/chartDrawings';
 
-export type ChartType = 'candlestick' | 'line' | 'bars';
+export type ChartType = 'candlestick' | 'hollow' | 'heikinashi' | 'line' | 'area' | 'baseline' | 'bars';
 export type TimezoneDisplay = 'UTC' | 'LOCAL';
 
 interface ChartCanvasProps {
@@ -96,6 +96,20 @@ export const ChartCanvas: React.FC<ChartCanvasProps> = ({
   const startIdx = Math.max(0, totalBars - clampedVisible - safeOffset);
   const endIdx = Math.min(totalBars, startIdx + clampedVisible);
   const visibleBars = bars.slice(startIdx, endIdx);
+
+  const heikinAshiBars = useMemo(() => {
+    let previousOpen = 0;
+    let previousClose = 0;
+    return visibleBars.map((bar, index) => {
+      const close = (bar.open + bar.high + bar.low + bar.close) / 4;
+      const open = index === 0 ? (bar.open + bar.close) / 2 : (previousOpen + previousClose) / 2;
+      const high = Math.max(bar.high, open, close);
+      const low = Math.min(bar.low, open, close);
+      previousOpen = open;
+      previousClose = close;
+      return { ...bar, open, high, low, close };
+    });
+  }, [visibleBars]);
 
   // Compute all indicators across full bars array (no lookahead, preserves warmup)
   const computedOverlays = useMemo(() => {
@@ -587,9 +601,17 @@ export const ChartCanvas: React.FC<ChartCanvasProps> = ({
             return null;
           })}
 
-          {/* Candles OR Line */}
-          {chartType === 'candlestick' ? (
-            visibleBars.map((b, idx) => {
+          {/* Price display modes — all derived from authenticated broker candles */}
+          {chartType === 'line' ? (
+            <path d={mainLinePath} fill="none" stroke="#059669" strokeWidth="1.8" />
+          ) : chartType === 'area' || chartType === 'baseline' ? (
+            <g>
+              {chartType === 'baseline' && visibleBars.length > 0 && <line x1={padLeft} y1={yForPrice(visibleBars[0].close)} x2={chartW-padRight} y2={yForPrice(visibleBars[0].close)} stroke="#94A3B8" strokeDasharray="4 3" />}
+              {chartType === 'area' && <path d={mainLinePath + ` L ${xForAbsBar(endIdx-1)} ${padTop+plotH} L ${xForAbsBar(startIdx)} ${padTop+plotH} Z`} fill="#10B981" fillOpacity="0.14" stroke="none" />}
+              <path d={mainLinePath} fill="none" stroke={chartType === 'baseline' && visibleBars.length && visibleBars[visibleBars.length-1].close < visibleBars[0].close ? "#EF4444" : "#059669"} strokeWidth="2" />
+            </g>
+          ) : (chartType === 'candlestick' || chartType === 'hollow' || chartType === 'heikinashi') ? (
+            (chartType === 'heikinashi' ? heikinAshiBars : visibleBars).map((b, idx) => {
               const absIdx = startIdx + idx;
               const bull = b.close >= b.open;
               const color = bull ? bullColor : bearColor;
@@ -597,28 +619,22 @@ export const ChartCanvas: React.FC<ChartCanvasProps> = ({
               const top = yForPrice(Math.max(b.open, b.close));
               const bot = yForPrice(Math.min(b.open, b.close));
               const h = Math.max(1.2, bot - top);
-              return (
-                <g key={absIdx}>
-                  <line x1={x} y1={yForPrice(b.high)} x2={x} y2={yForPrice(b.low)} stroke={color} strokeWidth="1.2" />
-                  <rect x={x - candleW / 2} y={top} width={candleW} height={h} fill={color} rx="0.5" />
-                </g>
-              );
+              return <g key={absIdx}>
+                <line x1={x} y1={yForPrice(b.high)} x2={x} y2={yForPrice(b.low)} stroke={color} strokeWidth="1.2" />
+                <rect x={x-candleW/2} y={top} width={candleW} height={h} fill={chartType === 'hollow' && bull ? (isDark ? '#0B1220' : '#FFFFFF') : color} stroke={color} strokeWidth="1.2" rx="0.5" />
+              </g>;
             })
-          ) : chartType === 'bars' ? (
+          ) : (
             visibleBars.map((b, idx) => {
               const absIdx = startIdx + idx;
               const color = b.close >= b.open ? bullColor : bearColor;
               const x = xForAbsBar(absIdx);
-              return (
-                <g key={absIdx} stroke={color} strokeWidth="1.25" strokeLinecap="square">
-                  <line x1={x} y1={yForPrice(b.high)} x2={x} y2={yForPrice(b.low)} />
-                  <line x1={x - candleW * 0.38} y1={yForPrice(b.open)} x2={x} y2={yForPrice(b.open)} />
-                  <line x1={x} y1={yForPrice(b.close)} x2={x + candleW * 0.38} y2={yForPrice(b.close)} />
-                </g>
-              );
+              return <g key={absIdx} stroke={color} strokeWidth="1.25" strokeLinecap="square">
+                <line x1={x} y1={yForPrice(b.high)} x2={x} y2={yForPrice(b.low)} />
+                <line x1={x-candleW*0.38} y1={yForPrice(b.open)} x2={x} y2={yForPrice(b.open)} />
+                <line x1={x} y1={yForPrice(b.close)} x2={x+candleW*0.38} y2={yForPrice(b.close)} />
+              </g>;
             })
-          ) : (
-            <path d={mainLinePath} fill="none" stroke="#059669" strokeWidth="1.8" />
           )}
 
           {/* Current Bid Price Line */}
