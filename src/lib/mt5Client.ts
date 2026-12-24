@@ -264,6 +264,13 @@ class MT5Client {
     return body as T;
   }
 
+  async changeOwnerPassword(currentPassword: string, newPassword: string): Promise<void> {
+    await this.request<{ ok: boolean }>('/api/mt5/auth/owner-change-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword })
+    }, 'OWNER');
+  }
+
   async getAccessSecurity(): Promise<AccessSecuritySnapshot> {
     return this.request<AccessSecuritySnapshot>('/api/mt5/security/access', { method: 'GET' }, 'OWNER');
   }
