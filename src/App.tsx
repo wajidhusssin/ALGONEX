@@ -60,7 +60,7 @@ const MainContent: React.FC = () => {
   const launchWorkspace = () => {
     // Explore opens the workspace dashboard without displaying the broker terminal.
     try { window.sessionStorage.setItem('algonex-workspace-launched', 'true'); } catch { /* Storage may be unavailable. */ }
-    setActiveTab('dashboard');
+    setActiveTab('charts');
     setShowLanding(false);
   };
 
