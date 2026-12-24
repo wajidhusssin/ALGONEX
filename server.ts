@@ -322,7 +322,20 @@ const enforceGatewayIpAccess: express.RequestHandler = (req, res, next) => {
     res.status(status).json({ error: error instanceof Error ? error.message : 'IP access denied.', code });
   }
 };
-app.use('/api/mt5', enforceGatewayIpAccess, createMT5Router(mt5Gateway, {\n  getOwnerPasswordHash: async () => {\n    if (!webTerminalDb) throw new Error('Owner credential database is unavailable.');\n    const rows = await webTerminalDb.unsafe('SELECT password_hash FROM algonex_owner_credentials WHERE id = 1');\n    return rows[0]?.password_hash || '';\n  },\n  setOwnerPasswordHash: async (hash: string, updatedBy: string) => {\n    if (!webTerminalDb) throw new Error('Owner credential database is unavailable.');\n    await webTerminalDb.unsafe(\n      'INSERT INTO algonex_owner_credentials (id, password_hash, updated_at, updated_by) VALUES (1, $1, NOW(), $2) ON CONFLICT (id) DO UPDATE SET password_hash = EXCLUDED.password_hash, updated_at = NOW(), updated_by = EXCLUDED.updated_by',\n      [hash, updatedBy]\n    );\n  }\n}));
+app.use('/api/mt5', enforceGatewayIpAccess, createMT5Router(mt5Gateway, {
+  getOwnerPasswordHash: async () => {
+    if (!webTerminalDb) throw new Error('Owner credential database is unavailable.');
+    const rows = await webTerminalDb.unsafe('SELECT password_hash FROM algonex_owner_credentials WHERE id = 1');
+    return rows[0]?.password_hash || '';
+  },
+  setOwnerPasswordHash: async (hash: string, updatedBy: string) => {
+    if (!webTerminalDb) throw new Error('Owner credential database is unavailable.');
+    await webTerminalDb.unsafe(
+      'INSERT INTO algonex_owner_credentials (id, password_hash, updated_at, updated_by) VALUES (1, $1, NOW(), $2) ON CONFLICT (id) DO UPDATE SET password_hash = EXCLUDED.password_hash, updated_at = NOW(), updated_by = EXCLUDED.updated_by',
+      [hash, updatedBy]
+    );
+  }
+}));
 app.use('/api/universal', enforceGatewayIpAccess, createUniversalRouter(adapterManager, mt5Gateway, mt4Gateway));
 
 
@@ -773,7 +786,8 @@ app.post('/api/ai/chat', async (req, res) => {
     'LATEST PUBLIC NEWS HEADLINES: ' + JSON.stringify(news),
     'ECONOMIC CALENDAR EVENTS: ' + JSON.stringify(events),
     'CALENDAR FRESH: ' + String(calendarFresh)
-  ].join('\n');
+  ].join('
+');
 
   const systemInstruction = [
     'You are the ALGONEX Gemini Trading Assistant: a precise, institutional-style market analyst and trading educator.',
@@ -795,14 +809,21 @@ app.post('/api/ai/chat', async (req, res) => {
     'For educational questions, answer directly even when live market data is absent.',
     'Choose the depth and length yourself based on the complexity of the question. Give complete, thoughtful answers when useful; explain market structure, evidence, assumptions, scenarios, calculations, and uncertainty clearly. Keep simple questions simple, but never truncate a useful answer merely to be brief.',
     'Do not add generic introductions, unrelated market summaries, or unsolicited suggestions. Do not restate the question.'
-  ].join('\n');
+  ].join('
+');
 
   try {
     const stream = await ai.models.generateContentStream({
       model: process.env.GEMINI_MODEL || 'gemini-3.8-flash',
       contents: [
         ...messages.slice(0, -1),
-        { role: 'user', parts: [{ text: 'Respond in the same language as this latest user question.\n\nCURRENT ALGONEX MARKET CONTEXT:\n' + marketContext + '\n\nUSER QUESTION:\n' + latestQuestion }, ...(chartImage ? [{ inlineData: chartImage }] : [])] }
+        { role: 'user', parts: [{ text: 'Respond in the same language as this latest user question.
+
+CURRENT ALGONEX MARKET CONTEXT:
+' + marketContext + '
+
+USER QUESTION:
+' + latestQuestion }, ...(chartImage ? [{ inlineData: chartImage }] : [])] }
       ],
       config: { systemInstruction, temperature: 0.2 }
     });
@@ -814,9 +835,13 @@ app.post('/api/ai/chat', async (req, res) => {
     res.flushHeaders();
     for await (const chunk of stream) {
       const text = String(chunk.text || '');
-      if (text) res.write('data: ' + JSON.stringify({ text }) + '\n\n');
+      if (text) res.write('data: ' + JSON.stringify({ text }) + '
+
+');
     }
-    res.write('data: [DONE]\n\n');
+    res.write('data: [DONE]
+
+');
     return res.end();
   } catch (error: any) {
     const rawStatus = error?.status ?? error?.statusCode ?? error?.response?.status;
@@ -841,7 +866,9 @@ app.post('/api/ai/chat', async (req, res) => {
       userError = 'Gemini rejected the request format. The server has logged the provider diagnostic for correction.';
     }
     if (res.headersSent) {
-      res.write('data: ' + JSON.stringify({ error: userError }) + '\n\n');
+      res.write('data: ' + JSON.stringify({ error: userError }) + '
+
+');
       return res.end();
     }
     return res.status(status === 429 ? 429 : 502).json({ error: userError, code: status === 429 ? 'GEMINI_RATE_LIMIT' : 'GEMINI_REQUEST_FAILED' });
