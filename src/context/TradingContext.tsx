@@ -108,7 +108,7 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setActiveTab('owner_dashboard');
   };
   const [environment, setEnvironment] = useState<TradingEnvironment>('DEMO');
-  const [realUnlocked, setRealUnlocked] = useState<boolean>(false);
+  const [realUnlocked, setRealUnlocked] = useState<boolean>(true);
 
   const [mt5Snapshot, setMt5Snapshot] = useState<MT5UiSnapshot | null>(null);
   const [mt5WsConnected, setMt5WsConnected] = useState<boolean>(false);
