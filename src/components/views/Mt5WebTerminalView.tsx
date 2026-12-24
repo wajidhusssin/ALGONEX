@@ -53,7 +53,7 @@ export const Mt5WebTerminalView: React.FC = () => {
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1500px] space-y-5">
+    <div className="flex min-h-[calc(100dvh-8rem)] w-full max-w-none flex-col gap-2">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-emerald-700 dark:text-emerald-400">
@@ -67,7 +67,7 @@ export const Mt5WebTerminalView: React.FC = () => {
         </span>
       </div>
 
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
+      <section className="flex min-h-[720px] flex-1 flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
         <div className="flex flex-col gap-3 border-b border-slate-200 p-4 dark:border-slate-700 sm:flex-row sm:items-center sm:justify-between">
           <div><h2 className="text-lg font-bold text-slate-900 dark:text-white">Parallel Trading Workspace</h2><p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Analyse on TradingView and execute manually in IC Markets WebTrader.</p></div>
           <label className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">Chart symbol
@@ -76,10 +76,10 @@ export const Mt5WebTerminalView: React.FC = () => {
             </select>
           </label>
         </div>
-        <div className="grid min-h-[720px] grid-cols-1 lg:grid-cols-2">
+        <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-2">
           <div className="flex min-h-[560px] min-w-0 flex-col border-b border-slate-200 dark:border-slate-700 lg:border-b-0 lg:border-r">
             <div className="flex items-center justify-between gap-2 bg-slate-50 px-3 py-2 dark:bg-slate-950"><span className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">TradingView · Analysis</span><a href={tradingViewUrl} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-blue-700 hover:underline dark:text-blue-300">Open chart separately ↗</a></div>
-            <iframe key={tradingViewUrl} title="TradingView analysis chart" src={tradingViewUrl} className="h-[680px] w-full flex-1 border-0 bg-white" loading="lazy" allow="fullscreen" />
+            <iframe key={tradingViewUrl} title="TradingView analysis chart" src={tradingViewUrl} className="h-full min-h-[560px] w-full flex-1 border-0 bg-white" loading="lazy" allow="fullscreen" />
           </div>
           <div className="flex min-h-[560px] min-w-0 flex-col">
             <div className="flex items-center justify-between gap-2 bg-slate-50 px-3 py-2 dark:bg-slate-950"><span className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">IC Markets · Broker execution</span><button type="button" onClick={() => setShowIcMarketsConfirm(true)} className="text-xs font-bold text-blue-700 hover:underline dark:text-blue-300">Open in new tab ↗</button></div>
