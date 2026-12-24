@@ -113,7 +113,7 @@ export const Mt5WebTerminalView: React.FC = () => {
       </section>
 
       <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs leading-5 text-slate-600 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-400">
-        <strong className="text-slate-800 dark:text-slate-200">ALGONEX safety:</strong> This page does not authorize REAL trading, change your environment lock, or bypass the platform's 2.0% account open-risk ceiling and Emergency Stop. External MT5 trades are not monitored or controlled by ALGONEX through this launcher.
+        <strong className="text-slate-800 dark:text-slate-200">ALGONEX safety:</strong> This launcher does not change ALGONEX's REAL lock or Emergency Stop. Orders placed directly in an external MT5 terminal are outside ALGONEX's gateway, 2.0% risk ceiling, and monitoring. Use ALGONEX's own order gateway when you need those platform controls.
       </div>
     </div>
   );
