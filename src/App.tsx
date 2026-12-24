@@ -3,31 +3,31 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { TradingProvider, useTrading } from './context/TradingContext';
 import { Navbar } from './components/Navbar';
 import { Sidebar } from './components/Sidebar';
-import { DashboardView } from './components/views/DashboardView';
-import { LiveTradingView } from './components/views/LiveTradingView';
-import { ChartsView } from './components/views/ChartsView';
-import { BrokerConnectionsView } from './components/views/BrokerConnectionsView';
-import { BrokerFinderView } from './components/views/BrokerFinderView';
-import { TradingAccountsView } from './components/views/TradingAccountsView';
-import { StrategyBuilderView } from './components/views/StrategyBuilderView';
-import { MyStrategiesView } from './components/views/MyStrategiesView';
-import { BacktestingView } from './components/views/BacktestingView';
-import { AutomatedTradingView } from './components/views/AutomatedTradingView';
-import { OpenPositionsView } from './components/views/OpenPositionsView';
-import { OrdersView } from './components/views/OrdersView';
-import { TradeHistoryView } from './components/views/TradeHistoryView';
-import { AnalyticsView } from './components/views/AnalyticsView';
-import { AiAssistantView } from './components/views/AiAssistantView';
-import { RiskManagementView } from './components/views/RiskManagementView';
-import { NotificationsView } from './components/views/NotificationsView';
-import { MarketIntelligenceView } from './components/views/MarketIntelligenceView';
-import { EconomicCalendarView } from './components/views/EconomicCalendarView';
-import { SettingsView } from './components/views/SettingsView';
-import { OwnerConsoleView } from './components/views/OwnerConsoleView';
+const DashboardView = lazy(() => import('./components/views/DashboardView').then((module) => ({ default: module.DashboardView })));
+const LiveTradingView = lazy(() => import('./components/views/LiveTradingView').then((module) => ({ default: module.LiveTradingView })));
+const ChartsView = lazy(() => import('./components/views/ChartsView').then((module) => ({ default: module.ChartsView })));
+const BrokerConnectionsView = lazy(() => import('./components/views/BrokerConnectionsView').then((module) => ({ default: module.BrokerConnectionsView })));
+const BrokerFinderView = lazy(() => import('./components/views/BrokerFinderView').then((module) => ({ default: module.BrokerFinderView })));
+const TradingAccountsView = lazy(() => import('./components/views/TradingAccountsView').then((module) => ({ default: module.TradingAccountsView })));
+const StrategyBuilderView = lazy(() => import('./components/views/StrategyBuilderView').then((module) => ({ default: module.StrategyBuilderView })));
+const MyStrategiesView = lazy(() => import('./components/views/MyStrategiesView').then((module) => ({ default: module.MyStrategiesView })));
+const BacktestingView = lazy(() => import('./components/views/BacktestingView').then((module) => ({ default: module.BacktestingView })));
+const AutomatedTradingView = lazy(() => import('./components/views/AutomatedTradingView').then((module) => ({ default: module.AutomatedTradingView })));
+const OpenPositionsView = lazy(() => import('./components/views/OpenPositionsView').then((module) => ({ default: module.OpenPositionsView })));
+const OrdersView = lazy(() => import('./components/views/OrdersView').then((module) => ({ default: module.OrdersView })));
+const TradeHistoryView = lazy(() => import('./components/views/TradeHistoryView').then((module) => ({ default: module.TradeHistoryView })));
+const AnalyticsView = lazy(() => import('./components/views/AnalyticsView').then((module) => ({ default: module.AnalyticsView })));
+const AiAssistantView = lazy(() => import('./components/views/AiAssistantView').then((module) => ({ default: module.AiAssistantView })));
+const RiskManagementView = lazy(() => import('./components/views/RiskManagementView').then((module) => ({ default: module.RiskManagementView })));
+const NotificationsView = lazy(() => import('./components/views/NotificationsView').then((module) => ({ default: module.NotificationsView })));
+const MarketIntelligenceView = lazy(() => import('./components/views/MarketIntelligenceView').then((module) => ({ default: module.MarketIntelligenceView })));
+const EconomicCalendarView = lazy(() => import('./components/views/EconomicCalendarView').then((module) => ({ default: module.EconomicCalendarView })));
+const SettingsView = lazy(() => import('./components/views/SettingsView').then((module) => ({ default: module.SettingsView })));
+const OwnerConsoleView = lazy(() => import('./components/views/OwnerConsoleView').then((module) => ({ default: module.OwnerConsoleView })));
 import { ConversationalAiWidget } from './components/ConversationalAiWidget';
 import { TradingSessionStrip } from './components/TradingSessionStrip';
 import { LiveNewsMarquee } from './components/LiveNewsMarquee';
@@ -158,7 +158,7 @@ const MainContent: React.FC = () => {
                 : 'w-full min-w-0 px-2.5 min-[480px]:px-3 sm:px-4 lg:px-5 2xl:px-6 py-3 sm:py-5'
             }
           >
-            {renderView()}
+            <Suspense fallback={<div className="flex min-h-[40vh] items-center justify-center"><div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-600 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"><span className="h-4 w-4 animate-spin rounded-full border-2 border-emerald-600 border-t-transparent" />Loading workspace…</div></div>}>{renderView()}</Suspense>
           </div>
         </main>
       </div>
