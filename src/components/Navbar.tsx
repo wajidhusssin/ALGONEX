@@ -165,7 +165,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu, onBackToLandin
   };
 
   return (
-    <header className="h-14 sm:h-16 bg-[#0B2F55] border-b border-[#17436B] px-2 sm:px-4 lg:px-8 flex items-center justify-between gap-2 sm:gap-4 sticky top-0 z-30 shrink-0 shadow-sm min-w-0">
+    <header className="algonex-navbar min-h-14 sm:min-h-16 bg-[#0B2F55] border-b border-[#17436B] px-2 sm:px-4 lg:px-8 flex items-center justify-between gap-2 sm:gap-4 sticky top-0 z-30 shrink-0 shadow-sm min-w-0">
       {/* Left: Mobile menu + Breadcrumb */}
       <div className="flex items-center gap-3 min-w-0">
         <button
@@ -189,7 +189,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu, onBackToLandin
       </div>
 
       {/* Right: Connection · Environment · Emergency Stop · Notifications · Theme · Profile */}
-      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+      <div className="algonex-navbar-actions flex items-center gap-2 sm:gap-3 shrink-0">
         {/* Regional timezone selector and synchronized live clock */}
         <div className="hidden sm:flex items-center gap-2 pr-2 border-r border-[#294767] text-slate-100 whitespace-nowrap">
           <select aria-label="Select regional timezone" value={clockRegion}
