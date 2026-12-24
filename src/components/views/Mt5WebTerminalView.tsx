@@ -30,8 +30,9 @@ export const Mt5WebTerminalView: React.FC = () => {
     if (!element || typeof ResizeObserver === 'undefined') return;
     let saveTimer: number | undefined;
     const observer = new ResizeObserver(([entry]) => {
-      const width = Math.round(entry.contentRect.width);
-      const height = Math.round(entry.contentRect.height);
+      const bounds = (entry.target as HTMLElement).getBoundingClientRect();
+      const width = Math.round(bounds.width);
+      const height = Math.round(bounds.height);
       setWorkspaceSize((current) => current.width === width && current.height === height ? current : { width, height });
       window.clearTimeout(saveTimer);
       saveTimer = window.setTimeout(() => {
