@@ -145,10 +145,7 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       emergencyStop: snap.state.emergencyStop,
       maxCombinedRisk: 2.0
     }));
-    setRealUnlocked(snap.state.realAuthorized);
-    if (!snap.state.realAuthorized) {
-      setEnvironment('DEMO');
-    }
+    setRealUnlocked(true);
 
     // Map genuine registered MT5 terminals
     setBrokerConnections(
@@ -165,7 +162,7 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     );
 
     // Pick genuine account snapshot matching active environment if available
-    const envTarget = snap.state.realAuthorized ? environment : 'DEMO';
+    const envTarget = environment;
     const matchingAccount = snap.accounts.find(
       (a) => (a.accountMode === 'REAL' ? 'REAL' : 'DEMO') === envTarget
     );
@@ -281,7 +278,7 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
           action: a.event,
           user: a.userId || 'system',
           details: a.message,
-          environment: snap.state.realAuthorized ? 'REAL' : 'DEMO',
+          environment: environment,
           timestamp: a.timestampUtc
         }))
       );
@@ -331,7 +328,7 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
   }, [roleKey, applySnapshot]);
 
-  const activeAccountMode = realUnlocked && environment === 'REAL' ? 'REAL' : 'DEMO';
+  const activeAccountMode = environment;
   const mt5FeedLive = Boolean(
     mt5Snapshot?.connections.some(
       (c) => c.status === 'CONNECTED' && c.terminalConnected && c.accountMode === activeAccountMode
@@ -346,33 +343,11 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     });
   };
 
-  const unlockRealEnvironment = async (confirmed: boolean): Promise<{ ok: boolean; error?: string }> => {
-    try {
-      const state = await mt5Client.setRealLock(
-        confirmed,
-        confirmed ? 'ENABLE REAL TRADING' : undefined,
-        roleKey
-      );
-      setRealUnlocked(state.realAuthorized);
-      setEnvironment(state.realAuthorized ? 'REAL' : 'DEMO');
-      await refreshMt5Snapshot();
-      setNotifications((prev) => [
-        {
-          id: `notif-${Date.now()}`,
-          title: state.realAuthorized ? 'REAL Environment Unlocked' : 'REAL Environment Locked',
-          message: state.realAuthorized
-            ? 'Server-side REAL trading unlocked. Immutable 2.0% ceiling remains enforced.'
-            : 'REAL trading locked server-side. Returned to DEMO mode.',
-          type: state.realAuthorized ? 'warning' : 'info',
-          timestamp: new Date().toISOString(),
-          read: false
-        },
-        ...prev
-      ]);
-      return { ok: true };
-    } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : 'Failed to update REAL lock.' };
-    }
+  const unlockRealEnvironment = async (_confirmed: boolean): Promise<{ ok: boolean; error?: string }> => {
+    // REAL access is no longer gated by an Owner unlock.
+    setRealUnlocked(true);
+    setEnvironment('REAL');
+    return { ok: true };
   };
 
   const generatePairingCode = async (label: string) => {
