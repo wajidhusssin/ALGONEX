@@ -6,8 +6,34 @@ const DEFAULT_WORKSPACE_HEIGHT = 820;
 const BROKER_SUGGESTIONS: SavedBroker[] = [
   { id: 'exness-terminal', name: 'Exness Terminal', url: 'https://www.exness.com/exness-terminal/', logoUrl: 'https://www.exness.com/favicon.ico' },
   { id: 'exness-mt-webterminal', name: 'Exness MT WebTerminal', url: 'https://www.exness.com/metatrader-webterminal/', logoUrl: 'https://www.exness.com/favicon.ico' },
-  { id: 'pepperstone-web-platform', name: 'Pepperstone Web Platform', url: 'https://pepperstone.com/en-ae/platforms/web-platform', logoUrl: 'https://pepperstone.com/favicon.ico' }
-];
+  { id: 'pepperstone-web-platform', name: 'Pepperstone Web Platform', url: 'https://pepperstone.com/en-ae/platforms/web-platform', logoUrl: 'https://pepperstone.com/favicon.ico' },
+  { id: 'hfm-webtrader', name: 'HFM WebTrader', url: 'https://www.hfm.com/int/en/platforms/web-trader', logoUrl: 'https://www.hfm.com/favicon.ico' },
+  { id: 'vantage-web-trading', name: 'Vantage Web Trading', url: 'https://www.vantagemarkets.com/en/trading-platform/web-trading/', logoUrl: 'https://www.vantagemarkets.com/favicon.ico' },
+  { id: 'hantec-web-trader', name: 'Hantec Web Trader', url: 'https://hmarkets.com/trading-platforms/hantec-markets-web-trader/', logoUrl: 'https://hmarkets.com/favicon.ico' },
+  { id: 'tickmill-webtrader', name: 'Tickmill WebTrader', url: 'https://www.tickmill.com/about/faq/topics/webtrader', logoUrl: 'https://www.tickmill.com/favicon.ico' },
+  { id: 'titanfx-webtrader', name: 'Titan FX WebTrader', url: 'https://www.titanfx.com/trading-platforms/webtrader', logoUrl: 'https://www.titanfx.com/favicon.ico' },
+  { id: 'vtmarkets-webtrader', name: 'VT Markets WebTrader', url: 'https://www.vtmarkets.com/', logoUrl: 'https://www.vtmarkets.com/favicon.ico' },
+  { id: 'ig-web-platform', name: 'IG Trading Platform', url: 'https://www.ig.com/en/trading-platforms', logoUrl: 'https://www.ig.com/favicon.ico' },
+  { id: 'cmc-next-generation', name: 'CMC Markets Next Generation', url: 'https://www.cmcmarkets.com/en', logoUrl: 'https://www.cmcmarkets.com/favicon.ico' },
+  { id: 'forexcom-web-trader', name: 'FOREX.com Web Trader', url: 'https://www.forex.com/en-us/platforms/', logoUrl: 'https://www.forex.com/favicon.ico' },
+  { id: 'oanda-web-platform', name: 'OANDA Web Platform', url: 'https://www.oanda.com/', logoUrl: 'https://www.oanda.com/favicon.ico' },
+  { id: 'avatrade-webtrader', name: 'AvaTrade WebTrader', url: 'https://www.avatrade.com/trading-platforms/webtrader', logoUrl: 'https://www.avatrade.com/favicon.ico' },
+  { id: 'plus500-webtrader', name: 'Plus500 WebTrader', url: 'https://www.plus500.com/', logoUrl: 'https://www.plus500.com/favicon.ico' },
+  { id: 'xtb-xstation', name: 'XTB xStation', url: 'https://www.xtb.com/', logoUrl: 'https://www.xtb.com/favicon.ico' },
+  { id: 'thinkmarkets-thinktrader', name: 'ThinkMarkets ThinkTrader', url: 'https://www.thinkmarkets.com/', logoUrl: 'https://www.thinkmarkets.com/favicon.ico' },
+  { id: 'trade-nation-tntrader', name: 'Trade Nation TN Trader', url: 'https://tradenation.com/', logoUrl: 'https://tradenation.com/favicon.ico' },
+  { id: 'etoro-web', name: 'eToro Web Platform', url: 'https://www.etoro.com/', logoUrl: 'https://www.etoro.com/favicon.ico' },
+  { id: 'saxo-web', name: 'SaxoTrader', url: 'https://www.home.saxo/', logoUrl: 'https://www.home.saxo/favicon.ico' },
+  { id: 'swissquote-web', name: 'Swissquote Web Platform', url: 'https://www.swissquote.com/', logoUrl: 'https://www.swissquote.com/favicon.ico' },
+  { id: 'dukascopy-jforex', name: 'Dukascopy JForex Web', url: 'https://www.dukascopy.com/', logoUrl: 'https://www.dukascopy.com/favicon.ico' },
+  { id: 'justmarkets-webterminal', name: 'JustMarkets WebTerminal', url: 'https://justmarkets.com/', logoUrl: 'https://justmarkets.com/favicon.ico' },
+  { id: 'octa-octatrader', name: 'OctaTrader', url: 'https://www.octafx.com/', logoUrl: 'https://www.octafx.com/favicon.ico' },
+  { id: 'pu-prime-webtrader', name: 'PU Prime WebTrader', url: 'https://www.puprime.com/', logoUrl: 'https://www.puprime.com/favicon.ico' },
+  { id: 'roboforex-rstocks', name: 'RoboForex R StocksTrader', url: 'https://www.roboforex.com/', logoUrl: 'https://www.roboforex.com/favicon.ico' },
+  { id: 'marketscom-web', name: 'Markets.com Web Platform', url: 'https://www.markets.com/', logoUrl: 'https://www.markets.com/favicon.ico' },
+  { id: 'fxcm-trading-station', name: 'FXCM Trading Station Web', url: 'https://www.fxcm.com/', logoUrl: 'https://www.fxcm.com/favicon.ico' },
+  { id: 'admirals-platform', name: 'Admirals Web Platform', url: 'https://admiralmarkets.com/', logoUrl: 'https://admiralmarkets.com/favicon.ico' }
+];;
 type SavedBroker = { id: string; name: string; url: string; logoUrl: string };
 
 const BROKER_LOCK_SALT_KEY = 'algonex-broker-lock-salt';
