@@ -86,7 +86,7 @@ const MainContent: React.FC = () => {
     switch (activeTab) {
       case 'dashboard': return <DashboardView />;
       case 'live_trading': return <LiveTradingView />;
-      case 'mt5_web_terminal': return <Mt5WebTerminalView />;
+      case 'mt5_web_terminal': return null; // The broker iframe is rendered persistently below so navigation does not destroy its login session.
       case 'charts': return <ChartsView />;
       case 'broker_connections': return <BrokerConnectionsView />;
       case 'broker_finder': return <BrokerFinderView />;
@@ -139,7 +139,12 @@ const MainContent: React.FC = () => {
                 : 'w-full min-w-0 px-2.5 min-[480px]:px-3 sm:px-4 lg:px-5 2xl:px-6 py-3 sm:py-5'
             }
           >
-            <Suspense fallback={<div className="flex min-h-[40vh] items-center justify-center"><div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-600 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"><span className="h-4 w-4 animate-spin rounded-full border-2 border-emerald-600 border-t-transparent" />Loading workspace…</div></div>}>{renderView()}</Suspense>
+            {activeTab !== 'mt5_web_terminal' && <Suspense fallback={<div className="flex min-h-[40vh] items-center justify-center"><div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-600 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"><span className="h-4 w-4 animate-spin rounded-full border-2 border-emerald-600 border-t-transparent" />Loading workspace…</div></div>}>{renderView()}</Suspense>}
+            <div className={activeTab === 'mt5_web_terminal' ? 'block' : 'hidden'}>
+              <Suspense fallback={<div className="flex min-h-[40vh] items-center justify-center"><div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-600 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"><span className="h-4 w-4 animate-spin rounded-full border-2 border-emerald-600 border-t-transparent" />Restoring broker terminal…</div></div>}>
+                <Mt5WebTerminalView />
+              </Suspense>
+            </div>
           </div>
         </main>
       </div>
