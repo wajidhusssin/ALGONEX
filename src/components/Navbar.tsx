@@ -380,12 +380,13 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu, onBackToLandin
             <h3 id="add-first-broker-title" className="text-base font-bold text-slate-900 dark:text-white">No broker added yet</h3>
             <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">Would you like to add your broker before opening the Web Terminal?</p>
             <div className="mt-5 flex justify-end gap-2">
-              <button type="button" onClick={() => { setShowAddBrokerPrompt(false); setEnvironment('DEMO'); setActiveTab('mt5_web_terminal'); }} className={btnSecondary}>Open Web Terminal</button>
+              <button type="button" onClick={() => { setShowAddBrokerPrompt(false); setEnvironment('DEMO'); setActiveTab('mt5_web_terminal'); window.dispatchEvent(new Event('algonex-open-web-terminal')); }} className={btnSecondary}>Open Web Terminal</button>
               <button type="button" onClick={() => {
                 try { window.sessionStorage.setItem('algonex-open-add-broker', '1'); } catch { /* Storage may be unavailable. */ }
                 setShowAddBrokerPrompt(false);
                 setEnvironment('DEMO');
                 setActiveTab('mt5_web_terminal');
+                window.dispatchEvent(new Event('algonex-open-web-terminal'));
                 window.dispatchEvent(new Event('algonex-open-add-broker'));
               }} className={btnPrimary}>Add Broker</button>
             </div>
