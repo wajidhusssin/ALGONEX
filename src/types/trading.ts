@@ -147,6 +147,7 @@ export interface AuditLog {
 export type ActiveTab = 
   | 'dashboard'
   | 'live_trading'
+  | 'mt5_web_terminal'
   | 'charts'
   | 'broker_connections'
   | 'broker_finder'
