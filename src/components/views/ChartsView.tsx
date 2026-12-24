@@ -286,7 +286,7 @@ export const ChartsView: React.FC = () => {
 
   const rootClass = fullscreen
     ? 'fixed inset-0 z-[80] flex flex-col bg-white dark:bg-[#0B1220]'
-    : 'flex flex-col h-[calc(100vh-5.5rem)] min-h-[620px] w-full bg-white dark:bg-[#0B1220] overflow-hidden';
+    : 'flex flex-col h-full min-h-0 w-full bg-white dark:bg-[#0B1220] overflow-hidden';
 
   return (
     <section className={rootClass}>
