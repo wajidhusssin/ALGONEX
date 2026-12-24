@@ -36,7 +36,7 @@ import { LanguageProvider } from './context/LanguageContext';
 import { LandingPage } from './components/LandingPage';
 
 const MainContent: React.FC = () => {
-  const { activeTab, theme } = useTrading();
+  const { activeTab, theme, setActiveTab, setEnvironment } = useTrading();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showLanding, setShowLanding] = useState(() => {
     // Keep the workspace open across page refreshes in this tab, but show the
@@ -58,7 +58,17 @@ const MainContent: React.FC = () => {
   }, []);
 
   const launchWorkspace = () => {
+    // Explore opens the workspace dashboard without displaying the broker terminal.
     try { window.sessionStorage.setItem('algonex-workspace-launched', 'true'); } catch { /* Storage may be unavailable. */ }
+    setActiveTab('dashboard');
+    setShowLanding(false);
+  };
+
+  const loginToTerminal = () => {
+    // Login opens the broker terminal in DEMO mode; REAL remains locked by existing safeguards.
+    try { window.sessionStorage.setItem('algonex-workspace-launched', 'true'); } catch { /* Storage may be unavailable. */ }
+    setEnvironment('DEMO');
+    setActiveTab('mt5_web_terminal');
     setShowLanding(false);
   };
 
@@ -77,7 +87,7 @@ const MainContent: React.FC = () => {
 
   if (showLanding) return (
     <>
-      <LandingPage onLaunch={launchWorkspace} />
+      <LandingPage onLaunch={launchWorkspace} onLogin={loginToTerminal} />
       <ConversationalAiWidget />
     </>
   );
