@@ -36,7 +36,7 @@ import { LanguageProvider } from './context/LanguageContext';
 import { LandingPage } from './components/LandingPage';
 
 const MainContent: React.FC = () => {
-  const { activeTab, theme, setUserRole } = useTrading();
+  const { activeTab, theme } = useTrading();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showLanding, setShowLanding] = useState(() => {
     // Keep the workspace open across page refreshes in this tab, but show the
@@ -67,36 +67,6 @@ const MainContent: React.FC = () => {
     setShowLanding(true);
   };
 
-  // Return to the public landing page after 60 seconds without user activity.
-  // This is a UI timeout only: it never stops or changes broker-side strategies or positions.
-  useEffect(() => {
-    if (showLanding) return;
-
-    let idleTimer: number;
-    const returnToLanding = () => {
-      window.clearTimeout(idleTimer);
-      idleTimer = window.setTimeout(() => {
-        try { window.sessionStorage.removeItem('algonex-workspace-launched'); } catch { /* Storage may be unavailable. */ }
-        setUserRole('trader');
-        setShowLanding(true);
-      }, 60_000);
-    };
-
-    const activityEvents: (keyof DocumentEventMap)[] = [
-      'pointerdown', 'pointermove', 'keydown', 'touchstart', 'scroll', 'wheel'
-    ];
-    activityEvents.forEach((eventName) =>
-      document.addEventListener(eventName, returnToLanding, { passive: true })
-    );
-    returnToLanding();
-
-    return () => {
-      window.clearTimeout(idleTimer);
-      activityEvents.forEach((eventName) =>
-        document.removeEventListener(eventName, returnToLanding)
-      );
-    };
-  }, [showLanding]);
 
   useEffect(() => {
     const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
