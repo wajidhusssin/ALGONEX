@@ -242,8 +242,12 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu, onBackToLandin
                 const saved = JSON.parse(window.localStorage.getItem('algonex-saved-brokers') || '[]');
                 hasSavedBroker = Array.isArray(saved) && saved.some((broker) => broker && typeof broker.url === 'string' && broker.url.trim());
               } catch { hasSavedBroker = false; }
-              if (!hasSavedBroker) setShowAddBrokerPrompt(true);
-              else { setEnvironment('DEMO'); setActiveTab('mt5_web_terminal'); }
+              setEnvironment('DEMO');
+              setActiveTab('mt5_web_terminal');
+              if (!hasSavedBroker) {
+                try { window.sessionStorage.setItem('algonex-open-add-broker', '1'); } catch { /* Storage may be unavailable. */ }
+                window.dispatchEvent(new Event('algonex-open-add-broker'));
+              }
             }}
             title="Open the Web Terminal in DEMO mode"
             className="inline-flex h-8 items-center gap-1.5 rounded-md border border-emerald-300 bg-emerald-500 px-3 text-[11px] font-extrabold text-white shadow-sm transition-colors hover:bg-emerald-600 cursor-pointer whitespace-nowrap"
