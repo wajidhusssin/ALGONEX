@@ -58,7 +58,7 @@ const traderGroups: NavGroup[] = [
   { label: 'Trading', items: [
     { id: 'live_trading', label: 'Live Chart', icon: TrendingUp },
     { id: 'mt5_web_terminal', label: 'TradingView + Broker Web Terminal MT5 & MT4', icon: MonitorPlay },
-    { id: 'charts', label: 'Charts Analysis', icon: LineChart },
+    { id: 'charts', label: 'ALGONEX Professional Chart', icon: LineChart },
     { id: 'open_positions', label: 'Open Positions', icon: Activity },
     { id: 'orders', label: 'Orders', icon: ListOrdered },
     { id: 'strategy_builder', label: 'Strategy Builder', icon: Cpu },
