@@ -223,12 +223,12 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu, onBackToLandin
         <button
           type="button"
           onClick={onBackToLanding}
-          title="Back to landing page"
-          aria-label="Back to landing page"
+          title="Go to Home"
+          aria-label="Go to Home"
           className="inline-flex h-8 items-center gap-1 rounded-md border border-white/25 bg-white/10 px-2 text-[11px] font-semibold text-white transition-colors hover:bg-white/20 cursor-pointer whitespace-nowrap"
         >
           <DoorOpen className="h-4 w-4" />
-          <span className="hidden sm:inline">Landing</span>
+          <span className="hidden sm:inline">HOME</span>
         </button>
 
         {/* Environment Switcher */}
