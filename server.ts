@@ -786,8 +786,7 @@ app.post('/api/ai/chat', async (req, res) => {
     'LATEST PUBLIC NEWS HEADLINES: ' + JSON.stringify(news),
     'ECONOMIC CALENDAR EVENTS: ' + JSON.stringify(events),
     'CALENDAR FRESH: ' + String(calendarFresh)
-  ].join('
-');
+  ].join('\\n');
 
   const systemInstruction = [
     'You are the ALGONEX Gemini Trading Assistant: a precise, institutional-style market analyst and trading educator.',
