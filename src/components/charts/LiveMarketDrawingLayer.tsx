@@ -17,6 +17,7 @@ export const LiveMarketDrawingLayer: React.FC<{ symbol: string; timeframe: strin
   const [tool, setTool] = useState<Tool>('cursor');
   const [marks, setMarks] = useState<Mark[]>([]);
   const [templates, setTemplates] = useState<DrawingTemplate[]>([]);
+  const [loadedTemplateKey, setLoadedTemplateKey] = useState('');
   const templateKey = useMemo(() => 'algonex-live-market-templates:' + encodeURIComponent(symbol), [symbol]);
   const [draft, setDraft] = useState<Mark | null>(null);
   const start = useRef<{ x: number; y: number } | null>(null);
@@ -32,11 +33,13 @@ export const LiveMarketDrawingLayer: React.FC<{ symbol: string; timeframe: strin
 
   useEffect(() => {
     try { const raw = localStorage.getItem(templateKey); const parsed = raw ? JSON.parse(raw) : []; setTemplates(Array.isArray(parsed) ? parsed : []); } catch { setTemplates([]); }
+    setLoadedTemplateKey(templateKey);
   }, [templateKey]);
 
   useEffect(() => {
+    if (loadedTemplateKey !== templateKey) return;
     try { localStorage.setItem(templateKey, JSON.stringify(templates)); } catch { /* Browser storage unavailable */ }
-  }, [templateKey, templates]);
+  }, [templateKey, templates, loadedTemplateKey]);
 
   useEffect(() => {
     try { localStorage.setItem(storageKey, JSON.stringify(marks)); } catch { /* Browser storage unavailable */ }
