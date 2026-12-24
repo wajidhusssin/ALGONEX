@@ -58,15 +58,22 @@ const MainContent: React.FC = () => {
   }, []);
 
   const launchWorkspace = () => {
-    // Explore opens the workspace dashboard without displaying the broker terminal.
-    try { window.sessionStorage.setItem('algonex-workspace-launched', 'true'); } catch { /* Storage may be unavailable. */ }
-    setActiveTab('charts');
+    // Explore opens the parallel TradingView + broker terminal with an empty, unsaved broker list.
+    try {
+      window.sessionStorage.setItem('algonex-workspace-launched', 'true');
+      window.sessionStorage.setItem('algonex-broker-list-mode', 'temporary');
+    } catch { /* Storage may be unavailable. */ }
+    setEnvironment('DEMO');
+    setActiveTab('mt5_web_terminal');
     setShowLanding(false);
   };
 
   const loginToTerminal = () => {
-    // Login opens the broker terminal in DEMO mode; REAL remains locked by existing safeguards.
-    try { window.sessionStorage.setItem('algonex-workspace-launched', 'true'); } catch { /* Storage may be unavailable. */ }
+    // Login opens the parallel terminal with the user's saved broker list; REAL remains locked.
+    try {
+      window.sessionStorage.setItem('algonex-workspace-launched', 'true');
+      window.sessionStorage.setItem('algonex-broker-list-mode', 'saved');
+    } catch { /* Storage may be unavailable. */ }
     setEnvironment('DEMO');
     setActiveTab('mt5_web_terminal');
     setShowLanding(false);
