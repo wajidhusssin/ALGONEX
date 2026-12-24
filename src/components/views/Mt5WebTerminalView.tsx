@@ -46,11 +46,16 @@ type SavedBroker = { id: string; name: string; url: string; logoUrl: string };
 const BROKER_UNLOCKED_KEY = 'algonex-broker-lock-unlocked';
 
 export const Mt5WebTerminalView: React.FC = () => {
+  const [brokerListMode] = useState<'temporary' | 'saved'>(() => {
+    try { return window.sessionStorage.getItem('algonex-broker-list-mode') === 'temporary' ? 'temporary' : 'saved'; } catch { return 'saved'; }
+  });
   const [chartSymbol, setChartSymbol] = useState('FX:EURUSD');
   const [terminalUrl, setTerminalUrl] = useState(() => {
+    if (brokerListMode === 'temporary') return '';
     try { return window.localStorage.getItem('algonex-broker-terminal-url') || ''; } catch { return ''; }
   });
   const [savedBrokers, setSavedBrokers] = useState<SavedBroker[]>(() => {
+    if (brokerListMode === 'temporary') return [];
     try {
       const saved = JSON.parse(window.localStorage.getItem('algonex-saved-brokers') || '[]');
       return Array.isArray(saved) ? saved.filter((item) => item && typeof item.name === 'string' && typeof item.url === 'string') : [];
@@ -67,7 +72,7 @@ export const Mt5WebTerminalView: React.FC = () => {
   const [brokerSuggestionsOpen, setBrokerSuggestionsOpen] = useState(false);
   const [newBrokerUrl, setNewBrokerUrl] = useState('');
   const [newBrokerLogoUrl, setNewBrokerLogoUrl] = useState('');
-  const [saveBrokerForFuture, setSaveBrokerForFuture] = useState(true);
+  const [saveBrokerForFuture, setSaveBrokerForFuture] = useState(brokerListMode === 'saved');
   const [brokerFormError, setBrokerFormError] = useState('');
   const [brokerUnlocked, setBrokerUnlocked] = useState(true);
   const [brokerLockPromptOpen, setBrokerLockPromptOpen] = useState(false);
@@ -189,8 +194,14 @@ export const Mt5WebTerminalView: React.FC = () => {
     setAnalysisWidth(Math.max(25, Math.min(75, next)));
   };
 
-  useEffect(() => { try { window.localStorage.setItem('algonex-broker-terminal-url', terminalUrl); } catch { /* Storage may be unavailable. */ } }, [terminalUrl]);
-  useEffect(() => { try { window.localStorage.setItem('algonex-saved-brokers', JSON.stringify(savedBrokers)); } catch { /* Storage may be unavailable. */ } }, [savedBrokers]);
+  useEffect(() => {
+    if (brokerListMode !== 'saved') return;
+    try { window.localStorage.setItem('algonex-broker-terminal-url', terminalUrl); } catch { /* Storage may be unavailable. */ }
+  }, [terminalUrl, brokerListMode]);
+  useEffect(() => {
+    if (brokerListMode !== 'saved') return;
+    try { window.localStorage.setItem('algonex-saved-brokers', JSON.stringify(savedBrokers)); } catch { /* Storage may be unavailable. */ }
+  }, [savedBrokers, brokerListMode]);
   const validTerminalUrl = (() => {
     const entered = terminalUrl.trim();
     if (!/^https?:\/\//i.test(entered)) return '';
@@ -380,6 +391,7 @@ export const Mt5WebTerminalView: React.FC = () => {
 
   return (
     <div className="algonex-terminal-page flex min-h-[calc(100dvh-8rem)] w-full max-w-none flex-col gap-3">
+      <div className="sr-only" aria-live="polite">{brokerListMode === 'temporary' ? 'Temporary broker list. Changes are not saved unless Save for future is selected.' : 'Saved broker list loaded.'}</div>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-emerald-700 dark:text-emerald-400"><Monitor className="h-4 w-4" /> Broker trading workspace</div>
