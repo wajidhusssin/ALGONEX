@@ -41,6 +41,7 @@ export const Mt5WebTerminalView: React.FC = () => {
   const [brokerSuggestionsOpen, setBrokerSuggestionsOpen] = useState(false);
   const [newBrokerUrl, setNewBrokerUrl] = useState('');
   const [newBrokerLogoUrl, setNewBrokerLogoUrl] = useState('');
+  const [saveBrokerForFuture, setSaveBrokerForFuture] = useState(true);
   const [brokerFormError, setBrokerFormError] = useState('');
   const [brokerUnlocked, setBrokerUnlocked] = useState(() => {
     try {
@@ -215,7 +216,9 @@ export const Mt5WebTerminalView: React.FC = () => {
       } catch { setBrokerFormError('Enter a valid broker icon image URL.'); return; }
     }
     const broker: SavedBroker = { id: `${Date.now()}-${parsed.hostname}`, name, url, logoUrl };
-    setSavedBrokers((current) => [...current.filter((item) => item.url !== url), broker]);
+    if (saveBrokerForFuture) {
+      setSavedBrokers((current) => [...current.filter((item) => item.url !== url), broker]);
+    }
     setTerminalUrl(url);
     setNewBrokerName('');
     setBrokerSuggestionsOpen(false);
@@ -420,6 +423,10 @@ export const Mt5WebTerminalView: React.FC = () => {
           </label>
           <label className="mt-3 block text-xs font-semibold text-slate-700 dark:text-slate-300">Broker WebTrader URL
             <input type="url" value={newBrokerUrl} onChange={(event) => setNewBrokerUrl(event.target.value)} placeholder="https://broker.com/webtrader" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-500 dark:border-slate-600 dark:bg-slate-950 dark:text-white" />
+          </label>
+          <label className="mt-3 flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300">
+            <input type="checkbox" checked={saveBrokerForFuture} onChange={(event) => setSaveBrokerForFuture(event.target.checked)} className="mt-0.5 h-4 w-4 accent-emerald-600" />
+            <span><strong className="block text-xs">Save broker link for future</strong><span className="mt-0.5 block font-normal text-slate-500 dark:text-slate-400">Keep this broker in your saved broker list on this device. Uncheck to connect without saving it.</span></span>
           </label>
           <label className="mt-3 block text-xs font-semibold text-slate-700 dark:text-slate-300">Broker icon image URL (optional)
             <input type="url" value={newBrokerLogoUrl} onChange={(event) => setNewBrokerLogoUrl(event.target.value)} placeholder="https://broker.com/logo.png" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-500 dark:border-slate-600 dark:bg-slate-950 dark:text-white" />
