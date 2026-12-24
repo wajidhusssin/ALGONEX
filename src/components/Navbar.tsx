@@ -53,6 +53,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu, onBackToLandin
     } = useTrading();
 
   const [showRealModal, setShowRealModal] = useState(false);
+  const [showAddBrokerPrompt, setShowAddBrokerPrompt] = useState(false);
   const [showOwnerLogin, setShowOwnerLogin] = useState(false);
   const [ownerPassword, setOwnerPassword] = useState('');
   const [ownerLoginError, setOwnerLoginError] = useState<string | null>(null);
@@ -235,7 +236,15 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu, onBackToLandin
         {userRole === 'trader' && (
           <button
             type="button"
-            onClick={() => { setEnvironment('DEMO'); setActiveTab('mt5_web_terminal'); }}
+            onClick={() => {
+              let hasSavedBroker = false;
+              try {
+                const saved = JSON.parse(window.localStorage.getItem('algonex-saved-brokers') || '[]');
+                hasSavedBroker = Array.isArray(saved) && saved.some((broker) => broker && typeof broker.url === 'string' && broker.url.trim());
+              } catch { hasSavedBroker = false; }
+              if (!hasSavedBroker) setShowAddBrokerPrompt(true);
+              else { setEnvironment('DEMO'); setActiveTab('mt5_web_terminal'); }
+            }
             title="Open the Web Terminal in DEMO mode"
             className="inline-flex h-8 items-center gap-1.5 rounded-md border border-emerald-300 bg-emerald-500 px-3 text-[11px] font-extrabold text-white shadow-sm transition-colors hover:bg-emerald-600 cursor-pointer whitespace-nowrap"
           >
@@ -364,6 +373,24 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu, onBackToLandin
           )}
         </div>
       </div>
+
+      {showAddBrokerPrompt && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="add-first-broker-title">
+          <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-700 dark:bg-[#151F30]">
+            <h3 id="add-first-broker-title" className="text-base font-bold text-slate-900 dark:text-white">No broker added yet</h3>
+            <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">Would you like to add your broker before opening the Web Terminal?</p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" onClick={() => { setShowAddBrokerPrompt(false); setEnvironment('DEMO'); setActiveTab('mt5_web_terminal'); }} className={btnSecondary}>Open Web Terminal</button>
+              <button type="button" onClick={() => {
+                try { window.sessionStorage.setItem('algonex-open-add-broker', '1'); } catch { /* Storage may be unavailable. */ }
+                setShowAddBrokerPrompt(false);
+                setEnvironment('DEMO');
+                setActiveTab('mt5_web_terminal');
+              }} className={btnPrimary}>Add Broker</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {showOwnerLogin && (
         <div className="fixed inset-0 bg-slate-900/40 dark:bg-black/65 backdrop-blur-[2px] flex items-center justify-center z-50 p-4">
