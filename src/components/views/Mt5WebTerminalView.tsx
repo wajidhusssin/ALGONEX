@@ -62,7 +62,7 @@ export const Mt5WebTerminalView: React.FC = () => {
   useEffect(() => { try { window.localStorage.setItem('algonex-broker-terminal-url', terminalUrl); } catch { /* Storage may be unavailable. */ } }, [terminalUrl]);
   const validTerminalUrl = (() => {
     const entered = terminalUrl.trim();
-    if (!/^https?:\\/\\//i.test(entered)) return '';
+    if (!/^https?:\/\//i.test(entered)) return '';
     try {
       const parsed = new URL(entered);
       if (parsed.hostname === 'my.exness.com' && parsed.pathname.startsWith('/webtrading')) {
