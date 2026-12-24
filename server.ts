@@ -73,6 +73,16 @@ const getWebTerminalOwner = (req: express.Request) => {
 };
 if (webTerminalDb) {
   await webTerminalDb.unsafe(
+    'CREATE TABLE IF NOT EXISTS algonex_owner_credentials (id SMALLINT PRIMARY KEY CHECK (id = 1), password_hash TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_by TEXT NOT NULL DEFAULT \'environment_bootstrap\')'
+  );
+  // One-time migration: seed PostgreSQL from the existing Render secret only when no DB credential exists.
+  if (process.env.OWNER_PASSWORD_HASH) {
+    await webTerminalDb.unsafe(
+      'INSERT INTO algonex_owner_credentials (id, password_hash, updated_by) VALUES (1, $1, $2) ON CONFLICT (id) DO NOTHING',
+      [process.env.OWNER_PASSWORD_HASH, 'render_environment_bootstrap']
+    );
+  }
+  await webTerminalDb.unsafe(
     'CREATE TABLE IF NOT EXISTS algonex_landing_login_credentials (id SMALLINT PRIMARY KEY CHECK (id = 1), password_hash TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_by TEXT NOT NULL DEFAULT \'owner\')'
   );
   await webTerminalDb.unsafe(
@@ -312,7 +322,7 @@ const enforceGatewayIpAccess: express.RequestHandler = (req, res, next) => {
     res.status(status).json({ error: error instanceof Error ? error.message : 'IP access denied.', code });
   }
 };
-app.use('/api/mt5', enforceGatewayIpAccess, createMT5Router(mt5Gateway));
+app.use('/api/mt5', enforceGatewayIpAccess, createMT5Router(mt5Gateway, {\n  getOwnerPasswordHash: async () => {\n    if (!webTerminalDb) throw new Error('Owner credential database is unavailable.');\n    const rows = await webTerminalDb.unsafe('SELECT password_hash FROM algonex_owner_credentials WHERE id = 1');\n    return rows[0]?.password_hash || '';\n  },\n  setOwnerPasswordHash: async (hash: string, updatedBy: string) => {\n    if (!webTerminalDb) throw new Error('Owner credential database is unavailable.');\n    await webTerminalDb.unsafe(\n      'INSERT INTO algonex_owner_credentials (id, password_hash, updated_at, updated_by) VALUES (1, $1, NOW(), $2) ON CONFLICT (id) DO UPDATE SET password_hash = EXCLUDED.password_hash, updated_at = NOW(), updated_by = EXCLUDED.updated_by',\n      [hash, updatedBy]\n    );\n  }\n}));
 app.use('/api/universal', enforceGatewayIpAccess, createUniversalRouter(adapterManager, mt5Gateway, mt4Gateway));
 
 
