@@ -18,7 +18,7 @@ import {
 } from '../../lib/chartDrawings';
 
 export type ChartType = 'candlestick' | 'hollow' | 'heikinashi' | 'line' | 'area' | 'baseline' | 'bars';
-export type TimezoneDisplay = 'UTC' | 'LOCAL';
+export type TimezoneDisplay = 'UTC' | 'LOCAL' | 'NEW_YORK';
 
 interface ChartCanvasProps {
   bars: ChartBar[];
@@ -46,6 +46,17 @@ interface ChartCanvasProps {
 function formatAxisTime(bar: ChartBar, timezone: TimezoneDisplay): string {
   const dt = new Date(bar.timestampMs);
   if (Number.isNaN(dt.getTime())) return bar.timeUtc;
+  if (timezone === 'NEW_YORK') {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/New_York',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).formatToParts(dt);
+    const hour = parts.find((part) => part.type === 'hour')?.value ?? '00';
+    const minute = parts.find((part) => part.type === 'minute')?.value ?? '00';
+    return `${hour}:${minute}`;
+  }
   const h = timezone === 'UTC' ? dt.getUTCHours() : dt.getHours();
   const m = timezone === 'UTC' ? dt.getUTCMinutes() : dt.getMinutes();
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
