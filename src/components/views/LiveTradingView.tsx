@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTrading } from '../../context/TradingContext';
 import { mt5Client } from '../../lib/mt5Client';
 import { Card, InlineBanner, PageHeader } from '../ui';
+import { LiveMarketDrawingLayer } from '../charts/LiveMarketDrawingLayer';
 
 const CHART_INSTRUMENTS = [
   { symbol: 'FX:EURUSD', label: 'EURUSD · Euro / US Dollar' },
@@ -304,8 +305,7 @@ export const LiveTradingView: React.FC = () => {
           </div>
         </div>
         <div style={isChartFullscreen ? { flex: '1 1 0%', minHeight: 0 } : { height: `${chartHeight}px` }} className="min-h-0 bg-white dark:bg-[#0B1220]">
-          <iframe key={chartUrl} title={`TradingView chart for ${chartSymbol}`} src={chartUrl}
-            className="h-full w-full border-0" allow="clipboard-write; fullscreen" loading="eager" />
+          <LiveMarketDrawingLayer key={chartSymbol} symbol={chartSymbol} timeframe={timeframe} isDark={isDark} chartUrl={chartUrl} />
         </div>
         {!isChartFullscreen && (
           <div
