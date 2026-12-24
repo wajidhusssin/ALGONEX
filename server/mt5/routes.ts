@@ -166,9 +166,15 @@ export function createMT5Router(gateway: MT5GatewayService, ownerCredentials: {
       }
       const salt = crypto.randomBytes(16);
       const hash = crypto.scryptSync(newPassword, salt, 64);
-      const encoded = 'scrypt
+      const encoded = 'scrypt$' + salt.toString('hex') + '$' + hash.toString('hex');
+      await ownerCredentials.setOwnerPasswordHash(encoded, owner.userId);
+      gateway.audit('WARN', 'OWNER_PASSWORD_CHANGED', 'Owner password changed and saved to PostgreSQL.', { userId: owner.userId });
+      return res.json({ ok: true });
+    } catch {
+      return res.status(503).json({ error: 'Owner password could not be saved. Please try again.' });
+    }
+  });
 
-  // -------------------------------------------------------------------------
   // Owner-only IP & Session Access Control
   // -------------------------------------------------------------------------
   const requireOwner = (req: Request, res: Response, next: NextFunction) => {
