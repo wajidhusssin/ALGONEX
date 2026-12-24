@@ -94,7 +94,7 @@ export const Mt5WebTerminalView: React.FC = () => {
       <section className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-900/50 dark:bg-emerald-950/20">
         <div className="flex gap-3">
           <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700 dark:text-emerald-300" />
-          <div><h2 className="text-sm font-bold text-emerald-950 dark:text-emerald-200">DEMO-only broker connection</h2><p className="mt-1 text-sm leading-6 text-emerald-900 dark:text-emerald-300">Use ALGONEX Broker Connections to pair your MT5 terminal. The ALGONEX gateway rejects REAL account registration and sync requests while REAL access is disabled. Only an authenticated Owner can enable it.</p></div>
+          <div><h2 className="text-sm font-bold text-emerald-950 dark:text-emerald-200">Broker account access control</h2><p className="mt-1 text-sm leading-6 text-emerald-900 dark:text-emerald-300">Use ALGONEX Broker Connections to pair your MT5 terminal. DEMO accounts remain available. REAL account registration and sync are accepted only while the authenticated Owner has enabled REAL access.</p></div>
         </div>
       </section>
 
