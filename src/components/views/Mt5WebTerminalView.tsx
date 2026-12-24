@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Copy, ExternalLink, Monitor, Plus, ShieldCheck, X } from 'lucide-react';
+import { AlertTriangle, Copy, ExternalLink, Maximize2, Minimize2, Monitor, Plus, ShieldCheck, X } from 'lucide-react';
 
 const WORKSPACE_SIZE_KEY = 'algonex-mt5-workspace-size';
 const DEFAULT_WORKSPACE_HEIGHT = 820;
@@ -21,6 +21,7 @@ export const Mt5WebTerminalView: React.FC = () => {
   const [newBrokerUrl, setNewBrokerUrl] = useState('');
   const [brokerFormError, setBrokerFormError] = useState('');
   const [resizeEnabled, setResizeEnabled] = useState(true);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [incognitoHelpOpen, setIncognitoHelpOpen] = useState(false);
   const [incognitoUrlCopied, setIncognitoUrlCopied] = useState(false);
   const [analysisWidth, setAnalysisWidth] = useState(() => {
@@ -30,6 +31,21 @@ export const Mt5WebTerminalView: React.FC = () => {
     } catch { return 50; }
   });
   const workspaceRef = useRef<HTMLElement | null>(null);
+
+  const toggleWorkspaceFullscreen = async () => {
+    const element = workspaceRef.current;
+    if (!element) return;
+    try {
+      if (document.fullscreenElement === element) await document.exitFullscreen();
+      else await element.requestFullscreen();
+    } catch { /* Fullscreen may be blocked by browser or embedding permissions. */ }
+  };
+
+  useEffect(() => {
+    const syncFullscreen = () => setIsFullscreen(document.fullscreenElement === workspaceRef.current);
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    return () => document.removeEventListener('fullscreenchange', syncFullscreen);
+  }, []);
   const chartContainerRef = useRef<HTMLDivElement | null>(null);
   const [workspaceSize, setWorkspaceSize] = useState<{ width: number | null; height: number }>(() => {
     try {
@@ -158,13 +174,14 @@ export const Mt5WebTerminalView: React.FC = () => {
         </div>
       </div>
 
-      <section ref={workspaceRef} style={{ width: workspaceSize.width ? `${workspaceSize.width}px` : '100%', height: `${workspaceSize.height}px`, resize: resizeEnabled ? 'both' : 'none', maxWidth: '100%', overflow: 'auto' }} className="flex min-h-[600px] min-w-0 max-w-full flex-none flex-col rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
+      <section ref={workspaceRef} style={{ width: isFullscreen ? '100vw' : workspaceSize.width ? `${workspaceSize.width}px` : '100%', height: isFullscreen ? '100dvh' : `${workspaceSize.height}px`, resize: isFullscreen || !resizeEnabled ? 'none' : 'both', maxWidth: isFullscreen ? '100vw' : '100%', overflow: 'auto' }} className="flex min-h-[600px] min-w-0 max-w-full flex-none flex-col rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-950">
           <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Side-by-side workspace · Drag the centre divider to resize each panel · Layout saved on this device</span>
           <button type="button" onClick={() => setResizeEnabled((enabled) => !enabled)} aria-pressed={resizeEnabled} className={`shrink-0 rounded-md border px-3 py-1.5 text-xs font-bold ${resizeEnabled ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300' : 'border-slate-300 text-slate-700 dark:border-slate-600 dark:text-slate-200'}`}>Resize: {resizeEnabled ? 'ON' : 'OFF'}</button>
-          <button type="button" onClick={resetWorkspaceSize} className="shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-white dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">Reset Size</button>
+          {!isFullscreen && <button type="button" onClick={resetWorkspaceSize} className="shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-white dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">Reset Size</button>}
+          <button type="button" onClick={toggleWorkspaceFullscreen} className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-emerald-300 bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-800" aria-label={isFullscreen ? 'Exit full screen chart and broker workspace' : 'View chart and broker side by side in full screen'}>{isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}{isFullscreen ? 'Exit Full Screen' : 'View Full Screen'}</button>
         </div>
-        <div data-panel-grid className="grid min-h-0 flex-1 grid-cols-1 gap-0 lg:grid-cols-[minmax(0,var(--analysis-width))_8px_minmax(0,1fr)]" style={{ '--analysis-width': `${resizeEnabled ? analysisWidth : 50}%` } as React.CSSProperties}>
+        <div data-panel-grid className={`grid min-h-0 flex-1 gap-0 ${isFullscreen ? 'grid-cols-[minmax(0,1fr)_8px_minmax(0,1fr)]' : 'grid-cols-1 lg:grid-cols-[minmax(0,var(--analysis-width))_8px_minmax(0,1fr)]'}`} style={{ '--analysis-width': `${resizeEnabled ? analysisWidth : 50}%` } as React.CSSProperties}>
           <section className="flex min-h-[560px] min-w-0 flex-col border-b border-slate-200 dark:border-slate-700 lg:border-b-0">
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-950">
               <div><h2 className="text-sm font-bold text-slate-900 dark:text-white">TradingView · Analysis</h2><p className="text-[11px] text-slate-500 dark:text-slate-400">Chart analysis only · No broker orders sent here</p></div>
