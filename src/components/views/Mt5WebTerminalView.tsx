@@ -1,14 +1,25 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Copy, ExternalLink, Monitor, ShieldCheck, X } from 'lucide-react';
+import { AlertTriangle, Copy, ExternalLink, Monitor, Plus, ShieldCheck, X } from 'lucide-react';
 
 const WORKSPACE_SIZE_KEY = 'algonex-mt5-workspace-size';
 const DEFAULT_WORKSPACE_HEIGHT = 820;
+type SavedBroker = { id: string; name: string; url: string; logoUrl: string };
 
 export const Mt5WebTerminalView: React.FC = () => {
   const [chartSymbol, setChartSymbol] = useState('FX:EURUSD');
   const [terminalUrl, setTerminalUrl] = useState(() => {
     try { return window.localStorage.getItem('algonex-broker-terminal-url') || ''; } catch { return ''; }
   });
+  const [savedBrokers, setSavedBrokers] = useState<SavedBroker[]>(() => {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem('algonex-saved-brokers') || '[]');
+      return Array.isArray(saved) ? saved.filter((item) => item && typeof item.name === 'string' && typeof item.url === 'string') : [];
+    } catch { return []; }
+  });
+  const [addBrokerOpen, setAddBrokerOpen] = useState(false);
+  const [newBrokerName, setNewBrokerName] = useState('');
+  const [newBrokerUrl, setNewBrokerUrl] = useState('');
+  const [brokerFormError, setBrokerFormError] = useState('');
   const [resizeEnabled, setResizeEnabled] = useState(true);
   const [incognitoHelpOpen, setIncognitoHelpOpen] = useState(false);
   const [incognitoUrlCopied, setIncognitoUrlCopied] = useState(false);
@@ -61,6 +72,7 @@ export const Mt5WebTerminalView: React.FC = () => {
   };
 
   useEffect(() => { try { window.localStorage.setItem('algonex-broker-terminal-url', terminalUrl); } catch { /* Storage may be unavailable. */ } }, [terminalUrl]);
+  useEffect(() => { try { window.localStorage.setItem('algonex-saved-brokers', JSON.stringify(savedBrokers)); } catch { /* Storage may be unavailable. */ } }, [savedBrokers]);
   const validTerminalUrl = (() => {
     const entered = terminalUrl.trim();
     if (!/^https?:\/\//i.test(entered)) return '';
@@ -72,6 +84,24 @@ export const Mt5WebTerminalView: React.FC = () => {
       return parsed.href;
     } catch { return ''; }
   })();
+
+  const addBroker = () => {
+    const name = newBrokerName.trim();
+    const enteredUrl = newBrokerUrl.trim();
+    if (!name) { setBrokerFormError('Enter a broker name.'); return; }
+    let parsed: URL;
+    try { parsed = new URL(enteredUrl); } catch { setBrokerFormError('Enter a valid broker WebTrader URL.'); return; }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') { setBrokerFormError('Broker URL must start with http:// or https://.'); return; }
+    const url = parsed.href;
+    const logoUrl = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(parsed.hostname)}&sz=64`;
+    const broker: SavedBroker = { id: `${Date.now()}-${parsed.hostname}`, name, url, logoUrl };
+    setSavedBrokers((current) => [...current.filter((item) => item.url !== url), broker]);
+    setTerminalUrl(url);
+    setNewBrokerName('');
+    setNewBrokerUrl('');
+    setBrokerFormError('');
+    setAddBrokerOpen(false);
+  };
 
   const resetWorkspaceSize = () => {
     try { window.localStorage.removeItem(WORKSPACE_SIZE_KEY); } catch { /* Storage may be unavailable. */ }
@@ -151,14 +181,42 @@ export const Mt5WebTerminalView: React.FC = () => {
 
           <section className="flex min-h-[560px] min-w-0 flex-col">
             <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-950">
-              <div className="min-w-0 flex-[1_1_180px]"><h2 className="text-sm font-bold text-slate-900 dark:text-white">Broker Web Terminal</h2><p className="text-[11px] text-slate-500 dark:text-slate-400">Connect to your preferred broker</p></div>
-              {validTerminalUrl && <><button type="button" onClick={() => window.open(validTerminalUrl, '_blank', 'noopener,noreferrer')} className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"><ExternalLink className="h-3.5 w-3.5" /> Open in new tab</button><button type="button" onClick={() => { setIncognitoUrlCopied(false); setIncognitoHelpOpen(true); }} className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">Incognito help</button></>}
-              <input aria-label="Broker web terminal URL" type="url" value={terminalUrl} onChange={(event) => setTerminalUrl(event.target.value)} placeholder="Paste broker web terminal URL" className="min-w-0 w-full max-w-[320px] flex-[1_1_220px] rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-900 outline-none focus:border-emerald-500 dark:border-slate-600 dark:bg-slate-900 dark:text-white" />
+              <div className="min-w-0 flex-[1_1_180px]"><h2 className="text-sm font-bold text-slate-900 dark:text-white">Broker Web Terminal</h2><p className="text-[11px] text-slate-500 dark:text-slate-400">Choose a saved broker or add your own</p></div>
+              <button type="button" onClick={() => { setBrokerFormError(''); setAddBrokerOpen(true); }} className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"><Plus className="h-3.5 w-3.5" /> Add Your Broker</button>
+              {validTerminalUrl && <><button type="button" onClick={() => window.open(validTerminalUrl, '_blank', 'noopener,noreferrer')} className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"><ExternalLink className="h-3.5 w-3.5" /> Open in new tab</button><button type="button" onClick={() => { setIncognitoUrlCopied(false); setIncognitoHelpOpen(true); }} className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">Incognito help</button></>}
             </div>
+            {savedBrokers.length > 0 && <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900">
+              {savedBrokers.map((broker) => <button key={broker.id} type="button" onClick={() => setTerminalUrl(broker.url)} title={`Connect to ${broker.name}`} className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${terminalUrl === broker.url ? 'border-emerald-400 bg-emerald-50 text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : 'border-slate-200 bg-white text-slate-700 hover:border-emerald-300 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200'}`}>
+                <img src={broker.logoUrl} alt="" className="h-5 w-5 rounded object-contain" onError={(event) => { event.currentTarget.style.display = 'none'; }} />
+                {broker.name}
+              </button>)}
+            </div>}
             {validTerminalUrl ? <iframe title="Broker Web Terminal" src={validTerminalUrl} className="h-full min-h-[500px] w-full flex-1 border-0 bg-white" loading="eager" allow="clipboard-read; clipboard-write; fullscreen; payment" sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-modals allow-pointer-lock allow-presentation" referrerPolicy="strict-origin-when-cross-origin" /> : <div className="flex min-h-[500px] flex-1 flex-col items-center justify-center gap-3 bg-slate-50 px-6 text-center dark:bg-slate-950"><Monitor className="h-10 w-10 text-slate-400" /><div><p className="text-sm font-semibold text-slate-800 dark:text-slate-200">Your broker terminal goes here</p><p className="mt-1 max-w-md text-xs leading-5 text-slate-500 dark:text-slate-400">Paste your broker’s WebTrader URL above. The address is saved on this device.</p></div></div>}
           </section>
         </div>
       </section>
+
+
+      {addBrokerOpen && <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="add-broker-title">
+        <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-slate-900">
+          <div className="flex items-start justify-between gap-3">
+            <div><h2 id="add-broker-title" className="text-base font-bold text-slate-900 dark:text-white">Add Your Broker</h2><p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Save the broker WebTrader address. ALGONEX will use it in the terminal panel.</p></div>
+            <button type="button" onClick={() => setAddBrokerOpen(false)} aria-label="Close add broker" className="rounded-md p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"><X className="h-5 w-5" /></button>
+          </div>
+          <label className="mt-4 block text-xs font-semibold text-slate-700 dark:text-slate-300">Broker name
+            <input value={newBrokerName} onChange={(event) => setNewBrokerName(event.target.value)} placeholder="e.g. Exness, IC Markets" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-500 dark:border-slate-600 dark:bg-slate-950 dark:text-white" />
+          </label>
+          <label className="mt-3 block text-xs font-semibold text-slate-700 dark:text-slate-300">Broker WebTrader URL
+            <input type="url" value={newBrokerUrl} onChange={(event) => setNewBrokerUrl(event.target.value)} placeholder="https://broker.com/webtrader" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-500 dark:border-slate-600 dark:bg-slate-950 dark:text-white" />
+          </label>
+          {brokerFormError && <p className="mt-2 text-xs font-medium text-red-600">{brokerFormError}</p>}
+          <p className="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">The broker icon is loaded from its website favicon. Your saved broker list is stored only in this browser.</p>
+          <div className="mt-4 flex justify-end gap-2">
+            <button type="button" onClick={() => setAddBrokerOpen(false)} className="rounded-md border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">Cancel</button>
+            <button type="button" onClick={addBroker} className="rounded-md bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800">Save & Connect</button>
+          </div>
+        </div>
+      </div>}
 
 
       {incognitoHelpOpen && validTerminalUrl && <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="incognito-help-title">
