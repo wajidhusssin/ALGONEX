@@ -51,6 +51,7 @@ export const Mt5WebTerminalView: React.FC = () => {
   const [resizeEnabled, setResizeEnabled] = useState(true);
   const [brokerPanelVisible, setBrokerPanelVisible] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [brokerFocusMode, setBrokerFocusMode] = useState(false);
   const [incognitoHelpOpen, setIncognitoHelpOpen] = useState(false);
   const [incognitoUrlCopied, setIncognitoUrlCopied] = useState(false);
   const [analysisWidth, setAnalysisWidth] = useState(() => {
@@ -60,6 +61,23 @@ export const Mt5WebTerminalView: React.FC = () => {
     } catch { return 50; }
   });
   const workspaceRef = useRef<HTMLElement | null>(null);
+
+  const toggleBrokerFocusMode = async () => {
+    if (brokerFocusMode) {
+      setBrokerFocusMode(false);
+      if (document.fullscreenElement === workspaceRef.current) {
+        try { await document.exitFullscreen(); } catch { /* Browser may block exit. */ }
+      }
+      return;
+    }
+    setBrokerPanelVisible(true);
+    setBrokerFocusMode(true);
+    try {
+      if (workspaceRef.current && document.fullscreenElement !== workspaceRef.current) {
+        await workspaceRef.current.requestFullscreen();
+      }
+    } catch { /* Broker focus mode still expands inside the page if fullscreen is blocked. */ }
+  };
 
   const toggleWorkspaceFullscreen = async () => {
     const element = workspaceRef.current;
@@ -274,8 +292,8 @@ export const Mt5WebTerminalView: React.FC = () => {
             <button type="button" onClick={toggleWorkspaceFullscreen} className="inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-300 bg-emerald-700 px-2 py-1.5 text-[11px] font-bold leading-tight text-white hover:bg-emerald-800" aria-label={isFullscreen ? 'Exit full screen chart and broker workspace' : 'View chart and broker side by side in full screen'}>{isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}{isFullscreen ? 'Exit Full Screen' : 'Full Screen'}</button>
           </div>
         </div>
-        <div data-panel-grid className={`grid min-h-0 flex-1 gap-0 ${brokerPanelVisible ? 'grid-cols-[minmax(0,var(--analysis-width))_8px_minmax(0,1fr)]' : 'grid-cols-1'}`} style={{ '--analysis-width': `${resizeEnabled ? analysisWidth : 50}%` } as React.CSSProperties}>
-          <section className={`flex min-h-[560px] min-w-0 flex-col ${brokerPanelVisible ? 'border-r border-slate-200 dark:border-slate-700' : 'w-full'}`}>
+        <div data-panel-grid className={`grid min-h-0 flex-1 gap-0 ${brokerFocusMode || !brokerPanelVisible ? 'grid-cols-1' : 'grid-cols-[minmax(0,var(--analysis-width))_8px_minmax(0,1fr)]'}`} style={{ '--analysis-width': `${resizeEnabled ? analysisWidth : 50}%` } as React.CSSProperties}>
+          {!brokerFocusMode && <section className={`flex min-h-[560px] min-w-0 flex-col ${brokerPanelVisible ? 'border-r border-slate-200 dark:border-slate-700' : 'w-full'}`}>
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-950">
               <div><h2 className="text-sm font-bold text-slate-900 dark:text-white">TradingView · Analysis</h2><p className="text-[11px] text-slate-500 dark:text-slate-400">Chart analysis only · No broker orders sent here</p></div>
               <label className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">Symbol
@@ -285,13 +303,14 @@ export const Mt5WebTerminalView: React.FC = () => {
               </label>
             </div>
             <div ref={chartContainerRef} className="tradingview-widget-container h-full min-h-[500px] w-full flex-1 bg-white" />
-          </section>
+          </section>}
 
-          {brokerPanelVisible && <div role="separator" aria-orientation="vertical" aria-label="Resize TradingView and broker panels" aria-valuenow={Math.round(analysisWidth)} aria-valuemin={25} aria-valuemax={75} tabIndex={0} onPointerDown={(event) => { if (!resizeEnabled) return; event.currentTarget.setPointerCapture(event.pointerId); resizePanels(event.clientX); }} onPointerMove={(event) => { if (resizeEnabled && event.buttons === 1) resizePanels(event.clientX); }} onKeyDown={(event) => { if (!resizeEnabled) return; if (event.key === 'ArrowLeft') { event.preventDefault(); setAnalysisWidth((value) => Math.max(25, value - 2)); } else if (event.key === 'ArrowRight') { event.preventDefault(); setAnalysisWidth((value) => Math.min(75, value + 2)); } else if (event.key === 'Home') { event.preventDefault(); setAnalysisWidth(50); } }} className={`group relative hidden touch-none items-center justify-center outline-none lg:flex ${resizeEnabled ? 'cursor-col-resize bg-slate-100 hover:bg-emerald-100 focus-visible:bg-emerald-100 dark:bg-slate-800 dark:hover:bg-emerald-950' : 'cursor-default bg-slate-100/60 dark:bg-slate-800/60'}`} aria-disabled={!resizeEnabled} title={resizeEnabled ? 'Drag to resize panels; use arrow keys for fine adjustment' : 'Panel resizing is turned off'}><span className="h-12 w-1 rounded-full bg-slate-400 transition-colors group-hover:bg-emerald-600 group-focus-visible:bg-emerald-600 dark:bg-slate-500" /><span className="absolute inset-y-0 -left-2 -right-2" /></div>}
+          {brokerPanelVisible && !brokerFocusMode && <div role="separator" aria-orientation="vertical" aria-label="Resize TradingView and broker panels" aria-valuenow={Math.round(analysisWidth)} aria-valuemin={25} aria-valuemax={75} tabIndex={0} onPointerDown={(event) => { if (!resizeEnabled) return; event.currentTarget.setPointerCapture(event.pointerId); resizePanels(event.clientX); }} onPointerMove={(event) => { if (resizeEnabled && event.buttons === 1) resizePanels(event.clientX); }} onKeyDown={(event) => { if (!resizeEnabled) return; if (event.key === 'ArrowLeft') { event.preventDefault(); setAnalysisWidth((value) => Math.max(25, value - 2)); } else if (event.key === 'ArrowRight') { event.preventDefault(); setAnalysisWidth((value) => Math.min(75, value + 2)); } else if (event.key === 'Home') { event.preventDefault(); setAnalysisWidth(50); } }} className={`group relative hidden touch-none items-center justify-center outline-none lg:flex ${resizeEnabled ? 'cursor-col-resize bg-slate-100 hover:bg-emerald-100 focus-visible:bg-emerald-100 dark:bg-slate-800 dark:hover:bg-emerald-950' : 'cursor-default bg-slate-100/60 dark:bg-slate-800/60'}`} aria-disabled={!resizeEnabled} title={resizeEnabled ? 'Drag to resize panels; use arrow keys for fine adjustment' : 'Panel resizing is turned off'}><span className="h-12 w-1 rounded-full bg-slate-400 transition-colors group-hover:bg-emerald-600 group-focus-visible:bg-emerald-600 dark:bg-slate-500" /><span className="absolute inset-y-0 -left-2 -right-2" /></div>}
 
-          {brokerPanelVisible && <section className="flex min-h-[560px] min-w-0 flex-col">
+          {brokerPanelVisible && <section className={`flex min-h-0 min-w-0 flex-col ${brokerFocusMode ? 'h-full w-full' : 'min-h-[560px]'}`}>
             <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-950">
-              <div className="min-w-0 flex-[1_1_180px]"><h2 className="text-sm font-bold text-slate-900 dark:text-white">Broker Web Terminal</h2><p className="text-[11px] text-slate-500 dark:text-slate-400">Choose a saved broker or add your own</p></div>
+              <div className="min-w-0 flex-[1_1_180px]"><h2 className="text-sm font-bold text-slate-900 dark:text-white">Broker Web Terminal</h2><p className="text-[11px] text-slate-500 dark:text-slate-400">{brokerFocusMode ? 'Expanded broker workspace' : 'Choose a saved broker or add your own'}</p></div>
+              <button type="button" onClick={() => void toggleBrokerFocusMode()} className="inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-300 bg-emerald-700 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-800">{brokerFocusMode ? 'Exit Broker Full Screen' : 'Broker Full Screen'}</button>
               <button type="button" onClick={() => { setBrokerFormError(''); setAddBrokerOpen(true); }} className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"><Plus className="h-3.5 w-3.5" /> Add Your Broker</button>
               {validTerminalUrl && <><button type="button" onClick={() => window.open(validTerminalUrl, '_blank', 'noopener,noreferrer')} className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"><ExternalLink className="h-3.5 w-3.5" /> Open in new tab</button><button type="button" onClick={() => { setIncognitoUrlCopied(false); setIncognitoHelpOpen(true); }} className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">Incognito help</button></>}
             </div>
@@ -312,7 +331,7 @@ export const Mt5WebTerminalView: React.FC = () => {
                 <button type="button" onClick={() => { if (window.confirm(`Remove ${broker.name} from your saved brokers?`)) { setSavedBrokers((current) => current.filter((item) => item.id !== broker.id)); if (terminalUrl === broker.url) setTerminalUrl(''); } }} aria-label={`Remove ${broker.name}`} title={`Remove ${broker.name}`} className="inline-flex h-6 w-6 items-center justify-center rounded text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"><X className="h-3.5 w-3.5" /></button>
               </div>)}
             </div>}
-            {validTerminalUrl ? <iframe title="Broker Web Terminal" src={validTerminalUrl} className="h-full min-h-[500px] w-full flex-1 border-0 bg-white" loading="eager" allow="clipboard-read; clipboard-write; fullscreen; payment" sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-modals allow-pointer-lock allow-presentation" referrerPolicy="strict-origin-when-cross-origin" /> : <div className="flex min-h-[500px] flex-1 flex-col items-center justify-center gap-3 bg-slate-50 px-6 text-center dark:bg-slate-950"><Monitor className="h-10 w-10 text-slate-400" /><div><p className="text-sm font-semibold text-slate-800 dark:text-slate-200">Your broker terminal goes here</p><p className="mt-1 max-w-md text-xs leading-5 text-slate-500 dark:text-slate-400">Paste your broker’s WebTrader URL above. The address is saved on this device.</p></div></div>}
+            {validTerminalUrl ? <iframe title="Broker Web Terminal" src={validTerminalUrl} className={`w-full flex-1 border-0 bg-white ${brokerFocusMode ? 'h-full min-h-0' : 'h-full min-h-[500px]'}`} loading="eager" allow="clipboard-read; clipboard-write; fullscreen; payment" sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-modals allow-pointer-lock allow-presentation" referrerPolicy="strict-origin-when-cross-origin" /> : <div className="flex min-h-[500px] flex-1 flex-col items-center justify-center gap-3 bg-slate-50 px-6 text-center dark:bg-slate-950"><Monitor className="h-10 w-10 text-slate-400" /><div><p className="text-sm font-semibold text-slate-800 dark:text-slate-200">Your broker terminal goes here</p><p className="mt-1 max-w-md text-xs leading-5 text-slate-500 dark:text-slate-400">Paste your broker’s WebTrader URL above. The address is saved on this device.</p></div></div>}
           </section>}
         </div>
       </section>
