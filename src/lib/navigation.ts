@@ -18,7 +18,7 @@ export const NAV_META: Record<ActiveTab, NavMeta> = {
     description: 'Analyse on TradingView and execute manually in the IC Markets WebTrader side by side.',
   },
   live_trading: {
-    title: 'Live Trading',
+    title: 'Live Chart',
     section: 'Trading',
     description: 'Place market orders with real-time margin checks and risk ceiling validation.',
   },
