@@ -1,5 +1,6 @@
 import express from 'express';
 import http from 'http';
+import { timingSafeEqual } from 'node:crypto';
 import { GoogleGenAI } from '@google/genai';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -32,6 +33,34 @@ app.use((err: any, _req: express.Request, res: express.Response, next: express.N
 });
 
 const PORT = Number(process.env.PORT || 3000);
+
+// Server-side password gate for the Web Terminal. Configure WEB_TERMINAL_PASSWORD in Render.
+const webTerminalUnlockAttempts = new Map<string, { count: number; resetAt: number }>();
+app.post('/api/web-terminal/unlock', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const configuredPassword = process.env.WEB_TERMINAL_PASSWORD;
+  if (!configuredPassword) {
+    return res.status(503).json({ error: 'Web Terminal password is not configured. Set WEB_TERMINAL_PASSWORD in Render.' });
+  }
+  const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
+  const now = Date.now();
+  const attempt = webTerminalUnlockAttempts.get(ip);
+  if (attempt && attempt.resetAt > now && attempt.count >= 8) {
+    return res.status(429).json({ error: 'Too many attempts. Please wait 15 minutes and try again.' });
+  }
+  if (!attempt || attempt.resetAt <= now) webTerminalUnlockAttempts.set(ip, { count: 0, resetAt: now + 15 * 60 * 1000 });
+  const suppliedPassword = typeof req.body?.password === 'string' ? req.body.password : '';
+  const expected = Buffer.from(configuredPassword, 'utf8');
+  const supplied = Buffer.from(suppliedPassword, 'utf8');
+  const matches = supplied.length === expected.length && timingSafeEqual(supplied, expected);
+  if (!matches) {
+    const current = webTerminalUnlockAttempts.get(ip)!;
+    current.count += 1;
+    return res.status(401).json({ error: 'Incorrect Web Terminal password.' });
+  }
+  webTerminalUnlockAttempts.delete(ip);
+  return res.json({ ok: true });
+});
 
 // Initialize Gemini AI SDK if GEMINI_API_KEY is available
 const apiKey = process.env.GEMINI_API_KEY;
