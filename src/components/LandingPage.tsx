@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useTrading } from '../context/TradingContext';
+import { mt5Client } from '../lib/mt5Client';
 import {
   ArrowRight, Activity, BrainCircuit, ChartNoAxesCombined, ShieldCheck, LogIn,
   Workflow, Layers3, Gauge, CheckCircle2, LockKeyhole, Zap
@@ -161,7 +162,47 @@ const LiveHotPairs: React.FC = () => {
 };
 
 export const LandingPage: React.FC<LandingPageProps> = ({ onLaunch, onLogin }) => {
+
   const { riskSettings } = useTrading();
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [loginStage, setLoginStage] = useState<'login' | 'recover'>('login');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [ownerPassword, setOwnerPassword] = useState('');
+  const [newLoginPassword, setNewLoginPassword] = useState('');
+  const [loginBusy, setLoginBusy] = useState(false);
+  const [loginError, setLoginError] = useState('');
+  const openLogin = () => { setLoginOpen(true); setLoginStage('login'); setLoginError(''); };
+  const unlockLanding = async () => {
+    setLoginBusy(true); setLoginError('');
+    try {
+      const response = await fetch('/api/landing-login/unlock', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: loginPassword }), cache: 'no-store'
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Unable to verify password.');
+      setLoginOpen(false); setLoginPassword(''); onLogin();
+    } catch (error) { setLoginError(error instanceof Error ? error.message : 'Login failed.'); }
+    finally { setLoginBusy(false); }
+  };
+  const recoverLandingPassword = async () => {
+    setLoginBusy(true); setLoginError('');
+    try {
+      if (newLoginPassword.length < 8) throw new Error('New password must be at least 8 characters.');
+      await mt5Client.loginOwner(ownerPassword);
+      const response = await fetch('/api/landing-login/owner-reset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + mt5Client.getToken() },
+        body: JSON.stringify({ newPassword: newLoginPassword }), cache: 'no-store'
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Password recovery failed.');
+      setLoginStage('login'); setLoginPassword(''); setOwnerPassword(''); setNewLoginPassword('');
+      setLoginError('Password updated. Sign in with your new password.');
+      mt5Client.clearSession();
+    } catch (error) { setLoginError(error instanceof Error ? error.message : 'Password recovery failed.'); }
+    finally { setLoginBusy(false); }
+  };
   return (
   <div className="min-h-screen bg-[#F7FAFE] text-[#10243D] selection:bg-sky-100">
     <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur-xl">
@@ -176,7 +217,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunch, onLogin }) =
           <a href="#capabilities" className="transition hover:text-[#0875C9]">Capabilities</a>
           <a href="#risk" className="transition hover:text-[#0875C9]">Risk controls</a>
         </nav>
-        <button onClick={onLogin} className="inline-flex items-center gap-2 rounded-lg bg-[#0B2F55] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#124675]">
+        <button onClick={openLogin} className="inline-flex items-center gap-2 rounded-lg bg-[#0B2F55] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#124675]">
           <LogIn className="h-4 w-4" /> Login
         </button>
       </div>
@@ -316,6 +357,31 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunch, onLogin }) =
         </div>
       </section>
     </main>
+
+    {loginOpen && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#07172D]/65 p-4 backdrop-blur-sm" onMouseDown={(event) => { if (event.target === event.currentTarget) setLoginOpen(false); }}>
+      <section role="dialog" aria-modal="true" aria-labelledby="landing-login-title" className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl sm:p-8">
+        <div className="mb-6 flex items-start justify-between gap-4">
+          <div><div className="text-xs font-extrabold tracking-[0.16em] text-sky-700">ALGONEX ACCESS</div><h2 id="landing-login-title" className="mt-2 text-2xl font-extrabold text-[#0B2F55]">{loginStage === 'login' ? 'Welcome back' : 'Recover login password'}</h2><p className="mt-2 text-sm leading-6 text-slate-500">{loginStage === 'login' ? 'Enter your landing-page password to open your saved broker list.' : 'Verify with your ALGONEX Owner password, then create a new landing-page password.'}</p></div>
+          <button type="button" onClick={() => setLoginOpen(false)} aria-label="Close login" className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"><span className="text-xl leading-none">×</span></button>
+        </div>
+        {loginStage === 'login' ? <form onSubmit={(event) => { event.preventDefault(); void unlockLanding(); }}>
+          <label className="mb-2 block text-sm font-bold text-slate-700" htmlFor="landing-login-password">Landing-page password</label>
+          <input id="landing-login-password" type="password" autoComplete="current-password" value={loginPassword} onChange={event => setLoginPassword(event.target.value)} required maxLength={256} className="w-full rounded-xl border border-slate-300 px-4 py-3 text-base text-slate-900 outline-none transition focus:border-sky-500 focus:ring-4 focus:ring-sky-100" placeholder="Enter password" />
+          {loginError && <p role="alert" className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{loginError}</p>}
+          <button type="submit" disabled={loginBusy || !loginPassword} className="mt-5 w-full rounded-xl bg-[#0B2F55] px-4 py-3 font-bold text-white transition hover:bg-[#124675] disabled:cursor-not-allowed disabled:opacity-50">{loginBusy ? 'Verifying…' : 'Unlock and Login'}</button>
+          <button type="button" onClick={() => { setLoginStage('recover'); setLoginError(''); }} className="mt-4 w-full text-center text-sm font-semibold text-sky-700 hover:text-sky-900">Forgot password? Recover with Owner login</button>
+        </form> : <form onSubmit={(event) => { event.preventDefault(); void recoverLandingPassword(); }}>
+          <label className="mb-2 block text-sm font-bold text-slate-700" htmlFor="landing-owner-password">ALGONEX Owner password</label>
+          <input id="landing-owner-password" type="password" autoComplete="current-password" value={ownerPassword} onChange={event => setOwnerPassword(event.target.value)} required maxLength={256} className="w-full rounded-xl border border-slate-300 px-4 py-3 text-base text-slate-900 outline-none transition focus:border-sky-500 focus:ring-4 focus:ring-sky-100" placeholder="Owner account password" />
+          <label className="mb-2 mt-4 block text-sm font-bold text-slate-700" htmlFor="landing-new-password">New landing-page password</label>
+          <input id="landing-new-password" type="password" autoComplete="new-password" value={newLoginPassword} onChange={event => setNewLoginPassword(event.target.value)} required minLength={8} maxLength={256} className="w-full rounded-xl border border-slate-300 px-4 py-3 text-base text-slate-900 outline-none transition focus:border-sky-500 focus:ring-4 focus:ring-sky-100" placeholder="At least 8 characters" />
+          {loginError && <p role="alert" className={loginError.startsWith('Password updated') ? 'mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700' : 'mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700'}>{loginError}</p>}
+          <button type="submit" disabled={loginBusy || !ownerPassword || newLoginPassword.length < 8} className="mt-5 w-full rounded-xl bg-[#0B2F55] px-4 py-3 font-bold text-white transition hover:bg-[#124675] disabled:cursor-not-allowed disabled:opacity-50">{loginBusy ? 'Verifying Owner…' : 'Verify Owner and Set Password'}</button>
+          <button type="button" onClick={() => { setLoginStage('login'); setLoginError(''); }} className="mt-4 w-full text-center text-sm font-semibold text-slate-600 hover:text-slate-900">Back to Login</button>
+        </form>}
+        <p className="mt-6 border-t border-slate-100 pt-4 text-xs leading-5 text-slate-400">Explore ALGONEX remains available without a password. Password recovery requires your existing Owner credentials.</p>
+      </section>
+    </div>}
 
     <footer className="border-t border-slate-200 bg-white py-7">
       <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-5 text-xs text-slate-500 sm:flex-row sm:px-8">
