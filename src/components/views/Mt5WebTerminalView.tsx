@@ -3,6 +3,11 @@ import { AlertTriangle, ArrowLeft, Copy, ExternalLink, Maximize2, Minimize2, Mon
 
 const WORKSPACE_SIZE_KEY = 'algonex-mt5-workspace-size';
 const DEFAULT_WORKSPACE_HEIGHT = 820;
+const BROKER_SUGGESTIONS: SavedBroker[] = [
+  { id: 'exness-terminal', name: 'Exness Terminal', url: 'https://www.exness.com/exness-terminal/', logoUrl: 'https://www.exness.com/favicon.ico' },
+  { id: 'exness-mt-webterminal', name: 'Exness MT WebTerminal', url: 'https://www.exness.com/metatrader-webterminal/', logoUrl: 'https://www.exness.com/favicon.ico' },
+  { id: 'pepperstone-web-platform', name: 'Pepperstone Web Platform', url: 'https://pepperstone.com/en-ae/platforms/web-platform', logoUrl: 'https://pepperstone.com/favicon.ico' }
+];
 type SavedBroker = { id: string; name: string; url: string; logoUrl: string };
 
 const BROKER_LOCK_SALT_KEY = 'algonex-broker-lock-salt';
@@ -33,6 +38,7 @@ export const Mt5WebTerminalView: React.FC = () => {
     } catch { return false; }
   });
   const [newBrokerName, setNewBrokerName] = useState('');
+  const [brokerSuggestionsOpen, setBrokerSuggestionsOpen] = useState(false);
   const [newBrokerUrl, setNewBrokerUrl] = useState('');
   const [newBrokerLogoUrl, setNewBrokerLogoUrl] = useState('');
   const [brokerFormError, setBrokerFormError] = useState('');
@@ -176,6 +182,22 @@ export const Mt5WebTerminalView: React.FC = () => {
     } catch { return ''; }
   })();
 
+  const matchingBrokerSuggestions = (() => {
+    const query = newBrokerName.trim().toLowerCase();
+    const combined = [...savedBrokers, ...BROKER_SUGGESTIONS];
+    const unique = combined.filter((broker, index, all) => all.findIndex((item) => item.url === broker.url) === index);
+    return (query ? unique.filter((broker) => broker.name.toLowerCase().includes(query)) : unique)
+      .slice(0, 6);
+  })();
+
+  const chooseBrokerSuggestion = (broker: SavedBroker) => {
+    setNewBrokerName(broker.name);
+    setNewBrokerUrl(broker.url);
+    setNewBrokerLogoUrl(broker.logoUrl || '');
+    setBrokerSuggestionsOpen(false);
+    setBrokerFormError('');
+  };
+
   const addBroker = () => {
     const name = newBrokerName.trim();
     const enteredUrl = newBrokerUrl.trim();
@@ -196,6 +218,7 @@ export const Mt5WebTerminalView: React.FC = () => {
     setSavedBrokers((current) => [...current.filter((item) => item.url !== url), broker]);
     setTerminalUrl(url);
     setNewBrokerName('');
+    setBrokerSuggestionsOpen(false);
     setNewBrokerUrl('');
     setNewBrokerLogoUrl('');
     setBrokerFormError('');
@@ -384,7 +407,16 @@ export const Mt5WebTerminalView: React.FC = () => {
             <button type="button" onClick={() => setAddBrokerOpen(false)} aria-label="Close add broker" className="rounded-md p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"><X className="h-5 w-5" /></button>
           </div>
           <label className="mt-4 block text-xs font-semibold text-slate-700 dark:text-slate-300">Broker name
-            <input value={newBrokerName} onChange={(event) => setNewBrokerName(event.target.value)} placeholder="e.g. Exness, IC Markets" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-500 dark:border-slate-600 dark:bg-slate-950 dark:text-white" />
+            <div className="mt-1 flex gap-2">
+              <input value={newBrokerName} onFocus={() => setBrokerSuggestionsOpen(true)} onChange={(event) => { setNewBrokerName(event.target.value); setBrokerSuggestionsOpen(true); }} placeholder="e.g. Exness, Pepperstone, IC Markets" className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-500 dark:border-slate-600 dark:bg-slate-950 dark:text-white" />
+              <button type="button" onClick={() => setBrokerSuggestionsOpen((open) => !open)} className="shrink-0 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">Suggest me</button>
+            </div>
+            {brokerSuggestionsOpen && matchingBrokerSuggestions.length > 0 && <div className="mt-2 max-h-48 overflow-y-auto rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-950">
+              {matchingBrokerSuggestions.map((broker) => <button key={broker.id} type="button" onClick={() => chooseBrokerSuggestion(broker)} className="block w-full border-b border-slate-100 px-3 py-2 text-left last:border-0 hover:bg-emerald-50 dark:border-slate-800 dark:hover:bg-emerald-950/30">
+                <span className="block text-xs font-bold text-slate-800 dark:text-slate-100">{broker.name}</span>
+                <span className="mt-0.5 block break-all text-[11px] text-emerald-700 dark:text-emerald-400">{broker.url}</span>
+              </button>)}
+            </div>}
           </label>
           <label className="mt-3 block text-xs font-semibold text-slate-700 dark:text-slate-300">Broker WebTrader URL
             <input type="url" value={newBrokerUrl} onChange={(event) => setNewBrokerUrl(event.target.value)} placeholder="https://broker.com/webtrader" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-500 dark:border-slate-600 dark:bg-slate-950 dark:text-white" />
