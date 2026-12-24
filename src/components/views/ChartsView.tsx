@@ -92,7 +92,10 @@ export const ChartsView: React.FC = () => {
   const [loadedDrawingKey, setLoadedDrawingKey] = useState('');
   const [indicators, setIndicators] = useState<IndicatorConfig[]>(DEFAULT_INDICATORS);
   const [loadedIndicatorsKey, setLoadedIndicatorsKey] = useState('');
-  const [chartType, setChartType] = useState<ChartType>('candlestick');
+  const [chartType, setChartType] = useState<ChartType>(() => {
+    try { return (localStorage.getItem('algonex-chart-display-mode') as ChartType) || 'candlestick'; } catch { return 'candlestick'; }
+  });
+  useEffect(() => { try { localStorage.setItem('algonex-chart-display-mode', chartType); } catch { /* Storage may be unavailable. */ } }, [chartType]);
   const [visibleCount, setVisibleCount] = useState(90);
   const [scrollOffset, setScrollOffset] = useState(0);
   const [showAnalysis, setShowAnalysis] = useState(true);
@@ -318,9 +321,13 @@ export const ChartsView: React.FC = () => {
           {TIMEFRAMES.map((item) => <button key={item.value} type="button" onClick={() => setTimeframe(item.value)} className={'h-7 px-2 rounded text-[11px] font-medium ' + (timeframe === item.value ? 'bg-[#0F172A] text-white dark:bg-slate-100 dark:text-slate-900' : 'text-[#475569] dark:text-[#CBD5E1] hover:bg-slate-100 dark:hover:bg-[#1C293B]')}>{item.label}</button>)}
         </div>
         <div className="h-5 w-px bg-[#E2E8F0] dark:bg-[#1C293B]" />
-        <button type="button" onClick={() => setChartType('candlestick')} className={'h-7 px-2 rounded text-[11px] ' + (chartType === 'candlestick' ? 'bg-emerald-600 text-white' : 'text-[#475569] dark:text-[#CBD5E1]')}>Candles</button>
-        <button type="button" onClick={() => setChartType('bars')} className={'h-7 px-2 rounded text-[11px] ' + (chartType === 'bars' ? 'bg-emerald-600 text-white' : 'text-[#475569] dark:text-[#CBD5E1]')}>OHLC</button>
-        <button type="button" onClick={() => setChartType('line')} className={'h-7 px-2 rounded text-[11px] ' + (chartType === 'line' ? 'bg-emerald-600 text-white' : 'text-[#475569] dark:text-[#CBD5E1]')}>Line</button>
+        {([
+          ['candlestick', 'Candles'], ['hollow', 'Hollow'], ['heikinashi', 'Heikin Ashi'],
+          ['bars', 'OHLC'], ['line', 'Line'], ['area', 'Area'], ['baseline', 'Baseline'],
+        ] as [ChartType, string][]).map(([mode, label]) => (
+          <button key={mode} type="button" onClick={() => setChartType(mode)} aria-pressed={chartType === mode}
+            className={'h-7 px-2 rounded text-[11px] whitespace-nowrap ' + (chartType === mode ? 'bg-emerald-600 text-white' : 'text-[#475569] dark:text-[#CBD5E1] hover:bg-slate-100 dark:hover:bg-[#1C293B]')}>{label}</button>
+        ))}
         <div className="flex items-center gap-0.5 border-l border-[#E2E8F0] dark:border-[#2A3B52] pl-2">
           <button type="button" title="Zoom out" onClick={() => setVisibleCount((n) => Math.min(300, n + 10))} className="h-7 w-7 rounded text-sm text-[#475569] dark:text-[#CBD5E1] hover:bg-slate-100 dark:hover:bg-[#1C293B]">−</button>
           <button type="button" title="Zoom in" onClick={() => setVisibleCount((n) => Math.max(20, n - 10))} className="h-7 w-7 rounded text-sm text-[#475569] dark:text-[#CBD5E1] hover:bg-slate-100 dark:hover:bg-[#1C293B]">+</button>
