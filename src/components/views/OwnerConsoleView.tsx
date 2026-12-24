@@ -67,6 +67,44 @@ const SecurityAccessPanel: React.FC = () => {
   </div>;
 };
 
+const OwnerPasswordPanel: React.FC = () => {
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setError('');
+    setNotice('');
+    if (newPassword.length < 12) { setError('New password must contain at least 12 characters.'); return; }
+    if (newPassword !== confirmPassword) { setError('New password and confirmation do not match.'); return; }
+    setBusy(true);
+    try {
+      await mt5Client.changeOwnerPassword(currentPassword, newPassword);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setNotice('Owner password updated and securely saved in PostgreSQL.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to update Owner password.');
+    } finally { setBusy(false); }
+  };
+  const field = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-emerald-500 dark:border-[#34465e] dark:bg-[#0b1727] dark:text-white';
+  return <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-[#26364b] dark:bg-[#111d2e]">
+    <div className="mb-3 flex items-center gap-3"><ShieldCheck className="h-6 w-6 text-emerald-600" /><div><h2 className="font-bold text-slate-900 dark:text-white">Owner Password</h2><p className="text-xs text-slate-500">Change your Owner login password. The secure hash is stored in PostgreSQL.</p></div></div>
+    <form onSubmit={submit} className="grid gap-3 md:grid-cols-3">
+      <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Current password<input required type="password" autoComplete="current-password" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} className={field + ' mt-1'} /></label>
+      <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">New password (12+ characters)<input required minLength={12} maxLength={256} type="password" autoComplete="new-password" value={newPassword} onChange={e => setNewPassword(e.target.value)} className={field + ' mt-1'} /></label>
+      <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Confirm new password<input required minLength={12} maxLength={256} type="password" autoComplete="new-password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} className={field + ' mt-1'} /></label>
+      <div className="md:col-span-3 flex flex-wrap items-center gap-3"><button type="submit" disabled={busy || !currentPassword || !newPassword || !confirmPassword} className="rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50">{busy ? 'Updating…' : 'Update Owner Password'}</button><span className="text-xs text-slate-500">Minimum 12 characters. Your current password is required.</span></div>
+    </form>
+    {error && <p role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950/30 dark:text-rose-300">{error}</p>}
+    {notice && <p role="status" className="mt-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300">{notice}</p>}
+  </section>;
+};
+
 export const OwnerConsoleView: React.FC = () => {
   const { auditLogs, mt5Snapshot, strategies, positions, activeTab } = useTrading();
   const [search, setSearch] = useState('');
@@ -88,6 +126,8 @@ export const OwnerConsoleView: React.FC = () => {
   return (
     <div className="space-y-8">
       <PageHeader title={meta.title} description={meta.description} />
+
+      <OwnerPasswordPanel />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiCard
