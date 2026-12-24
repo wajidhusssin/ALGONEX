@@ -4,6 +4,7 @@ import { NAV_META } from '../lib/navigation';
 import {
   Sun,
   Moon,
+  Bell,
   Lock,
   Unlock,
   CheckCircle2,
@@ -282,6 +283,22 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu, onBackToLandin
           <span className="hidden md:inline">
             {riskSettings.emergencyStop ? t('Resume Trading') : t('Emergency Stop')}
           </span>
+        </button>
+
+        {/* Notifications — always visible with unread count */}
+        <button
+          type="button"
+          onClick={() => setActiveTab('notifications')}
+          title={notifications.filter((item) => !item.read).length > 0 ? `${notifications.filter((item) => !item.read).length} unread notifications` : 'Notifications'}
+          aria-label={`Notifications, ${notifications.filter((item) => !item.read).length} unread`}
+          className="relative w-8 h-8 rounded-lg flex items-center justify-center text-white hover:bg-white/10 border border-white/20 transition-colors cursor-pointer shrink-0"
+        >
+          <Bell className="w-4 h-4" />
+          {notifications.filter((item) => !item.read).length > 0 && (
+            <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold leading-[17px] text-center ring-2 ring-[#0B2F55]">
+              {notifications.filter((item) => !item.read).length > 99 ? '99+' : notifications.filter((item) => !item.read).length}
+            </span>
+          )}
         </button>
 
         {/* Theme Toggle — Moon in Light Mode, Sun in Dark Mode */}
