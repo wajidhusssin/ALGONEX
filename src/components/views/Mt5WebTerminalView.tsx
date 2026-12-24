@@ -89,6 +89,15 @@ export const Mt5WebTerminalView: React.FC = () => {
   };
 
   useEffect(() => {
+    const openAddBroker = () => {
+      setBrokerFormError('');
+      setAddBrokerOpen(true);
+    };
+    window.addEventListener('algonex-open-add-broker', openAddBroker);
+    return () => window.removeEventListener('algonex-open-add-broker', openAddBroker);
+  }, []);
+
+  useEffect(() => {
     const syncFullscreen = () => setIsFullscreen(document.fullscreenElement === workspaceRef.current);
     document.addEventListener('fullscreenchange', syncFullscreen);
     return () => document.removeEventListener('fullscreenchange', syncFullscreen);
