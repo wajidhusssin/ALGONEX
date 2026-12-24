@@ -56,7 +56,7 @@ const traderGroups: NavGroup[] = [
     { id: 'broker_finder', label: 'Broker Finder', icon: SearchCheck },
   ]},
   { label: 'Trading', items: [
-    { id: 'live_trading', label: 'Live Trading', icon: TrendingUp },
+    { id: 'live_trading', label: 'Live Chart', icon: TrendingUp },
     { id: 'mt5_web_terminal', label: 'TradingView + Broker Web Terminal MT5 & MT4', icon: MonitorPlay },
     { id: 'charts', label: 'Charts Analysis', icon: LineChart },
     { id: 'open_positions', label: 'Open Positions', icon: Activity },
