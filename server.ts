@@ -803,6 +803,7 @@ if (process.env.NODE_ENV !== 'production') {
 } else {
   const distPath = path.resolve(__dirname, 'dist');
   app.use(express.static(distPath, {
+    index: false,
     maxAge: '1h',
     setHeaders(res, filePath) {
       // Vite fingerprints production bundles, so they can be cached safely for a year.
