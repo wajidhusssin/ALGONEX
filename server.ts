@@ -860,7 +860,7 @@ ${latestQuestion}` }, ...(chartImage ? [{ inlineData: chartImage }] : [])] }
       userError = 'Gemini rejected the request format. The server has logged the provider diagnostic for correction.';
     }
     if (res.headersSent) {
-      res.write('data: ' + JSON.stringify({ error: userError }) + '\n\n');
+      res.write('data: ' + JSON.stringify({ error: userError }) + String.fromCharCode(10, 10));
       return res.end();
     }
     return res.status(status === 429 ? 429 : 502).json({ error: userError, code: status === 429 ? 'GEMINI_RATE_LIMIT' : 'GEMINI_REQUEST_FAILED' });
