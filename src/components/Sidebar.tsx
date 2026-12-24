@@ -132,27 +132,20 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
     onCloseMobile();
   };
   const submitTerminalPassword = async () => {
-    if (terminalPassword.length < 8) { setTerminalPasswordError('Use at least 8 characters.'); return; }
+    if (terminalPassword.length < 1) { setTerminalPasswordError('Enter your Web Terminal password.'); return; }
     setTerminalPasswordBusy(true);
     setTerminalPasswordError('');
     try {
-      const saltKey = 'algonex-broker-lock-salt';
-      const hashKey = 'algonex-broker-lock-hash';
-      const saltHex = window.localStorage.getItem(saltKey);
-      const storedHash = window.localStorage.getItem(hashKey);
-      if (!saltHex || !storedHash) {
-        const salt = window.crypto.getRandomValues(new Uint8Array(16));
-        const key = await window.crypto.subtle.importKey('raw', new TextEncoder().encode(terminalPassword), 'PBKDF2', false, ['deriveBits']);
-        const bits = await window.crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 210000, hash: 'SHA-256' }, key, 256);
-        const hash = Array.from(new Uint8Array(bits), (byte) => byte.toString(16).padStart(2, '0')).join('');
-        window.localStorage.setItem(saltKey, Array.from(salt, (byte) => byte.toString(16).padStart(2, '0')).join(''));
-        window.localStorage.setItem(hashKey, hash);
-      } else {
-        const salt = new Uint8Array(saltHex.match(/.{1,2}/g)?.map((part) => parseInt(part, 16)) || []);
-        const key = await window.crypto.subtle.importKey('raw', new TextEncoder().encode(terminalPassword), 'PBKDF2', false, ['deriveBits']);
-        const bits = await window.crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 210000, hash: 'SHA-256' }, key, 256);
-        const actual = Array.from(new Uint8Array(bits), (byte) => byte.toString(16).padStart(2, '0')).join('');
-        if (actual !== storedHash) { setTerminalPasswordError('Incorrect password. Try again.'); return; }
+      const response = await fetch('/api/web-terminal/unlock', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: terminalPassword }),
+        cache: 'no-store'
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setTerminalPasswordError(result.error || 'Unable to unlock Web Terminal.');
+        return;
       }
       window.sessionStorage.setItem('algonex-broker-lock-unlocked', '1');
       setTerminalPasswordOpen(false);
@@ -160,9 +153,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
       setActiveTab('mt5_web_terminal');
       onCloseMobile();
     } catch {
-      setTerminalPasswordError('Password protection is unavailable in this browser.');
+      setTerminalPasswordError('Unable to contact ALGONEX. Please try again.');
     } finally { setTerminalPasswordBusy(false); }
-  };
+  };;
 
   const sidebarContent = (
     <div className={cn("flex flex-col h-full bg-[#0B2F55] transition-all duration-200", sidebarCollapsed && "sidebar-compact")}>
@@ -242,16 +235,16 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
       <div className="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-slate-900">
         <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"><Lock className="h-5 w-5" /></div>
         <h2 id="web-terminal-password-title" className="text-lg font-bold text-slate-900 dark:text-white">Web Terminal Password</h2>
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{(() => { try { return window.localStorage.getItem('algonex-broker-lock-hash') ? 'Enter your password to open the Web Terminal.' : 'Create a password to protect the Web Terminal menu.'; } catch { return 'Create a password to protect the Web Terminal menu.'; } })()}</p>
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Enter the password configured in ALGONEX Render settings.</p>
         <form onSubmit={(event) => { event.preventDefault(); if (!terminalPasswordBusy) void submitTerminalPassword(); }}>
-          <input autoFocus type="password" autoComplete="current-password" value={terminalPassword} onChange={(event) => setTerminalPassword(event.target.value)} placeholder="At least 8 characters" className="mt-4 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-emerald-500 dark:border-slate-600 dark:bg-slate-950 dark:text-white" />
+          <input autoFocus type="password" autoComplete="current-password" value={terminalPassword} onChange={(event) => setTerminalPassword(event.target.value)} placeholder="Web Terminal password" className="mt-4 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-emerald-500 dark:border-slate-600 dark:bg-slate-950 dark:text-white" />
           {terminalPasswordError && <p className="mt-2 text-xs font-medium text-red-600">{terminalPasswordError}</p>}
           <div className="mt-4 flex justify-end gap-2">
             <button type="button" onClick={() => { setTerminalPasswordOpen(false); setTerminalPassword(''); setTerminalPasswordError(''); }} className="rounded-md border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">Cancel</button>
-            <button type="submit" disabled={terminalPasswordBusy || terminalPassword.length < 8} className="rounded-md bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50">{terminalPasswordBusy ? 'Please wait…' : 'Unlock Web Terminal'}</button>
+            <button type="submit" disabled={terminalPasswordBusy || terminalPassword.length < 1} className="rounded-md bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50">{terminalPasswordBusy ? 'Please wait…' : 'Unlock Web Terminal'}</button>
           </div>
         </form>
-        <p className="mt-3 text-[11px] leading-4 text-slate-500 dark:text-slate-400">This is a local browser screen lock, not broker-account authentication or server-side security.</p>
+        <p className="mt-3 text-[11px] leading-4 text-slate-500 dark:text-slate-400">Password is checked securely by the ALGONEX server. Your broker login password is not used here.</p>
       </div>
     </div>}
   </>;
