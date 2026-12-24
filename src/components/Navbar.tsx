@@ -244,43 +244,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu, onBackToLandin
           </button>
         )}
 
-        {/* Environment Switcher */}
-        <div className="hidden sm:flex items-center p-0.5 rounded-lg bg-[#0B2F55] border border-[#17436B]">
-          <button
-            type="button"
-            onClick={() => setEnvironment('DEMO')}
-            className={cn(
-              'px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap cursor-pointer',
-              environment === 'DEMO'
-                ? 'bg-[#17436B] text-white shadow-xs'
-                : 'text-white/85 hover:text-white hover:bg-white/10'
-            )}
-          >
-            DEMO
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (!realUnlocked) {
-                setShowRealModal(true);
-              } else {
-                setEnvironment('REAL');
-              }
-            }}
-            className={cn(
-              'px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer',
-              environment === 'REAL'
-                ? 'bg-[#17436B] text-white shadow-xs'
-                : realUnlocked
-                ? 'text-white hover:text-white bg-white/10'
-                : 'text-white/85 hover:text-white hover:bg-white/10'
-            )}
-          >
-            {realUnlocked ? <Unlock className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
-            <span>REAL</span>
-          </button>
-        </div>
-
         {/* Emergency Stop */}
         <button
           type="button"
