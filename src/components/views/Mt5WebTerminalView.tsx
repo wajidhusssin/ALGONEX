@@ -91,6 +91,10 @@ export const Mt5WebTerminalView: React.FC = () => {
   const [brokerPassword, setBrokerPassword] = useState('');
   const [brokerPasswordError, setBrokerPasswordError] = useState('');
   const [brokerPasswordBusy, setBrokerPasswordBusy] = useState(false);
+  const [resetPasswordOpen, setResetPasswordOpen] = useState(false);
+  const [resetOldPassword, setResetOldPassword] = useState('');
+  const [resetNewPassword, setResetNewPassword] = useState('');
+  const [resetPasswordError, setResetPasswordError] = useState('');
   const [brokerLockConfigured, setBrokerLockConfigured] = useState(() => {
     try { return !!(window.localStorage.getItem(BROKER_LOCK_SALT_KEY) && window.localStorage.getItem(BROKER_LOCK_HASH_KEY)); } catch { return false; }
   });
@@ -292,20 +296,37 @@ export const Mt5WebTerminalView: React.FC = () => {
     } finally { setBrokerPasswordBusy(false); }
   };
 
-  const resetBrokerTerminalPassword = () => {
-    const confirmed = window.confirm('Reset the ALGONEX broker-terminal screen lock on this browser? This removes the current password hash and lets you create a new password. Anyone with access to this browser can do this, because this is a local screen lock only.');
-    if (!confirmed) return;
+  const resetBrokerTerminalPassword = async () => {
+    if (resetOldPassword.length < 1 || resetNewPassword.length < 8) {
+      setResetPasswordError('Enter your current password and a new password of at least 8 characters.');
+      return;
+    }
+    setBrokerPasswordBusy(true);
+    setResetPasswordError('');
     try {
-      window.localStorage.removeItem(BROKER_LOCK_SALT_KEY);
-      window.localStorage.removeItem(BROKER_LOCK_HASH_KEY);
-      window.sessionStorage.removeItem(BROKER_UNLOCKED_KEY);
-      setBrokerLockConfigured(false);
-      setBrokerUnlocked(false);
-      setBrokerPassword('');
+      const saltHex = window.localStorage.getItem(BROKER_LOCK_SALT_KEY) || '';
+      const salt = new Uint8Array(saltHex.match(/.{1,2}/g)?.map((part) => parseInt(part, 16)) || []);
+      const expected = window.localStorage.getItem(BROKER_LOCK_HASH_KEY) || '';
+      const actual = await hashBrokerLockPassword(resetOldPassword, salt);
+      if (!salt.length || !expected || actual !== expected) {
+        setResetPasswordError('Current password is incorrect. Your password was not changed.');
+        return;
+      }
+      const nextSalt = window.crypto.getRandomValues(new Uint8Array(16));
+      const nextHash = await hashBrokerLockPassword(resetNewPassword, nextSalt);
+      window.localStorage.setItem(BROKER_LOCK_SALT_KEY, Array.from(nextSalt, (byte) => byte.toString(16).padStart(2, '0')).join(''));
+      window.localStorage.setItem(BROKER_LOCK_HASH_KEY, nextHash);
+      setBrokerLockConfigured(true);
+      setBrokerUnlocked(true);
+      window.sessionStorage.setItem(BROKER_UNLOCKED_KEY, '1');
+      setResetPasswordOpen(false);
+      setResetOldPassword('');
+      setResetNewPassword('');
+      setResetPasswordError('');
       setBrokerPasswordError('');
     } catch {
-      setBrokerPasswordError('Could not reset the password in this browser.');
-    }
+      setResetPasswordError('Could not verify or update the password in this browser.');
+    } finally { setBrokerPasswordBusy(false); }
   };
 
   const lockBrokerTerminal = () => {
@@ -433,10 +454,29 @@ export const Mt5WebTerminalView: React.FC = () => {
           {brokerPasswordError && <p className="mt-2 text-xs font-medium text-red-600">{brokerPasswordError}</p>}
           <button type="button" disabled={brokerPasswordBusy || brokerPassword.length < 8} onClick={() => void submitBrokerPassword()} className="mt-4 w-full rounded-md bg-emerald-700 px-3 py-2.5 text-sm font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50">{brokerPasswordBusy ? 'Please wait…' : brokerLockConfigured ? 'Unlock Terminal' : 'Set Password & Continue'}</button>
           <div className="mt-3 flex items-center justify-between gap-2">
-            {brokerLockConfigured ? <button type="button" onClick={resetBrokerTerminalPassword} className="rounded-md px-2 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/30">Reset Password</button> : <span />}
+            {brokerLockConfigured ? <button type="button" onClick={() => { setResetOldPassword(''); setResetNewPassword(''); setResetPasswordError(''); setResetPasswordOpen(true); }} className="rounded-md px-2 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/30">Reset Password</button> : <span />}
             <button type="button" onClick={() => { setBrokerPassword(''); setBrokerPasswordError(''); setBrokerLockPromptOpen(false); }} className="rounded-md border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">Cancel</button>
           </div>
           <p className="mt-3 text-[11px] leading-4 text-slate-500 dark:text-slate-400">This is an ALGONEX screen lock, not your broker account password. It is stored as a salted password hash on this browser. It is a local access deterrent, not server-side account security.</p>
+        </div>
+      </div>}
+
+      {resetPasswordOpen && <div className="fixed inset-0 z-[160] flex items-center justify-center bg-slate-950/70 p-4" role="dialog" aria-modal="true" aria-labelledby="reset-broker-password-title">
+        <div className="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-slate-900">
+          <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"><ShieldCheck className="h-5 w-5" /></div>
+          <h2 id="reset-broker-password-title" className="text-lg font-bold text-slate-900 dark:text-white">Change Web Terminal Password</h2>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Verify your current password before setting a new one.</p>
+          <label className="mt-4 block text-xs font-semibold text-slate-700 dark:text-slate-300">Old password
+            <input autoFocus type="password" autoComplete="current-password" value={resetOldPassword} onChange={(event) => setResetOldPassword(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-emerald-500 dark:border-slate-600 dark:bg-slate-950 dark:text-white" />
+          </label>
+          <label className="mt-3 block text-xs font-semibold text-slate-700 dark:text-slate-300">New password
+            <input type="password" autoComplete="new-password" value={resetNewPassword} onChange={(event) => setResetNewPassword(event.target.value)} placeholder="At least 8 characters" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-emerald-500 dark:border-slate-600 dark:bg-slate-950 dark:text-white" />
+          </label>
+          {resetPasswordError && <p className="mt-2 text-xs font-medium text-red-600">{resetPasswordError}</p>}
+          <div className="mt-4 flex justify-end gap-2">
+            <button type="button" onClick={() => { setResetPasswordOpen(false); setResetOldPassword(''); setResetNewPassword(''); setResetPasswordError(''); }} className="rounded-md border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">Cancel</button>
+            <button type="button" disabled={brokerPasswordBusy || !resetOldPassword || resetNewPassword.length < 8} onClick={() => void resetBrokerTerminalPassword()} className="rounded-md bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50">{brokerPasswordBusy ? 'Please wait…' : 'Verify & Change'}</button>
+          </div>
         </div>
       </div>}
 
