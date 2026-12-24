@@ -150,7 +150,10 @@ const MainContent: React.FC = () => {
             }
           >
             {activeTab !== 'mt5_web_terminal' && <Suspense fallback={<div className="flex min-h-[40vh] items-center justify-center"><div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-600 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"><span className="h-4 w-4 animate-spin rounded-full border-2 border-emerald-600 border-t-transparent" />Loading workspace…</div></div>}>{renderView()}</Suspense>}
-            <div className={activeTab === 'mt5_web_terminal' ? 'block' : 'hidden'}>
+            <div
+              aria-hidden={activeTab !== 'mt5_web_terminal'}
+              style={{ display: activeTab === 'mt5_web_terminal' ? 'block' : 'none' }}
+            >
               <Suspense fallback={<div className="flex min-h-[40vh] items-center justify-center"><div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-600 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"><span className="h-4 w-4 animate-spin rounded-full border-2 border-emerald-600 border-t-transparent" />Restoring broker terminal…</div></div>}>
                 <Mt5WebTerminalView />
               </Suspense>
