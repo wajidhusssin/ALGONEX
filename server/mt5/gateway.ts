@@ -133,15 +133,6 @@ export class MT5GatewayService {
     }
     if (changed) this.store.saveTerminals(terminals);
 
-    // Phase 2 invariant: REAL must always remain LOCKED after gateway restart/reconnection
-    const gState = this.store.getState();
-    if (gState.realAuthorized) {
-      gState.realAuthorized = false;
-      gState.realAuthorizedAtUtc = this.nowIso();
-      gState.realAuthorizedBy = 'SYSTEM_BOOT_LOCK';
-      this.store.saveState(gState);
-    }
-
     if (options.enableSweepTimer !== false) {
       this.sweepInterval = setInterval(() => this.sweepStaleAndTimeouts(), 5000);
       this.sweepInterval.unref();
@@ -393,12 +384,12 @@ export class MT5GatewayService {
     connectorVersion: string;
     protocolVersion: string;
   }) {
-    // DEMO is always allowed. REAL requires an explicit authenticated Owner unlock; CONTEST is never accepted.
-    if (input.accountMode !== 'DEMO' && !(input.accountMode === 'REAL' && this.store.getState().realAuthorized)) {
-      this.audit('WARN', 'NON_DEMO_TERMINAL_REJECTED', 'MT5 terminal registration rejected: only broker DEMO accounts are accepted.', {
+    // DEMO and REAL broker accounts are supported. CONTEST accounts remain unsupported.
+    if (input.accountMode === 'CONTEST') {
+      this.audit('WARN', 'UNSUPPORTED_ACCOUNT_MODE_REJECTED', 'MT5 terminal registration rejected: CONTEST accounts are unsupported.', {
         meta: { broker: input.broker, server: input.server, accountMode: input.accountMode }
       });
-      throw new GatewayError(403, 'DEMO_ACCOUNT_REQUIRED', 'Only broker DEMO accounts can connect to the ALGONEX Demo Terminal. REAL and CONTEST accounts are not accepted.');
+      throw new GatewayError(403, 'ACCOUNT_MODE_UNSUPPORTED', 'CONTEST accounts are not supported. Connect a DEMO or REAL broker account.');
     }
     const normalizedCode = input.pairingCode.trim().toUpperCase();
     if (!this.rateLimiter.allow('register:global', 30, 60_000, this.now())) {
@@ -508,8 +499,8 @@ export class MT5GatewayService {
     if (!terminal || terminal.status === 'REVOKED') {
       throw new GatewayError(401, 'TERMINAL_INVALID', 'Terminal not found or revoked.');
     }
-    if ((terminal.accountMode !== 'DEMO' && !(terminal.accountMode === 'REAL' && this.store.getState().realAuthorized)) || (input.accountMode !== undefined && input.accountMode !== 'DEMO' && !(input.accountMode === 'REAL' && this.store.getState().realAuthorized))) {
-      throw new GatewayError(403, 'REAL_LOCKED', 'REAL accounts are blocked. An authenticated Owner must enable REAL access before pairing or reconnecting.');
+    if (terminal.accountMode === 'CONTEST' || input.accountMode === 'CONTEST') {
+      throw new GatewayError(403, 'ACCOUNT_MODE_UNSUPPORTED', 'CONTEST accounts are not supported.');
     }
 
     const tokenHash = sha256Hex(input.refreshToken);
@@ -765,8 +756,8 @@ export class MT5GatewayService {
       throw new GatewayError(400, 'INVALID_ENVELOPE', parsed.error.issues.map((i) => i.message).join('; '));
     }
     const env = parsed.data;
-    if ((env.payload.accountMode !== 'DEMO' && !(env.payload.accountMode === 'REAL' && this.store.getState().realAuthorized)) || (auth.terminal.accountMode !== 'DEMO' && !(auth.terminal.accountMode === 'REAL' && this.store.getState().realAuthorized))) {
-      throw new GatewayError(403, 'REAL_LOCKED', 'REAL accounts are blocked until an authenticated Owner enables REAL access.');
+    if (env.payload.accountMode === 'CONTEST' || auth.terminal.accountMode === 'CONTEST') {
+      throw new GatewayError(403, 'ACCOUNT_MODE_UNSUPPORTED', 'CONTEST accounts are not supported.');
     }
     this.assertEnvelopeReplay(auth.terminal.terminalId, env.messageId, env.timestampUtc);
 
@@ -820,8 +811,8 @@ export class MT5GatewayService {
 
     const nowIso = this.nowIso();
     const { account, symbols, positions, orders, deals, candleSeries } = env.payload;
-    if ((account.accountMode !== 'DEMO' && !(account.accountMode === 'REAL' && this.store.getState().realAuthorized)) || (auth.terminal.accountMode !== 'DEMO' && !(auth.terminal.accountMode === 'REAL' && this.store.getState().realAuthorized))) {
-      throw new GatewayError(403, 'REAL_LOCKED', 'REAL accounts are blocked until an authenticated Owner enables REAL access.');
+    if (account.accountMode === 'CONTEST' || auth.terminal.accountMode === 'CONTEST') {
+      throw new GatewayError(403, 'ACCOUNT_MODE_UNSUPPORTED', 'CONTEST accounts are not supported.');
     }
     const { terminalId, userId } = auth.terminal;
     const accountId = auth.session.accountId;
