@@ -287,23 +287,33 @@ body { overscroll-behavior-y: none; }
 @media (max-width: 767px) { .app-main-background { background-size: min(82vw, 360px) auto, auto, auto, 28px 28px, 28px 28px; background-position: center 45%, 0 0, 100% 0, 0 0, 0 0; } .dark .app-main-background { background-size: min(82vw, 360px) auto, auto, auto; background-position: center 45%, 0 0, 100% 0; } }
 
 
-/* iPhone and narrow-screen layout corrections. */
+/* Phone-first layout: keep the app in one vertical scroll, never inside a tiny nested terminal. */
 @media (max-width: 767px) {
-  .algonex-navbar { height: auto !important; min-height: 3.5rem; padding-top: .45rem !important; padding-bottom: .45rem !important; align-items: center; flex-wrap: wrap; row-gap: .35rem !important; }
+  .algonex-navbar { height: auto !important; min-height: 3.5rem; padding: .45rem .55rem !important; align-items: center; flex-wrap: wrap; row-gap: .35rem !important; }
   .algonex-navbar > div:first-child { flex: 1 1 110px; }
-  .algonex-navbar-actions { flex: 1 1 100%; width: 100%; min-width: 0; flex-wrap: wrap; justify-content: flex-end; gap: .4rem !important; }
-  .algonex-navbar-actions > button { min-height: 2rem; }
-  .algonex-terminal-page { min-height: 0 !important; }
-  .algonex-terminal-workspace { width: 100% !important; max-width: 100% !important; height: min(760px, 76dvh) !important; min-height: 560px !important; resize: none !important; overflow: auto; }
-  .algonex-terminal-grid { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: minmax(420px, 1fr) minmax(420px, 1fr); }
-  .algonex-terminal-grid > section { width: 100%; min-width: 0; min-height: 420px !important; border-right: 0 !important; }
-  .algonex-terminal-grid > section + section { border-top: 1px solid #e2e8f0; }
-  .algonex-terminal-grid iframe { width: 100%; min-width: 0; }
+  .algonex-navbar-actions { flex: 1 1 100%; width: 100%; min-width: 0; flex-wrap: wrap; justify-content: flex-start; gap: .4rem !important; }
+  .algonex-navbar-actions > button { min-height: 2.25rem; }
+  .algonex-terminal-page { min-height: 0 !important; gap: .65rem !important; }
+  .algonex-terminal-page > div:first-child { min-width: 0; }
+  .algonex-terminal-page h1 { font-size: 1.15rem !important; line-height: 1.55rem !important; overflow-wrap: anywhere; }
+  .algonex-terminal-workspace { display: flex !important; width: 100% !important; max-width: 100% !important; height: auto !important; min-height: 0 !important; resize: none !important; overflow: visible !important; flex: none !important; }
+  .algonex-terminal-workspace > div:first-child { align-items: flex-start; padding: .5rem !important; }
+  .algonex-terminal-workspace > div:first-child > span { flex-basis: 100%; }
+  .algonex-terminal-workspace > div:first-child > div { width: 100%; justify-content: flex-start; }
+  .algonex-terminal-workspace > div:first-child button { min-height: 2.25rem; }
+  .algonex-terminal-grid { display: grid !important; width: 100%; min-height: 0 !important; grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: auto auto !important; }
+  .algonex-terminal-grid > section { width: 100%; min-width: 0; min-height: 0 !important; border-right: 0 !important; }
+  .algonex-terminal-grid > section:first-of-type { min-height: 400px !important; }
+  .algonex-terminal-grid > section:first-of-type .tradingview-widget-container { height: 400px !important; min-height: 400px !important; flex: none !important; }
+  .algonex-terminal-grid > section + section { min-height: 480px !important; border-top: 1px solid #e2e8f0; }
+  .algonex-terminal-grid > section + section iframe { display: block; width: 100%; height: 460px !important; min-height: 460px !important; flex: none !important; }
+  .algonex-terminal-grid > section + section > div:last-child { min-height: 460px !important; }
+  .algonex-terminal-workspace .overflow-x-auto { max-width: 100%; }
 }
 @media (max-width: 390px) {
-  .algonex-navbar-actions { justify-content: space-between; }
+  .algonex-navbar-actions { justify-content: flex-start; }
   .algonex-navbar-actions > button { padding-left: .45rem !important; padding-right: .45rem !important; }
-  .algonex-terminal-workspace > div:first-child { align-items: flex-start; }
+  .algonex-terminal-workspace > div:first-child button { font-size: 10px !important; padding-left: .4rem !important; padding-right: .4rem !important; }
 }
 
 
