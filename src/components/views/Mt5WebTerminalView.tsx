@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ExternalLink, ShieldCheck, Monitor, Info, Link2, AlertTriangle, Copy, Check, Globe2 } from 'lucide-react';
 
 const OFFICIAL_DEMO_URL = 'https://web.metatrader.app/terminal';
+const IC_MARKETS_WEBTRADER_URL = 'https://webtrader-sc.ic.com/';
 const STORAGE_KEY = 'algonex-mt5-broker-terminal-url';
 
 export const Mt5WebTerminalView: React.FC = () => {
@@ -11,6 +12,8 @@ export const Mt5WebTerminalView: React.FC = () => {
   const [saved, setSaved] = useState(false);
   const [copied, setCopied] = useState(false);
   const [showIcMarketsConfirm, setShowIcMarketsConfirm] = useState(false);
+  const [chartSymbol, setChartSymbol] = useState('FX:EURUSD');
+  const tradingViewUrl = useMemo(() => `https://www.tradingview.com/widgetembed/?symbol=${encodeURIComponent(chartSymbol)}&interval=60&hide_top_toolbar=0&hide_side_toolbar=0&allow_symbol_change=1&save_image=1&details=1&calendar=0&hotlist=0&theme=light&style=1&timezone=Etc%2FUTC&withdateranges=1&locale=en`, [chartSymbol]);
 
   const validBrokerUrl = useMemo(() => {
     if (!brokerUrl.trim()) return false;
@@ -63,6 +66,29 @@ export const Mt5WebTerminalView: React.FC = () => {
           <ShieldCheck className="h-4 w-4" /> DEMO-first access
         </span>
       </div>
+
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
+        <div className="flex flex-col gap-3 border-b border-slate-200 p-4 dark:border-slate-700 sm:flex-row sm:items-center sm:justify-between">
+          <div><h2 className="text-lg font-bold text-slate-900 dark:text-white">Parallel Trading Workspace</h2><p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Analyse on TradingView and execute manually in IC Markets WebTrader.</p></div>
+          <label className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">Chart symbol
+            <select value={chartSymbol} onChange={(e) => setChartSymbol(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-600 dark:bg-slate-950 dark:text-white">
+              <option value="FX:EURUSD">EUR/USD</option><option value="FX:GBPUSD">GBP/USD</option><option value="FX:USDJPY">USD/JPY</option><option value="OANDA:XAUUSD">Gold (XAU/USD)</option><option value="OANDA:US30USD">US30</option><option value="BINANCE:BTCUSDT">BTC/USDT</option>
+            </select>
+          </label>
+        </div>
+        <div className="grid min-h-[720px] grid-cols-1 lg:grid-cols-2">
+          <div className="flex min-h-[560px] min-w-0 flex-col border-b border-slate-200 dark:border-slate-700 lg:border-b-0 lg:border-r">
+            <div className="flex items-center justify-between gap-2 bg-slate-50 px-3 py-2 dark:bg-slate-950"><span className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">TradingView · Analysis</span><a href={tradingViewUrl} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-blue-700 hover:underline dark:text-blue-300">Open chart separately ↗</a></div>
+            <iframe key={tradingViewUrl} title="TradingView analysis chart" src={tradingViewUrl} className="h-[680px] w-full flex-1 border-0 bg-white" loading="lazy" allow="fullscreen" />
+          </div>
+          <div className="flex min-h-[560px] min-w-0 flex-col">
+            <div className="flex items-center justify-between gap-2 bg-slate-50 px-3 py-2 dark:bg-slate-950"><span className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">IC Markets · Broker execution</span><button type="button" onClick={() => setShowIcMarketsConfirm(true)} className="text-xs font-bold text-blue-700 hover:underline dark:text-blue-300">Open in new tab ↗</button></div>
+            <iframe title="IC Markets WebTrader" src={IC_MARKETS_WEBTRADER_URL} className="h-[680px] w-full flex-1 border-0 bg-white" loading="lazy" allow="clipboard-read; clipboard-write; fullscreen" allowFullScreen />
+            <div className="border-t border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-5 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">If IC Markets prevents embedding this page, use “Open in new tab”. Broker login and execution remain on IC Markets.</div>
+          </div>
+        </div>
+        <div className="border-t border-slate-200 bg-slate-50 px-4 py-3 text-xs leading-5 text-slate-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-400">The chart and broker terminal are separate services: symbol, timeframe, drawings, prices, orders and positions are not synchronized by this layout. Confirm the instrument and quote on IC Markets before placing any order.</div>
+      </section>
 
       <section className="rounded-2xl border border-blue-200 bg-gradient-to-r from-blue-50 to-white p-5 shadow-sm dark:border-blue-900/60 dark:from-blue-950/40 dark:to-slate-900 sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -138,7 +164,7 @@ export const Mt5WebTerminalView: React.FC = () => {
           <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">The IC Markets WebTrader may allow access to a REAL account. Orders placed there are not protected or monitored by ALGONEX's REAL lock, Emergency Stop, or 2.0% risk ceiling. Confirm only if you intend to continue to the broker's official site.</p>
           <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <button type="button" onClick={() => setShowIcMarketsConfirm(false)} className="min-h-10 rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">Cancel</button>
-            <button type="button" onClick={() => { setShowIcMarketsConfirm(false); window.open('https://webtrader-sc.ic.com/', '_blank', 'noopener,noreferrer'); }} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-amber-600 px-4 py-2 text-sm font-bold text-white hover:bg-amber-700">Continue to IC Markets <ExternalLink className="h-4 w-4" /></button>
+            <button type="button" onClick={() => { setShowIcMarketsConfirm(false); window.open(IC_MARKETS_WEBTRADER_URL, '_blank', 'noopener,noreferrer'); }} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-amber-600 px-4 py-2 text-sm font-bold text-white hover:bg-amber-700">Continue to IC Markets <ExternalLink className="h-4 w-4" /></button>
           </div>
         </div>
       </div>}
