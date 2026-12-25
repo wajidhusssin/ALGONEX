@@ -48,6 +48,7 @@ export const DashboardView: React.FC = () => {
 
   return (
     <div className="mx-auto w-full space-y-5 lg:space-y-6">
+      <LiveNewsMarquee />
       <PageHeader
         title="Overview"
         description="Verified account activity and platform status"
