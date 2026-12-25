@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { useTrading } from '../../context/TradingContext';
+import { LiveNewsMarquee } from '../LiveNewsMarquee';
 import {
   Wallet,
   DollarSign,
