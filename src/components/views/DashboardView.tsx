@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { useTrading } from '../../context/TradingContext';
+import { LiveNewsMarquee } from '../LiveNewsMarquee';
 import {
   Wallet,
   DollarSign,
@@ -47,6 +48,7 @@ export const DashboardView: React.FC = () => {
 
   return (
     <div className="mx-auto w-full space-y-5 lg:space-y-6">
+      <LiveNewsMarquee />
       <PageHeader
         title="Overview"
         description="Verified account activity and platform status"

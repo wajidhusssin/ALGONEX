@@ -50,7 +50,6 @@ interface NavGroup {
 const traderGroups: NavGroup[] = [
   { label: 'Workspace', items: [
     { id: 'dashboard', label: 'Overview', icon: LayoutDashboard },
-    { id: 'market_intelligence', label: 'Market News', icon: Newspaper },
     { id: 'economic_calendar', label: 'Economic Calendar', icon: CalendarDays },
   ]},
   { label: 'Research', items: [
