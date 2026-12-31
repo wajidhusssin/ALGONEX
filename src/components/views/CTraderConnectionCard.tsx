@@ -6,7 +6,7 @@ type CTraderAccount = {
   accountId: string;
   login: string | null;
   brokerName: string | null;
-  environment: 'DEMO';
+  environment: 'DEMO' | 'REAL';
 };
 
 type CTraderStatus = {
@@ -25,15 +25,15 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
   const [message, setMessage] = useState<{ tone: 'success' | 'error' | 'info'; text: string } | null>(null);
 
   const request = useCallback(async (path: string, method = 'GET') => {
-    const token = await mt5Client.ensureSession(role);
-    const response = await fetch(path, {
-      method,
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      cache: 'no-store'
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || `Request failed (HTTP ${response.status})`);
-    return data;
+    let token = await mt5Client.ensureSession(role);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const response = await fetch(path, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, cache: 'no-store' });
+      const data = await response.json().catch(() => ({}));
+      if (response.status === 401 && attempt === 0) { mt5Client.clearSession(); token = await mt5Client.ensureSession(role); continue; }
+      if (!response.ok) throw new Error(data.error || `Request failed (HTTP ${response.status})${data.code ? ` · ${data.code}` : ''}`);
+      return data;
+    }
+    throw new Error('Workspace session could not be renewed. Please sign in again.');
   }, [role]);
 
   const refreshStatus = useCallback(async () => {
@@ -74,12 +74,11 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
     setMessage(null);
     try {
       const result = await request('/api/ctrader/oauth/accounts/discover', 'POST');
-      const demoAccounts = Array.isArray(result.accounts) ? result.accounts as CTraderAccount[] : [];
-      setAccounts(demoAccounts);
-      setMessage({
-        tone: 'success',
-        text: demoAccounts.length ? `Found ${demoAccounts.length} DEMO account(s). No trading actions were performed.` : 'Discovery completed; no DEMO accounts were returned.'
-      });
+      const discoveredAccounts = Array.isArray(result.accounts) ? result.accounts as CTraderAccount[] : [];
+      setAccounts(discoveredAccounts);
+      const demoCount = discoveredAccounts.filter((account) => account.environment === 'DEMO').length;
+      const realCount = discoveredAccounts.filter((account) => account.environment === 'REAL').length;
+      setMessage({ tone: 'success', text: `Found ${demoCount} DEMO and ${realCount} REAL account(s). Both environments are connected for read-only access; no trading actions were performed.` });
     } catch (error) {
       setMessage({ tone: 'error', text: error instanceof Error ? error.message : 'DEMO account discovery failed.' });
     } finally {
@@ -140,7 +139,7 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
         ) : (
           <>
             <button type="button" onClick={() => void discover()} disabled={working} className="inline-flex items-center gap-2 rounded-lg bg-sky-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-sky-800 disabled:opacity-50">
-              {busy === 'discover' ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />} Discover DEMO accounts
+              {busy === 'discover' ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />} Discover DEMO + REAL accounts
             </button>
             <button type="button" onClick={() => void disconnect()} disabled={working} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-[#33465F] dark:text-slate-200 dark:hover:bg-[#1A2A40]">
               <Unplug className="h-4 w-4" /> Disconnect
@@ -157,14 +156,14 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
           {status.tokenExpiresAt && <p className="text-xs text-slate-500 dark:text-slate-400">Current access token expires: {new Date(status.tokenExpiresAt).toLocaleString()}</p>}
           {accounts.length > 0 && <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-[#26364B]">
             {accounts.map((account) => <div key={account.accountId} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-3 last:border-0 dark:border-[#26364B]">
-              <div><div className="text-sm font-semibold text-slate-900 dark:text-white">{account.brokerName || 'cTrader DEMO account'}</div><div className="text-xs text-slate-500 dark:text-slate-400">Login {account.login || '—'} · ID {account.accountId}</div></div>
-              <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">DEMO</span>
+              <div><div className="text-sm font-semibold text-slate-900 dark:text-white">{account.brokerName || `cTrader ${account.environment} account`}</div><div className="text-xs text-slate-500 dark:text-slate-400">Login {account.login || '—'} · ID {account.accountId}</div></div>
+              <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${account.environment === 'REAL' ? 'bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300' : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'}`}>{account.environment}</span>
             </div>)}
           </div>}
         </div>
       )}
 
-      <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">ALGONEX uses your approved cTrader Open API application through secure OAuth. Broker passwords and client secrets are never requested in this page. Only DEMO accounts are discovered; this connection stage is read-only and cannot place or modify orders.</p>
+      <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">ALGONEX uses your approved cTrader Open API application through secure OAuth. Broker passwords and client secrets are never requested in this page. DEMO and REAL accounts can be discovered. Market data access is read-only in ALGONEX; no order placement or modification is enabled.</p>
     </section>
   );
 };
