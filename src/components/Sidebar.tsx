@@ -109,7 +109,17 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
   const { t } = useLanguage();
   const groups = userRole === 'owner' ? ownerGroups : traderGroups;
   const connectedCount = brokerConnections.filter((b) => b.status === 'CONNECTED').length;
-  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  // Start with every navigation group folded on each fresh app load.
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({
+    Workspace: true,
+    'Manual Trading': true,
+    'BOT TRADING': true,
+    'Research & Insights': true,
+    Management: true,
+    Overview: true,
+    Operations: true,
+    Governance: true,
+  });
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [terminalPasswordOpen, setTerminalPasswordOpen] = useState(false);
   const [terminalPassword, setTerminalPassword] = useState('');
@@ -207,16 +217,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
       </div>
       <nav className={cn("flex-1 overflow-y-auto px-3 py-3 space-y-5", sidebarCollapsed && "px-2 space-y-3")} aria-label="Main navigation">
         {groups.map((group) => {
-          const isCollapsible = ['Manual Trading', 'BOT TRADING', 'Research & Insights', 'Management'].includes(group.label);
-          const isCollapsed = isCollapsible && !!collapsedGroups[group.label];
+          const isCollapsed = !sidebarCollapsed && !!collapsedGroups[group.label];
           return <div key={t(group.label)}>
-          {sidebarCollapsed ? <div className="h-px bg-white/15 mx-2 my-2" /> : isCollapsible ? (
+          {sidebarCollapsed ? <div className="h-px bg-white/15 mx-2 my-2" /> : (
             <button type="button" onClick={() => toggleGroup(group.label)} aria-expanded={!isCollapsed} className="w-full flex items-center justify-between px-2.5 mb-1.5 text-[11px] font-bold tracking-wider text-white/65 uppercase hover:text-white transition-colors cursor-pointer">
               <span>{t(group.label)}</span>
               <ChevronDown className={cn('w-3.5 h-3.5 text-white/75 transition-transform duration-200', isCollapsed && '-rotate-90')} />
             </button>
-          ) : (
-            <div className="px-2.5 mb-1.5 text-[11px] font-bold tracking-wider text-white/65 uppercase">{t(group.label)}</div>
           )}
           {!isCollapsed && <div className="space-y-0.5">
             {group.items.map((item) => {
