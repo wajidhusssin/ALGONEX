@@ -71,7 +71,8 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
 
   const requireWorkspaceUser = (req: Request, res: Response, next: NextFunction) => {
     try {
-      const session = authGateway.verifyWorkspaceToken(bearer(req), req.ip);
+      const clientIp = req.ip || req.socket.remoteAddress || undefined;
+      const session = authGateway.verifyWorkspaceToken(bearer(req), clientIp);
       (req as Request & { workspaceUser?: typeof session }).workspaceUser = session;
       next();
     } catch (error) {
