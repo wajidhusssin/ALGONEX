@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Activity, BarChart3, CandlestickChart, Cpu, LockKeyhole, RadioTower, ShieldCheck, Workflow, BrainCircuit, Waves } from 'lucide-react';
 import { useTrading } from '../../context/TradingContext';
+import type { Strategy, StrategyBotSettings, TradeRecord } from '../../types/trading';
 import { CTraderConnectionCard } from './CTraderConnectionCard';
 
 const stages = [
@@ -13,8 +14,53 @@ const stages = [
   { title: 'Bot analytics', detail: 'Broker-confirmed trades, equity, drawdown, win rate and per-bot reports.', state: 'AWAITING DATA', icon: BarChart3 },
 ];
 
+
+const DEFAULT_BOT_SETTINGS: StrategyBotSettings = { riskMode: 'MANUAL', manualRiskPerTradePercent: 0.5, maxRiskPerTradePercent: 1, dailyLossLimitPercent: 2, maxDrawdownPercent: 5, maxOpenPositions: 1, executionTimeframe: 'M15', takeProfitMode: 'AUTO', autoRiskRewardRatio: 2, manualStopLossPips: null, manualTakeProfitPips: null };
+const botInput = 'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white';
+const botLabel = 'block text-xs font-semibold text-slate-600 dark:text-slate-300';
+
+const StrategyBotConfigCard: React.FC<{ strategy: Strategy; trades: TradeRecord[]; onSave: (id: string, settings: StrategyBotSettings) => void }> = ({ strategy, trades, onSave }) => {
+  const [settings, setSettings] = useState<StrategyBotSettings>(strategy.botSettings || DEFAULT_BOT_SETTINGS);
+  const [saved, setSaved] = useState(false);
+  const update = (key: keyof StrategyBotSettings, value: any) => { setSettings((old) => ({ ...old, [key]: value })); setSaved(false); };
+  const invalidManual = settings.takeProfitMode === 'MANUAL' && (!(Number(settings.manualStopLossPips) > 0) || !(Number(settings.manualTakeProfitPips) > 0));
+  const wins = trades.filter((t) => t.pnl > 0).length;
+  const net = trades.reduce((sum, t) => sum + t.pnl, 0);
+  const grossProfit = trades.filter((t) => t.pnl > 0).reduce((sum, t) => sum + t.pnl, 0);
+  const grossLoss = Math.abs(trades.filter((t) => t.pnl < 0).reduce((sum, t) => sum + t.pnl, 0));
+  const save = () => { if (!invalidManual) { onSave(strategy.id, settings); setSaved(true); } };
+  return (
+    <article className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900 space-y-4">
+      <div><h3 className="font-bold text-slate-900 dark:text-white">{strategy.name}</h3><p className="text-xs text-slate-500">{strategy.instrument} · source timeframe {strategy.timeframe}</p></div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div><p className="text-[10px] text-slate-500">Net P/L</p><b>{(net >= 0 ? '+' : '') + net.toFixed(2)}</b></div>
+        <div><p className="text-[10px] text-slate-500">Win rate</p><b>{trades.length ? (wins / trades.length * 100).toFixed(1) + '%' : '—'}</b></div>
+        <div><p className="text-[10px] text-slate-500">Profit factor</p><b>{grossLoss ? (grossProfit / grossLoss).toFixed(2) : grossProfit ? '∞' : '—'}</b></div>
+        <div><p className="text-[10px] text-slate-500">Closed trades</p><b>{trades.length}</b></div>
+      </div>
+      {trades.length === 0 && <p className="text-xs text-amber-700 dark:text-amber-300">No closed trades tagged with this strategy yet; analytics will populate from recorded trades only.</p>}
+      <div className="grid gap-3 md:grid-cols-2">
+        <div><label className={botLabel}>Risk management</label><select className={botInput} value={settings.riskMode} onChange={(e) => update('riskMode', e.target.value as StrategyBotSettings['riskMode'])}><option value="MANUAL">Manual risk — I set it</option><option value="BOT_MANAGED">Automatic risk — bot manages it</option></select>
+          <label className={botLabel + ' mt-2'}>{settings.riskMode === 'MANUAL' ? 'Risk per trade (%)' : 'Maximum bot risk cap (%)'}</label><input className={botInput} type="number" min="0.1" max="2" step="0.1" value={settings.riskMode === 'MANUAL' ? settings.manualRiskPerTradePercent : settings.maxRiskPerTradePercent} onChange={(e) => update(settings.riskMode === 'MANUAL' ? 'manualRiskPerTradePercent' : 'maxRiskPerTradePercent', Number(e.target.value))}/>
+        </div>
+        <div><label className={botLabel}>Timeframe to launch</label><select className={botInput} value={settings.executionTimeframe} onChange={(e) => update('executionTimeframe', e.target.value as StrategyBotSettings['executionTimeframe'])}>{['M1','M5','M15','M30','H1','H4','D1','W1'].map((v) => <option key={v}>{v}</option>)}</select><p className="text-[10px] text-slate-500 mt-1">Independent from source timeframe.</p></div>
+        <div><label className={botLabel}>Daily loss stop (%)</label><input className={botInput} type="number" min="0.1" max="10" step="0.1" value={settings.dailyLossLimitPercent} onChange={(e) => update('dailyLossLimitPercent', Number(e.target.value))}/></div>
+        <div><label className={botLabel}>Maximum drawdown (%)</label><input className={botInput} type="number" min="0.5" max="20" step="0.5" value={settings.maxDrawdownPercent} onChange={(e) => update('maxDrawdownPercent', Number(e.target.value))}/></div>
+        <div><label className={botLabel}>Maximum open positions</label><input className={botInput} type="number" min="1" max="10" step="1" value={settings.maxOpenPositions} onChange={(e) => update('maxOpenPositions', Number(e.target.value))}/></div>
+        <div><label className={botLabel}>Take-profit method</label><select className={botInput} value={settings.takeProfitMode} onChange={(e) => update('takeProfitMode', e.target.value as StrategyBotSettings['takeProfitMode'])}><option value="AUTO">Automatic TP</option><option value="MANUAL">Manual TP and SL</option></select>
+          {settings.takeProfitMode === 'AUTO' ? <><label className={botLabel + ' mt-2'}>Risk/reward ratio (1:X)</label><input className={botInput} type="number" min="0.5" max="10" step="0.1" value={settings.autoRiskRewardRatio} onChange={(e) => update('autoRiskRewardRatio', Number(e.target.value))}/></> : <div className="grid grid-cols-2 gap-2 mt-2"><div><label className={botLabel}>SL pips</label><input className={botInput} type="number" min="0.1" value={settings.manualStopLossPips ?? ''} onChange={(e) => update('manualStopLossPips', e.target.value === '' ? null : Number(e.target.value))}/></div><div><label className={botLabel}>TP pips</label><input className={botInput} type="number" min="0.1" value={settings.manualTakeProfitPips ?? ''} onChange={(e) => update('manualTakeProfitPips', e.target.value === '' ? null : Number(e.target.value))}/></div></div>}
+        </div>
+      </div>
+      <p className="rounded-lg bg-amber-50 p-3 text-[11px] text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">Hard ceiling: 2% risk per trade. Bot-managed risk may reduce exposure but cannot exceed this cap. Saving does not start a bot.</p>
+      <div className="flex items-center justify-between"><span className="text-xs text-slate-500">DEMO first · REAL locked</span><button type="button" onClick={save} disabled={invalidManual} className="rounded-lg bg-sky-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">Save bot settings</button></div>
+      {invalidManual && <p className="text-xs text-rose-600">Enter valid manual SL and TP pips.</p>}
+      {saved && <p className="text-xs text-emerald-600">Saved for this workspace session. Execution remains disabled.</p>}
+    </article>
+  );
+};
+
 export const CTraderBotSystemView: React.FC = () => {
-  const { userRole } = useTrading();
+  const { userRole, strategies, tradeHistory, updateStrategyBotSettings } = useTrading();
   const role: 'TRADER' | 'OWNER' = userRole === 'owner' ? 'OWNER' : 'TRADER';
 
   return (
@@ -92,6 +138,12 @@ export const CTraderBotSystemView: React.FC = () => {
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-200">
           Data integrity: cTrader candle volume may be tick volume, not centralized exchange volume. The current research core does not invent bid/ask delta or Level II data. No live feed, persistent bot worker or order execution is connected by this build.
         </div>
+      </section>
+
+
+      <section className="space-y-3">
+        <div><h2 className="text-base font-bold text-slate-900 dark:text-white">Strategy-specific bot settings & performance</h2><p className="text-xs text-slate-500 dark:text-slate-400">Configure risk, launch timeframe and TP/SL separately for each strategy.</p></div>
+        {strategies.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500">Create a strategy first; its individual bot controls will appear here.</p> : <div className="space-y-4">{strategies.map((strategy) => <StrategyBotConfigCard key={strategy.id} strategy={strategy} trades={tradeHistory.filter((t) => t.strategyName === strategy.name)} onSave={updateStrategyBotSettings}/>)}</div>}
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-[#26364B] dark:bg-[#111C2D]">

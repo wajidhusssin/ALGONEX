@@ -24,6 +24,8 @@ export const AnalyticsView: React.FC = () => {
   const grossLoss = Math.abs(losses.reduce((acc, t) => acc + Math.min(0, t.pnl), 0));
   const profitFactor = grossLoss > 0 ? (grossProfit / grossLoss).toFixed(2) : grossProfit > 0 ? '∞' : '0.00';
 
+  const strategyStats = Object.values(tradeHistory.reduce((groups, trade) => { const key = trade.strategyName || 'Unassigned strategy'; const group = groups[key] || { name: key, trades: 0, wins: 0, net: 0, grossProfit: 0, grossLoss: 0 }; group.trades += 1; group.net += trade.pnl; if (trade.pnl > 0) { group.wins += 1; group.grossProfit += trade.pnl; } if (trade.pnl < 0) group.grossLoss += Math.abs(trade.pnl); groups[key] = group; return groups; }, {} as Record<string, { name: string; trades: number; wins: number; net: number; grossProfit: number; grossLoss: number }>));
+
   const barData = tradeHistory.map((t) => ({
     label: t.symbol,
     pnl: t.pnl,
@@ -61,6 +63,10 @@ export const AnalyticsView: React.FC = () => {
         />
       </div>
 
+      <Card padding="lg" className="space-y-4">
+        <div><h2 className="text-base font-semibold text-slate-900 dark:text-white">Performance by Strategy</h2><p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Closed trades grouped by their recorded strategy name.</p></div>
+        {strategyStats.length === 0 ? <p className="text-sm text-slate-500 dark:text-slate-400">No closed strategy-tagged trades are available yet. No performance is estimated or fabricated.</p> : <div className="overflow-x-auto"><table className="w-full min-w-[680px] text-left text-xs"><thead><tr className="border-b border-slate-200 text-slate-500 dark:border-slate-700"><th className="py-2 pr-3">Strategy name</th><th className="py-2 pr-3">Trades</th><th className="py-2 pr-3">Win rate</th><th className="py-2 pr-3">Net P/L</th><th className="py-2 pr-3">Profit factor</th></tr></thead><tbody>{strategyStats.map((item) => <tr key={item.name} className="border-b border-slate-100 dark:border-slate-800"><td className="py-3 pr-3 font-semibold text-slate-900 dark:text-white">{item.name}</td><td className="py-3 pr-3">{item.trades}</td><td className="py-3 pr-3">{(item.wins / item.trades * 100).toFixed(1)}%</td><td className={item.net >= 0 ? "py-3 pr-3 font-semibold text-emerald-600" : "py-3 pr-3 font-semibold text-rose-600"}>{item.net >= 0 ? "+" : "-"}${Math.abs(item.net).toFixed(2)}</td><td className="py-3 pr-3">{item.grossLoss ? (item.grossProfit / item.grossLoss).toFixed(2) : item.grossProfit ? "∞" : "—"}</td></tr>)}</tbody></table></div>}
+      </Card>
       <Card padding="lg" className="space-y-4">
         <div>
           <h2 className="text-base font-semibold text-slate-900 dark:text-white">

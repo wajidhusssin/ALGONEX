@@ -53,6 +53,20 @@ export interface StrategyRule {
   value?: number;
 }
 
+export interface StrategyBotSettings {
+  riskMode: 'MANUAL' | 'BOT_MANAGED';
+  manualRiskPerTradePercent: number;
+  maxRiskPerTradePercent: number;
+  dailyLossLimitPercent: number;
+  maxDrawdownPercent: number;
+  maxOpenPositions: number;
+  executionTimeframe: 'M1' | 'M5' | 'M15' | 'M30' | 'H1' | 'H4' | 'D1' | 'W1';
+  takeProfitMode: 'AUTO' | 'MANUAL';
+  autoRiskRewardRatio: number;
+  manualStopLossPips: number | null;
+  manualTakeProfitPips: number | null;
+}
+
 export interface Strategy {
   id: string;
   name: string;
@@ -65,6 +79,7 @@ export interface Strategy {
     exit: StrategyRule[];
     riskPercent: number;
   };
+  botSettings?: StrategyBotSettings;
   performance: {
     netProfit: number;
     winRate: number;
