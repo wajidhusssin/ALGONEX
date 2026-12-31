@@ -336,19 +336,18 @@ export async function streamCTraderSpot(
       signal.addEventListener('abort', () => { clearTimeout(timer); reject(new Error('Live quote stream closed.')); }, { once: true });
     });
     if (signal.aborted) return;
-    await sendRequest(socket, 2100, { clientId: process.env.CTRADER_CLIENT_ID || '', clientSecret: process.env.CTRADER_CLIENT_SECRET || '' }, 2101);
-    const accountList = await sendRequest(socket, 2149, { accessToken }, 2150);
-    const granted = Array.isArray(accountList.ctidTraderAccount) ? accountList.ctidTraderAccount as Array<Record<string, unknown>> : [];
-    if (!granted.some((item) => String(item.ctidTraderAccountId || '') === accountId && accountMatchesEnvironment(item, environment))) throw new Error(`The selected account is not an authorized ${environment} account.`);
-    await sendRequest(socket, 2102, { ctidTraderAccountId: Number(accountId), accessToken }, 2103);
-    // cTrader requires an application heartbeat every 10 seconds. Historical
-    // requests are short-lived, but a spot subscription is long-lived; without
-    // this heartbeat the broker may silently close an otherwise healthy stream.
+    // Keep the cTrader application connection alive throughout authentication
+    // and the long-running market-data subscription (required every 10 seconds).
     heartbeat = setInterval(() => {
       if (socket.readyState === WebSocket.OPEN) {
         socket.send(JSON.stringify({ payloadType: 51, payload: {} }), () => undefined);
       }
     }, 10_000);
+    await sendRequest(socket, 2100, { clientId: process.env.CTRADER_CLIENT_ID || '', clientSecret: process.env.CTRADER_CLIENT_SECRET || '' }, 2101);
+    const accountList = await sendRequest(socket, 2149, { accessToken }, 2150);
+    const granted = Array.isArray(accountList.ctidTraderAccount) ? accountList.ctidTraderAccount as Array<Record<string, unknown>> : [];
+    if (!granted.some((item) => String(item.ctidTraderAccountId || '') === accountId && accountMatchesEnvironment(item, environment))) throw new Error(`The selected account is not an authorized ${environment} account.`);
+    await sendRequest(socket, 2102, { ctidTraderAccountId: Number(accountId), accessToken }, 2103);
     let symbols = getCachedSymbols(accessToken, accountId, environment);
     if (!symbols) {
       const symbolResult = await sendRequest(socket, 2114, { ctidTraderAccountId: Number(accountId), includeArchivedSymbols: false }, 2115);
