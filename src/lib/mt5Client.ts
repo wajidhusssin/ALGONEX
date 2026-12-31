@@ -3,6 +3,8 @@
  * Session Bearer tokens are stored strictly in JS memory (never localStorage).
  */
 
+import type { Strategy } from '../types/trading';
+
 export type MT5AccountMode = 'DEMO' | 'CONTEST' | 'REAL';
 export type MT5TerminalStatus = 'AWAITING_PAIRING' | 'CONNECTED' | 'DEGRADED' | 'DISCONNECTED' | 'REVOKED';
 
@@ -305,6 +307,29 @@ class MT5Client {
 
   async revokeAllAccessSessions() {
     return this.request('/api/mt5/security/sessions/revoke-all', { method: 'POST', body: '{}' }, 'OWNER');
+  }
+
+  async getStrategies(role: 'TRADER' | 'OWNER' = 'TRADER'): Promise<Strategy[]> {
+    const result = await this.request<{ strategies: Strategy[] }>('/api/strategies', { method: 'GET' }, role);
+    return result.strategies;
+  }
+
+  async saveStrategy(strategy: Strategy, role: 'TRADER' | 'OWNER' = 'TRADER'): Promise<Strategy> {
+    const result = await this.request<{ strategy: Strategy }>('/api/strategies', {
+      method: 'POST', body: JSON.stringify({ strategy })
+    }, role);
+    return result.strategy;
+  }
+
+  async updateStrategy(strategy: Strategy, role: 'TRADER' | 'OWNER' = 'TRADER'): Promise<Strategy> {
+    const result = await this.request<{ strategy: Strategy }>(`/api/strategies/${encodeURIComponent(strategy.id)}`, {
+      method: 'PUT', body: JSON.stringify({ strategy })
+    }, role);
+    return result.strategy;
+  }
+
+  async deleteStrategy(strategyId: string, role: 'TRADER' | 'OWNER' = 'TRADER'): Promise<void> {
+    await this.request<{ ok: boolean }>(`/api/strategies/${encodeURIComponent(strategyId)}`, { method: 'DELETE' }, role);
   }
 
   async getSnapshot(role: 'TRADER' | 'OWNER' = 'TRADER'): Promise<MT5UiSnapshot> {
