@@ -34,6 +34,12 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const [symbol, setSymbol] = useState('EURUSD');
   const [timeframe, setTimeframe] = useState('M15');
   const [zoom, setZoom] = useState(100);
+  const [chartTool, setChartTool] = useState<'cursor' | 'crosshair' | 'horizontal' | 'trendline' | 'rectangle'>('crosshair');
+  const [crosshair, setCrosshair] = useState<{ x: number; y: number } | null>(null);
+  const [drawings, setDrawings] = useState<Array<{ id: number; type: 'horizontal' | 'trendline' | 'rectangle'; x1: number; y1: number; x2: number; y2: number }>>([]);
+  const [pendingDrawing, setPendingDrawing] = useState<{ x: number; y: number } | null>(null);
+  const [panStart, setPanStart] = useState<{ x: number; offset: number } | null>(null);
+  const [panOffset, setPanOffset] = useState(0);
   const [expanded, setExpanded] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [symbols, setSymbols] = useState<string[]>([]);
@@ -133,7 +139,8 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const chart = useMemo(() => {
     const all = snapshot?.candles || [];
     const visibleCount = Math.max(30, Math.min(all.length, Math.round(all.length * 100 / zoom)));
-    const candles = all.slice(-visibleCount);
+    const end = Math.max(1, all.length - panOffset);
+    const candles = all.slice(Math.max(0, end - visibleCount), end);
     if (!candles.length) return null;
     const min = Math.min(...candles.map((c) => c.low));
     const max = Math.max(...candles.map((c) => c.high));
@@ -142,7 +149,39 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     const y = (price: number) => 18 + (max - price) / range * 238;
     const maxVolume = Math.max(1, ...candles.map((c) => c.volume));
     return { candles, min, max, x, y, maxVolume };
-  }, [snapshot, zoom]);
+  }, [snapshot, zoom, panOffset]);
+
+  const chartPoint = (event: React.PointerEvent<SVGSVGElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    return { x: Math.max(12, Math.min(930, (event.clientX - rect.left) / rect.width * 1000)), y: Math.max(18, Math.min(274, (event.clientY - rect.top) / rect.height * 380)) };
+  };
+  const handleChartPointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
+    const point = chartPoint(event);
+    setCrosshair(point);
+    if (panStart && chartTool === 'cursor') {
+      const rect = event.currentTarget.getBoundingClientRect();
+      const delta = (event.clientX - panStart.x) / Math.max(1, rect.width) * (chart?.candles.length || 100);
+      setPanOffset(Math.max(0, Math.min((snapshot?.candles.length || 0) - 1, Math.round(panStart.offset + delta))));
+    }
+  };
+  const handleChartPointerDown = (event: React.PointerEvent<SVGSVGElement>) => {
+    if (chartTool === 'cursor') { setPanStart({ x: event.clientX, offset: panOffset }); return; }
+    if (chartTool === 'crosshair') return;
+    const point = chartPoint(event);
+    if (chartTool === 'horizontal') {
+      setDrawings((items) => [...items, { id: Date.now(), type: 'horizontal', x1: 12, y1: point.y, x2: 930, y2: point.y }]);
+    } else if (!pendingDrawing) {
+      setPendingDrawing(point);
+    } else {
+      setDrawings((items) => [...items, { id: Date.now(), type: chartTool, x1: pendingDrawing.x, y1: pendingDrawing.y, x2: point.x, y2: point.y }]);
+      setPendingDrawing(null);
+    }
+  };
+  const handleChartPointerUp = () => setPanStart(null);
+  const handleChartWheel = (event: React.WheelEvent<SVGSVGElement>) => {
+    event.preventDefault();
+    setZoom((value) => Math.max(50, Math.min(300, value + (event.deltaY < 0 ? 10 : -10))));
+  };
 
   const selectedAccount = accounts.find((account) => account.accountId === accountId && account.environment === environment);
   const filteredSymbols = useMemo(() => symbols.filter((name) => {
@@ -197,12 +236,21 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
         </label>
       </div>
 
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2 dark:border-slate-700 dark:bg-slate-900/70">
+        <div className="flex flex-wrap items-center gap-1" aria-label="Chart drawing tools">
+          {([
+            ['cursor', 'Cursor / pan'], ['crosshair', 'Crosshair'], ['horizontal', 'Horizontal line'], ['trendline', 'Trendline'], ['rectangle', 'Rectangle']
+          ] as const).map(([tool, label]) => <button key={tool} type="button" onClick={() => { setChartTool(tool); setPendingDrawing(null); }} title={label} aria-pressed={chartTool === tool} className={`rounded-md px-2.5 py-2 text-[11px] font-semibold transition ${chartTool === tool ? 'bg-sky-700 text-white' : 'text-slate-600 hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-800'}`}>{label}</button>)}
+          <button type="button" onClick={() => { setDrawings([]); setPendingDrawing(null); }} className="rounded-md px-2.5 py-2 text-[11px] text-slate-600 hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-800">Clear drawings</button>
+        </div>
+        <div className="text-[10px] text-slate-500">{chartTool === 'cursor' ? 'Drag chart to pan · wheel to zoom' : chartTool === 'crosshair' ? 'Move pointer to inspect candle' : chartTool === 'horizontal' ? 'Click chart to place a price level' : 'Click twice to complete drawing'}</div>
+      </div>
       <div className="flex flex-wrap items-center justify-end gap-2 border-y border-slate-100 py-3 dark:border-slate-800">
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => setZoom((value) => Math.max(50, value - 10))} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700">−</button>
           <span className="text-xs tabular-nums text-slate-500">{zoom}%</span>
           <button type="button" onClick={() => setZoom((value) => Math.min(200, value + 10))} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700">+</button>
-          <button type="button" onClick={() => { setZoom(100); setExpanded((value) => !value); }} className="rounded-lg border border-slate-300 p-2 text-slate-600 dark:border-slate-700 dark:text-slate-300" title="Toggle chart focus"><Maximize2 className="h-4 w-4" /></button>
+          <button type="button" onClick={() => { setZoom(100); setPanOffset(0); setExpanded((value) => !value); }} className="rounded-lg border border-slate-300 p-2 text-slate-600 dark:border-slate-700 dark:text-slate-300" title="Toggle chart focus"><Maximize2 className="h-4 w-4" /></button>
           <button type="button" onClick={() => void loadMarketData()} disabled={loading || !accountId} className="inline-flex items-center gap-1 rounded-lg bg-sky-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"><RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} /> Refresh</button>
         </div>
       </div>
@@ -219,8 +267,14 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
         </div>
         <div className="relative h-[460px] bg-[#080F1A] sm:h-[560px]">
           {chart ? (
-            <svg viewBox="0 0 1000 380" preserveAspectRatio="none" className="h-full w-full" role="img" aria-label={`${symbol} ${timeframe} cTrader ${environment} candlestick chart`}>
+            <svg viewBox="0 0 1000 380" preserveAspectRatio="none" className={`h-full w-full touch-none ${chartTool === 'cursor' ? 'cursor-grab active:cursor-grabbing' : chartTool === 'crosshair' ? 'cursor-crosshair' : 'cursor-cell'}`} role="img" aria-label={`${symbol} ${timeframe} cTrader ${environment} candlestick chart`} onPointerMove={handleChartPointerMove} onPointerDown={handleChartPointerDown} onPointerUp={handleChartPointerUp} onPointerLeave={() => { setCrosshair(null); setPanStart(null); }} onWheel={handleChartWheel}>
               {Array.from({ length: 6 }, (_, i) => { const price = chart.max - (chart.max - chart.min) * i / 5; const y = 18 + i * 47.6; return <g key={i}><line x1="12" x2="930" y1={y} y2={y} stroke="#334155" opacity=".48" strokeDasharray="3 5" /><text x="944" y={y + 4} fontSize="11" fill="#94A3B8" fontFamily="monospace">{price.toFixed(snapshot?.digits ?? 5)}</text></g>; })}<line x1="12" x2="930" y1="274" y2="274" stroke="#334155" opacity=".8" /><text x="18" y="288" fontSize="9" fill="#64748B">TICK VOLUME</text>
+              {drawings.map((drawing) => drawing.type === 'horizontal'
+                ? <line key={drawing.id} x1={drawing.x1} y1={drawing.y1} x2={drawing.x2} y2={drawing.y2} stroke="#F59E0B" strokeWidth="1.5" strokeDasharray="6 4" />
+                : drawing.type === 'trendline'
+                  ? <line key={drawing.id} x1={drawing.x1} y1={drawing.y1} x2={drawing.x2} y2={drawing.y2} stroke="#38BDF8" strokeWidth="2" />
+                  : <rect key={drawing.id} x={Math.min(drawing.x1, drawing.x2)} y={Math.min(drawing.y1, drawing.y2)} width={Math.abs(drawing.x2 - drawing.x1)} height={Math.abs(drawing.y2 - drawing.y1)} fill="#38BDF8" fillOpacity=".08" stroke="#38BDF8" strokeWidth="1.5" />)}
+              {crosshair && <g pointerEvents="none"><line x1={crosshair.x} x2={crosshair.x} y1="18" y2="360" stroke="#CBD5E1" strokeWidth="1" strokeDasharray="3 4" opacity=".85" /><line x1="12" x2="930" y1={crosshair.y} y2={crosshair.y} stroke="#CBD5E1" strokeWidth="1" strokeDasharray="3 4" opacity=".85" /></g>}
               {chart.candles.map((candle, index) => {
                 const x = chart.x(index);
                 const bodyTop = chart.y(Math.max(candle.open, candle.close));
@@ -233,6 +287,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
                   <rect x={x - width / 2} y={326 - candle.volume / chart.maxVolume * 34} width={width} height={candle.volume / chart.maxVolume * 34} fill={rising ? '#16a34a' : '#dc2626'} opacity=".35" />
                 </g>;
               })}
+              {crosshair && chart && <g pointerEvents="none"><rect x="18" y="8" width="220" height="16" rx="3" fill="#172536" opacity=".96" /><text x="24" y="19" fontSize="10" fill="#E2E8F0" fontFamily="monospace">{(() => { const idx = Math.max(0, Math.min(chart.candles.length - 1, Math.round((crosshair.x - 22) / 870 * Math.max(1, chart.candles.length - 1)))); const c = chart.candles[idx]; return c ? `O ${c.open.toFixed(snapshot?.digits ?? 5)} H ${c.high.toFixed(snapshot?.digits ?? 5)} L ${c.low.toFixed(snapshot?.digits ?? 5)} C ${c.close.toFixed(snapshot?.digits ?? 5)}` : ''; })()}</text></g>}
               {chart.candles.length > 1 && [0, Math.floor((chart.candles.length - 1) / 2), chart.candles.length - 1].map((index) => { const candle = chart.candles[index]; return <text key={candle.time} x={chart.x(index)} y="378" textAnchor={index === 0 ? "start" : index === chart.candles.length - 1 ? "end" : "middle"} fontSize="10" fill="#94A3B8">{new Date(candle.time * 1000).toLocaleString([], { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" })}</text>; })}{snapshot?.quote.bid != null && <g><line x1="12" x2="930" y1={chart.y(snapshot.quote.bid)} y2={chart.y(snapshot.quote.bid)} stroke="#22C55E" strokeWidth="1" strokeDasharray="5 4" opacity=".9" /><rect x="934" y={chart.y(snapshot.quote.bid) - 9} width="62" height="18" rx="3" fill="#15803D" /><text x="965" y={chart.y(snapshot.quote.bid) + 4} textAnchor="middle" fontSize="10" fill="#FFFFFF" fontFamily="monospace">{snapshot.quote.bid.toFixed(snapshot.digits)}</text></g>}
             </svg>
           ) : (
