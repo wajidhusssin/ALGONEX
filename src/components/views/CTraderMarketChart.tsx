@@ -42,6 +42,10 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const [lastPipMove, setLastPipMove] = useState(0);
   const [tickCount, setTickCount] = useState(0);
   const [chartMode, setChartMode] = useState<'terminal' | 'official'>('terminal');
+  const [visibleBars, setVisibleBars] = useState(90);
+  const [crosshair, setCrosshair] = useState<{x:number;y:number}|null>(null);
+  const [horizontalLevels, setHorizontalLevels] = useState<number[]>([]);
+  const [drawingMode, setDrawingMode] = useState(false);
   const previousBid = useRef<number | null>(null);
   const widgetId = 'ctrader-plugin-root';
 
@@ -251,7 +255,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const chartCandles = ((snapshot?.candles || []) as Candle[]).filter((bar) =>
     Number.isFinite(bar.time) && Number.isFinite(bar.open) && Number.isFinite(bar.high) &&
     Number.isFinite(bar.low) && Number.isFinite(bar.close)
-  ).slice(-150);
+  ).slice(-visibleBars);
   const chartHigh = chartCandles.length ? Math.max(...chartCandles.map((bar) => bar.high)) : 0;
   const chartLow = chartCandles.length ? Math.min(...chartCandles.map((bar) => bar.low)) : 0;
   const chartRange = Math.max(chartHigh - chartLow, Math.pow(10, -(snapshot?.digits ?? 5)) * 10);
@@ -266,7 +270,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-2">
           <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300"><CandlestickChart className="h-5 w-5" /></span>
-          <div><h2 className="text-base font-bold text-slate-900 dark:text-white">cTrader Market Chart</h2><p className="text-xs text-slate-500">Official cTrader Market Chart · live account quote stream</p></div>
+          <div><h2 className="text-base font-bold text-slate-900 dark:text-white">cTrader Market Chart</h2><p className="text-xs text-slate-500">Interactive cTrader broker chart · integrated chart tools</p></div>
         </div>
         <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold ${snapshot ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300' : 'bg-amber-50 text-amber-800 dark:bg-amber-950/30 dark:text-amber-300'}`}>
           {liveQuote ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}{liveQuote ? `${environment} LIVE TICK FEED` : snapshot ? `${environment} SNAPSHOT ONLY` : 'WAITING FOR FEED'}
@@ -326,12 +330,20 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
         {chartMode === 'terminal' ? (
           <div className="bg-[#080F1A]">
             {chartCandles.length ? (
-              <div className="px-2 py-3">
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-2 text-[10px] font-mono text-slate-400">
+              <div className="relative px-2 py-3">
+                <div className="absolute left-4 top-4 z-10 flex items-center gap-1 rounded-lg border border-slate-600 bg-[#101D2C]/95 p-1 shadow-xl">
+                  <button type="button" title="Crosshair cursor" onClick={() => setDrawingMode(false)} className={!drawingMode ? 'rounded bg-sky-600 px-3 py-2 text-xs text-white' : 'rounded px-3 py-2 text-xs text-slate-300'}>Crosshair</button>
+                  <button type="button" title="Add horizontal price level by clicking chart" onClick={() => setDrawingMode(true)} className={drawingMode ? 'rounded bg-amber-600 px-3 py-2 text-xs text-white' : 'rounded px-3 py-2 text-xs text-slate-300'}>Price line</button>
+                  <span className="mx-1 h-5 w-px bg-slate-600" />
+                  <button type="button" title="Zoom in" onClick={() => setVisibleBars((v) => Math.max(25, v - 10))} className="rounded px-3 py-2 text-sm text-white hover:bg-slate-700">＋</button>
+                  <button type="button" title="Zoom out" onClick={() => setVisibleBars((v) => Math.min(200, v + 10))} className="rounded px-3 py-2 text-sm text-white hover:bg-slate-700">－</button>
+                  <button type="button" title="Reset chart zoom and drawings" onClick={() => { setVisibleBars(90); setHorizontalLevels([]); setDrawingMode(false); }} className="rounded px-3 py-2 text-xs text-white hover:bg-slate-700">Reset</button>
+                </div>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-2 pt-12 text-[10px] font-mono text-slate-400">
                   <span>OHLC · {chartCandles.length} broker candles</span>
                   <span>O {chartCandles[chartCandles.length - 1].open.toFixed(snapshot?.digits ?? 5)} · H {chartCandles[chartCandles.length - 1].high.toFixed(snapshot?.digits ?? 5)} · L {chartCandles[chartCandles.length - 1].low.toFixed(snapshot?.digits ?? 5)} · C {chartCandles[chartCandles.length - 1].close.toFixed(snapshot?.digits ?? 5)}</span>
                 </div>
-                <svg viewBox="0 0 1200 500" preserveAspectRatio="none" className="block h-[460px] w-full" role="img" aria-label={`Broker candlestick chart for ${symbol} ${timeframe}`}>
+                <svg viewBox="0 0 1200 500" preserveAspectRatio="none" className="block h-[500px] w-full touch-none" role="img" onPointerMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); setCrosshair({ x: ((e.clientX-r.left)/r.width)*1200, y: ((e.clientY-r.top)/r.height)*500 }); }} onPointerLeave={() => setCrosshair(null)} onClick={(e) => { if (drawingMode) { const r=e.currentTarget.getBoundingClientRect(); setHorizontalLevels((levels) => [...levels, ((e.clientY-r.top)/r.height)*500]); } }} onWheel={(e) => { e.preventDefault(); setVisibleBars((v) => Math.max(25, Math.min(200, v + (e.deltaY > 0 ? 8 : -8)))); }} aria-label={`Broker candlestick chart for ${symbol} ${timeframe}`}>
                   {[0,1,2,3,4,5].map((step) => {
                     const y = 24 + step * 66;
                     const value = chartHigh - (step / 5) * chartRange;
@@ -353,7 +365,8 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
                   <text x="10" y="414" fill="#8292A8" fontSize="10">TICK VOLUME</text>
                   <text x="10" y="493" fill="#8292A8" fontSize="10">{new Date(chartCandles[0].time * 1000).toLocaleString()}</text>
                   <text x="1190" y="493" textAnchor="end" fill="#8292A8" fontSize="10">{new Date(chartCandles[chartCandles.length - 1].time * 1000).toLocaleString()}</text>
-                </svg>
+                {horizontalLevels.map((y,index)=><line key={'level-'+index} x1="0" x2="1200" y1={y} y2={y} stroke="#F5C451" strokeWidth="2" strokeDasharray="8 5" />)}
+                  {crosshair && <g pointerEvents="none"><line x1={crosshair.x} x2={crosshair.x} y1="0" y2="500" stroke="#A6B6C9" strokeDasharray="4 4" /><line x1="0" x2="1200" y1={crosshair.y} y2={crosshair.y} stroke="#A6B6C9" strokeDasharray="4 4" /></g>}</svg>
               </div>
             ) : <div className="flex h-[460px] items-center justify-center px-6 text-center text-sm text-slate-400">{error || 'Waiting for broker historical candles…'}</div>}
           </div>
@@ -368,7 +381,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
 
       {error && <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-200">{error}</div>}
       <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-xs leading-5 text-sky-900 dark:border-sky-900/50 dark:bg-sky-950/20 dark:text-sky-200">
-        <p><b>Data integrity:</b> Chart is the official cTrader Market Chart widget. Bid/ask and pip movement are received separately from your authorized cTrader {environment} account through the Open API spot-event stream. No synthetic prices are generated.</p>
+        <p><b>Data integrity:</b> Chart uses cTrader broker candles with integrated crosshair, zoom and price-level tools. Bid/ask and pip movement are received separately from your authorized cTrader {environment} account through the Open API spot-event stream. No synthetic prices are generated.</p>
         <p className="mt-1">The quote stream is live while connected; if the market is closed, cTrader may send only an initial quote. Chart/widget availability and the broker quote stream are separate. No order, position or account setting can be changed here. REAL account data remains read-only.</p>
       </div>
     </section>
