@@ -872,17 +872,17 @@ app.post('/api/ai/generate-strategy', (_req, res) => res.status(410).json({ erro
 // Extract strategy rules only from original source material supplied by the owner.
 app.post('/api/ai/extract-source-strategy', async (req, res) => {
   const body = req.body || {};
-  const kind = ['youtube', 'document', 'transcript'].includes(body.sourceKind) ? body.sourceKind : null;
+  const kind = ['youtube', 'document', 'transcript', 'custom'].includes(body.sourceKind) ? body.sourceKind : null;
   const source = typeof body.sourceText === 'string' ? body.sourceText.trim() : '';
   const title = typeof body.sourceTitle === 'string' ? body.sourceTitle.slice(0, 240) : 'Provided source';
   const url = typeof body.sourceUrl === 'string' && /^https?:\/\/(www\.)?(youtube\.com|youtu\.be)\//i.test(body.sourceUrl) ? body.sourceUrl.slice(0, 1000) : '';
-  if (!kind || source.length < 80) return res.status(400).json({ error: 'At least 80 characters of source text are required.', code: 'SOURCE_TEXT_REQUIRED' });
+  if (!kind || source.length < (kind === 'custom' ? 30 : 80)) return res.status(400).json({ error: kind === 'custom' ? 'Describe your strategy in at least 30 characters.' : 'At least 80 characters of source text are required.', code: 'SOURCE_TEXT_REQUIRED' });
   if (source.length > 50000) return res.status(413).json({ error: 'Split source into sections under 50,000 characters.', code: 'SOURCE_TOO_LONG' });
   if (kind === 'youtube' && !url) return res.status(400).json({ error: 'A valid YouTube URL is required.' });
   if (!ai) return res.status(503).json({ error: 'AI is not configured. No fabricated fallback will be returned.', code: 'AI_NOT_CONFIGURED' });
   const prompt = [
-    'Extract ONLY trading rules explicitly stated in SOURCE. Never invent indicators, entries, exits, stops, targets, risk, instruments or timeframes. Do not infer missing details. If no systematic method exists, return empty arrays.',
-    'SOURCE TYPE: ' + kind,
+    kind === 'custom' ? 'The SOURCE is the OWNER\'S OWN PLAIN-ENGLISH STRATEGY DESCRIPTION, not an external publication. Convert it into precise structured rules without changing the owner\'s intent. Never invent indicators, entries, exits, stops, targets, risk, instruments or timeframes. Do not fill missing details; list them as ambiguities or missingInformation and preserve the owner\'s wording in evidence quotes. If no systematic method exists, return empty arrays.' : 'Extract ONLY trading rules explicitly stated in SOURCE. Never invent indicators, entries, exits, stops, targets, risk, instruments or timeframes. Do not infer missing details. If no systematic method exists, return empty arrays.',
+    'SOURCE TYPE: ' + kind,\n    'SOURCE INTERPRETATION: ' + (kind === 'custom' ? 'Owner-authored strategy intent; preserve intent and ask for clarification on ambiguous rules.' : 'External learning material; extract only explicit statements.'),
     'SOURCE TITLE: ' + title,
     'SOURCE URL: ' + (url || 'not supplied'),
     'SOURCE TEXT BEGIN', source, 'SOURCE TEXT END',
