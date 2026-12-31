@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useTrading } from '../../context/TradingContext';
-import { Layers, Play, Pause, Trash2, Plus, Search } from 'lucide-react';
+import { Layers, Trash2, Plus, Search } from 'lucide-react';
 import {
   Card,
   EmptyState,
@@ -12,7 +12,7 @@ import {
 } from '../ui';
 
 export const MyStrategiesView: React.FC = () => {
-  const { strategies, updateStrategyState, deleteStrategy, setActiveTab } = useTrading();
+  const { strategies, deleteStrategy, setActiveTab } = useTrading();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'running' | 'draft'>('all');
 
@@ -30,7 +30,7 @@ export const MyStrategiesView: React.FC = () => {
     <div className="space-y-6">
       <PageHeader
         title="My Strategies"
-        description="Manage draft, paused, and active automated trading strategies."
+        description="Manage saved strategy drafts. Bot runtime is not connected yet, so strategies cannot be started or paused from this screen."
         actions={
           <button
             type="button"
@@ -91,7 +91,6 @@ export const MyStrategiesView: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {filtered.map((s) => {
-            const isRunning = s.state.includes('Running');
             return (
               <Card key={s.id} padding="lg" className="flex flex-col justify-between gap-5">
                 <div className="space-y-2">
@@ -147,26 +146,10 @@ export const MyStrategiesView: React.FC = () => {
                 </div>
 
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    {isRunning ? (
-                      <button
-                        type="button"
-                        onClick={() => updateStrategyState(s.id, 'Paused')}
-                        className={btnSecondary}
-                      >
-                        <Pause className="w-3.5 h-3.5" />
-                        <span>Pause</span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => updateStrategyState(s.id, 'DEMO Running')}
-                        className={btnPrimary}
-                      >
-                        <Play className="w-3.5 h-3.5" />
-                        <span>Start DEMO</span>
-                      </button>
-                    )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs font-semibold text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-300">
+                      Bot runtime not connected
+                    </span>
                     <button
                       type="button"
                       onClick={() => setActiveTab('backtesting')}
