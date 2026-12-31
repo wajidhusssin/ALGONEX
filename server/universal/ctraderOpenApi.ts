@@ -35,7 +35,10 @@ function sendRequest(
       }
       if (message.payloadType === 2142) {
         cleanup();
-        reject(new Error('cTrader Open API returned an error.'));
+        const details = message.payload || {};
+        const errorCode = typeof details.errorCode === 'string' ? details.errorCode : 'UNKNOWN_CTRADER_ERROR';
+        const description = typeof details.description === 'string' ? details.description.slice(0, 240) : '';
+        reject(new Error(`cTrader Open API error: ${errorCode}${description ? ` — ${description}` : ''}`));
         return;
       }
       if (message.clientMsgId !== clientMsgId) return;
