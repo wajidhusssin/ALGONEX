@@ -67,16 +67,19 @@ export const BacktestingView: React.FC = () => {
     <div className="space-y-6">
       <PageHeader
         title="Backtesting"
-        description="Simulate strategy rules across historical candles before enabling automated execution."
+        description="Backtesting is locked until broker-verified historical candles and a deterministic rules engine are connected."
       />
 
+      <InlineBanner tone="warning" title="Backtesting is not ready">
+        No backtest results will be generated yet. The server is intentionally blocking simulations until it can verify broker-sourced historical data, executable strategy rules, and realistic execution costs. This prevents fabricated P/L and win-rate figures.
+      </InlineBanner>
       {errorMessage && <InlineBanner tone="warning" title="Backtest unavailable">{errorMessage}</InlineBanner>}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         {/* Parameters */}
         <Card padding="lg">
           <h2 className="text-base font-semibold text-slate-900 dark:text-white mb-4">
-            Simulation Parameters
+            Backtest configuration (locked)
           </h2>
           <form onSubmit={handleRunBacktest} className="space-y-4">
             <div>
@@ -149,13 +152,13 @@ export const BacktestingView: React.FC = () => {
               </div>
             </div>
 
-            <button type="submit" disabled={loading || strategies.length === 0 || initialBalance < 100} className={`${btnPrimary} w-full h-10`}>
+            <button type="submit" disabled={true} className={`${btnPrimary} w-full h-10`}>
               {loading ? (
                 <RefreshCw className="w-4 h-4 animate-spin" />
               ) : (
                 <SlidersHorizontal className="w-4 h-4" />
               )}
-              <span>{loading ? 'Running Simulation...' : 'Run Backtest'}</span>
+              <span>Backtesting not available yet</span>
             </button>
 
             <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
@@ -314,8 +317,8 @@ export const BacktestingView: React.FC = () => {
             <Card>
               <EmptyState
                 icon={<SlidersHorizontal className="w-5 h-5" />}
-                title="No simulation run yet"
-                description="Select a strategy, instrument, and timeframe on the left, then run a simulated historical backtest."
+                title="No verified backtest engine yet"
+                description="Your strategies are saved, but backtesting stays disabled until the historical data and rule execution engine pass verification."
               />
             </Card>
           )}
