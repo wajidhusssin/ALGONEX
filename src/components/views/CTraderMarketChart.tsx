@@ -72,7 +72,6 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const [dragStart, setDragStart] = useState<{ x: number; offset: number } | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const chartWheelRef = useRef<HTMLDivElement | null>(null);
-  const lastVolumeQuoteRef = useRef('');
 
   const request = useCallback(async (path: string, method = 'GET', body?: unknown, signal?: AbortSignal) => {
     let token = await mt5Client.ensureSession(role);
@@ -335,16 +334,14 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
         : Math.floor(Date.parse(liveQuote.receivedAt) / 1000);
     const interval = timeframeSeconds[timeframe] || 900;
     const candleTime = Math.floor(tickSeconds / interval) * interval;
-    const quoteKey = `${liveQuote.timestamp ?? liveQuote.receivedAt}:${liveQuote.receivedAt}:${liveQuote.bid}:${liveQuote.ask}`;
-    const isNewTick = lastVolumeQuoteRef.current !== quoteKey;
-    if (isNewTick) lastVolumeQuoteRef.current = quoteKey;
     if (candleTime > last.time) {
-      // One incoming cTrader spot update contributes one tick to the forming bar.
-      next.push({ time: candleTime, open: last.close, high: Math.max(last.close, liveQuote.bid), low: Math.min(last.close, liveQuote.bid), close: liveQuote.bid, volume: isNewTick ? 1 : 0 });
+      // Spot quote events update OHLC only. They are not executed trade records,
+      // so never count them as broker tick volume or traded BTC volume.
+      next.push({ time: candleTime, open: last.close, high: Math.max(last.close, liveQuote.bid), low: Math.min(last.close, liveQuote.bid), close: liveQuote.bid, volume: 0 });
     } else if (candleTime === last.time) {
-      // Historical volume is supplied by cTrader; add each new live spot update
-      // to the active bar without modifying completed historical bars.
-      next[next.length - 1] = { ...last, high: Math.max(last.high, liveQuote.bid), low: Math.min(last.low, liveQuote.bid), close: liveQuote.bid, volume: Math.max(0, Number(last.volume) || 0) + (isNewTick ? 1 : 0) };
+      // Keep broker-reported trendbar tick volume unchanged while the forming
+      // candle receives live bid/ask price updates.
+      next[next.length - 1] = { ...last, high: Math.max(last.high, liveQuote.bid), low: Math.min(last.low, liveQuote.bid), close: liveQuote.bid };
     }
     return next;
   }, [snapshot, liveQuote, timeframe]);
@@ -511,7 +508,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
               {Array.from({length:7},(_,i)=>{const x=LEFT+i*CANDLE_PLOT_W/6;const idx=Math.min(visible.length-1,Math.floor(i*(visible.length-1)/6));return <g key={i}><line x1={x} x2={x} y1={TOP} y2={BOTTOM} stroke="#1e1e1e"/>{visible[idx]&&<text x={x} y={H-18} textAnchor="middle" fontSize="11" fill="#b0b0b0">{niceTime(visible[idx].time,timeframe)}</text>}</g>;})}
               <line x1={LEFT} x2={W-RIGHT} y1={VOL_TOP-10} y2={VOL_TOP-10} stroke="#383838"/>
               {visible.map((c,i)=>{const x=xFor(i), cw=Math.max(2,Math.min(12,PLOT_W/visible.length*0.66)), up=c.close>=c.open, color=up?'#16a36a':'#dc4545';const top=Math.min(yFor(c.open),yFor(c.close)), body=Math.max(1,Math.abs(yFor(c.open)-yFor(c.close)));const vh=Math.max(1,(Math.max(0,c.volume)/range.volumeMax)*(BOTTOM-VOL_TOP-8));return <g key={c.time}><line x1={x} x2={x} y1={yFor(c.high)} y2={yFor(c.low)} stroke={color} strokeWidth="1.4"/><rect x={x-cw/2} y={top} width={cw} height={body} fill={color} stroke={color}/><rect x={x-cw/2} y={BOTTOM-vh} width={cw} height={vh} fill={color} opacity="0.42"/></g>;})}
-              <text x={LEFT+4} y={VOL_TOP+14} fontSize="10" fontWeight="600" letterSpacing="1" fill="#858585">TICK VOLUME</text>
+              <text x={LEFT+4} y={VOL_TOP+14} fontSize="10" fontWeight="600" letterSpacing="1" fill="#858585" >BROKER TICK VOLUME</text><text x={LEFT+4} y={VOL_TOP+27} fontSize="9" fill="#737373">Tick count · not BTC traded size · live quotes excluded</text>
               {drawings.map(d=><line key={d.id} x1={xFor(d.x1)} x2={xFor(d.x2)} y1={yFor(d.y1)} y2={yFor(d.y2)} stroke="#2563eb" strokeWidth="2" strokeDasharray={d.kind==='horizontal'?'0':'6 3'}/>)}
               {pendingPoint&&<circle cx={xFor(pendingPoint.x)} cy={yFor(pendingPoint.y)} r="4" fill="#2563eb"/>}
               {validQuote&&currentBid!=null&&<g><line x1={LEFT} x2={W-RIGHT} y1={yFor(currentBid)} y2={yFor(currentBid)} stroke="#0d9488" strokeDasharray="5 4" strokeWidth="1.5"/><rect x={W-RIGHT+3} y={yFor(currentBid)-10} width={RIGHT-5} height="20" rx="3" fill="#0d9488"/><text x={W-RIGHT+8} y={yFor(currentBid)+4} fontSize="10" fill="#fff">{fmt(currentBid,digits)}</text></g>}
