@@ -64,18 +64,40 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     throw new Error('Workspace session could not be renewed. Sign in again.');
   }, [role]);
 
-  useEffect(() => {
-    let active = true;
-    request('/api/ctrader/oauth/accounts/discover', 'POST').then((result) => {
-      if (!active) return;
+  const [accountsLoading, setAccountsLoading] = useState(false);
+
+  const loadAccounts = useCallback(async () => {
+    setAccountsLoading(true);
+    setError('');
+    try {
+      const result = await request('/api/ctrader/oauth/accounts/discover', 'POST');
       const found = Array.isArray(result.accounts) ? result.accounts as Account[] : [];
       setAccounts(found);
       const preferred = found.find((a) => a.environment === 'DEMO') || found[0];
-      if (preferred) { setEnvironment(preferred.environment); setAccountId(preferred.accountId); }
-      else setError('No cTrader accounts found. Authorize your cTrader ID, then discover accounts.');
-    }).catch((e) => { if (active) setError(e instanceof Error ? e.message : 'Account discovery failed.'); });
-    return () => { active = false; };
+      if (preferred) {
+        setEnvironment(preferred.environment);
+        setAccountId(preferred.accountId);
+      } else {
+        setAccountId('');
+        setSymbols([]);
+        setError('No cTrader accounts were returned. Confirm authorization, then refresh accounts.');
+      }
+    } catch (e) {
+      setAccounts([]);
+      setAccountId('');
+      setSymbols([]);
+      setError(e instanceof Error ? e.message : 'Account discovery failed. Refresh accounts after authorization.');
+    } finally {
+      setAccountsLoading(false);
+    }
   }, [request]);
+
+  useEffect(() => {
+    void loadAccounts();
+    const refresh = () => { void loadAccounts(); };
+    window.addEventListener('algonex:ctrader-accounts-updated', refresh);
+    return () => window.removeEventListener('algonex:ctrader-accounts-updated', refresh);
+  }, [loadAccounts]);
 
   useEffect(() => {
     const available = accounts.filter((a) => a.environment === environment);
@@ -248,7 +270,8 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
 
       <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-[#26364B] dark:bg-[#0c1522]">
         <label className="text-[11px] font-semibold text-slate-500">ENVIRONMENT<select value={environment} onChange={(e) => setEnvironment(e.target.value as Environment)} className="mt-1 block min-w-24 rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"><option>DEMO</option><option>REAL</option></select></label>
-        <label className="text-[11px] font-semibold text-slate-500">BROKER ACCOUNT<select value={accountId} onChange={(e) => setAccountId(e.target.value)} className="mt-1 block min-w-48 rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white">{accounts.filter((a) => a.environment === environment).map((a) => <option key={a.accountId} value={a.accountId}>{a.brokerName || 'cTrader'} · {a.login || a.accountId}</option>)}</select></label>
+        <label className="text-[11px] font-semibold text-slate-500">BROKER ACCOUNT<select value={accountId} onChange={(e) => setAccountId(e.target.value)} disabled={accountsLoading || accounts.filter((a) => a.environment === environment).length === 0} className="mt-1 block min-w-48 rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-white"><option value="">{accountsLoading ? 'Loading accounts…' : accounts.filter((a) => a.environment === environment).length ? 'Select account' : 'No accounts discovered'}</option>{accounts.filter((a) => a.environment === environment).map((a) => <option key={a.accountId} value={a.accountId}>{a.brokerName || 'cTrader'} · {a.login || a.accountId}</option>)}</select></label>
+        <button onClick={() => void loadAccounts()} disabled={accountsLoading} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">{accountsLoading ? 'Refreshing accounts…' : 'Refresh accounts'}</button>
         <label className="text-[11px] font-semibold text-slate-500">INSTRUMENT<select value={symbol} disabled={symbolsLoading || symbols.length === 0} onChange={(e) => setSymbol(e.target.value)} className="mt-1 block min-w-40 rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm font-bold text-slate-900 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-white"><option value="">{symbolsLoading ? 'Loading instruments…' : symbols.length ? 'Choose instrument' : 'No instruments loaded'}</option>{filteredSymbols.map((s) => <option key={s} value={s}>{s}</option>)}</select></label>
         <label className="text-[11px] font-semibold text-slate-500">TIMEFRAME<select value={timeframe} onChange={(e) => { setTimeframe(e.target.value); setEndOffset(0); }} className="mt-1 block min-w-20 rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white">{timeframes.map((t) => <option key={t} value={t}>{periodLabels[t]}</option>)}</select></label>
         <button onClick={() => void loadSymbols()} disabled={symbolsLoading || !accountId} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">{symbolsLoading ? 'Loading instruments…' : 'Refresh instruments'}</button>
