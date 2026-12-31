@@ -2,7 +2,6 @@ import React, { useRef, useState } from 'react';
 import { useTrading } from '../../context/TradingContext';
 import { mt5Client } from '../../lib/mt5Client';
 import { generateLocalTradingReply } from '../../lib/localTradingAi';
-import { askGeminiTradingAssistant, needsLiveMarketContext, preloadGeminiMarketFeeds } from '../../lib/geminiTradingChat';
 import { Send, RefreshCw, CheckCircle2, Bot, Sparkles, MessageCircle, Paperclip, Mic, Volume2 } from 'lucide-react';
 import { Card, InlineBanner, PageHeader, btnPrimary, btnSecondary, textareaBase } from '../ui';
 import { ProfileAvatar } from '../ProfileAvatar';
@@ -40,7 +39,7 @@ export const AiAssistantView: React.FC = () => {
     {
       id: 'intro',
       role: 'assistant',
-      text: "Beep boop! 🤖 I’m your ALGONEX X Market Assistant. Ask me about forex, crypto, gold, market structure, news, indicators, strategies, risk, psychology or pretty much anything trading. I bring charts-and-coffee energy — not crystal-ball predictions. ☕📈"
+      text: "Hello! I’m the ALGONEX Local Trading Assistant. I can explain trading concepts and summarize the broker, chart, news and calendar data available in your workspace. I do not use an external AI model and I will not invent missing market information."
     },
   ]);
 
@@ -98,17 +97,12 @@ export const AiAssistantView: React.FC = () => {
     setMessages((prev) => [...prev, { id: assistantId, role: 'assistant', text: '' }]);
     window.setTimeout(() => feedRef.current?.scrollTo({ top: feedRef.current.scrollHeight, behavior: 'smooth' }), 50);
     try {
-      const needsMarket = needsLiveMarketContext(text);
-      if (needsMarket) preloadGeminiMarketFeeds();
-      const chartSnapshot = needsMarket ? await loadSelectedChartSnapshot() : undefined;
-      const answer = await askGeminiTradingAssistant(
+      const chartSnapshot = await loadSelectedChartSnapshot();
+      const answer = await generateLocalTradingReply(
         nextMessages.map(({ role, text: messageText }) => ({ role, text: messageText })),
         marketPrices.slice(0, 30).map(({ symbol, bid, ask, spread, timestamp }) => ({ symbol, bid, ask, spread, timestamp })),
         chartSnapshot,
-        setAiStatus,
-        visitorName,
-        undefined,
-        (chunk) => setMessages((prev) => prev.map((message) => message.id === assistantId ? { ...message, text: message.text + chunk } : message))
+        setAiStatus
       );
       setMessages((prev) => prev.map((message) => message.id === assistantId ? { ...message, text: answer } : message));
     } catch (err: any) {
@@ -167,7 +161,7 @@ export const AiAssistantView: React.FC = () => {
     <div className="mx-auto w-full min-w-0 max-w-5xl space-y-5 px-3 pb-24 sm:px-5 lg:px-6">
       <PageHeader
         title="Market Assistant"
-        description="Your witty AI trading companion — ask about markets, instruments, strategies, news, charts, risk and trading psychology."
+        description="Local, rule-based trading education and market-data summaries. No external AI provider is connected."
         actions={
           <button type="button" onClick={handleAnalyzePerformance} disabled={loading} className={btnSecondary}>
             {loading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
@@ -180,8 +174,8 @@ export const AiAssistantView: React.FC = () => {
         <div className="flex items-center gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-sky-500 text-white shadow-sm"><span className="text-2xl" aria-hidden="true">🤖</span></div>
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-bold text-slate-900 dark:text-white">ALGONEX X Market Assistant</span><span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-800 dark:bg-sky-900/50 dark:text-sky-200">GEMINI AI</span></div>
-            <p className="text-xs text-slate-600 dark:text-slate-300">Gemini AI · no browser model download. Uses available MT5 quotes, authenticated candles, market headlines and calendar events. No guaranteed predictions or trade execution.</p>
+            <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-bold text-slate-900 dark:text-white">ALGONEX X Market Assistant</span><span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-800 dark:bg-sky-900/50 dark:text-sky-200">LOCAL RULES</span></div>
+            <p className="text-xs text-slate-600 dark:text-slate-300">Runs local deterministic rules only. Uses available broker quotes, authenticated candles, public headlines and calendar events. No external model calls, guaranteed predictions or trade execution.</p>
           </div>
           <Sparkles className="hidden h-5 w-5 text-sky-600 sm:block" />
         </div>
@@ -192,8 +186,8 @@ export const AiAssistantView: React.FC = () => {
       {!profileReady ? (
         <Card className="max-w-xl">
           <div className="mb-2 text-base font-bold text-slate-900 dark:text-white">Meet your Market Assistant 🤖</div>
-          <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">Please enter your name so Gemini can greet you personally. Your name is used for this visit only.</p>
-          <form onSubmit={(event) => { event.preventDefault(); if (visitorName.trim()) { setProfileReady(true); setMessages([{ id: 'intro', role: 'assistant', text: `Hello ${visitorName.trim()}! 🤖 I’m your ALGONEX X Market Assistant. Ask me anything about trading and the markets.` }]); } }} className="space-y-3">
+          <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">Please enter a display name for this visit. No account is created and your name is not saved.</p>
+          <form onSubmit={(event) => { event.preventDefault(); if (visitorName.trim()) { setProfileReady(true); setMessages([{ id: 'intro', role: 'assistant', text: `Hello ${visitorName.trim()}! I’m your ALGONEX Local Trading Assistant. I can explain trading concepts and summarize available market data.` }]); } }} className="space-y-3">
             <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">Your name<input required maxLength={60} value={visitorName} onChange={event => setVisitorName(event.target.value)} placeholder="Enter your name" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-[#111a29] dark:text-white" /></label>
             <p className="text-[11px] text-slate-500">No account is created. Your name is not saved.</p>
             <button type="submit" className={btnPrimary}>Start conversation</button>
@@ -220,7 +214,7 @@ export const AiAssistantView: React.FC = () => {
               </div>
             </div>
           ))}
-          {loading && <div className="flex items-center gap-2 px-5 pb-4 text-xs text-slate-500"><span className="h-2 w-2 animate-pulse rounded-full bg-sky-500" /> {aiStatus || 'Gemini is analysing your market question…'}</div>}
+          {loading && <div className="flex items-center gap-2 px-5 pb-4 text-xs text-slate-500"><span className="h-2 w-2 animate-pulse rounded-full bg-sky-500" /> {aiStatus || 'Checking local rules and available market data…'}</div>}
         </div>
 
         {messages.length <= 1 && <div className="border-t border-slate-200 bg-white px-3 py-3 dark:border-[#1c293b] dark:bg-[#111a29]">
@@ -237,7 +231,7 @@ export const AiAssistantView: React.FC = () => {
           <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={2} maxLength={4000} placeholder="Ask anything about trading… e.g. Why is gold volatile around CPI?" className={textareaBase + ' min-h-[48px] min-w-0 w-full flex-1 resize-y'} />
           <button type="submit" disabled={loading || !prompt.trim()} className={btnPrimary + ' h-10 shrink-0'}><Send className="h-4 w-4" /><span className="hidden sm:inline">Ask</span></button>
         </form>
-        <div className="border-t border-slate-100 px-4 py-2 text-[10px] text-slate-500 dark:border-[#1c293b] dark:text-slate-400">Upload TXT/MD/CSV/JSON/LOG files (max 1 MB), use microphone dictation and listen to AI replies where your browser supports these features. Educational analysis only. Live market data is not guaranteed in chat. The assistant cannot place trades or override ALGONEX risk controls.</div>
+        <div className="border-t border-slate-100 px-4 py-2 text-[10px] text-slate-500 dark:border-[#1c293b] dark:text-slate-400">Upload TXT/MD/CSV/JSON/LOG files (max 1 MB), use microphone dictation and listen to assistant replies where your browser supports these features. Educational analysis only. Live market data is not guaranteed in chat. The assistant cannot place trades or override ALGONEX risk controls.</div>
       </Card>}
     </div>
   );
