@@ -66,10 +66,10 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const [dragStart, setDragStart] = useState<{ x: number; offset: number } | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
 
-  const request = useCallback(async (path: string, method = 'GET', body?: unknown) => {
+  const request = useCallback(async (path: string, method = 'GET', body?: unknown, signal?: AbortSignal) => {
     let token = await mt5Client.ensureSession(role);
     for (let attempt = 0; attempt < 2; attempt++) {
-      const response = await fetch(path, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store' });
+      const response = await fetch(path, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store', signal });
       const data = await response.json().catch(() => ({}));
       if ((response.status === 401 || (response.status === 403 && data.code === 'SESSION_IP_CHANGED')) && attempt === 0) {
         mt5Client.clearSession();
@@ -165,19 +165,26 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     void loadSymbols();
   }, [loadSymbols]);
 
-  const loadSnapshot = useCallback(async () => {
+  const loadSnapshot = useCallback(async (signal?: AbortSignal) => {
     if (!accountId || !symbol) return;
     try {
-      const result = await request('/api/ctrader/market/snapshot', 'POST', { accountId, environment, symbol, timeframe });
+      const result = await request('/api/ctrader/market/snapshot', 'POST', { accountId, environment, symbol, timeframe }, signal);
+      if (signal?.aborted) return;
       setSnapshot(result as Snapshot);
       setLastUpdated(new Date(result.receivedAt || Date.now()).toLocaleTimeString());
       setError('');
-    } catch (e) { setError(e instanceof Error ? e.message : 'Broker candle request failed.'); }
+    } catch (e) {
+      if (signal?.aborted || (e instanceof Error && e.name === 'AbortError')) return;
+      setError(e instanceof Error ? e.message : 'Broker candle request failed.');
+    }
   }, [accountId, environment, symbol, timeframe, request]);
 
   useEffect(() => {
     if (!accountId || !symbols.length || !symbols.includes(symbol)) return;
-    void loadSnapshot();
+    const controller = new AbortController();
+    setSnapshot(null);
+    void loadSnapshot(controller.signal);
+    return () => controller.abort();
   }, [accountId, symbol, timeframe, symbols, loadSnapshot]);
 
   useEffect(() => {
@@ -424,7 +431,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
 
         <div className="relative w-full bg-[#0b1220]">
           {visible.length ? <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full touch-none select-none" role="img" aria-label={`${symbol} ${timeframe} broker candlestick chart`} onPointerMove={(e) => { const p = pointFromEvent(e); setCrosshair(p); if (dragStart && tool === 'crosshair') { const dx = p.x - dragStart.x; setEndOffset(Math.max(0, Math.min(Math.max(0, candles.length - 20), dragStart.offset + Math.round(dx / (PLOT_W / visible.length))))); } }} onPointerLeave={() => setCrosshair(null)} onPointerDown={(e) => { if (tool !== 'crosshair') { handleChartClick(e); return; } setDragStart({ x: pointFromEvent(e).x, offset: endOffset }); (e.currentTarget as SVGSVGElement).setPointerCapture(e.pointerId); }} onPointerUp={() => setDragStart(null)} onWheel={(e) => { e.preventDefault(); setVisibleCount((n) => Math.max(25, Math.min(240, n + (e.deltaY > 0 ? 10 : -10)))); }}>
-            <defs><clipPath id="algonex-plot-clip"><rect x={LEFT} y={TOP} width={PLOT_W} height={PRICE_BOTTOM - TOP} /></clipPath></defs>
+            <defs><clipPath id="algonex-plot-clip"><rect x={LEFT} y={TOP} width={PLOT_W} height={BOTTOM - TOP} /></clipPath></defs>
             <rect width={W} height={H} fill="#0b1220" />
             {Array.from({ length: 7 }, (_, i) => { const y = TOP + i * (PRICE_BOTTOM - TOP) / 6; const price = range.max - i * (range.max - range.min) / 6; return <g key={i}><line x1={LEFT} x2={W - RIGHT} y1={y} y2={y} stroke="#243247" strokeDasharray="3 5" /><text x={W - RIGHT + 10} y={y + 4} fill="#93a4b8" fontSize="12" fontFamily="monospace">{fmt(price, digits)}</text></g>; })}
             {Array.from({ length: 6 }, (_, i) => { const x = LEFT + i * PLOT_W / 5; return <line key={i} x1={x} x2={x} y1={TOP} y2={BOTTOM} stroke="#1d2b3d" strokeDasharray="2 7" />; })}
@@ -436,8 +443,11 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
               {crosshair && crosshair.x >= LEFT && crosshair.x <= W - RIGHT && crosshair.y >= TOP && crosshair.y <= PRICE_BOTTOM && <g><line x1={crosshair.x} x2={crosshair.x} y1={TOP} y2={BOTTOM} stroke="#b8c6d8" strokeDasharray="3 4" opacity=".7" /><line x1={LEFT} x2={W - RIGHT} y1={crosshair.y} y2={crosshair.y} stroke="#b8c6d8" strokeDasharray="3 4" opacity=".7" /><rect x={W - RIGHT + 2} y={crosshair.y - 10} width={RIGHT - 4} height="20" rx="3" fill="#d7e0ec" /><text x={W - RIGHT + 8} y={crosshair.y + 4} fill="#0b1220" fontSize="11" fontFamily="monospace">{fmt(priceForY(crosshair.y), digits)}</text></g>}
             </g>
             {validQuote && currentBid != null && <g><rect x={W - RIGHT + 2} y={yFor(currentBid) - 10} width={RIGHT - 4} height="20" rx="3" fill="#1687cf" /><text x={W - RIGHT + 8} y={yFor(currentBid) + 4} fill="#fff" fontSize="11" fontWeight="bold" fontFamily="monospace">{fmt(currentBid, digits)}</text></g>}
-            <line x1={LEFT} x2={W - RIGHT} y1={VOL_TOP} y2={VOL_TOP} stroke="#29384c" />
-            <text x={LEFT + 4} y={VOL_TOP + 14} fill="#71839a" fontSize="10">TICK VOLUME</text>
+            <rect x={LEFT} y={VOL_TOP + 1} width={PLOT_W} height="88" fill="#0e1928" opacity=".72" />
+            <line x1={LEFT} x2={W - RIGHT} y1={VOL_TOP} y2={VOL_TOP} stroke="#42536a" />
+            <line x1={LEFT} x2={W - RIGHT} y1={VOL_TOP + 89} y2={VOL_TOP + 89} stroke="#243247" />
+            <text x={LEFT + 4} y={VOL_TOP + 14} fill="#91a4bb" fontSize="10" fontWeight="600">BROKER TICK VOLUME</text>
+            {visible.some((c) => c.volume > 0) ? <text x={W - RIGHT - 8} y={VOL_TOP + 14} fill="#91a4bb" fontSize="10" textAnchor="end">MAX {Math.max(...visible.map((c) => c.volume || 0)).toLocaleString()}</text> : <text x={LEFT + PLOT_W / 2} y={VOL_TOP + 55} fill="#71839a" fontSize="11" textAnchor="middle">Volume not supplied by broker for this history</text>}
             {visible.filter((_, i) => i === 0 || i === Math.floor(visible.length / 2) || i === visible.length - 1).map((c) => { const i = visible.indexOf(c); return <text key={c.time} x={xFor(i)} y={BOTTOM + 22} fill="#93a4b8" textAnchor="middle" fontSize="11">{niceTime(c.time, timeframe)}</text>; })}
           </svg> : <div className="flex min-h-[440px] flex-col items-center justify-center gap-3 bg-[#0b1220] px-6 text-center"><Activity className="h-9 w-9 text-slate-500" /><div className="text-sm font-semibold text-slate-200">{error ? 'Market data unavailable' : 'Loading broker candles'}</div><p className="max-w-md text-xs leading-5 text-slate-400">{error || (symbols.length ? 'Waiting for historical candles from the selected cTrader account.' : 'Waiting for the selected broker account to return its instruments.')}</p><button onClick={() => void loadSnapshot()} className="rounded-md border border-slate-600 px-3 py-2 text-xs text-slate-200 hover:bg-slate-800">Retry market data</button></div>}
         </div>
