@@ -243,6 +243,18 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     };
   }, [widgetId, symbol, timeframe, chartMode]);
 
+  useEffect(() => {
+    if (!liveQuote || !snapshot?.candles?.length) return;
+    setSnapshot((current) => {
+      if (!current?.candles?.length) return current;
+      const bars = current.candles as Candle[];
+      const last = bars[bars.length - 1];
+      if (!last) return current;
+      const updated: Candle = { ...last, high: Math.max(last.high, liveQuote.bid), low: Math.min(last.low, liveQuote.bid), close: liveQuote.bid };
+      return { ...current, candles: [...bars.slice(0, -1), updated] };
+    });
+  }, [liveQuote]);
+
   const selectedAccount = accounts.find((account) => account.accountId === accountId && account.environment === environment);
   const filteredSymbols = useMemo(() => symbols.filter((name) => {
     const matchesCategory = marketCategory === 'All' || classifySymbol(name) === marketCategory;
