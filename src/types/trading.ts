@@ -156,6 +156,7 @@ export type ActiveTab =
   | 'my_strategies'
   | 'backtesting'
   | 'automated_trading'
+  | 'ctrader_bot_system'
   | 'open_positions'
   | 'orders'
   | 'trade_history'

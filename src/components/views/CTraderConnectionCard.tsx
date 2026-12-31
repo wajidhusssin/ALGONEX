@@ -164,7 +164,7 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
         </div>
       )}
 
-      <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">Your cTrader application is awaiting Spotware approval. Authorization may be unavailable until its status becomes Active. ALGONEX never asks for your broker password. REAL accounts are excluded; no orders can be placed from this connection.</p>
+      <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">ALGONEX uses your approved cTrader Open API application through secure OAuth. Broker passwords and client secrets are never requested in this page. Only DEMO accounts are discovered; this connection stage is read-only and cannot place or modify orders.</p>
     </section>
   );
 };
