@@ -38,7 +38,7 @@ export type LiquidityPool = {
 };
 export type VolumeProfile = {
   method: 'CANDLE_TYPICAL_PRICE_ALLOCATION';
-  volumeType: 'BROKER_CANDLE_VOLUME_OR_TICK_VOLUME';
+  volumeType: 'BROKER_CANDLE_VOLUME_OR_TICK_VOLUME' | 'UNAVAILABLE';
   bins: Array<{ low: number; high: number; volume: number }>;
   pointOfControl: number | null;
   valueAreaHigh: number | null;
@@ -216,7 +216,7 @@ export function analyzeMarketStructure(
     liquidityPools: pools,
     volumeProfile: {
       method: 'CANDLE_TYPICAL_PRICE_ALLOCATION',
-      volumeType: 'BROKER_CANDLE_VOLUME_OR_TICK_VOLUME',
+      volumeType: hasVolume ? 'BROKER_CANDLE_VOLUME_OR_TICK_VOLUME' : 'UNAVAILABLE',
       bins,
       pointOfControl: hasVolume && pocIndex >= 0 ? (bins[pocIndex].low + bins[pocIndex].high) / 2 : null,
       valueAreaHigh,
