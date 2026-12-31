@@ -226,3 +226,38 @@ export async function getCTraderDemoMarketData(
     else if (socket.readyState === WebSocket.CONNECTING) socket.terminate();
   }
 }
+
+
+export async function listCTraderDemoSymbols(accessToken: string, accountId: string) {
+  if (!/^\\d{1,24}$/.test(accountId)) throw new Error('Invalid cTrader DEMO account selection.');
+  const socket = new WebSocket(DEMO_WS_URL, { handshakeTimeout: REQUEST_TIMEOUT_MS });
+  socket.on('error', () => undefined);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('cTrader DEMO connection timed out.')), REQUEST_TIMEOUT_MS);
+      socket.once('open', () => { clearTimeout(timer); resolve(); });
+      socket.once('error', () => { clearTimeout(timer); reject(new Error('Could not connect to cTrader DEMO.')); });
+    });
+    await sendRequest(socket, 2100, {
+      clientId: process.env.CTRADER_CLIENT_ID || '',
+      clientSecret: process.env.CTRADER_CLIENT_SECRET || ''
+    }, 2101);
+    const accountList = await sendRequest(socket, 2149, { accessToken }, 2150);
+    const granted = Array.isArray(accountList.ctidTraderAccount)
+      ? accountList.ctidTraderAccount as Array<Record<string, unknown>>
+      : [];
+    if (!granted.some((item) => String(item.ctidTraderAccountId || '') === accountId && item.isLive === false)) {
+      throw new Error('The selected account is not an authorized DEMO account.');
+    }
+    await sendRequest(socket, 2102, { ctidTraderAccountId: accountId, accessToken }, 2103);
+    const result = await sendRequest(socket, 2114, { ctidTraderAccountId: accountId, includeArchivedSymbols: false }, 2115);
+    const symbols = Array.isArray(result.symbol) ? result.symbol as Array<Record<string, unknown>> : [];
+    return symbols
+      .filter((item) => typeof item.symbolName === 'string' && item.symbolId != null)
+      .map((item) => ({ name: String(item.symbolName), symbolId: String(item.symbolId), digits: Number(item.digits ?? 5) }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  } finally {
+    if (socket.readyState === WebSocket.OPEN) socket.close();
+    else if (socket.readyState === WebSocket.CONNECTING) socket.terminate();
+  }
+}
