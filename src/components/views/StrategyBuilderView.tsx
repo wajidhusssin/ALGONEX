@@ -100,7 +100,7 @@ export const StrategyBuilderView: React.FC = () => {
       'RISK CONTROLS: ' + (draft.riskControls || []).join('; '),
       'AMBIGUITIES: ' + (draft.ambiguities || []).join('; '),
       'MISSING INFORMATION: ' + (draft.missingInformation || []).join('; '),
-      'PINE SCRIPT v6:\\n' + (draft.pineScript || '// Pine Script not generated: source rules are incomplete.')
+      'PINE SCRIPT v6:\n' + (draft.pineScript || '// Pine Script not generated: source rules are incomplete.')
     ].join('\n');
     const newStrategy: Strategy = {
       id: 'source-strategy-' + Date.now(),
@@ -167,22 +167,22 @@ export const StrategyBuilderView: React.FC = () => {
           <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-2">
             <h3 className="font-semibold text-sm">Entry rules — edit and review</h3>
             <p className="text-xs text-slate-500">One rule per line. These are source lines grouped by keywords; correct their classification here.</p>
-            <textarea className={textareaBase} rows={5} value={(draft.entryRules || []).join('\\n')} onChange={e=>setDraft({...draft,entryRules:e.target.value.split('\\n').map(x=>x.trim()).filter(Boolean)})} />
+            <textarea className={textareaBase} rows={5} value={(draft.entryRules || []).join('\n')} onChange={e=>setDraft({...draft,entryRules:e.target.value.split('\n').map(x=>x.trim()).filter(Boolean)})} />
           </section>
           <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-2">
             <h3 className="font-semibold text-sm">Exit rules — edit and review</h3>
-            <textarea className={textareaBase} rows={5} value={(draft.exitRules || []).join('\\n')} onChange={e=>setDraft({...draft,exitRules:e.target.value.split('\\n').map(x=>x.trim()).filter(Boolean)})} />
+            <textarea className={textareaBase} rows={5} value={(draft.exitRules || []).join('\n')} onChange={e=>setDraft({...draft,exitRules:e.target.value.split('\n').map(x=>x.trim()).filter(Boolean)})} />
             <label className={labelBase}>Stop-loss rule</label><textarea className={textareaBase} rows={2} value={draft.stopLoss || ''} placeholder="Not specified — leave blank if absent" onChange={e=>setDraft({...draft,stopLoss:e.target.value || null})} />
             <label className={labelBase}>Take-profit rule</label><textarea className={textareaBase} rows={2} value={draft.takeProfit || ''} placeholder="Not specified — leave blank if absent" onChange={e=>setDraft({...draft,takeProfit:e.target.value || null})} />
           </section>
           <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-2">
             <h3 className="font-semibold text-sm">Risk controls — edit and review</h3>
-            <textarea className={textareaBase} rows={4} value={(draft.riskControls || []).join('\\n')} onChange={e=>setDraft({...draft,riskControls:e.target.value.split('\\n').map(x=>x.trim()).filter(Boolean)})} />
+            <textarea className={textareaBase} rows={4} value={(draft.riskControls || []).join('\n')} onChange={e=>setDraft({...draft,riskControls:e.target.value.split('\n').map(x=>x.trim()).filter(Boolean)})} />
             <label className={labelBase}>Position sizing</label><textarea className={textareaBase} rows={2} value={draft.positionSizing || ''} placeholder="Not specified — leave blank if absent" onChange={e=>setDraft({...draft,positionSizing:e.target.value || null})} />
           </section>
           <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-2">
             <h3 className="font-semibold text-sm">Trade management — edit and review</h3>
-            <textarea className={textareaBase} rows={4} value={(draft.managementRules || []).join('\\n')} onChange={e=>setDraft({...draft,managementRules:e.target.value.split('\\n').map(x=>x.trim()).filter(Boolean)})} />
+            <textarea className={textareaBase} rows={4} value={(draft.managementRules || []).join('\n')} onChange={e=>setDraft({...draft,managementRules:e.target.value.split('\n').map(x=>x.trim()).filter(Boolean)})} />
             <h3 className="font-semibold text-sm pt-2">Evidence references (original, read-only)</h3>
             {(draft.evidence || []).length ? <ul className="space-y-2 text-xs">{draft.evidence!.map((e,i)=><li key={i}><b>{e.locator}</b> — {e.rule}<blockquote className="border-l-2 border-emerald-500 pl-2 mt-1 text-slate-500">“{e.quote}”</blockquote></li>)}</ul> : <p className="text-sm text-amber-600">No traceable evidence returned. Do not approve until evidence is checked.</p>}
           </section>
