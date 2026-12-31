@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, Crosshair, Minus, Plus, RotateCcw, Ruler, Search, Star, TrendingUp, Wifi, WifiOff } from 'lucide-react';
 import { mt5Client } from '../../lib/mt5Client';
+import { CTraderTradingViewChart } from './CTraderTradingViewChart';
 
 type Props = { role: 'TRADER' | 'OWNER' };
 type Environment = 'DEMO' | 'REAL';
@@ -410,48 +411,29 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
 
       <div className="overflow-hidden rounded-xl border border-[#27364a] bg-[#0b1220] shadow-xl">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#26364B] bg-[#111c2c] px-3 py-2.5">
-          <div><div className="flex flex-wrap items-center gap-2"><div className="text-sm font-bold text-white">{symbol} <span className="ml-2 text-xs font-normal text-slate-400">{timeframe} · {environment} · {selectedAccount?.brokerName || 'cTrader'}</span></div><button type="button" onClick={toggleFavorite} disabled={!symbol} aria-label={isFavorite ? 'Remove instrument from favorites' : 'Add instrument to favorites'} title={isFavorite ? 'Remove from favorites' : 'Add to favorites'} className={`rounded-md p-1.5 ${isFavorite ? 'text-amber-400 hover:bg-slate-700' : 'text-slate-400 hover:bg-slate-700 hover:text-amber-300'}`}><Star className="h-4 w-4" fill={isFavorite ? 'currentColor' : 'none'} /></button></div><div className="mt-1 text-[10px] text-slate-500">{snapshot ? `${candles.length} broker candles` : 'Waiting for broker candle history'}</div></div>
-          <div className="flex flex-wrap gap-4 text-[11px] font-mono"><span className="text-slate-400">BID <b className="ml-1 text-emerald-400">{validQuote ? fmt(currentBid!, digits) : '—'}</b></span><span className="text-slate-400">ASK <b className="ml-1 text-rose-400">{validQuote ? fmt(currentAsk!, digits) : '—'}</b></span><span className="text-slate-400">SPREAD <b className="ml-1 text-white">{validQuote ? fmt(currentAsk! - currentBid!, digits) : '—'}</b></span><span className="text-slate-400">TICKS <b className="ml-1 text-white">{tickCount}</b></span></div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="text-sm font-bold text-white">{symbol} <span className="ml-2 text-xs font-normal text-slate-400">{timeframe} · {environment} · {selectedAccount?.brokerName || 'cTrader'}</span></div>
+              <button type="button" onClick={toggleFavorite} disabled={!symbol} aria-label={isFavorite ? 'Remove instrument from favorites' : 'Add instrument to favorites'} title={isFavorite ? 'Remove from favorites' : 'Add to favorites'} className={`rounded-md p-1.5 ${isFavorite ? 'text-amber-400 hover:bg-slate-700' : 'text-slate-400 hover:bg-slate-700 hover:text-amber-300'}`}><Star className="h-4 w-4" fill={isFavorite ? 'currentColor' : 'none'} /></button>
+            </div>
+            <div className="mt-1 text-[10px] text-slate-500">{snapshot ? `${candles.length} broker candles` : 'Waiting for broker candle history'}</div>
+          </div>
+          <div className="flex flex-wrap gap-4 text-[11px] font-mono">
+            <span className="text-slate-400">BID <b className="ml-1 text-emerald-400">{validQuote ? fmt(currentBid!, digits) : '—'}</b></span>
+            <span className="text-slate-400">ASK <b className="ml-1 text-rose-400">{validQuote ? fmt(currentAsk!, digits) : '—'}</b></span>
+            <span className="text-slate-400">SPREAD <b className="ml-1 text-white">{validQuote ? fmt(currentAsk! - currentBid!, digits) : '—'}</b></span>
+            <span className="text-slate-400">TICKS <b className="ml-1 text-white">{tickCount}</b></span>
+          </div>
         </div>
-
-        <div className="flex flex-wrap items-center gap-1 border-b border-[#26364B] bg-[#0e1928] p-2">
-          <span className="mr-2 px-2 text-[10px] font-bold tracking-wider text-slate-500">DRAW</span>
-          {([
-            ['crosshair', 'Crosshair', Crosshair],
-            ['horizontal', 'Horizontal line', Minus],
-            ['trendline', 'Trend line', TrendingUp],
-            ['measure', 'Measure', Ruler]
-          ] as const).map(([id, label, Icon]) => <button key={id} title={label} onClick={() => { setTool(id); setPendingPoint(null); }} className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] font-semibold ${tool === id ? 'bg-sky-500 text-white' : 'text-slate-300 hover:bg-slate-700'}`}><Icon className="h-3.5 w-3.5" />{label}</button>)}
-          <span className="mx-2 h-5 w-px bg-slate-700" />
-          <button title="Zoom in" onClick={() => setVisibleCount((n) => Math.max(25, n - 15))} className="rounded-md p-1.5 text-slate-300 hover:bg-slate-700"><Plus className="h-4 w-4" /></button>
-          <button title="Zoom out" onClick={() => setVisibleCount((n) => Math.min(240, n + 15))} className="rounded-md p-1.5 text-slate-300 hover:bg-slate-700"><Minus className="h-4 w-4" /></button>
-          <button title="Reset chart view" onClick={() => { setVisibleCount(100); setEndOffset(0); setDrawings([]); setPendingPoint(null); }} className="rounded-md p-1.5 text-slate-300 hover:bg-slate-700"><RotateCcw className="h-4 w-4" /></button>
-          <span className="ml-auto text-[10px] text-slate-500">{tool === 'horizontal' ? 'Click chart to place a price line' : tool === 'trendline' || tool === 'measure' ? 'Click two points to draw' : 'Drag to pan · scroll to zoom'}</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#26364B] bg-[#0e1928] px-3 py-2 text-[10px] text-slate-400">
+          <span className="font-semibold tracking-wide text-slate-300">TRADINGVIEW LIGHTWEIGHT CHARTS</span>
+          <span>Scroll to zoom · drag to pan · crosshair · price scale · broker tick volume</span>
         </div>
-
-        <div className="relative w-full bg-[#0b1220]">
-          {visible.length ? <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full touch-none select-none" role="img" aria-label={`${symbol} ${timeframe} broker candlestick chart`} onPointerMove={(e) => { const p = pointFromEvent(e); setCrosshair(p); if (dragStart && tool === 'crosshair') { const dx = p.x - dragStart.x; setEndOffset(Math.max(0, Math.min(Math.max(0, candles.length - 20), dragStart.offset + Math.round(dx / (PLOT_W / visible.length))))); } }} onPointerLeave={() => setCrosshair(null)} onPointerDown={(e) => { if (tool !== 'crosshair') { handleChartClick(e); return; } setDragStart({ x: pointFromEvent(e).x, offset: endOffset }); (e.currentTarget as SVGSVGElement).setPointerCapture(e.pointerId); }} onPointerUp={() => setDragStart(null)} onWheel={(e) => { e.preventDefault(); setVisibleCount((n) => Math.max(25, Math.min(240, n + (e.deltaY > 0 ? 10 : -10)))); }}>
-            <defs><clipPath id="algonex-plot-clip"><rect x={LEFT} y={TOP} width={PLOT_W} height={BOTTOM - TOP} /></clipPath></defs>
-            <rect width={W} height={H} fill="#0b1220" />
-            {Array.from({ length: 7 }, (_, i) => { const y = TOP + i * (PRICE_BOTTOM - TOP) / 6; const price = range.max - i * (range.max - range.min) / 6; return <g key={i}><line x1={LEFT} x2={W - RIGHT} y1={y} y2={y} stroke="#243247" strokeDasharray="3 5" /><text x={W - RIGHT + 10} y={y + 4} fill="#93a4b8" fontSize="12" fontFamily="monospace">{fmt(price, digits)}</text></g>; })}
-            {Array.from({ length: 6 }, (_, i) => { const x = LEFT + i * PLOT_W / 5; return <line key={i} x1={x} x2={x} y1={TOP} y2={BOTTOM} stroke="#1d2b3d" strokeDasharray="2 7" />; })}
-            <rect x={LEFT} y={VOL_TOP + 1} width={PLOT_W} height="88" fill="#0e1928" opacity=".72" />
-            <g clipPath="url(#algonex-plot-clip)">
-              {visible.map((c, i) => { const x = xFor(i), cw = Math.max(2, Math.min(12, PLOT_W / visible.length * 0.62)), up = c.close >= c.open, color = up ? '#22c98a' : '#f05b72'; const top = yFor(Math.max(c.open, c.close)), bottom = yFor(Math.min(c.open, c.close)); const bodyH = Math.max(1.5, bottom - top); const volumeH = (c.volume || 0) / range.volumeMax * 82; return <g key={c.time}><line x1={x} x2={x} y1={yFor(c.high)} y2={yFor(c.low)} stroke={color} strokeWidth="1.4" /><rect x={x - cw / 2} y={top} width={cw} height={bodyH} fill={color} rx="0.6" /><rect x={x - cw / 2} y={VOL_TOP + 88 - volumeH} width={cw} height={Math.max(1, volumeH)} fill={color} opacity=".48" /></g>; })}
-              {drawings.map((d) => { const x1 = xFor(Math.min(d.x1, visible.length - 1)), x2 = xFor(Math.min(d.x2, visible.length - 1)); return d.kind === 'horizontal' ? <line key={d.id} x1={LEFT} x2={W - RIGHT} y1={yFor(d.y1)} y2={yFor(d.y1)} stroke="#f6c85f" strokeWidth="1.5" strokeDasharray="8 4" /> : <line key={d.id} x1={x1} x2={x2} y1={yFor(d.y1)} y2={yFor(d.y2)} stroke="#f6c85f" strokeWidth="2" />; })}
-              {pendingPoint && <circle cx={xFor(pendingPoint.x)} cy={yFor(pendingPoint.y)} r="4" fill="#f6c85f" />}
-              {validQuote && currentBid != null && <line x1={LEFT} x2={W - RIGHT} y1={yFor(currentBid)} y2={yFor(currentBid)} stroke="#38a6ff" strokeWidth="1.2" strokeDasharray="5 4" />}
-              {crosshair && crosshair.x >= LEFT && crosshair.x <= W - RIGHT && crosshair.y >= TOP && crosshair.y <= PRICE_BOTTOM && <g><line x1={crosshair.x} x2={crosshair.x} y1={TOP} y2={BOTTOM} stroke="#b8c6d8" strokeDasharray="3 4" opacity=".7" /><line x1={LEFT} x2={W - RIGHT} y1={crosshair.y} y2={crosshair.y} stroke="#b8c6d8" strokeDasharray="3 4" opacity=".7" /><rect x={W - RIGHT + 2} y={crosshair.y - 10} width={RIGHT - 4} height="20" rx="3" fill="#d7e0ec" /><text x={W - RIGHT + 8} y={crosshair.y + 4} fill="#0b1220" fontSize="11" fontFamily="monospace">{fmt(priceForY(crosshair.y), digits)}</text></g>}
-            </g>
-            {validQuote && currentBid != null && <g><rect x={W - RIGHT + 2} y={yFor(currentBid) - 10} width={RIGHT - 4} height="20" rx="3" fill="#1687cf" /><text x={W - RIGHT + 8} y={yFor(currentBid) + 4} fill="#fff" fontSize="11" fontWeight="bold" fontFamily="monospace">{fmt(currentBid, digits)}</text></g>}
-            <line x1={LEFT} x2={W - RIGHT} y1={VOL_TOP} y2={VOL_TOP} stroke="#42536a" />
-            <line x1={LEFT} x2={W - RIGHT} y1={VOL_TOP + 89} y2={VOL_TOP + 89} stroke="#243247" />
-            <text x={LEFT + 4} y={VOL_TOP + 14} fill="#91a4bb" fontSize="10" fontWeight="600">BROKER TICK VOLUME</text>
-            {visible.some((c) => c.volume > 0) ? <text x={W - RIGHT - 8} y={VOL_TOP + 14} fill="#91a4bb" fontSize="10" textAnchor="end">MAX {Math.max(...visible.map((c) => c.volume || 0)).toLocaleString()}</text> : <text x={LEFT + PLOT_W / 2} y={VOL_TOP + 55} fill="#71839a" fontSize="11" textAnchor="middle">Volume not supplied by broker for this history</text>}
-            {visible.filter((_, i) => i === 0 || i === Math.floor(visible.length / 2) || i === visible.length - 1).map((c) => { const i = visible.indexOf(c); return <text key={c.time} x={xFor(i)} y={BOTTOM + 22} fill="#93a4b8" textAnchor="middle" fontSize="11">{niceTime(c.time, timeframe)}</text>; })}
-          </svg> : <div className="flex min-h-[440px] flex-col items-center justify-center gap-3 bg-[#0b1220] px-6 text-center"><Activity className="h-9 w-9 text-slate-500" /><div className="text-sm font-semibold text-slate-200">{error ? 'Market data unavailable' : 'Loading broker candles'}</div><p className="max-w-md text-xs leading-5 text-slate-400">{error || (symbols.length ? 'Waiting for historical candles from the selected cTrader account.' : 'Waiting for the selected broker account to return its instruments.')}</p><button onClick={() => void loadSnapshot()} className="rounded-md border border-slate-600 px-3 py-2 text-xs text-slate-200 hover:bg-slate-800">Retry market data</button></div>}
+        <CTraderTradingViewChart candles={candles} symbol={symbol} timeframe={timeframe} digits={digits} bid={validQuote ? currentBid : null} ask={validQuote ? currentAsk : null} error={error} onRetry={() => void loadSnapshot()} />
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#26364B] bg-[#111c2c] px-3 py-2 text-[10px] text-slate-400">
+          <span>Live source: cTrader Open API · {snapshot ? `${candles.length} candles` : 'No candle snapshot yet'}</span>
+          <span>{lastUpdated ? `Last broker update ${lastUpdated}` : 'No live tick received'} · {tickCount} ticks</span>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#26364B] bg-[#111c2c] px-3 py-2 text-[10px] text-slate-400"><span>Broker source: cTrader Open API · {snapshot ? `${candles.length} candles` : 'No candle snapshot yet'}</span><span>{lastUpdated ? `Last broker update ${lastUpdated}` : 'No live tick received'} · {tickCount} ticks</span></div>
       </div>
 
       {error && <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-200">{error}</div>}
