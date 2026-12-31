@@ -143,7 +143,7 @@ export async function getCTraderDemoMarketData(
 ) {
   const period = PERIODS[timeframe];
   if (!period) throw new Error('Unsupported cTrader chart timeframe.');
-  if (!/^\\d{1,24}$/.test(accountId)) throw new Error('Invalid cTrader DEMO account selection.');
+  if (!/^\d{1,24}$/.test(accountId)) throw new Error('Invalid cTrader DEMO account selection.');
   const safeSymbol = symbolName.trim().toUpperCase();
   if (!/^[A-Z0-9._-]{2,32}$/.test(safeSymbol)) throw new Error('Invalid chart symbol.');
   const safeCount = Math.max(50, Math.min(500, Math.floor(count)));
@@ -229,7 +229,7 @@ export async function getCTraderDemoMarketData(
 
 
 export async function listCTraderDemoSymbols(accessToken: string, accountId: string) {
-  if (!/^\\d{1,24}$/.test(accountId)) throw new Error('Invalid cTrader DEMO account selection.');
+  if (!/^\d{1,24}$/.test(accountId)) throw new Error('Invalid cTrader DEMO account selection.');
   const socket = new WebSocket(DEMO_WS_URL, { handshakeTimeout: REQUEST_TIMEOUT_MS });
   socket.on('error', () => undefined);
   try {
