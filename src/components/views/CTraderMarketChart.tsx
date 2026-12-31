@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, Crosshair, Minus, Plus, RotateCcw, Ruler, Search, Star, TrendingUp, Wifi, WifiOff } from 'lucide-react';
 import { mt5Client } from '../../lib/mt5Client';
-import { CTraderTradingViewChart } from './CTraderTradingViewChart';
 
 type Props = { role: 'TRADER' | 'OWNER' };
 type Environment = 'DEMO' | 'REAL';
@@ -432,11 +431,28 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
             <span className="text-slate-400">TICKS <b className="ml-1 text-white">{tickCount}</b></span>
           </div>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#26364B] bg-[#0e1928] px-3 py-2 text-[10px] text-slate-400">
-          <span className="font-semibold tracking-wide text-slate-300">TRADINGVIEW LIGHTWEIGHT CHARTS</span>
-          <span>Scroll to zoom · drag to pan · crosshair · price scale · broker tick volume</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2 text-[10px] text-slate-500">
+          <span className="font-semibold tracking-wide text-slate-700">ALGONEX NATIVE PROFESSIONAL CHART</span>
+          <span>Scroll to zoom · drag to pan · crosshair · manual drawings · broker tick volume</span>
         </div>
-        <CTraderTradingViewChart candles={candles} symbol={symbol} timeframe={timeframe} digits={digits} bid={validQuote ? currentBid : null} ask={validQuote ? currentAsk : null} error={error} onRetry={() => void loadSnapshot()} />
+        <div className="w-full overflow-hidden bg-white">
+          {visible.length ? (
+            <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${symbol} ${timeframe} broker candlestick chart`} className="block h-auto w-full select-none touch-none" onPointerDown={handleChartClick} onPointerMove={(event) => { const p = pointFromEvent(event); setCrosshair(p); }} onPointerLeave={() => setCrosshair(null)}>
+              <rect x="0" y="0" width={W} height={H} fill="#ffffff" />
+              {Array.from({length:7},(_,i)=>{const y=TOP+i*(PRICE_BOTTOM-TOP)/6;const price=range.max-i*(range.max-range.min)/6;return <g key={i}><line x1={LEFT} x2={W-RIGHT} y1={y} y2={y} stroke="#e8edf3" strokeWidth="1"/><text x={W-RIGHT+10} y={y+4} fontSize="12" fill="#64748b">{fmt(price,digits)}</text></g>;})}
+              {Array.from({length:7},(_,i)=>{const x=LEFT+i*PLOT_W/6;const idx=Math.min(visible.length-1,Math.floor(i*(visible.length-1)/6));return <g key={i}><line x1={x} x2={x} y1={TOP} y2={BOTTOM} stroke="#f1f4f8"/>{visible[idx]&&<text x={x} y={H-18} textAnchor="middle" fontSize="11" fill="#64748b">{niceTime(visible[idx].time,timeframe)}</text>}</g>;})}
+              <line x1={LEFT} x2={W-RIGHT} y1={VOL_TOP-10} y2={VOL_TOP-10} stroke="#cbd5e1"/>
+              {visible.map((c,i)=>{const x=xFor(i), cw=Math.max(2,Math.min(12,PLOT_W/visible.length*0.66)), up=c.close>=c.open, color=up?'#16a36a':'#dc4545';const top=Math.min(yFor(c.open),yFor(c.close)), body=Math.max(1,Math.abs(yFor(c.open)-yFor(c.close)));const vh=Math.max(1,(Math.max(0,c.volume)/range.volumeMax)*(BOTTOM-VOL_TOP-8));return <g key={c.time}><line x1={x} x2={x} y1={yFor(c.high)} y2={yFor(c.low)} stroke={color} strokeWidth="1.4"/><rect x={x-cw/2} y={top} width={cw} height={body} fill={color} stroke={color}/><rect x={x-cw/2} y={BOTTOM-vh} width={cw} height={vh} fill={color} opacity="0.42"/></g>;})}
+              <text x={LEFT} y={VOL_TOP+14} fontSize="11" fill="#64748b">BROKER TICK VOLUME</text>
+              {drawings.map(d=><line key={d.id} x1={xFor(d.x1)} x2={xFor(d.x2)} y1={yFor(d.y1)} y2={yFor(d.y2)} stroke="#2563eb" strokeWidth="2" strokeDasharray={d.kind==='horizontal'?'0':'6 3'}/>)}
+              {pendingPoint&&<circle cx={xFor(pendingPoint.x)} cy={yFor(pendingPoint.y)} r="4" fill="#2563eb"/>}
+              {validQuote&&currentBid!=null&&<g><line x1={LEFT} x2={W-RIGHT} y1={yFor(currentBid)} y2={yFor(currentBid)} stroke="#0d9488" strokeDasharray="5 4" strokeWidth="1.5"/><rect x={W-RIGHT+3} y={yFor(currentBid)-10} width={RIGHT-5} height="20" rx="3" fill="#0d9488"/><text x={W-RIGHT+8} y={yFor(currentBid)+4} fontSize="10" fill="#fff">{fmt(currentBid,digits)}</text></g>}
+              {crosshair&&crosshair.x>=LEFT&&crosshair.x<=W-RIGHT&&crosshair.y>=TOP&&crosshair.y<=PRICE_BOTTOM&&<g pointerEvents="none"><line x1={crosshair.x} x2={crosshair.x} y1={TOP} y2={BOTTOM} stroke="#64748b" strokeDasharray="3 3"/><line x1={LEFT} x2={W-RIGHT} y1={crosshair.y} y2={crosshair.y} stroke="#64748b" strokeDasharray="3 3"/></g>}
+            </svg>
+          ) : (
+            <div className="flex min-h-[420px] items-center justify-center text-sm text-slate-500">{error || (symbolsLoading ? 'Loading broker instruments…' : 'Select a broker account and instrument to load broker candles.')}</div>
+          )}
+        </div>
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#26364B] bg-[#111c2c] px-3 py-2 text-[10px] text-slate-400">
           <span>Live source: cTrader Open API · {snapshot ? `${candles.length} candles` : 'No candle snapshot yet'}</span>
           <span>{lastUpdated ? `Last broker update ${lastUpdated}` : 'No live tick received'} · {tickCount} ticks</span>
@@ -444,7 +460,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
       </div>
 
       {error && <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-200">{error}</div>}
-      <p className="text-[11px] leading-5 text-slate-500">This is a new ALGONEX-native chart rendered from broker-returned cTrader candles and live spot quotes—not the external cTrader widget. Drawing tools are local chart annotations. No indicators are added automatically. REAL account data remains read-only; this chart cannot place or modify trades.</p>
+      <p className="text-[11px] leading-5 text-slate-500">This is the ALGONEX-native professional chart rendered directly from broker-returned cTrader candles and live spot quotes. Drawing tools are local chart annotations. No indicators are added automatically. REAL account data remains read-only; this chart cannot place or modify trades.</p>
     </section>
   );
 };
