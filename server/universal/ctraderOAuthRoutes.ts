@@ -245,15 +245,15 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       res.setHeader('Connection', 'keep-alive');
       res.setHeader('X-Accel-Buffering', 'no');
       res.flushHeaders();
-      res.write('event: status\\ndata: {"status":"connecting","source":"cTrader Open API"}\\n\\n');
-      const heartbeat = setInterval(() => { if (!res.writableEnded) res.write(': keep-alive\\n\\n'); }, 20000);
+      res.write('event: status\ndata: {"status":"connecting","source":"cTrader Open API"}\n\n');
+      const heartbeat = setInterval(() => { if (!res.writableEnded) res.write(': keep-alive\n\n'); }, 20000);
       res.on('close', () => { clearInterval(heartbeat); controller.abort(); });
       try {
         await streamCTraderSpot(accessToken, accountId, symbol, environment, (quote) => {
-          if (!res.writableEnded) res.write(`event: quote\\ndata: ${JSON.stringify(quote)}\\n\\n`);
+          if (!res.writableEnded) res.write(`event: quote\ndata: ${JSON.stringify(quote)}\n\n`);
         }, controller.signal);
       } catch (error) {
-        if (!controller.signal.aborted && !res.writableEnded) res.write(`event: error\\ndata: ${JSON.stringify({ message: error instanceof Error ? error.message : 'Live price stream failed.' })}\\n\\n`);
+        if (!controller.signal.aborted && !res.writableEnded) res.write(`event: error\ndata: ${JSON.stringify({ message: error instanceof Error ? error.message : 'Live price stream failed.' })}\n\n`);
       } finally {
         clearInterval(heartbeat);
         if (!res.writableEnded) res.end();
