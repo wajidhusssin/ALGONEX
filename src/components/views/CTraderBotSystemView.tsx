@@ -3,6 +3,7 @@ import { Activity, BarChart3, CandlestickChart, Cpu, LockKeyhole, RadioTower, Sh
 import { useTrading } from '../../context/TradingContext';
 import type { Strategy, StrategyBotSettings, TradeRecord } from '../../types/trading';
 import { CTraderConnectionCard } from './CTraderConnectionCard';
+import { CTraderMarketChart } from './CTraderMarketChart';
 
 const stages = [
   { title: 'Secure cTrader OAuth', detail: 'Authorize your Spotware application and store tokens encrypted on the server.', state: 'AVAILABLE', icon: LockKeyhole },
@@ -75,6 +76,8 @@ export const CTraderBotSystemView: React.FC = () => {
       </header>
 
       <CTraderConnectionCard role={role} />
+
+      <CTraderMarketChart />
 
       <section className="rounded-2xl border border-amber-200 bg-amber-50/80 p-4 dark:border-amber-900/50 dark:bg-amber-950/20">
         <div className="flex items-start gap-3">
