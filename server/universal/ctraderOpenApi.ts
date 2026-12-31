@@ -185,7 +185,7 @@ export async function getCTraderMarketData(
     const fromTimestamp = now - periodMs[timeframe] * safeCount * 1.4;
     const historical = await sendRequest(socket, 2137, {
       ctidTraderAccountId: Number(accountId),
-      symbolId,
+      symbolId: Number(symbolId),
       period,
       count: safeCount,
       fromTimestamp,
@@ -209,7 +209,7 @@ export async function getCTraderMarketData(
     });
     await sendRequest(socket, 2127, {
       ctidTraderAccountId: Number(accountId),
-      symbolId: [symbolId],
+      symbolId: [Number(symbolId)],
       subscribeToSpotTimestamp: true
     }, 2128);
     const spot = await spotPromise;
