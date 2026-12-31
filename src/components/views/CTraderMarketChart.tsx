@@ -124,6 +124,10 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   useEffect(() => {
     if (!accountId || !symbol) return;
     const controller = new AbortController();
+    previousBid.current = null;
+    setLiveQuote(null);
+    setLastPipMove(0);
+    setTickCount(0);
     let active = true;
     let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
     void (async () => {
