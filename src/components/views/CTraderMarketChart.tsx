@@ -49,7 +49,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     try { window.localStorage.setItem('algonex:ctrader:favorites:v1', JSON.stringify(favorites)); }
     catch { /* Ignore browser storage restrictions without affecting market data. */ }
   }, [favorites]);
-  const [symbol, setSymbol] = useState('EURUSD');
+  const [symbol, setSymbol] = useState('');
   const [timeframe, setTimeframe] = useState('M15');
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [liveQuote, setLiveQuote] = useState<LiveQuote | null>(null);
@@ -132,8 +132,18 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     setError('');
     try {
       const result = await request('/api/ctrader/market/symbols', 'POST', { accountId, environment });
+      // The broker response is the sole source of selectable instruments.
+      // Do not seed or append common/demo symbols when the broker returns none.
       const names = Array.isArray(result.symbols)
-        ? result.symbols.map((v: { name?: string }) => String(v.name || '').trim()).filter(Boolean)
+        ? Array.from(new Set(result.symbols
+            .map((v: unknown) => {
+              if (typeof v === 'string') return v.trim();
+              if (v && typeof v === 'object' && 'name' in v && typeof (v as { name?: unknown }).name === 'string') {
+                return (v as { name: string }).name.trim();
+              }
+              return '';
+            })
+            .filter((name: string) => name.length > 0)))
         : [];
       setSymbols(names);
       setSymbol((current) => names.includes(current) ? current : names[0] || '');
@@ -148,6 +158,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
 
   useEffect(() => {
     setSymbols([]);
+    setSymbol('');
     setSnapshot(null);
     setLiveQuote(null);
     setDrawings([]);
@@ -346,12 +357,13 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   };
   const selectedAccount = accounts.find((a) => a.accountId === accountId && a.environment === environment);
   const instrumentCategories = useMemo(() => ['All', ...Array.from(new Set(symbols.map(classifySymbol))).sort()], [symbols]);
+  const brokerFavorites = useMemo(() => favorites.filter((name) => symbols.includes(name)), [favorites, symbols]);
   const filteredSymbols = useMemo(() => symbols.filter((name) => {
     const matchesSearch = name.toLowerCase().includes(instrumentSearch.trim().toLowerCase());
     const matchesCategory = instrumentCategory === 'All' || classifySymbol(name) === instrumentCategory;
-    const matchesFavorite = !showFavoritesOnly || favorites.includes(name);
+    const matchesFavorite = !showFavoritesOnly || brokerFavorites.includes(name);
     return matchesSearch && matchesCategory && matchesFavorite;
-  }), [symbols, instrumentSearch, instrumentCategory, showFavoritesOnly, favorites]);
+  }), [symbols, instrumentSearch, instrumentCategory, showFavoritesOnly, brokerFavorites]);
   const isFavorite = favorites.includes(symbol);
   const toggleFavorite = () => setFavorites((current) => current.includes(symbol) ? current.filter((item) => item !== symbol) : [...current, symbol]);
   const status = feedStatus === 'live' ? 'LIVE TICK FEED' : feedStatus === 'connected' ? 'BROKER STREAM CONNECTED' : feedStatus === 'reconnecting' ? 'RECONNECTING TO BROKER' : feedStatus === 'offline' && snapshot ? 'BROKER CANDLES LOADED' : 'WAITING FOR FEED';
@@ -376,7 +388,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
           </label>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {instrumentCategories.map((category) => <button key={category} type="button" onClick={() => setInstrumentCategory(category)} className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${instrumentCategory === category ? 'bg-sky-600 text-white' : 'border border-slate-300 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'}`}>{category}</button>)}
-            <button type="button" onClick={() => setShowFavoritesOnly((value) => !value)} className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-semibold ${showFavoritesOnly ? 'bg-amber-400 text-slate-950' : 'border border-amber-500/50 text-amber-700 dark:text-amber-300'}`}><Star className="h-3 w-3" />Favorites ({favorites.length})</button>
+            <button type="button" onClick={() => setShowFavoritesOnly((value) => !value)} className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-semibold ${showFavoritesOnly ? 'bg-amber-400 text-slate-950' : 'border border-amber-500/50 text-amber-700 dark:text-amber-300'}`}><Star className="h-3 w-3" />Favorites ({brokerFavorites.length})</button>
           </div>
           <select value={symbol} disabled={symbolsLoading || filteredSymbols.length === 0} onChange={(e) => setSymbol(e.target.value)} className="mt-2 block w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm font-bold text-slate-900 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-white">
             <option value="">{symbolsLoading ? 'Loading instruments…' : filteredSymbols.length ? 'Choose instrument' : 'No matching instruments'}</option>
