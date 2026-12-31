@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CandlestickChart, Wifi, WifiOff } from 'lucide-react';
+import { CandlestickChart, Crosshair, Wifi, WifiOff } from 'lucide-react';
 import { mt5Client } from '../../lib/mt5Client';
 
 type Props = { role: 'TRADER' | 'OWNER' };
