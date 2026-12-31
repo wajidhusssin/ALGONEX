@@ -38,7 +38,10 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const [error, setError] = useState('');
   const [lastUpdated, setLastUpdated] = useState('');
   const [liveQuote, setLiveQuote] = useState<LiveQuote | null>(null);
-  const [lastPipMove, setLastPipMove] = useState(0);\n  const [tickCount, setTickCount] = useState(0);\n  const previousBid = useRef<number | null>(null);\n  const widgetId = useMemo(() => `ctrader-market-chart-${Math.random().toString(36).slice(2)}`, []);
+  const [lastPipMove, setLastPipMove] = useState(0);
+  const [tickCount, setTickCount] = useState(0);
+  const previousBid = useRef<number | null>(null);
+  const widgetId = useMemo(() => `ctrader-market-chart-${Math.random().toString(36).slice(2)}`, []);
 
   const request = useCallback(async (path: string, method = 'GET', body?: unknown) => {
     let token = await mt5Client.ensureSession(role);
