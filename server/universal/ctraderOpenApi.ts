@@ -17,6 +17,24 @@ function accountMatchesEnvironment(account: Record<string, unknown>, environment
 }
 const REQUEST_TIMEOUT_MS = 12_000;
 
+// Short-lived account-scoped cache: the symbol catalogue is stable between
+// refreshes and is reused by both historical snapshots and the live stream.
+const symbolCache = new Map<string, { expiresAt: number; symbols: Array<Record<string, unknown>> }>();
+function symbolCacheKey(accessToken: string, accountId: string, environment: CTraderEnvironment) {
+  return `${environment}:${accountId}:${accessToken.slice(0, 24)}`;
+}
+function getCachedSymbols(accessToken: string, accountId: string, environment: CTraderEnvironment) {
+  const key = symbolCacheKey(accessToken, accountId, environment);
+  const cached = symbolCache.get(key);
+  if (!cached || cached.expiresAt <= Date.now()) { symbolCache.delete(key); return null; }
+  return cached.symbols;
+}
+function saveCachedSymbols(accessToken: string, accountId: string, environment: CTraderEnvironment, symbols: Array<Record<string, unknown>>) {
+  const now = Date.now();
+  for (const [key, value] of symbolCache) if (value.expiresAt <= now) symbolCache.delete(key);
+  symbolCache.set(symbolCacheKey(accessToken, accountId, environment), { expiresAt: now + 60_000, symbols });
+}
+
 type OpenApiEnvelope = {
   clientMsgId?: string;
   payloadType?: number;
@@ -183,9 +201,13 @@ export async function getCTraderMarketData(
     const account = granted.find((item) => String(item.ctidTraderAccountId || '') === accountId && accountMatchesEnvironment(item, environment));
     if (!account) throw new Error(`The selected account is not an authorized ${environment} account.`);
     await sendRequest(socket, 2102, { ctidTraderAccountId: Number(accountId), accessToken }, 2103);
-    const symbolsResponse = await sendRequest(socket, 2114, { ctidTraderAccountId: Number(accountId), includeArchivedSymbols: false }, 2115);
-    const symbols = Array.isArray(symbolsResponse.symbol) ? symbolsResponse.symbol as Array<Record<string, unknown>> : [];
-    const symbol = symbols.find((item) => String(item.symbolName || '').toUpperCase() === safeSymbol);
+    let symbols = getCachedSymbols(accessToken, accountId, environment);
+    if (!symbols) {
+      const symbolsResponse = await sendRequest(socket, 2114, { ctidTraderAccountId: Number(accountId), includeArchivedSymbols: false }, 2115);
+      symbols = Array.isArray(symbolsResponse.symbol) ? symbolsResponse.symbol as Array<Record<string, unknown>> : [];
+      saveCachedSymbols(accessToken, accountId, environment, symbols);
+    }
+    const symbol = symbols.find((item) => String(item.symbolName || '').toUpperCase() === safeSymbol && item.enabled !== false);
     if (!symbol?.symbolId) throw new Error('This instrument is not available on the selected cTrader account.');
     const symbolId = String(symbol.symbolId);
     const digits = Number.isFinite(Number(symbol.digits)) ? Number(symbol.digits) : 5;
@@ -203,31 +225,9 @@ export async function getCTraderMarketData(
     }, 2138);
     const candles = decodeTrendbars(historical.trendbar, digits);
     if (!candles.length) throw new Error('cTrader returned no historical candles for this instrument and timeframe.');
-    const spotPromise = new Promise<Record<string, unknown>>((resolve, reject) => {
-      const timer = setTimeout(() => { cleanup(); reject(new Error('Timed out waiting for the cTrader spot quote.')); }, REQUEST_TIMEOUT_MS);
-      const onMessage = (data: WebSocket.RawData) => {
-        try {
-          const envelope = JSON.parse(data.toString()) as OpenApiEnvelope;
-          if (envelope.payloadType !== 2131 || !envelope.payload) return;
-          if (String(envelope.payload.symbolId || '') !== symbolId) return;
-          cleanup();
-          resolve(envelope.payload);
-        } catch { /* ignore unrelated websocket frames */ }
-      };
-      const cleanup = () => { clearTimeout(timer); socket.off('message', onMessage); };
-      socket.on('message', onMessage);
-    });
-    await sendRequest(socket, 2127, {
-      ctidTraderAccountId: Number(accountId),
-      symbolId: [Number(symbolId)],
-      subscribeToSpotTimestamp: true
-    }, 2128);
-    const spot = await spotPromise;
-    const bidRaw = spot.bid == null ? null : Number(spot.bid);
-    const askRaw = spot.ask == null ? null : Number(spot.ask);
-    const bid = bidRaw == null || !Number.isFinite(bidRaw) ? null : Number((bidRaw / 100000).toFixed(digits));
-    const ask = askRaw == null || !Number.isFinite(askRaw) ? null : Number((askRaw / 100000).toFixed(digits));
-    const validQuote = bid != null && ask != null && bid <= ask;
+    // Historical candles are returned immediately. Live quotes arrive through
+    // the dedicated SSE stream; waiting for a first tick here made chart loading
+    // stall for illiquid/closed markets and duplicated the spot subscription.
     return {
       environment,
       source: 'cTrader Open API',
@@ -236,7 +236,7 @@ export async function getCTraderMarketData(
       timeframe,
       digits,
       candles,
-      quote: { bid: validQuote ? bid : null, ask: validQuote ? ask : null, timestamp: spot.timestamp ? Number(spot.timestamp) : null },
+      quote: { bid: null, ask: null, timestamp: null },
       receivedAt: new Date().toISOString(),
       dataType: 'BROKER_MARKET_DATA',
       tradingEnabled: false
@@ -270,11 +270,16 @@ export async function listCTraderSymbols(accessToken: string, accountId: string,
       throw new Error(`The selected account is not an authorized ${environment} account.`);
     }
     await sendRequest(socket, 2102, { ctidTraderAccountId: Number(accountId), accessToken }, 2103);
-    const result = await sendRequest(socket, 2114, { ctidTraderAccountId: Number(accountId), includeArchivedSymbols: false }, 2115);
-    const symbols = Array.isArray(result.symbol) ? result.symbol as Array<Record<string, unknown>> : [];
+    let symbols = getCachedSymbols(accessToken, accountId, environment);
+    if (!symbols) {
+      const result = await sendRequest(socket, 2114, { ctidTraderAccountId: Number(accountId), includeArchivedSymbols: false }, 2115);
+      symbols = Array.isArray(result.symbol) ? result.symbol as Array<Record<string, unknown>> : [];
+      saveCachedSymbols(accessToken, accountId, environment, symbols);
+    }
     return symbols
-      .filter((item) => typeof item.symbolName === 'string' && item.symbolId != null)
-      .map((item) => ({ name: String(item.symbolName), symbolId: String(item.symbolId), digits: Number(item.digits ?? 5) }))
+      .filter((item) => typeof item.symbolName === 'string' && item.symbolId != null && item.enabled !== false)
+      .map((item) => ({ name: String(item.symbolName).trim(), symbolId: String(item.symbolId), digits: Number(item.digits ?? 5) }))
+      .filter((item) => item.name.length > 0)
       .sort((a, b) => a.name.localeCompare(b.name));
   } finally {
     if (socket.readyState === WebSocket.OPEN) socket.close();
@@ -335,9 +340,13 @@ export async function streamCTraderSpot(
     const granted = Array.isArray(accountList.ctidTraderAccount) ? accountList.ctidTraderAccount as Array<Record<string, unknown>> : [];
     if (!granted.some((item) => String(item.ctidTraderAccountId || '') === accountId && accountMatchesEnvironment(item, environment))) throw new Error(`The selected account is not an authorized ${environment} account.`);
     await sendRequest(socket, 2102, { ctidTraderAccountId: Number(accountId), accessToken }, 2103);
-    const symbolResult = await sendRequest(socket, 2114, { ctidTraderAccountId: Number(accountId), includeArchivedSymbols: false }, 2115);
-    const symbols = Array.isArray(symbolResult.symbol) ? symbolResult.symbol as Array<Record<string, unknown>> : [];
-    const selected = symbols.find((item) => String(item.symbolName || '').toUpperCase() === safeSymbol);
+    let symbols = getCachedSymbols(accessToken, accountId, environment);
+    if (!symbols) {
+      const symbolResult = await sendRequest(socket, 2114, { ctidTraderAccountId: Number(accountId), includeArchivedSymbols: false }, 2115);
+      symbols = Array.isArray(symbolResult.symbol) ? symbolResult.symbol as Array<Record<string, unknown>> : [];
+      saveCachedSymbols(accessToken, accountId, environment, symbols);
+    }
+    const selected = symbols.find((item) => String(item.symbolName || '').toUpperCase() === safeSymbol && item.enabled !== false);
     if (!selected?.symbolId) throw new Error('The selected symbol is not available on this cTrader account.');
     const symbolId = Number(selected.symbolId);
     const digits = Math.max(0, Math.min(8, Number(selected.digits ?? 5)));
