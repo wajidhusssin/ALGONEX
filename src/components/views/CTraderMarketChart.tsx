@@ -17,6 +17,9 @@ const timeframeSeconds: Record<string, number> = { M1: 60, M5: 300, M15: 900, M3
 const periodLabels: Record<string, string> = { M1: '1m', M5: '5m', M15: '15m', M30: '30m', H1: '1h', H4: '4h', D1: '1D', W1: '1W' };
 const W = 1200, H = 650, LEFT = 18, RIGHT = 92, TOP = 22, PRICE_BOTTOM = 490, VOL_TOP = 510, BOTTOM = 610;
 const PLOT_W = W - LEFT - RIGHT;
+// Reserve a TradingView-style right-side future space so the latest candle is not glued to the price scale.
+const RIGHT_PRICE_GAP = 150;
+const CANDLE_PLOT_W = PLOT_W - RIGHT_PRICE_GAP;
 
 function isIcMarketsAccount(account: Account) {
   const broker = (account.brokerName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -356,7 +359,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
       const rect = target.getBoundingClientRect();
       if (!rect.width) return;
       const localX = (event.clientX - rect.left) / rect.width;
-      const anchorRatio = Math.max(0, Math.min(1, (localX - LEFT / W) / (PLOT_W / W)));
+      const anchorRatio = Math.max(0, Math.min(1, (localX - LEFT / W) / (CANDLE_PLOT_W / W)));
       const startIndex = Math.max(0, candles.length - endOffset - visibleCount);
       const anchorIndex = startIndex + anchorRatio * Math.max(0, visibleCount - 1);
       const factor = Math.exp(Math.max(-0.35, Math.min(0.35, event.deltaY * 0.0015)));
@@ -379,7 +382,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     return { min: min - pad, max: max + pad, volumeMax: Math.max(1, ...visible.map((c) => c.volume || 0)) };
   }, [visible, validQuote, currentBid, digits]);
   const yFor = (price: number) => PRICE_BOTTOM - ((price - range.min) / (range.max - range.min)) * (PRICE_BOTTOM - TOP);
-  const xFor = (index: number) => LEFT + (index + 0.5) * (PLOT_W / Math.max(1, visible.length));
+  const xFor = (index: number) => LEFT + (index + 0.5) * (CANDLE_PLOT_W / Math.max(1, visible.length));
   const priceForY = (y: number) => range.max - ((y - TOP) / (PRICE_BOTTOM - TOP)) * (range.max - range.min);
   const pointFromEvent = (event: React.PointerEvent<SVGSVGElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -488,12 +491,12 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
         </div>
         <div ref={chartWheelRef} className="w-full overflow-hidden bg-black overscroll-contain" style={{ overscrollBehavior: 'contain', touchAction: 'pan-x pan-y' }}>
           {visible.length ? (
-            <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${symbol} ${timeframe} broker candlestick chart`} className={`block h-auto w-full select-none touch-none overscroll-contain ${tool === 'crosshair' ? (dragStart ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-crosshair'}`} onPointerDown={handleChartClick} onPointerMove={(event) => { const p = pointFromEvent(event); if (dragStart && tool === 'crosshair') { const barWidth = PLOT_W / Math.max(1, visible.length); const shift = Math.round((p.x - dragStart.x) / barWidth); setEndOffset(Math.max(0, Math.min(Math.max(0, candles.length - visibleCount), dragStart.offset + shift))); } else { setCrosshair(p); } }} onPointerUp={(event) => { setDragStart(null); if (event.currentTarget.hasPointerCapture?.(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }} onPointerCancel={() => setDragStart(null)} onPointerLeave={() => { if (!dragStart) setCrosshair(null); }}>
+            <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${symbol} ${timeframe} broker candlestick chart`} className={`block h-auto w-full select-none touch-none overscroll-contain ${tool === 'crosshair' ? (dragStart ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-crosshair'}`} onPointerDown={handleChartClick} onPointerMove={(event) => { const p = pointFromEvent(event); if (dragStart && tool === 'crosshair') { const barWidth = CANDLE_PLOT_W / Math.max(1, visible.length); const shift = Math.round((p.x - dragStart.x) / barWidth); setEndOffset(Math.max(0, Math.min(Math.max(0, candles.length - visibleCount), dragStart.offset + shift))); } else { setCrosshair(p); } }} onPointerUp={(event) => { setDragStart(null); if (event.currentTarget.hasPointerCapture?.(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }} onPointerCancel={() => setDragStart(null)} onPointerLeave={() => { if (!dragStart) setCrosshair(null); }}>
               <rect x="0" y="0" width={W} height={H} fill="#000000" />
               <rect x={LEFT} y={VOL_TOP-8} width={W-LEFT} height={BOTTOM-VOL_TOP+12} fill="#080808"/>
               <line x1={W-RIGHT} x2={W-RIGHT} y1={TOP} y2={H-8} stroke="#383838" strokeWidth="1"/>
               {Array.from({length:7},(_,i)=>{const y=TOP+i*(PRICE_BOTTOM-TOP)/6;const price=range.max-i*(range.max-range.min)/6;return <g key={i}><line x1={LEFT} x2={W-RIGHT} y1={y} y2={y} stroke="#252525" strokeWidth="1"/><text x={W-RIGHT+10} y={y+4} fontSize="12" fill="#b0b0b0">{fmt(price,digits)}</text></g>;})}
-              {Array.from({length:7},(_,i)=>{const x=LEFT+i*PLOT_W/6;const idx=Math.min(visible.length-1,Math.floor(i*(visible.length-1)/6));return <g key={i}><line x1={x} x2={x} y1={TOP} y2={BOTTOM} stroke="#1e1e1e"/>{visible[idx]&&<text x={x} y={H-18} textAnchor="middle" fontSize="11" fill="#b0b0b0">{niceTime(visible[idx].time,timeframe)}</text>}</g>;})}
+              {Array.from({length:7},(_,i)=>{const x=LEFT+i*CANDLE_PLOT_W/6;const idx=Math.min(visible.length-1,Math.floor(i*(visible.length-1)/6));return <g key={i}><line x1={x} x2={x} y1={TOP} y2={BOTTOM} stroke="#1e1e1e"/>{visible[idx]&&<text x={x} y={H-18} textAnchor="middle" fontSize="11" fill="#b0b0b0">{niceTime(visible[idx].time,timeframe)}</text>}</g>;})}
               <line x1={LEFT} x2={W-RIGHT} y1={VOL_TOP-10} y2={VOL_TOP-10} stroke="#383838"/>
               {visible.map((c,i)=>{const x=xFor(i), cw=Math.max(2,Math.min(12,PLOT_W/visible.length*0.66)), up=c.close>=c.open, color=up?'#16a36a':'#dc4545';const top=Math.min(yFor(c.open),yFor(c.close)), body=Math.max(1,Math.abs(yFor(c.open)-yFor(c.close)));const vh=Math.max(1,(Math.max(0,c.volume)/range.volumeMax)*(BOTTOM-VOL_TOP-8));return <g key={c.time}><line x1={x} x2={x} y1={yFor(c.high)} y2={yFor(c.low)} stroke={color} strokeWidth="1.4"/><rect x={x-cw/2} y={top} width={cw} height={body} fill={color} stroke={color}/><rect x={x-cw/2} y={BOTTOM-vh} width={cw} height={vh} fill={color} opacity="0.42"/></g>;})}
               <text x={LEFT+4} y={VOL_TOP+14} fontSize="10" fontWeight="600" letterSpacing="1" fill="#858585">TICK VOLUME</text>
