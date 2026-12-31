@@ -218,7 +218,13 @@ export class MT5GatewayService {
           this.userSessions.delete(storedHash);
           throw new GatewayError(401, 'SESSION_REVOKED', 'This workspace session has been revoked.');
         }
-        if (record.ipAddress !== ipAddress) {
+        // A workspace bearer session is not pinned to one public IP by default.
+        // Mobile/ISP address changes and reverse-proxy routing can legitimately
+        // change the observed client IP between requests. Current-IP block and
+        // trusted-IP policies are still enforced above on every request.
+        // Operators may explicitly opt into strict IP pinning when their network
+        // is stable by setting WORKSPACE_SESSION_IP_BINDING=true.
+        if (process.env.WORKSPACE_SESSION_IP_BINDING === 'true' && record.ipAddress !== ipAddress) {
           throw new GatewayError(403, 'SESSION_IP_CHANGED', 'This session is bound to a different IP address. Sign in again from the current network.');
         }
         this.accessControl.touchSession(sess.sessionId, this.nowIso());
