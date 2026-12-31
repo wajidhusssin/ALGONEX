@@ -18,6 +18,7 @@ const StrategyBuilderView = lazy(() => import('./components/views/StrategyBuilde
 const MyStrategiesView = lazy(() => import('./components/views/MyStrategiesView').then((module) => ({ default: module.MyStrategiesView })));
 const BacktestingView = lazy(() => import('./components/views/BacktestingView').then((module) => ({ default: module.BacktestingView })));
 const AutomatedTradingView = lazy(() => import('./components/views/AutomatedTradingView').then((module) => ({ default: module.AutomatedTradingView })));
+const CTraderBotSystemView = lazy(() => import('./components/views/CTraderBotSystemView').then((module) => ({ default: module.CTraderBotSystemView })));
 const OpenPositionsView = lazy(() => import('./components/views/OpenPositionsView').then((module) => ({ default: module.OpenPositionsView })));
 const OrdersView = lazy(() => import('./components/views/OrdersView').then((module) => ({ default: module.OrdersView })));
 const TradeHistoryView = lazy(() => import('./components/views/TradeHistoryView').then((module) => ({ default: module.TradeHistoryView })));
