@@ -112,6 +112,7 @@ const MainContent: React.FC = () => {
       case 'my_strategies': return <MyStrategiesView />;
       case 'backtesting': return <BacktestingView />;
       case 'automated_trading': return <AutomatedTradingView />;
+      case 'ctrader_bot_system': return <CTraderBotSystemView />;
       case 'open_positions': return <OpenPositionsView />;
       case 'orders': return <OrdersView />;
       case 'trade_history': return <TradeHistoryView />;
