@@ -37,17 +37,13 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const [instrumentSearch, setInstrumentSearch] = useState('');
   const [instrumentCategory, setInstrumentCategory] = useState('All');
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
-  const [favorites, setFavorites] = useState<string[]>([]);
-
-  useEffect(() => {
+  const [favorites, setFavorites] = useState<string[]>(() => {
     try {
       const saved = window.localStorage.getItem('algonex:ctrader:favorites:v1');
-      if (saved) {
-        const parsed: unknown = JSON.parse(saved);
-        if (Array.isArray(parsed)) setFavorites(parsed.filter((item): item is string => typeof item === 'string'));
-      }
-    } catch { /* Favorites remain available for this session if storage is unavailable. */ }
-  }, []);
+      const parsed: unknown = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
+    } catch { return []; }
+  });
 
   useEffect(() => {
     try { window.localStorage.setItem('algonex:ctrader:favorites:v1', JSON.stringify(favorites)); }
