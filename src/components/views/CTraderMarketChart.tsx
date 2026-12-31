@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CandlestickChart, Crosshair, Maximize2, Radio, RefreshCw, Wifi, WifiOff } from 'lucide-react';
+import { CandlestickChart, Crosshair, Maximize2, RefreshCw, Wifi, WifiOff } from 'lucide-react';
 import { useTrading } from '../../context/TradingContext';
 import { mt5Client } from '../../lib/mt5Client';
 
@@ -24,6 +24,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const [zoom, setZoom] = useState(100);
   const [expanded, setExpanded] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const [symbols, setSymbols] = useState<string[]>([]);
   const [accountId, setAccountId] = useState('');
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [loading, setLoading] = useState(false);
@@ -55,6 +56,21 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     }).catch((err) => { if (active) setError(err instanceof Error ? err.message : 'Could not load cTrader DEMO accounts.'); });
     return () => { active = false; };
   }, [request]);
+
+  useEffect(() => {
+    if (!accountId) return;
+    let active = true;
+    setSnapshot(null);
+    void request('/api/ctrader/market/symbols', 'POST', { accountId }).then((result) => {
+      if (!active) return;
+      const names = Array.isArray(result.symbols) ? result.symbols.map((item: { name?: string }) => String(item.name || '')).filter(Boolean) : [];
+      setSymbols(names);
+      if (names.length && !names.includes(symbol)) setSymbol(names[0]);
+      if (!names.length) setError('The selected DEMO account returned no tradable symbols.');
+      else setError('');
+    }).catch((err) => { if (active) setError(err instanceof Error ? err.message : 'Could not load broker symbols.'); });
+    return () => { active = false; };
+  }, [accountId, request]);
 
   const loadMarketData = useCallback(async (silent = false) => {
     if (!accountId) return;
@@ -119,7 +135,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
         </label>
         <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Instrument
           <select value={symbol} onChange={(event) => setSymbol(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white">
-            {['EURUSD','GBPUSD','USDJPY','XAUUSD','US30','NAS100','BTCUSD'].map((item) => <option key={item}>{item}</option>)}
+            {(symbols.length ? symbols : [symbol]).map((item) => <option key={item}>{item}</option>)}
           </select>
         </label>
         <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Timeframe
