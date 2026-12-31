@@ -51,8 +51,6 @@ const traderGroups: NavGroup[] = [
   { label: 'Workspace', items: [
     { id: 'dashboard', label: 'Overview', icon: LayoutDashboard },
     { id: 'economic_calendar', label: 'Economic Calendar', icon: CalendarDays },
-  ]},
-  { label: 'Research', items: [
     { id: 'broker_finder', label: 'Broker Finder', icon: SearchCheck },
   ]},
   { label: 'Manual Trading', items: [
