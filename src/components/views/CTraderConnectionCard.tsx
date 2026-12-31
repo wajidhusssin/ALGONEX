@@ -63,7 +63,7 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
       if (!result.authorizationUrl) throw new Error('The server did not return a cTrader authorization URL.');
       if (popup) popup.location.href = result.authorizationUrl;
       else window.location.assign(result.authorizationUrl);
-      setMessage({ tone: 'info', text: 'Complete authorization on the cTrader page, then return here and select Refresh status.' });
+      setMessage({ tone: 'info', text: 'Complete cTrader authorization, then return here, discover accounts and select the matching ' + brokerSearch.trim() + ' broker from the account filter. If cTrader offers an account choice, select your ' + brokerSearch.trim() + ' account there.' });
     } catch (error) {
       popup?.close();
       setMessage({ tone: 'error', text: error instanceof Error ? error.message : 'Could not start cTrader authorization.' });
