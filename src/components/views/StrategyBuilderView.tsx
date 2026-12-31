@@ -79,8 +79,9 @@ export const StrategyBuilderView: React.FC = () => {
     if (riskPercent <= 0 || riskPercent > 2) { setCodeError('Risk must be above 0 and no greater than the 2.0% platform ceiling.'); return; }
     if (stopLossPips < 1 || takeProfitPips < 1) { setCodeError('Stop loss and take profit must be at least 1 pip.'); return; }
     const strategy: Strategy = {
-      id: `strat-${Date.now()}`, name: name.trim(), description: `${description}\nDirection: ${direction}. Entry logic: ${logicOp}. Max spread: ${maxSpread}. Max concurrent trades: ${maxTrades}.`,
+      id: `strat-${Date.now()}`, name: name.trim(), description,
       instrument, timeframe, state: 'Draft',
+      configuration: { direction, entryLogic: logicOp, stopLossPips, takeProfitPips, maxSpreadPips: maxSpread, maxConcurrentTrades: maxTrades },
       rules: { entry: toStrategyRules(rules), exit: [...toStrategyRules(exitRules), { indicator: 'Stop Loss', value: stopLossPips }, { indicator: 'Take Profit', value: takeProfitPips }], riskPercent: Math.min(2, Math.max(0.1, riskPercent)) },
       performance: emptyPerformance(), createdAt: new Date().toISOString(),
     };
