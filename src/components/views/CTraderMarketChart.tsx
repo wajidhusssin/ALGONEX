@@ -1,17 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CandlestickChart, Crosshair, Maximize2, RefreshCw, Wifi, WifiOff } from 'lucide-react';
+import { CandlestickChart, Wifi, WifiOff } from 'lucide-react';
 import { mt5Client } from '../../lib/mt5Client';
 
 type Props = { role: 'TRADER' | 'OWNER' };
-type Candle = { time: number; open: number; high: number; low: number; close: number; volume: number };
 type Environment = 'DEMO' | 'REAL';
 type Account = { accountId: string; login: string | null; brokerName: string | null; environment: Environment };
 type LiveQuote = { bid: number | null; ask: number | null; timestamp: number | null; receivedAt: string };
-type Snapshot = {
-  environment: Environment; source: string; symbol: string; timeframe: string; digits: number;
-  candles: Candle[]; quote: { bid: number | null; ask: number | null; timestamp: number | null };
-  receivedAt: string; dataType: 'BROKER_MARKET_DATA'; tradingEnabled: false;
-};
+type Snapshot = { digits: number; candles: unknown[]; quote: { bid: number | null; ask: number | null; timestamp: number | null }; receivedAt: string };
 
 const timeframes = ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 'W1'];
 const periodLabels: Record<string, string> = { M1: '1m', M5: '5m', M15: '15m', M30: '30m', H1: '1h', H4: '4h', D1: '1D', W1: '1W' };
@@ -34,21 +29,12 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const [environment, setEnvironment] = useState<Environment>('DEMO');
   const [symbol, setSymbol] = useState('EURUSD');
   const [timeframe, setTimeframe] = useState('M15');
-  const [zoom, setZoom] = useState(100);
-  const [chartTool, setChartTool] = useState<'cursor' | 'crosshair' | 'horizontal' | 'trendline' | 'rectangle'>('crosshair');
-  const [crosshair, setCrosshair] = useState<{ x: number; y: number } | null>(null);
-  const [drawings, setDrawings] = useState<Array<{ id: number; type: 'horizontal' | 'trendline' | 'rectangle'; x1: number; y1: number; x2: number; y2: number }>>([]);
-  const [pendingDrawing, setPendingDrawing] = useState<{ x: number; y: number } | null>(null);
-  const [panStart, setPanStart] = useState<{ x: number; offset: number } | null>(null);
-  const [panOffset, setPanOffset] = useState(0);
-  const [expanded, setExpanded] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [symbols, setSymbols] = useState<string[]>([]);
   const [symbolSearch, setSymbolSearch] = useState('');
   const [marketCategory, setMarketCategory] = useState<MarketCategory>('All');
   const [accountId, setAccountId] = useState('');
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [lastUpdated, setLastUpdated] = useState('');\n  const [liveQuote, setLiveQuote] = useState<LiveQuote | null>(null);\n  const [lastPipMove, setLastPipMove] = useState(0);\n  const [tickCount, setTickCount] = useState(0);\n  const previousBid = useRef<number | null>(null);\n  const widgetId = useMemo(() => `ctrader-market-chart-${Math.random().toString(36).slice(2)}`, []);
 
@@ -115,9 +101,8 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     return () => { active = false; };
   }, [accountId, environment, request]);
 
-  const loadMarketData = useCallback(async (silent = false) => {
+  const loadMarketData = useCallback(async () => {
     if (!accountId) return;
-    if (!silent) setLoading(true);
     try {
       const result = await request('/api/ctrader/market/snapshot', 'POST', { accountId, environment, symbol, timeframe });
       setSnapshot(result as Snapshot);
@@ -125,16 +110,13 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
       setError('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Market data request failed.');
-    } finally {
-      if (!silent) setLoading(false);
     }
   }, [accountId, environment, symbol, timeframe, request]);
 
   useEffect(() => {
     if (!accountId) return;
     void loadMarketData();
-    const timer = window.setInterval(() => { void loadMarketData(true); }, 15000);
-    return () => window.clearInterval(timer);
+    return undefined;
   }, [accountId, symbol, timeframe, loadMarketData]);
 
 
@@ -220,53 +202,6 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     return () => { cancelled = true; root.innerHTML = ''; };
   }, [widgetId, symbol, timeframe]);
 
-  const chart = useMemo(() => {
-    const all = snapshot?.candles || [];
-    const visibleCount = Math.max(30, Math.min(all.length, Math.round(all.length * 100 / zoom)));
-    const end = Math.max(1, all.length - panOffset);
-    const candles = all.slice(Math.max(0, end - visibleCount), end);
-    if (!candles.length) return null;
-    const min = Math.min(...candles.map((c) => c.low));
-    const max = Math.max(...candles.map((c) => c.high));
-    const range = Math.max(max - min, Number.EPSILON);
-    const x = (index: number) => 22 + index * (870 / Math.max(1, candles.length - 1));
-    const y = (price: number) => 18 + (max - price) / range * 238;
-    const maxVolume = Math.max(1, ...candles.map((c) => c.volume));
-    return { candles, min, max, x, y, maxVolume };
-  }, [snapshot, zoom, panOffset]);
-
-  const chartPoint = (event: React.PointerEvent<SVGSVGElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    return { x: Math.max(12, Math.min(930, (event.clientX - rect.left) / rect.width * 1000)), y: Math.max(18, Math.min(274, (event.clientY - rect.top) / rect.height * 380)) };
-  };
-  const handleChartPointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
-    const point = chartPoint(event);
-    setCrosshair(point);
-    if (panStart && chartTool === 'cursor') {
-      const rect = event.currentTarget.getBoundingClientRect();
-      const delta = (event.clientX - panStart.x) / Math.max(1, rect.width) * (chart?.candles.length || 100);
-      setPanOffset(Math.max(0, Math.min((snapshot?.candles.length || 0) - 1, Math.round(panStart.offset + delta))));
-    }
-  };
-  const handleChartPointerDown = (event: React.PointerEvent<SVGSVGElement>) => {
-    if (chartTool === 'cursor') { setPanStart({ x: event.clientX, offset: panOffset }); return; }
-    if (chartTool === 'crosshair') return;
-    const point = chartPoint(event);
-    if (chartTool === 'horizontal') {
-      setDrawings((items) => [...items, { id: Date.now(), type: 'horizontal', x1: 12, y1: point.y, x2: 930, y2: point.y }]);
-    } else if (!pendingDrawing) {
-      setPendingDrawing(point);
-    } else {
-      setDrawings((items) => [...items, { id: Date.now(), type: chartTool, x1: pendingDrawing.x, y1: pendingDrawing.y, x2: point.x, y2: point.y }]);
-      setPendingDrawing(null);
-    }
-  };
-  const handleChartPointerUp = () => setPanStart(null);
-  const handleChartWheel = (event: React.WheelEvent<SVGSVGElement>) => {
-    event.preventDefault();
-    setZoom((value) => Math.max(50, Math.min(300, value + (event.deltaY < 0 ? 10 : -10))));
-  };
-
   const selectedAccount = accounts.find((account) => account.accountId === accountId && account.environment === environment);
   const filteredSymbols = useMemo(() => symbols.filter((name) => {
     const matchesCategory = marketCategory === 'All' || classifySymbol(name) === marketCategory;
@@ -278,7 +213,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   }, {} as Record<MarketCategory, number>), [symbols]);
 
   return (
-    <section className={`rounded-2xl border border-slate-200 bg-white p-4 dark:border-[#26364B] dark:bg-[#111C2D] space-y-4 ${expanded ? 'ring-2 ring-sky-500/30' : ''}`}>
+    <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-[#26364B] dark:bg-[#111C2D] space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-2">
           <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300"><CandlestickChart className="h-5 w-5" /></span>
