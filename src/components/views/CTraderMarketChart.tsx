@@ -184,52 +184,101 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     return () => { active = false; controller.abort(); void reader?.cancel(); };
   }, [accountId, environment, symbol, role, snapshot?.digits]);
 
-  // Use cTrader's documented Market Chart embed code contract verbatim:
-  // a script element with id="init", then putInitScript('runPlugin'), then runPlugin(root, {route}).
+  // Load the official cTrader Market Chart widget through a single, explicit
+  // script lifecycle. The previous loader could wait forever on an existing
+  // script whose load event had already fired but whose local data flag was absent.
   useEffect(() => {
     const root = document.getElementById(widgetId);
     if (!root) return;
     let cancelled = false;
-    root.innerHTML = '';
     root.style.width = '100%';
-    root.style.height = '700px';
-    root.style.minHeight = '700px';
+    root.style.height = '760px';
+    root.style.minHeight = '760px';
     root.style.position = 'relative';
     root.style.display = 'block';
+    root.innerHTML = '';
 
-    const run = () => {
+    const api = window as typeof window & {
+      putInitScript?: (name: string) => void;
+      runPlugin?: (id: string, config: { route: string }) => void;
+    };
+    const route = `/market-chart/?s=${encodeURIComponent(symbol)}&period=${encodeURIComponent(timeframe)}&charttype=candlestick&palettename=dark&lang=en&w=1200&h=760`;
+
+    const renderOfficialChart = () => {
       if (cancelled) return;
-      const api = window as typeof window & { putInitScript?: (name: string) => void; runPlugin?: (id: string, config: { route: string }) => void };
       if (typeof api.putInitScript !== 'function' || typeof api.runPlugin !== 'function') {
-        setError('The official cTrader widget script loaded, but its documented embed functions are unavailable. Check browser extensions or network blocking.');
+        setError('cTrader widget.js loaded, but its chart functions were not exposed. Check browser script blocking or extensions.');
         return;
       }
       try {
         api.putInitScript('runPlugin');
-        const route = `/market-chart/?s=${encodeURIComponent(symbol)}&period=${encodeURIComponent(timeframe)}&charttype=candlestick&palettename=dark&lang=en&w=1200&h=700`;
         api.runPlugin(widgetId, { route });
         setError('');
       } catch (err) {
-        setError(err instanceof Error ? `cTrader chart embed failed: ${err.message}` : 'cTrader chart embed failed during initialization.');
+        setError(err instanceof Error ? `cTrader chart initialization failed: ${err.message}` : 'cTrader chart initialization failed.');
       }
     };
 
-    const existing = document.getElementById('init') as HTMLScriptElement | null;
-    const api = window as typeof window & { putInitScript?: (name: string) => void; runPlugin?: (id: string, config: { route: string }) => void };
+    const attachToScript = (script: HTMLScriptElement) => {
+      const onLoad = () => {
+        script.dataset.ctraderWidgetState = 'loaded';
+        renderOfficialChart();
+      };
+      const onError = () => {
+        script.dataset.ctraderWidgetState = 'failed';
+        if (!cancelled) setError('The official cTrader chart script could not load from ct.spotware.com.');
+      };
+
+      if (typeof api.putInitScript === 'function' && typeof api.runPlugin === 'function') {
+        renderOfficialChart();
+        return;
+      }
+      if (script.dataset.ctraderWidgetState === 'loaded') {
+        setError('The cTrader script is marked loaded, but its embed functions are missing. Reload ALGONEX after checking browser extensions.');
+        return;
+      }
+      if (script.dataset.ctraderWidgetState === 'loading') {
+        script.addEventListener('load', onLoad, { once: true });
+        script.addEventListener('error', onError, { once: true });
+        return;
+      }
+      // An untracked #init element may have completed before this component
+      // attached its listener. Replace it rather than waiting for a lost event.
+      script.remove();
+      const fresh = document.createElement('script');
+      fresh.id = 'init';
+      fresh.type = 'text/javascript';
+      fresh.defer = true;
+      fresh.src = 'https://ct.spotware.com/widget.js';
+      fresh.dataset.ctraderWidgetState = 'loading';
+      fresh.addEventListener('load', onLoad, { once: true });
+      fresh.addEventListener('error', onError, { once: true });
+      document.body.appendChild(fresh);
+    };
+
     if (typeof api.putInitScript === 'function' && typeof api.runPlugin === 'function') {
-      run();
-    } else if (existing && existing.dataset.loaded !== 'true') {
-      existing.addEventListener('load', () => { existing.dataset.loaded = 'true'; run(); }, { once: true });
-      existing.addEventListener('error', () => { if (!cancelled) setError('Could not download cTrader widget.js from ct.spotware.com.'); }, { once: true });
+      renderOfficialChart();
     } else {
-      const script = document.createElement('script');
-      script.id = 'init';
-      script.type = 'text/javascript';
-      script.defer = true;
-      script.src = 'https://ct.spotware.com/widget.js';
-      script.addEventListener('load', () => { script.dataset.loaded = 'true'; run(); }, { once: true });
-      script.addEventListener('error', () => { if (!cancelled) setError('Could not download cTrader widget.js from ct.spotware.com.'); }, { once: true });
-      document.body.appendChild(script);
+      const existing = document.getElementById('init') as HTMLScriptElement | null;
+      if (existing) {
+        attachToScript(existing);
+      } else {
+        const script = document.createElement('script');
+        script.id = 'init';
+        script.type = 'text/javascript';
+        script.defer = true;
+        script.src = 'https://ct.spotware.com/widget.js';
+        script.dataset.ctraderWidgetState = 'loading';
+        script.addEventListener('load', () => {
+          script.dataset.ctraderWidgetState = 'loaded';
+          renderOfficialChart();
+        }, { once: true });
+        script.addEventListener('error', () => {
+          script.dataset.ctraderWidgetState = 'failed';
+          if (!cancelled) setError('The official cTrader chart script could not load from ct.spotware.com.');
+        }, { once: true });
+        document.body.appendChild(script);
+      }
     }
 
     return () => {
