@@ -232,7 +232,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
               const isActive = activeTab === item.id;
               return <div key={item.id} className="relative group/nav">
                 <button type="button" onClick={() => handleSelect(item.id)} aria-label={t(item.label)} className={cn('w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-[13px] font-bold transition-colors cursor-pointer whitespace-nowrap', sidebarCollapsed && 'justify-center px-2', isActive ? 'bg-[#24558A] text-white shadow-sm ring-1 ring-white/15' : 'text-white hover:bg-white/10 hover:text-white')}>
-                  <span className={cn("flex items-center gap-2.5 min-w-0", sidebarCollapsed && "justify-center")}><Icon className={cn('w-4 h-4 shrink-0', 'text-red-400')} />{!sidebarCollapsed && <span className="truncate">{t(item.label)}</span>}</span>
+                  <span className={cn("flex items-center gap-2.5 min-w-0", sidebarCollapsed && "justify-center")}><Icon className={cn('w-4 h-4 shrink-0 text-[#FF4545] drop-shadow-[0_0_3px_rgba(255,69,69,0.28)]')} />{!sidebarCollapsed && <span className="truncate">{t(item.label)}</span>}</span>
                 </button>
                 {sidebarCollapsed && <span role="tooltip" className="pointer-events-none absolute left-[calc(100%+10px)] top-1/2 z-[80] -translate-y-1/2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 opacity-0 shadow-xl shadow-slate-900/10 transition-all duration-150 group-hover/nav:translate-x-0 group-hover/nav:opacity-100 group-focus-within/nav:translate-x-0 group-focus-within/nav:opacity-100 dark:border-[#30445f] dark:bg-[#142238] dark:text-white">{t(item.label)}</span>}
               </div>;
