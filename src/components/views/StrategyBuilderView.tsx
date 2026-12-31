@@ -107,7 +107,7 @@ export const StrategyBuilderView: React.FC = () => {
       instrument: instrument || draft.instrument || 'Not specified',
       timeframe: timeframe || draft.timeframe || 'Not specified',
       state: 'Draft',
-      rules: { entry: draft.entryRules || [], exit: draft.exitRules || [], riskPercent: Math.min(2, Math.max(0.1, Number(riskPercent) || 1)) },
+      rules: { entry: (draft.entryRules || []).map((rule) => ({ indicator: rule })), exit: (draft.exitRules || []).map((rule) => ({ indicator: rule })), riskPercent: Math.min(2, Math.max(0.1, Number(riskPercent) || 1)) },
       performance: { netProfit: 0, winRate: 0, totalTrades: 0, profitFactor: 0, maxDrawdown: 0 },
       createdAt: new Date().toISOString()
     };
