@@ -32,7 +32,15 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
     for (let attempt = 0; attempt < 2; attempt++) {
       const response = await fetch(path, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, cache: 'no-store' });
       const data = await response.json().catch(() => ({}));
-      if (response.status === 401 && attempt === 0) { mt5Client.clearSession(); token = await mt5Client.ensureSession(role); continue; }
+      if (attempt === 0 && (response.status === 401 || (response.status === 403 && data.code === 'SESSION_IP_CHANGED'))) {
+        if (role === 'OWNER' && data.code === 'SESSION_IP_CHANGED') {
+          mt5Client.clearSession();
+          throw new Error('Your Owner session is tied to your previous IP address. Sign out, then sign in again from this network.');
+        }
+        mt5Client.clearSession();
+        token = await mt5Client.ensureSession(role);
+        continue;
+      }
       if (!response.ok) throw new Error(data.error || `Request failed (HTTP ${response.status})${data.code ? ` · ${data.code}` : ''}`);
       return data;
     }
