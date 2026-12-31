@@ -237,10 +237,16 @@ export async function getCTraderMarketData(
     fromDate.setUTCMonth(fromDate.getUTCMonth() - 6);
     const fromTimestamp = fromDate.getTime();
     const pageSize = safeCount;
-    const maxHistoryPages = 90;
+    // Six months of data needs a different request budget per timeframe.
+    // M1 can require roughly 180k bars; larger periods need far fewer pages.
+    const historyPageLimits: Record<string, number> = {
+      M1: 390, M5: 90, M15: 35, M30: 20, H1: 10, H4: 5, D1: 3, W1: 2
+    };
+    const maxHistoryPages = historyPageLimits[timeframe] || 10;
     const allTrendbars: unknown[] = [];
     let pageToTimestamp = toTimestamp;
     let historyComplete = false;
+    let historyPages = 0;
     for (let page = 0; page < maxHistoryPages; page += 1) {
       const historical = await sendRequest(socket, 2137, {
         ctidTraderAccountId: Number(accountId),
@@ -250,20 +256,33 @@ export async function getCTraderMarketData(
         fromTimestamp,
         toTimestamp: pageToTimestamp
       }, 2138);
+      historyPages += 1;
       const rows = Array.isArray(historical.trendbar) ? historical.trendbar : [];
       if (!rows.length) {
+        // An empty page means the broker has no older bars in this range.
         historyComplete = true;
         break;
       }
       allTrendbars.push(...rows);
       const pageCandles = decodeTrendbars(rows, digits);
       const oldestTime = pageCandles[0]?.time;
-      if (!oldestTime || oldestTime * 1000 <= fromTimestamp || historical.hasMore === false || rows.length < pageSize) {
+      if (!oldestTime) break;
+      if (oldestTime * 1000 <= fromTimestamp || historical.hasMore === false) {
+        historyComplete = true;
+        break;
+      }
+      // Some cTrader gateways return a short page while still reporting more
+      // history. Honour hasMore when supplied; otherwise a short page is the
+      // safest signal that the broker has reached the end of available data.
+      if (historical.hasMore !== true && rows.length < pageSize) {
         historyComplete = true;
         break;
       }
       const nextToTimestamp = oldestTime * 1000 - 1;
-      if (nextToTimestamp >= pageToTimestamp) break;
+      if (nextToTimestamp >= pageToTimestamp) {
+        console.warn('[cTrader] history pagination made no progress', { symbol: safeSymbol, timeframe, page, oldestTime, pageToTimestamp });
+        break;
+      }
       pageToTimestamp = nextToTimestamp;
       // cTrader allows at most five historical requests per second per connection.
       await new Promise((resolve) => setTimeout(resolve, 210));
@@ -283,7 +302,11 @@ export async function getCTraderMarketData(
       candles,
       historyStart: fromTimestamp,
       historyEnd: toTimestamp,
+      historyFirstCandle: candles[0]?.time ?? null,
+      historyLastCandle: candles[candles.length - 1]?.time ?? null,
       historyComplete,
+      historyPages,
+      historyPageLimit: maxHistoryPages,
       quote: { bid: null, ask: null, timestamp: null },
       receivedAt: new Date().toISOString(),
       dataType: 'BROKER_MARKET_DATA',
