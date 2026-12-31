@@ -1017,18 +1017,18 @@ app.post('/api/ai/extract-source-strategy', (req, res) => {
   const kind = ['youtube', 'document', 'transcript', 'custom'].includes(body.sourceKind) ? body.sourceKind : null;
   const source = typeof body.sourceText === 'string' ? body.sourceText.trim() : '';
   const title = typeof body.sourceTitle === 'string' ? body.sourceTitle.slice(0, 240) : 'Provided source';
-  const url = typeof body.sourceUrl === 'string' && /^https?:\\/\\/(www\\.)?(youtube\\.com|youtu\\.be)\\//i.test(body.sourceUrl) ? body.sourceUrl.slice(0, 1000) : '';
+  const url = typeof body.sourceUrl === 'string' && /^https?:\/\/(www\.)?(youtube\.com|youtu\.be)\//i.test(body.sourceUrl) ? body.sourceUrl.slice(0, 1000) : '';
   if (!kind || source.length < (kind === 'custom' ? 30 : 80)) return res.status(400).json({ error: kind === 'custom' ? 'Describe your strategy in at least 30 characters.' : 'At least 80 characters of source text are required.', code: 'SOURCE_TEXT_REQUIRED' });
   if (source.length > 50000) return res.status(413).json({ error: 'Split source into sections under 50,000 characters.', code: 'SOURCE_TOO_LONG' });
   if (kind === 'youtube' && !url) return res.status(400).json({ error: 'A valid YouTube URL is required.' });
 
   // Deterministic extraction only: retain verbatim source lines and never ask an LLM
   // to infer rules. This deliberately produces no executable signals or backtest results.
-  const lines = source.split(/\\r?\\n/).flatMap((line: string) => {
+  const lines = source.split(/\r?\n/).flatMap((line: string) => {
     const trimmed = line.trim();
     if (!trimmed) return [];
     if (trimmed.length <= 1200) return [trimmed];
-    return trimmed.split(/(?<=[.!?])\\s+(?=[A-Z0-9])/).map((part: string) => part.trim()).filter(Boolean);
+    return trimmed.split(/(?<=[.!?])\s+(?=[A-Z0-9])/).map((part: string) => part.trim()).filter(Boolean);
   }).slice(0, 500);
   const buckets: Record<string, string[]> = {
     entryRules: [], exitRules: [], riskControls: [], managementRules: []
@@ -1043,19 +1043,19 @@ app.post('/api/ai/extract-source-strategy', (req, res) => {
   };
   lines.forEach((line: string, index: number) => {
     const lower = line.toLowerCase();
-    const locatorMatch = line.match(/(?:\\b\\d{1,2}:\\d{2}(?::\\d{2})?\\b|\\bpage\\s+\\d+\\b|\\bchapter\\s+[\\w.-]+\\b|\\bsection\\s+[\\w.-]+\\b)/i);
+    const locatorMatch = line.match(/(?:\b\d{1,2}:\d{2}(?::\d{2})?\b|\bpage\s+\d+\b|\bchapter\s+[\w.-]+\b|\bsection\s+[\w.-]+\b)/i);
     const locator = locatorMatch ? locatorMatch[0] : 'line ' + (index + 1);
-    if (/\\b(entry|enter|buy|sell|long|short|breakout|break down|breakdown|crosses? above|crosses? below|trigger|signal)\\b/.test(lower)) add('entryRules', line, locator);
-    if (/\\b(exit|close|take profit|target hit|opposite signal|reverse signal)\\b/.test(lower)) add('exitRules', line, locator);
-    if (/\\b(stop ?loss|\\bsl\\b|risk per trade|daily loss|drawdown|maximum risk|risk limit)\\b/.test(lower)) {
+    if (/\b(entry|enter|buy|sell|long|short|breakout|break down|breakdown|crosses? above|crosses? below|trigger|signal)\b/.test(lower)) add('entryRules', line, locator);
+    if (/\b(exit|close|take profit|target hit|opposite signal|reverse signal)\b/.test(lower)) add('exitRules', line, locator);
+    if (/\b(stop ?loss|\bsl\b|risk per trade|daily loss|drawdown|maximum risk|risk limit)\b/.test(lower)) {
       add('riskControls', line, locator);
-      if (/\\b(stop ?loss|\\bsl\\b)/.test(lower) && !stopLoss) stopLoss = line;
+      if (/\b(stop ?loss|\bsl\b)/.test(lower) && !stopLoss) stopLoss = line;
     }
-    if (/\\b(take ?profit|\\btp\\b|trailing stop|move stop|break even|scale out|partial close|manage|management)\\b/.test(lower)) {
+    if (/\b(take ?profit|\btp\b|trailing stop|move stop|break even|scale out|partial close|manage|management)\b/.test(lower)) {
       add('managementRules', line, locator);
-      if (/\\b(take ?profit|\\btp\\b)/.test(lower) && !takeProfit) takeProfit = line;
+      if (/\b(take ?profit|\btp\b)/.test(lower) && !takeProfit) takeProfit = line;
     }
-    if (/\\b(position size|lot size|fixed lot|risk-based sizing|position sizing|contracts per trade)\\b/.test(lower)) {
+    if (/\b(position size|lot size|fixed lot|risk-based sizing|position sizing|contracts per trade)\b/.test(lower)) {
       positionSizing = positionSizing || line;
       add('riskControls', line, locator);
     }
@@ -1070,7 +1070,7 @@ app.post('/api/ai/extract-source-strategy', (req, res) => {
   const ambiguities = ['This is a deterministic keyword-assisted grouping of verbatim source lines, not an AI interpretation. Review every classification and move or edit rules manually before approval.'];
   if (kind === 'youtube') ambiguities.push('The video URL was recorded, but captions were not fetched. Only the transcript text pasted into this form was read.');
   if (kind === 'document') ambiguities.push('Only the text pasted or uploaded in a supported text format was read; unsupported document formats are not processed.');
-  const safeName = typeof body.strategyName === 'string' && body.strategyName.trim() ? body.strategyName.trim().slice(0, 120) : title.replace(/\\.[^.]+$/, '').slice(0, 120);
+  const safeName = typeof body.strategyName === 'string' && body.strategyName.trim() ? body.strategyName.trim().slice(0, 120) : title.replace(/\.[^.]+$/, '').slice(0, 120);
   const strategy = {
     name: safeName || 'Source-derived strategy draft',
     summary: 'Verbatim source lines grouped by trading keywords. Every item requires owner verification; no missing rules were invented.',
@@ -1086,7 +1086,7 @@ app.post('/api/ai/extract-source-strategy', (req, res) => {
     ambiguities,
     missingInformation,
     evidence: evidence.slice(0, 60),
-    pineScript: '//@version=6\\nstrategy("Source-derived draft - manual rules required", overlay=true, pyramiding=0)\\n// No entry or exit orders are implemented.\\n// Review the verbatim source evidence and manually implement validated rules before backtesting.'
+    pineScript: '//@version=6\nstrategy("Source-derived draft - manual rules required", overlay=true, pyramiding=0)\n// No entry or exit orders are implemented.\n// Review the verbatim source evidence and manually implement validated rules before backtesting.'
   };
   return res.json({ strategy, source: { kind, title, url, charactersRead: source.length, extractionMethod: 'deterministic-verbatim-lines' }, status: 'DRAFT_REQUIRES_OWNER_REVIEW' });
 });
