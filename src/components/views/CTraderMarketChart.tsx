@@ -157,7 +157,13 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
       }
       setSymbolCategories(categories);
       setSymbols(names);
-      setSymbol((current) => names.includes(current) ? current : names[0] || '');
+      // Prefer EURUSD on first load, but only when the selected broker actually supplies it.
+      // Preserve the user's current selection when it remains available.
+      setSymbol((current) => {
+        if (names.includes(current)) return current;
+        const eurUsd = names.find((name) => name.toUpperCase().replace(/[^A-Z]/g, '').startsWith('EURUSD'));
+        return eurUsd || names[0] || '';
+      });
       if (!names.length) setError('No enabled instruments were returned by the selected IC Markets account.');
     } catch (e) {
       setSymbols([]);
