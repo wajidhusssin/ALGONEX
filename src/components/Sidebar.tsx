@@ -59,22 +59,24 @@ const traderGroups: NavGroup[] = [
     { id: 'live_trading', label: 'Live Chart', icon: TrendingUp },
     { id: 'mt5_web_terminal', label: 'TradingView + Broker Web Terminal MT5 & MT4', icon: MonitorPlay },
     { id: 'charts', label: 'ALGONEX Professional Chart', icon: LineChart },
-    { id: 'open_positions', label: 'Open Positions', icon: Activity },
-    { id: 'orders', label: 'Orders', icon: ListOrdered },
-    { id: 'strategy_builder', label: 'Strategy Builder', icon: Cpu },
-    { id: 'my_strategies', label: 'My Strategies', icon: Layers },
-    { id: 'automated_trading', label: 'Automated Trading', icon: Bot },
   ]},
-  { label: 'Analytics', items: [
-    { id: 'backtesting', label: 'Backtesting', icon: SlidersHorizontal },
-    { id: 'trade_history', label: 'Trade History', icon: History },
-    { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+  { label: 'BOT TRADING', items: [
+    { id: 'strategy_builder', label: 'Strategy Development', icon: Cpu },
+    { id: 'my_strategies', label: 'Strategy Library', icon: Layers },
+    { id: 'backtesting', label: 'Backtesting & Optimization', icon: SlidersHorizontal },
+    { id: 'automated_trading', label: 'Bot Builder & Automation', icon: Bot },
+    { id: 'open_positions', label: 'Live Bot Positions', icon: Activity },
+    { id: 'orders', label: 'Orders & Execution', icon: ListOrdered },
+    { id: 'trade_history', label: 'Trade History & Journal', icon: History },
+    { id: 'risk_management', label: 'Risk Management', icon: ShieldCheck },
+    { id: 'analytics', label: 'Performance Analytics', icon: BarChart3 },
+  ]},
+  { label: 'Research & Insights', items: [
     { id: 'ai_assistant', label: 'Trading Sidekick', icon: Bot },
   ]},
   { label: 'Management', items: [
     { id: 'broker_connections', label: 'Broker Connections', icon: Link2 },
     { id: 'trading_accounts', label: 'Trading Accounts', icon: Wallet },
-    { id: 'risk_management', label: 'Risk Management', icon: ShieldCheck },
     { id: 'settings', label: 'Settings', icon: Settings },
   ]},
 ];
@@ -207,7 +209,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
       </div>
       <nav className={cn("flex-1 overflow-y-auto px-3 py-3 space-y-5", sidebarCollapsed && "px-2 space-y-3")} aria-label="Main navigation">
         {groups.map((group) => {
-          const isCollapsible = ['Trading', 'Analytics', 'Management'].includes(group.label);
+          const isCollapsible = ['Trading', 'BOT TRADING', 'Research & Insights', 'Management'].includes(group.label);
           const isCollapsed = isCollapsible && !!collapsedGroups[group.label];
           return <div key={t(group.label)}>
           {sidebarCollapsed ? <div className="h-px bg-white/15 mx-2 my-2" /> : isCollapsible ? (
