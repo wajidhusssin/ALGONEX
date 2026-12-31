@@ -22,8 +22,10 @@ function classifySymbol(name: string): Exclude<MarketCategory, 'All'> {
   if (/(XAU|GOLD|XAG|SILVER|XPT|PLATINUM|XPD|PALLADIUM)/.test(s)) return 'Metals';
   if (/(US30|DJ30|NAS100|USTEC|US100|SPX500|US500|GER40|DE40|DAX|UK100|FTSE|JP225|JPN225|HK50|AUS200|EU50|STOXX)/.test(s)) return 'Indices';
   if (/(WTI|BRENT|UKOIL|USOIL|NGAS|NATGAS|OIL|GAS)/.test(s)) return 'Energies';
-  if (/^[A-Z]{6}(\.?[A-Z0-9]+)?$/.test(name.toUpperCase()) && !/^(BTC|ETH|LTC|XRP|ADA|SOL|DOGE)/.test(s)) return 'Forex';
-  if (/^[A-Z]{1,6}(\.?[A-Z0-9]+)?$/.test(name.toUpperCase()) && !/(USD|EUR|GBP|JPY|CHF|AUD|NZD|CAD)$/.test(s)) return 'Shares';
+  // cTrader commonly formats FX symbols as "EUR/USD"; classify the normalized
+  // name so separators and broker suffixes do not cause valid pairs to fall through.
+  if (/^[A-Z]{6}[A-Z0-9]*$/.test(s) && !/^(BTC|ETH|LTC|XRP|ADA|SOL|DOGE|DOT|AVAX|LINK|BCH|BNB|TRX|TON|SHIB)/.test(s)) return 'Forex';
+  if (/^[A-Z]{1,6}[A-Z0-9]*$/.test(s) && !/(USD|EUR|GBP|JPY|CHF|AUD|NZD|CAD)$/.test(s)) return 'Shares';
   return 'Other';
 }
 
