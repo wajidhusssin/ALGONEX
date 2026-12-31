@@ -87,6 +87,7 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
       const result = await request('/api/ctrader/oauth/accounts/discover', 'POST');
       const discoveredAccounts = Array.isArray(result.accounts) ? result.accounts as CTraderAccount[] : [];
       setAccounts(discoveredAccounts);
+      window.dispatchEvent(new Event('algonex:ctrader-accounts-updated'));
       const demoCount = discoveredAccounts.filter((account) => account.environment === 'DEMO').length;
       const realCount = discoveredAccounts.filter((account) => account.environment === 'REAL').length;
       const envErrors = result.environmentErrors || {};
