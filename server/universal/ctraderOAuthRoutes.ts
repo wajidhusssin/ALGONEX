@@ -11,7 +11,7 @@ const STATE_TTL_MINUTES = 10;
 
 let sqlClient: ReturnType<typeof postgres> | null = null;
 let schemaReady: Promise<void> | null = null;
-const marketRequestTimes = new Map<string, number>();
+const marketSnapshotCache = new Map<string, { expiresAt: number; value: unknown }>();
 
 function database() {
   if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is not configured.');
@@ -207,10 +207,6 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
     try {
       await ensureSchema();
       const session = (req as Request & { workspaceUser?: { userId: string } }).workspaceUser!;
-      const now = Date.now();
-      const previous = marketRequestTimes.get(session.userId) || 0;
-      if (now - previous < 8000) return res.status(429).json({ error: 'Please wait before refreshing cTrader market data again.', code: 'MARKET_RATE_LIMIT' });
-      marketRequestTimes.set(session.userId, now);
       const accountId = typeof req.body?.accountId === 'string' ? req.body.accountId : '';
       const environment = req.body?.environment === 'REAL' ? 'REAL' : req.body?.environment === 'DEMO' ? 'DEMO' : '';
       const symbol = typeof req.body?.symbol === 'string' ? req.body.symbol : '';
@@ -219,8 +215,16 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       const rows = await database().unsafe('SELECT access_token_encrypted FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId]);
       if (rows.length !== 1) return res.status(409).json({ error: 'Connect cTrader before requesting market data.', code: 'CTRADER_NOT_CONNECTED' });
       const accessToken = decryptSecret(String((rows[0] as { access_token_encrypted: string }).access_token_encrypted));
+      const cacheKey = `${session.userId}:${accountId}:${environment}:${symbol}:${timeframe}`;
+      const cached = marketSnapshotCache.get(cacheKey);
+      if (cached && cached.expiresAt > Date.now()) {
+        res.setHeader('Cache-Control', 'private, max-age=2');
+        return res.json(cached.value);
+      }
       const snapshot = await getCTraderMarketData(accessToken, accountId, symbol, timeframe, environment, 240);
-      res.setHeader('Cache-Control', 'no-store');
+      for (const [key, value] of marketSnapshotCache) if (value.expiresAt <= Date.now()) marketSnapshotCache.delete(key);
+      marketSnapshotCache.set(cacheKey, { expiresAt: Date.now() + 3_000, value: snapshot });
+      res.setHeader('Cache-Control', 'private, max-age=2');
       return res.json(snapshot);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Could not retrieve cTrader DEMO market data.';
@@ -236,7 +240,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
     const accountId = typeof req.query.accountId === 'string' ? req.query.accountId : '';
     const environment = req.query.environment === 'REAL' ? 'REAL' : req.query.environment === 'DEMO' ? 'DEMO' : '';
     const symbol = typeof req.query.symbol === 'string' ? req.query.symbol : '';
-    if (!/^\d{1,24}$/.test(accountId) || !environment || !/^[A-Za-z0-9._-]{2,32}$/.test(symbol)) return res.status(400).json({ error: 'A valid account, environment and symbol are required.', code: 'MARKET_PARAMS_REQUIRED' });
+    if (!/^\d{1,24}$/.test(accountId) || !environment || !/^[A-Za-z0-9._/-]{2,32}$/.test(symbol)) return res.status(400).json({ error: 'A valid account, environment and symbol are required.', code: 'MARKET_PARAMS_REQUIRED' });
     try {
       await ensureSchema();
       const session = (req as Request & { workspaceUser?: { userId: string } }).workspaceUser!;
