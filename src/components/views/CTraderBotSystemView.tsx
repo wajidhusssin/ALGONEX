@@ -9,7 +9,7 @@ const stages = [
   { title: 'Secure cTrader OAuth', detail: 'Authorize your Spotware application and store tokens encrypted on the server.', state: 'AVAILABLE', icon: LockKeyhole },
   { title: 'DEMO account discovery', detail: 'Discover and identify DEMO accounts. REAL accounts are excluded.', state: 'AVAILABLE', icon: ShieldCheck },
   { title: 'Deterministic market research core', detail: 'OHLC swing structure, BOS/CHoCH, fair value gaps, equal-high/low liquidity pools and candle-volume profile calculations.', state: 'ENGINE BUILT', icon: BrainCircuit },
-  { title: 'Live cTrader market feed', detail: 'Authenticated historical candles, tick stream, bid/ask volume and Level II depth.', state: 'NEXT BUILD', icon: Waves },
+  { title: 'cTrader DEMO market data', detail: 'Authenticated broker symbols, historical OHLC candles, bid/ask snapshots and broker tick volume. Continuous tick streaming and Level II depth remain future work.', state: 'SNAPSHOTS BUILT', icon: Waves },
   { title: 'Independent strategy bots', detail: 'Create, pause and monitor one isolated bot for each approved strategy.', state: 'NOT ENABLED', icon: Cpu },
   { title: 'Risk-checked execution', detail: 'Order validation, idempotency, broker confirmations and emergency stop.', state: 'LOCKED', icon: Workflow },
   { title: 'Bot analytics', detail: 'Broker-confirmed trades, equity, drawdown, win rate and per-bot reports.', state: 'AWAITING DATA', icon: BarChart3 },
@@ -83,8 +83,8 @@ export const CTraderBotSystemView: React.FC = () => {
         <div className="flex items-start gap-3">
           <RadioTower className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-300" />
           <div className="space-y-1">
-            <h2 className="text-sm font-bold text-amber-900 dark:text-amber-200">Connection is not the same as bot execution</h2>
-            <p className="text-xs leading-5 text-amber-800 dark:text-amber-300">The current cTrader integration supports OAuth authorization and DEMO account discovery only. Live market streaming, historical candles, persistent bot workers, order execution and broker-backed analytics must be implemented and verified before a bot can run. This page does not simulate those capabilities.</p>
+            <h2 className="text-sm font-bold text-amber-900 dark:text-amber-200">Read-only market data is not bot execution</h2>
+            <p className="text-xs leading-5 text-amber-800 dark:text-amber-300">cTrader OAuth, DEMO account discovery, broker symbol lookup, historical candles and bid/ask snapshots are now available in read-only DEMO mode. Quotes refresh periodically; continuous push streaming, Level II depth, persistent bot workers, order execution and broker-confirmed analytics are not enabled. No bot can place orders from this stage.</p>
           </div>
         </div>
       </section>
