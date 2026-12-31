@@ -64,6 +64,10 @@ export const AnalyticsView: React.FC = () => {
       </div>
 
       <Card padding="lg" className="space-y-4">
+        <div><h2 className="text-base font-semibold text-slate-900 dark:text-white">Performance by Strategy</h2><p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Closed trades grouped by their recorded strategy name.</p></div>
+        {strategyStats.length === 0 ? <p className="text-sm text-slate-500 dark:text-slate-400">No closed strategy-tagged trades are available yet. No performance is estimated or fabricated.</p> : <div className="overflow-x-auto"><table className="w-full min-w-[680px] text-left text-xs"><thead><tr className="border-b border-slate-200 text-slate-500 dark:border-slate-700"><th className="py-2 pr-3">Strategy name</th><th className="py-2 pr-3">Trades</th><th className="py-2 pr-3">Win rate</th><th className="py-2 pr-3">Net P/L</th><th className="py-2 pr-3">Profit factor</th></tr></thead><tbody>{strategyStats.map((item) => <tr key={item.name} className="border-b border-slate-100 dark:border-slate-800"><td className="py-3 pr-3 font-semibold text-slate-900 dark:text-white">{item.name}</td><td className="py-3 pr-3">{item.trades}</td><td className="py-3 pr-3">{(item.wins / item.trades * 100).toFixed(1)}%</td><td className={item.net >= 0 ? "py-3 pr-3 font-semibold text-emerald-600" : "py-3 pr-3 font-semibold text-rose-600"}>{item.net >= 0 ? "+" : "-"}${Math.abs(item.net).toFixed(2)}</td><td className="py-3 pr-3">{item.grossLoss ? (item.grossProfit / item.grossLoss).toFixed(2) : item.grossProfit ? "∞" : "—"}</td></tr>)}</tbody></table></div>}
+      </Card>
+      <Card padding="lg" className="space-y-4">
         <div>
           <h2 className="text-base font-semibold text-slate-900 dark:text-white">
             P/L by Executed Trade
