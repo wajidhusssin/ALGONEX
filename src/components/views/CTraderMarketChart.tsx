@@ -66,6 +66,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const [endOffset, setEndOffset] = useState(0);
   const [dragStart, setDragStart] = useState<{ x: number; offset: number } | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const lastVolumeQuoteRef = useRef('');
 
   const request = useCallback(async (path: string, method = 'GET', body?: unknown, signal?: AbortSignal) => {
     let token = await mt5Client.ensureSession(role);
@@ -311,10 +312,16 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
         : Math.floor(Date.parse(liveQuote.receivedAt) / 1000);
     const interval = timeframeSeconds[timeframe] || 900;
     const candleTime = Math.floor(tickSeconds / interval) * interval;
+    const quoteKey = `${liveQuote.timestamp ?? liveQuote.receivedAt}:${liveQuote.receivedAt}:${liveQuote.bid}:${liveQuote.ask}`;
+    const isNewTick = lastVolumeQuoteRef.current !== quoteKey;
+    if (isNewTick) lastVolumeQuoteRef.current = quoteKey;
     if (candleTime > last.time) {
-      next.push({ time: candleTime, open: last.close, high: Math.max(last.close, liveQuote.bid), low: Math.min(last.close, liveQuote.bid), close: liveQuote.bid, volume: 0 });
+      // One incoming cTrader spot update contributes one tick to the forming bar.
+      next.push({ time: candleTime, open: last.close, high: Math.max(last.close, liveQuote.bid), low: Math.min(last.close, liveQuote.bid), close: liveQuote.bid, volume: isNewTick ? 1 : 0 });
     } else if (candleTime === last.time) {
-      next[next.length - 1] = { ...last, high: Math.max(last.high, liveQuote.bid), low: Math.min(last.low, liveQuote.bid), close: liveQuote.bid };
+      // Historical volume is supplied by cTrader; add each new live spot update
+      // to the active bar without modifying completed historical bars.
+      next[next.length - 1] = { ...last, high: Math.max(last.high, liveQuote.bid), low: Math.min(last.low, liveQuote.bid), close: liveQuote.bid, volume: Math.max(0, Number(last.volume) || 0) + (isNewTick ? 1 : 0) };
     }
     return next;
   }, [snapshot, liveQuote, timeframe]);

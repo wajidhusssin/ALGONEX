@@ -71,23 +71,23 @@ export const CTraderTradingViewChart: React.FC<Props> = ({
       height: 520,
       layout: {
         background: { type: lib.ColorType.Solid, color: '#ffffff' },
-        textColor: '#d8dee8',
+        textColor: '#334155',
         fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif',
         fontSize: 12,
         attributionLogo: true
       },
       grid: {
         vertLines: { color: '#edf1f5' },
-        horzLines: { color: '#1b2a3d' }
+        horzLines: { color: '#edf1f5' }
       },
       crosshair: {
         mode: lib.CrosshairMode.Normal,
-        vertLine: { color: '#94a3b8', width: 1, style: lib.LineStyle.Dashed, labelBackgroundColor: '#334155' },
+        vertLine: { color: '#94a3b8', width: 1, style: lib.LineStyle.Dashed, labelBackgroundColor: '#475569' },
         horzLine: { color: '#8da2bd', width: 1, style: lib.LineStyle.Dashed, labelBackgroundColor: '#334155' }
       },
-      rightPriceScale: { borderColor: '#334155', scaleMargins: { top: 0.08, bottom: 0.22 } },
+      rightPriceScale: { borderColor: '#d8dee8', scaleMargins: { top: 0.08, bottom: 0.22 } },
       timeScale: {
-        borderColor: '#334155',
+        borderColor: '#d8dee8',
         timeVisible: true,
         secondsVisible: false,
         rightOffset: 8,
@@ -109,14 +109,16 @@ export const CTraderTradingViewChart: React.FC<Props> = ({
       priceFormat: { type: 'price', precision: digits, minMove: Math.pow(10, -digits) }
     });
     const volumeSeries = chart.addSeries(lib.HistogramSeries, {
-      priceFormat: { type: 'volume' },
+      priceFormat: { type: 'custom', minMove: 1, formatter: (value: number) => Math.round(value).toLocaleString('en-US') },
       priceScaleId: 'volume',
       lastValueVisible: false,
       priceLineVisible: false
     });
     chart.priceScale('volume').applyOptions({
-      scaleMargins: { top: 0.82, bottom: 0 },
-      borderVisible: false
+      visible: true,
+      scaleMargins: { top: 0.80, bottom: 0 },
+      borderVisible: false,
+      entireTextOnly: true
     });
     chartRef.current = chart;
     candleSeriesRef.current = candlesSeries;
@@ -172,8 +174,9 @@ export const CTraderTradingViewChart: React.FC<Props> = ({
     .filter((c) => Number.isFinite(c.time) && [c.open, c.high, c.low, c.close].every(Number.isFinite) && c.high >= c.low)
     .map((c) => ({ time: Math.floor(c.time), open: c.open, high: c.high, low: c.low, close: c.close })), [candles]);
   const volumeData = useMemo(() => candles
-    .filter((c) => Number.isFinite(c.time) && Number.isFinite(c.volume) && c.volume > 0)
-    .map((c) => ({ time: Math.floor(c.time), value: c.volume, color: c.close >= c.open ? 'rgba(22,199,132,0.42)' : 'rgba(234,57,67,0.42)' })), [candles]);
+    .filter((c) => Number.isFinite(c.time) && Number.isFinite(c.volume) && c.volume >= 0)
+    .map((c) => ({ time: Math.floor(c.time), value: Math.max(0, Math.floor(c.volume)), color: c.close >= c.open ? 'rgba(22,199,132,0.55)' : 'rgba(234,57,67,0.55)' })), [candles]);
+  const latestTickVolume = candles.length ? Math.max(0, Math.floor(candles[candles.length - 1].volume || 0)) : 0;
 
   useEffect(() => {
     const candleSeries = candleSeriesRef.current;
@@ -204,7 +207,7 @@ export const CTraderTradingViewChart: React.FC<Props> = ({
   return (
     <div className="relative bg-white text-slate-800">
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-2 text-xs">
-        <span className="mr-1 font-semibold text-slate-600">Drawing tools</span>
+        <span className="mr-1 font-semibold text-slate-600">Drawing tools</span>\n        <span className="rounded-md bg-slate-100 px-2 py-1 font-semibold text-slate-700">Tick volume: {latestTickVolume.toLocaleString("en-US")}</span>
         {([["cursor", "Cursor"], ["trendline", "Trend line"], ["horizontal", "Horizontal line"], ["fibonacci", "Fib retracement"]] as const).map(([tool, label]) => (
           <button key={tool} onClick={() => setActiveTool(tool)} className={"rounded-md border px-3 py-1.5 font-medium " + (activeTool === tool ? "border-blue-600 bg-blue-50 text-blue-700" : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50")}>{label}</button>
         ))}
