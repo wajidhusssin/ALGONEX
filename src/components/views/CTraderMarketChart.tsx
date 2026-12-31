@@ -138,8 +138,8 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     const min = Math.min(...candles.map((c) => c.low));
     const max = Math.max(...candles.map((c) => c.high));
     const range = Math.max(max - min, Number.EPSILON);
-    const x = (index: number) => 18 + index * (964 / Math.max(1, candles.length - 1));
-    const y = (price: number) => 18 + (max - price) / range * 270;
+    const x = (index: number) => 22 + index * (870 / Math.max(1, candles.length - 1));
+    const y = (price: number) => 18 + (max - price) / range * 238;
     const maxVolume = Math.max(1, ...candles.map((c) => c.volume));
     return { candles, min, max, x, y, maxVolume };
   }, [snapshot, zoom]);
@@ -207,33 +207,33 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-[#0A1422]">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-3 py-2 dark:border-slate-800">
-          <div className="text-xs font-bold text-slate-800 dark:text-slate-200">{symbol} <span className="ml-1 font-normal text-slate-500">{timeframe} · {environment}</span></div>
-          <div className="flex flex-wrap items-center gap-3 text-[10px] text-slate-500">
-            <span>Bid: <b className="text-slate-800 dark:text-slate-200">{snapshot?.quote.bid ?? '—'}</b></span>
-            <span>Ask: <b className="text-slate-800 dark:text-slate-200">{snapshot?.quote.ask ?? '—'}</b></span>
+      <div className="overflow-hidden rounded-xl border border-[#26364B] bg-[#080F1A] text-slate-200 shadow-2xl shadow-slate-950/10">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#26364B] bg-[#0D1725] px-4 py-3">
+          <div className="text-sm font-bold tracking-wide text-white">{symbol} <span className="ml-1 font-normal text-slate-500">{timeframe} · {environment}</span></div>
+          <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-400">
+            <span>BID <b className="ml-1 font-mono text-emerald-400">{snapshot?.quote.bid ?? '—'}</b></span>
+            <span>ASK <b className="ml-1 font-mono text-rose-400">{snapshot?.quote.ask ?? '—'}</b></span>
+            <span>SPREAD <b className="ml-1 font-mono text-white">{snapshot?.quote.bid != null && snapshot?.quote.ask != null ? (snapshot.quote.ask - snapshot.quote.bid).toFixed(snapshot.digits) : '—'}</b></span>
             <span><Crosshair className="mr-1 inline h-3 w-3" />{snapshot?.candles.length ?? 0} bars</span>
           </div>
         </div>
-        <div className="relative h-[360px] sm:h-[460px]">
+        <div className="relative h-[460px] bg-[#080F1A] sm:h-[560px]">
           {chart ? (
-            <svg viewBox="0 0 1000 340" preserveAspectRatio="none" className="h-full w-full" role="img" aria-label={`${symbol} ${timeframe} cTrader ${environment} candlestick chart`}>
-              {Array.from({ length: 7 }, (_, i) => <line key={i} x1="0" x2="1000" y1={18 + i * 45} y2={18 + i * 45} stroke="currentColor" opacity=".12" strokeDasharray="3 5" />)}
+            <svg viewBox="0 0 1000 380" preserveAspectRatio="none" className="h-full w-full" role="img" aria-label={`${symbol} ${timeframe} cTrader ${environment} candlestick chart`}>
+              {Array.from({ length: 6 }, (_, i) => { const price = chart.max - (chart.max - chart.min) * i / 5; const y = 18 + i * 47.6; return <g key={i}><line x1="12" x2="930" y1={y} y2={y} stroke="#334155" opacity=".48" strokeDasharray="3 5" /><text x="944" y={y + 4} fontSize="11" fill="#94A3B8" fontFamily="monospace">{price.toFixed(snapshot?.digits ?? 5)}</text></g>; })}<line x1="12" x2="930" y1="274" y2="274" stroke="#334155" opacity=".8" /><text x="18" y="288" fontSize="9" fill="#64748B">TICK VOLUME</text>
               {chart.candles.map((candle, index) => {
                 const x = chart.x(index);
                 const bodyTop = chart.y(Math.max(candle.open, candle.close));
                 const bodyBottom = chart.y(Math.min(candle.open, candle.close));
                 const rising = candle.close >= candle.open;
-                const width = Math.max(2, Math.min(7, 900 / chart.candles.length * 0.62));
+                const width = Math.max(2, Math.min(12, 850 / chart.candles.length * 0.68));
                 return <g key={candle.time}>
                   <line x1={x} x2={x} y1={chart.y(candle.high)} y2={chart.y(candle.low)} stroke={rising ? '#16a34a' : '#dc2626'} strokeWidth="1.2" />
                   <rect x={x - width / 2} y={bodyTop} width={width} height={Math.max(1.5, bodyBottom - bodyTop)} fill={rising ? '#16a34a' : '#dc2626'} opacity=".9" />
                   <rect x={x - width / 2} y={326 - candle.volume / chart.maxVolume * 34} width={width} height={candle.volume / chart.maxVolume * 34} fill={rising ? '#16a34a' : '#dc2626'} opacity=".35" />
                 </g>;
               })}
-              <text x="12" y="14" fontSize="10" fill="currentColor" opacity=".65">High {chart.max.toFixed(snapshot?.digits ?? 5)}</text>
-              <text x="12" y="310" fontSize="10" fill="currentColor" opacity=".65">Low {chart.min.toFixed(snapshot?.digits ?? 5)}</text>
+              {chart.candles.length > 1 && [0, Math.floor((chart.candles.length - 1) / 2), chart.candles.length - 1].map((index) => { const candle = chart.candles[index]; return <text key={candle.time} x={chart.x(index)} y="378" textAnchor={index === 0 ? "start" : index === chart.candles.length - 1 ? "end" : "middle"} fontSize="10" fill="#94A3B8">{new Date(candle.time * 1000).toLocaleString([], { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" })}</text>; })}{snapshot?.quote.bid != null && <g><line x1="12" x2="930" y1={chart.y(snapshot.quote.bid)} y2={chart.y(snapshot.quote.bid)} stroke="#22C55E" strokeWidth="1" strokeDasharray="5 4" opacity=".9" /><rect x="934" y={chart.y(snapshot.quote.bid) - 9} width="62" height="18" rx="3" fill="#15803D" /><text x="965" y={chart.y(snapshot.quote.bid) + 4} textAnchor="middle" fontSize="10" fill="#FFFFFF" fontFamily="monospace">{snapshot.quote.bid.toFixed(snapshot.digits)}</text></g>}
             </svg>
           ) : (
             <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
@@ -243,7 +243,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
             </div>
           )}
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-3 py-2 text-[10px] text-slate-500 dark:border-slate-800">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#26364B] bg-[#0D1725] px-4 py-3 text-[10px] text-slate-400">
           <span>{selectedAccount?.brokerName || `cTrader ${environment}`} · Raw market data</span>
           <span>{lastUpdated ? `Last received ${lastUpdated} · refreshes every 15s` : 'No market snapshot received yet'}</span>
         </div>
