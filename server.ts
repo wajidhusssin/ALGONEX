@@ -866,59 +866,54 @@ ${latestQuestion}` }, ...(chartImage ? [{ inlineData: chartImage }] : [])] }
     return res.status(status === 429 ? 429 : 502).json({ error: userError, code: status === 429 ? 'GEMINI_RATE_LIMIT' : 'GEMINI_REQUEST_FAILED' });
   }});
 
-// AI Strategy Generation from Natural Language
-app.post('/api/ai/generate-strategy', async (req, res) => {
-  const { prompt } = req.body;
-  if (!prompt) {
-    return res.status(400).json({ error: 'Prompt is required' });
-  }
+// Legacy free-text strategy generation is disabled to prevent invented rules.
+app.post('/api/ai/generate-strategy', (_req, res) => res.status(410).json({ error: 'Source material is required.', code: 'SOURCE_REQUIRED' }));
 
-  if (!ai) {
-    // Fallback if no API key
-    return res.json({
-      name: 'AI Generated Strategy',
-      description: prompt,
-      instrument: 'EURUSD',
-      timeframe: 'M15',
-      rules: {
-        entry: [
-          { indicator: 'EMA 20', condition: 'crosses_above', compareTo: 'EMA 50' },
-          { indicator: 'RSI', condition: 'greater_than', value: 50 }
-        ],
-        exit: [
-          { type: 'stop_loss', pips: 30 },
-          { type: 'take_profit', pips: 60 }
-        ],
-        riskPercent: 1.0
-      },
-      explanation: 'Generated via fallback parser: Entry triggered when EMA 20 crosses above EMA 50 with RSI > 50.'
-    });
-  }
-
+// Extract strategy rules only from original source material supplied by the owner.
+app.post('/api/ai/extract-source-strategy', async (req, res) => {
+  const body = req.body || {};
+  const kind = ['youtube', 'document', 'transcript'].includes(body.sourceKind) ? body.sourceKind : null;
+  const source = typeof body.sourceText === 'string' ? body.sourceText.trim() : '';
+  const title = typeof body.sourceTitle === 'string' ? body.sourceTitle.slice(0, 240) : 'Provided source';
+  const url = typeof body.sourceUrl === 'string' && /^https?:\/\/(www\.)?(youtube\.com|youtu\.be)\//i.test(body.sourceUrl) ? body.sourceUrl.slice(0, 1000) : '';
+  if (!kind || source.length < 80) return res.status(400).json({ error: 'At least 80 characters of source text are required.', code: 'SOURCE_TEXT_REQUIRED' });
+  if (source.length > 50000) return res.status(413).json({ error: 'Split source into sections under 50,000 characters.', code: 'SOURCE_TOO_LONG' });
+  if (kind === 'youtube' && !url) return res.status(400).json({ error: 'A valid YouTube URL is required.' });
+  if (!ai) return res.status(503).json({ error: 'AI is not configured. No fabricated fallback will be returned.', code: 'AI_NOT_CONFIGURED' });
+  const prompt = [
+    'Extract ONLY trading rules explicitly stated in SOURCE. Never invent indicators, entries, exits, stops, targets, risk, instruments or timeframes. Do not infer missing details. If no systematic method exists, return empty arrays.',
+    'SOURCE TYPE: ' + kind,
+    'SOURCE TITLE: ' + title,
+    'SOURCE URL: ' + (url || 'not supplied'),
+    'SOURCE TEXT BEGIN', source, 'SOURCE TEXT END',
+    'Return only JSON: {"strategy":{"name":"string","summary":"string","instrument":null,"timeframe":null,"entryRules":[],"exitRules":[],"stopLoss":null,"takeProfit":null,"positionSizing":null,"riskControls":[],"managementRules":[],"ambiguities":[],"missingInformation":[],"evidence":[{"rule":"supported rule","quote":"exact short quote from source","locator":"exact timestamp/page/section or locator unavailable"}]}}.',
+    'Every rule needs an exact verbatim quote contained in SOURCE. Never fabricate timestamps or page numbers. Unspecified values stay null or empty.'
+  ].join('\n\n');
   try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.8-flash',
-      contents: `You are an expert algorithmic trading strategy architect for ALGONEX X. Convert this natural language strategy description into a structured JSON strategy object:
-"${prompt}"
-
-Return ONLY valid JSON with keys: name, description, instrument (e.g. EURUSD, GBPUSD, XAUUSD, BTCUSD, US30), timeframe (M1, M5, M15, H1, H4, D1), rules (object containing entry array of conditions, exit array, riskPercent capped at 2.0), and explanation string.`
-    });
-
-    const text = response.text || '';
-    const jsonMatch = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/) || [null, text];
-    const jsonStr = jsonMatch[1].trim();
-    const parsed = JSON.parse(jsonStr);
-    // Clamp AI-suggested riskPercent so drafts never exceed the immutable 2.0% ceiling
-    if (parsed?.rules && typeof parsed.rules.riskPercent === 'number' && parsed.rules.riskPercent > 2.0) {
-      parsed.rules.riskPercent = 2.0;
-    }
-    res.json(parsed);
+    const response = await ai.models.generateContent({ model: 'gemini-3.8-flash', contents: prompt });
+    const raw = response.text || '';
+    const match = raw.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
+    const parsed = JSON.parse((match ? match[1] : raw).trim());
+    const strategy = parsed && parsed.strategy;
+    if (!strategy || typeof strategy !== 'object') throw new Error('Invalid extraction response');
+    const keys = ['entryRules','exitRules','riskControls','managementRules','ambiguities','missingInformation','evidence'];
+    for (const key of keys) if (!Array.isArray(strategy[key])) strategy[key] = [];
+    strategy.evidence = strategy.evidence.filter((item: any) => item && typeof item.quote === 'string' && item.quote.length > 0 && source.includes(item.quote)).slice(0, 60);
+    const quotes = strategy.evidence.map((item: any) => item.quote.toLowerCase());
+    const supported = (rule: any) => typeof rule === 'string' && quotes.some((quote: string) => quote.includes(rule.toLowerCase()) || rule.toLowerCase().includes(quote));
+    strategy.entryRules = strategy.entryRules.filter(supported);
+    strategy.exitRules = strategy.exitRules.filter(supported);
+    strategy.riskControls = strategy.riskControls.filter(supported);
+    strategy.managementRules = strategy.managementRules.filter(supported);
+    if (strategy.stopLoss && !supported(strategy.stopLoss)) strategy.stopLoss = null;
+    if (strategy.takeProfit && !supported(strategy.takeProfit)) strategy.takeProfit = null;
+    if (strategy.positionSizing && !supported(strategy.positionSizing)) strategy.positionSizing = null;
+    return res.json({ strategy, source: { kind, title, url, charactersRead: source.length }, status: 'DRAFT_REQUIRES_OWNER_REVIEW' });
   } catch (error: any) {
-    console.error('AI Strategy generation error:', error);
-    res.status(500).json({ error: error.message || 'Failed to generate strategy with AI' });
+    console.error('Source strategy extraction failed:', error);
+    return res.status(502).json({ error: 'Could not extract a verifiable strategy. Try a smaller source section.', code: 'SOURCE_EXTRACTION_FAILED' });
   }
 });
-
 // AI Performance Analyst
 app.post('/api/ai/analyze-performance', async (req, res) => {
   const { trades, metrics } = req.body;
