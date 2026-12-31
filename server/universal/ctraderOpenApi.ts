@@ -104,3 +104,160 @@ export async function discoverCTraderDemoAccounts(accessToken: string) {
     else if (socket.readyState === WebSocket.CONNECTING) socket.terminate();
   }
 }
+
+
+const PERIODS: Record<string, number> = { M1: 1, M5: 5, M15: 7, M30: 8, H1: 9, H4: 10, D1: 12, W1: 13 };
+
+function decodeTrendbars(rows: unknown, digits: number) {
+  if (!Array.isArray(rows)) return [];
+  const round = (value: number) => Number(value.toFixed(Math.min(8, Math.max(0, digits))));
+  return rows.map((raw) => {
+    const bar = raw as Record<string, unknown>;
+    const low = Number(bar.low);
+    const openDelta = Number(bar.deltaOpen);
+    const closeDelta = Number(bar.deltaClose);
+    const highDelta = Number(bar.deltaHigh);
+    const minute = Number(bar.utcTimestampInMinutes);
+    if (![low, openDelta, closeDelta, highDelta, minute].every(Number.isFinite)) return null;
+    return {
+      time: minute * 60,
+      open: round((low + openDelta) / 100000),
+      high: round((low + highDelta) / 100000),
+      low: round(low / 100000),
+      close: round((low + closeDelta) / 100000),
+      volume: Number(bar.volume || 0),
+    };
+  }).filter((bar): bar is NonNullable<typeof bar> => bar !== null).sort((a, b) => a.time - b.time);
+}
+
+/**
+ * Fetches broker-authoritative DEMO candles and a spot quote. This is deliberately
+ * read-only: it has no order or position mutation methods.
+ */
+export async function getCTraderDemoMarketData(
+  accessToken: string,
+  accountId: string,
+  symbolName: string,
+  timeframe: string,
+  count = 240
+) {
+  const period = PERIODS[timeframe];
+  if (!period) throw new Error('Unsupported cTrader chart timeframe.');
+  if (!/^\d{1,24}$/.test(accountId)) throw new Error('Invalid cTrader DEMO account selection.');
+  const safeSymbol = symbolName.trim().toUpperCase();
+  if (!/^[A-Z0-9._-]{2,32}$/.test(safeSymbol)) throw new Error('Invalid chart symbol.');
+  const safeCount = Math.max(50, Math.min(500, Math.floor(count)));
+  const socket = new WebSocket(DEMO_WS_URL, { handshakeTimeout: REQUEST_TIMEOUT_MS });
+  socket.on('error', () => undefined);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('cTrader DEMO connection timed out.')), REQUEST_TIMEOUT_MS);
+      socket.once('open', () => { clearTimeout(timer); resolve(); });
+      socket.once('error', () => { clearTimeout(timer); reject(new Error('Could not connect to cTrader DEMO.')); });
+    });
+    await sendRequest(socket, 2100, {
+      clientId: process.env.CTRADER_CLIENT_ID || '',
+      clientSecret: process.env.CTRADER_CLIENT_SECRET || ''
+    }, 2101);
+    const accountList = await sendRequest(socket, 2149, { accessToken }, 2150);
+    const granted = Array.isArray(accountList.ctidTraderAccount)
+      ? (accountList.ctidTraderAccount as Array<Record<string, unknown>>)
+      : [];
+    const account = granted.find((item) => String(item.ctidTraderAccountId || '') === accountId && item.isLive === false);
+    if (!account) throw new Error('The selected account is not an authorized DEMO account.');
+    await sendRequest(socket, 2102, { ctidTraderAccountId: accountId, accessToken }, 2103);
+    const symbolsResponse = await sendRequest(socket, 2114, { ctidTraderAccountId: accountId, includeArchivedSymbols: false }, 2115);
+    const symbols = Array.isArray(symbolsResponse.symbol) ? symbolsResponse.symbol as Array<Record<string, unknown>> : [];
+    const symbol = symbols.find((item) => String(item.symbolName || '').toUpperCase() === safeSymbol);
+    if (!symbol?.symbolId) throw new Error('This instrument is not available on the selected cTrader DEMO account.');
+    const symbolId = String(symbol.symbolId);
+    const digits = Number.isFinite(Number(symbol.digits)) ? Number(symbol.digits) : 5;
+    const now = Date.now();
+    const periodMs: Record<string, number> = { M1: 60000, M5: 300000, M15: 900000, M30: 1800000, H1: 3600000, H4: 14400000, D1: 86400000, W1: 604800000 };
+    const toTimestamp = now;
+    const fromTimestamp = now - periodMs[timeframe] * safeCount * 1.4;
+    const historical = await sendRequest(socket, 2137, {
+      ctidTraderAccountId: accountId,
+      symbolId,
+      period,
+      count: safeCount,
+      fromTimestamp,
+      toTimestamp
+    }, 2138);
+    const candles = decodeTrendbars(historical.trendbar, digits);
+    if (!candles.length) throw new Error('cTrader returned no historical candles for this instrument and timeframe.');
+    const spotPromise = new Promise<Record<string, unknown>>((resolve, reject) => {
+      const timer = setTimeout(() => { cleanup(); reject(new Error('Timed out waiting for the cTrader spot quote.')); }, REQUEST_TIMEOUT_MS);
+      const onMessage = (data: WebSocket.RawData) => {
+        try {
+          const envelope = JSON.parse(data.toString()) as OpenApiEnvelope;
+          if (envelope.payloadType !== 2131 || !envelope.payload) return;
+          if (String(envelope.payload.symbolId || '') !== symbolId) return;
+          cleanup();
+          resolve(envelope.payload);
+        } catch { /* ignore unrelated websocket frames */ }
+      };
+      const cleanup = () => { clearTimeout(timer); socket.off('message', onMessage); };
+      socket.on('message', onMessage);
+    });
+    await sendRequest(socket, 2127, {
+      ctidTraderAccountId: accountId,
+      symbolId: [symbolId],
+      subscribeToSpotTimestamp: true
+    }, 2128);
+    const spot = await spotPromise;
+    const bid = spot.bid == null ? null : Number(spot.bid) / 100000;
+    const ask = spot.ask == null ? null : Number(spot.ask) / 100000;
+    return {
+      environment: 'DEMO',
+      source: 'cTrader Open API',
+      symbol: safeSymbol,
+      symbolId,
+      timeframe,
+      digits,
+      candles,
+      quote: { bid: bid == null ? null : Number(bid.toFixed(digits)), ask: ask == null ? null : Number(ask.toFixed(digits)), timestamp: spot.timestamp ? Number(spot.timestamp) : null },
+      receivedAt: new Date().toISOString(),
+      dataType: 'BROKER_MARKET_DATA',
+      tradingEnabled: false
+    };
+  } finally {
+    if (socket.readyState === WebSocket.OPEN) socket.close();
+    else if (socket.readyState === WebSocket.CONNECTING) socket.terminate();
+  }
+}
+
+
+export async function listCTraderDemoSymbols(accessToken: string, accountId: string) {
+  if (!/^\d{1,24}$/.test(accountId)) throw new Error('Invalid cTrader DEMO account selection.');
+  const socket = new WebSocket(DEMO_WS_URL, { handshakeTimeout: REQUEST_TIMEOUT_MS });
+  socket.on('error', () => undefined);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('cTrader DEMO connection timed out.')), REQUEST_TIMEOUT_MS);
+      socket.once('open', () => { clearTimeout(timer); resolve(); });
+      socket.once('error', () => { clearTimeout(timer); reject(new Error('Could not connect to cTrader DEMO.')); });
+    });
+    await sendRequest(socket, 2100, {
+      clientId: process.env.CTRADER_CLIENT_ID || '',
+      clientSecret: process.env.CTRADER_CLIENT_SECRET || ''
+    }, 2101);
+    const accountList = await sendRequest(socket, 2149, { accessToken }, 2150);
+    const granted = Array.isArray(accountList.ctidTraderAccount)
+      ? accountList.ctidTraderAccount as Array<Record<string, unknown>>
+      : [];
+    if (!granted.some((item) => String(item.ctidTraderAccountId || '') === accountId && item.isLive === false)) {
+      throw new Error('The selected account is not an authorized DEMO account.');
+    }
+    await sendRequest(socket, 2102, { ctidTraderAccountId: accountId, accessToken }, 2103);
+    const result = await sendRequest(socket, 2114, { ctidTraderAccountId: accountId, includeArchivedSymbols: false }, 2115);
+    const symbols = Array.isArray(result.symbol) ? result.symbol as Array<Record<string, unknown>> : [];
+    return symbols
+      .filter((item) => typeof item.symbolName === 'string' && item.symbolId != null)
+      .map((item) => ({ name: String(item.symbolName), symbolId: String(item.symbolId), digits: Number(item.digits ?? 5) }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  } finally {
+    if (socket.readyState === WebSocket.OPEN) socket.close();
+    else if (socket.readyState === WebSocket.CONNECTING) socket.terminate();
+  }
+}

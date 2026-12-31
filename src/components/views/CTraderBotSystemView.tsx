@@ -77,7 +77,7 @@ export const CTraderBotSystemView: React.FC = () => {
 
       <CTraderConnectionCard role={role} />
 
-      <CTraderMarketChart />
+      <CTraderMarketChart role={role} />
 
       <section className="rounded-2xl border border-amber-200 bg-amber-50/80 p-4 dark:border-amber-900/50 dark:bg-amber-950/20">
         <div className="flex items-start gap-3">
