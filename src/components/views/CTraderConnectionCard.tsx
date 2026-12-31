@@ -22,7 +22,7 @@ type Props = { role: 'TRADER' | 'OWNER' };
 export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
   const [status, setStatus] = useState<CTraderStatus | null>(null);
   const [accounts, setAccounts] = useState<CTraderAccount[]>([]);
-  const [brokerSearch, setBrokerSearch] = useState('IC Markets');
+  const [brokerSearch, setBrokerSearch] = useState('');
   const [brokerFilter, setBrokerFilter] = useState('ALL');
   const [busy, setBusy] = useState<'connect' | 'status' | 'discover' | 'disconnect' | null>(null);
   const [message, setMessage] = useState<{ tone: 'success' | 'error' | 'info'; text: string } | null>(null);
@@ -63,7 +63,7 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
       if (!result.authorizationUrl) throw new Error('The server did not return a cTrader authorization URL.');
       if (popup) popup.location.href = result.authorizationUrl;
       else window.location.assign(result.authorizationUrl);
-      setMessage({ tone: 'info', text: 'Complete cTrader authorization, then return here, discover accounts and select the matching ' + brokerSearch.trim() + ' broker from the account filter. If cTrader offers an account choice, select your ' + brokerSearch.trim() + ' account there.' });
+      setMessage({ tone: 'info', text: 'Complete sign-in on the official cTrader page using the cTrader ID linked to your broker. Return here and select “Discover DEMO + REAL accounts”; ALGONEX will show the broker names actually returned by cTrader so you can select the correct account.' });
     } catch (error) {
       popup?.close();
       setMessage({ tone: 'error', text: error instanceof Error ? error.message : 'Could not start cTrader authorization.' });
@@ -141,15 +141,15 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
       <section className="rounded-xl border border-sky-200 bg-sky-50/70 p-4 dark:border-sky-900/50 dark:bg-sky-950/20 space-y-3">
         <div>
           <h3 className="text-sm font-bold text-slate-900 dark:text-white">Connect a broker through cTrader</h3>
-          <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">Connect IC Markets or another broker that offers cTrader. Enter the broker you want, then authorize with your cTrader ID and choose the matching broker account on the official cTrader page. ALGONEX discovers the broker name from the returned account; this field does not create a broker connection by itself.</p>
+          <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">Enter a broker name only if you want to use it as a reminder. Then sign in on the official cTrader page with the cTrader ID linked to your broker. After authorization, discover accounts and select the broker name returned by cTrader. This field does not create a broker connection by itself.</p>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row">
           <label className="min-w-0 flex-1">
-            <span className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">Broker to connect</span>
-            <input value={brokerSearch} onChange={(event) => setBrokerSearch(event.target.value)} placeholder="e.g. IC Markets" className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
+            <span className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">Broker name (optional)</span>
+            <input value={brokerSearch} onChange={(event) => setBrokerSearch(event.target.value)} placeholder="Enter your broker name" className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
           </label>
           <div className="flex items-end">
-            <button type="button" onClick={() => void connect()} disabled={working || !brokerSearch.trim()} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-sky-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-sky-800 disabled:opacity-50 sm:w-auto">
+            <button type="button" onClick={() => void connect()} disabled={working} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-sky-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-sky-800 disabled:opacity-50 sm:w-auto">
               {busy === 'connect' ? <Loader2 className="h-4 w-4 animate-spin" /> : <ExternalLink className="h-4 w-4" />} Connect via cTrader
             </button>
           </div>
