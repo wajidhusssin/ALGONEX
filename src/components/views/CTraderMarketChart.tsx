@@ -18,9 +18,39 @@ const periodLabels: Record<string, string> = { M1: '1m', M5: '5m', M15: '15m', M
 const W = 1200, H = 650, LEFT = 18, RIGHT = 92, TOP = 22, PRICE_BOTTOM = 490, VOL_TOP = 510, BOTTOM = 610;
 const PLOT_W = W - LEFT - RIGHT;
 
+const forexCurrencies = new Set([
+  'USD','EUR','GBP','JPY','CHF','CAD','AUD','NZD',
+  'SGD','HKD','CNH','CNY','MXN','ZAR','TRY','PLN','HUF','CZK',
+  'SEK','NOK','DKK','ILS','SAR','AED','THB','KRW','INR','BRL',
+  'RUB','PHP','IDR','MYR'
+]);
+const majorForexPairs = new Set(['EURUSD','GBPUSD','USDJPY','USDCHF','USDCAD','AUDUSD','NZDUSD']);
+const g10Currencies = new Set(['USD','EUR','GBP','JPY','CHF','CAD','AUD','NZD']);
+
+function forexPairCode(name: string) {
+  const normalized = name.toUpperCase().replace(/[^A-Z]/g, '');
+  if (normalized.length < 6) return '';
+  const pair = normalized.slice(0, 6);
+  return forexCurrencies.has(pair.slice(0, 3)) && forexCurrencies.has(pair.slice(3, 6)) ? pair : '';
+}
+
+function isForexPair(name: string) {
+  return Boolean(forexPairCode(name));
+}
+
 function classifySymbol(name: string) {
-  const s = name.toUpperCase().replace(/[^A-Z0-9]/g, '');
-  return /^[A-Z]{6}[A-Z0-9]*$/.test(s) ? 'Forex' : /(XAU|GOLD|XAG|SILVER)/.test(s) ? 'Metals' : /(BTC|ETH|XRP|LTC|SOL)/.test(s) ? 'Crypto' : 'Market';
+  const pair = forexPairCode(name);
+  if (!pair) return 'Other';
+  if (majorForexPairs.has(pair)) return 'Major';
+  const base = pair.slice(0, 3);
+  const quote = pair.slice(3, 6);
+  return g10Currencies.has(base) && g10Currencies.has(quote) ? 'Minor' : 'Exotic';
+}
+
+function isIcMarketsAccount(account: Account) {
+  const broker = (account.brokerName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  // IC Markets' cTrader legal entity is returned by cTrader as Raw Trading Ltd.
+  return broker.includes('rawtrading') || broker.includes('icmarkets');
 }
 const fmt = (value: number, digits: number) => value.toFixed(Math.max(0, Math.min(8, digits)));
 const niceTime = (seconds: number, timeframe: string) => {
@@ -90,7 +120,8 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     setError('');
     try {
       const result = await request('/api/ctrader/oauth/accounts/discover', 'POST');
-      const found = Array.isArray(result.accounts) ? result.accounts as Account[] : [];
+      const discovered = Array.isArray(result.accounts) ? result.accounts as Account[] : [];
+      const found = discovered.filter(isIcMarketsAccount);
       setAccounts(found);
       const preferred = found.find((a) => a.environment === 'DEMO') || found[0];
       if (preferred) {
@@ -99,7 +130,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
       } else {
         setAccountId('');
         setSymbols([]);
-        setError('No cTrader accounts were returned. Confirm authorization, then refresh accounts.');
+        setError(discovered.length ? 'No IC Markets cTrader account was returned. This chart is restricted to IC Markets (Raw Trading Ltd).' : 'No cTrader accounts were returned. Confirm authorization, then refresh accounts.');
       }
     } catch (e) {
       setAccounts([]);
@@ -144,11 +175,11 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
               }
               return '';
             })
-            .filter((name: string) => name.length > 0)))
+            .filter((name: string) => name.length > 0 && isForexPair(name))))
         : [];
       setSymbols(names);
       setSymbol((current) => names.includes(current) ? current : names[0] || '');
-      if (!names.length) setError('cTrader returned an empty instrument list for this account.');
+      if (!names.length) setError('No enabled IC Markets Forex pairs were returned for this account. Non-Forex instruments are hidden.');
     } catch (e) {
       setSymbols([]);
       setError(e instanceof Error ? e.message : 'Could not load broker instruments.');
@@ -375,7 +406,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     }
   };
   const selectedAccount = accounts.find((a) => a.accountId === accountId && a.environment === environment);
-  const instrumentCategories = useMemo(() => ['All', ...Array.from(new Set(symbols.map(classifySymbol))).sort()], [symbols]);
+  const instrumentCategories = useMemo(() => ['All', ...['Major', 'Minor', 'Exotic'].filter((category) => symbols.some((name) => classifySymbol(name) === category))], [symbols]);
   const brokerFavorites = useMemo(() => favorites.filter((name) => symbols.includes(name)), [favorites, symbols]);
   const filteredSymbols = useMemo(() => symbols.filter((name) => {
     const matchesSearch = name.toLowerCase().includes(instrumentSearch.trim().toLowerCase());
