@@ -22,6 +22,8 @@ type Props = { role: 'TRADER' | 'OWNER' };
 export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
   const [status, setStatus] = useState<CTraderStatus | null>(null);
   const [accounts, setAccounts] = useState<CTraderAccount[]>([]);
+  const [brokerSearch, setBrokerSearch] = useState('IC Markets');
+  const [brokerFilter, setBrokerFilter] = useState('ALL');
   const [busy, setBusy] = useState<'connect' | 'status' | 'discover' | 'disconnect' | null>(null);
   const [message, setMessage] = useState<{ tone: 'success' | 'error' | 'info'; text: string } | null>(null);
 
@@ -61,7 +63,7 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
       if (!result.authorizationUrl) throw new Error('The server did not return a cTrader authorization URL.');
       if (popup) popup.location.href = result.authorizationUrl;
       else window.location.assign(result.authorizationUrl);
-      setMessage({ tone: 'info', text: 'Complete authorization on the cTrader page, then return here and select Refresh status.' });
+      setMessage({ tone: 'info', text: 'Complete cTrader authorization, then return here, discover accounts and select the matching ' + brokerSearch.trim() + ' broker from the account filter. If cTrader offers an account choice, select your ' + brokerSearch.trim() + ' account there.' });
     } catch (error) {
       popup?.close();
       setMessage({ tone: 'error', text: error instanceof Error ? error.message : 'Could not start cTrader authorization.' });
@@ -105,6 +107,8 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
   };
 
   const working = busy !== null;
+  const discoveredBrokers = Array.from(new Set(accounts.map((account) => account.brokerName).filter((name): name is string => Boolean(name)))).sort((a, b) => a.localeCompare(b));
+  const filteredAccounts = accounts.filter((account) => brokerFilter === 'ALL' || account.brokerName === brokerFilter);
 
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-[#26364B] dark:bg-[#111C2D] sm:p-6 space-y-5">
@@ -134,6 +138,32 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
         <div className="rounded-xl bg-slate-50 p-3 dark:bg-[#0C1727]"><div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Token storage</div><div className="mt-1 text-sm font-bold text-slate-900 dark:text-white">Encrypted in Neon</div></div>
       </div>
 
+      <section className="rounded-xl border border-sky-200 bg-sky-50/70 p-4 dark:border-sky-900/50 dark:bg-sky-950/20 space-y-3">
+        <div>
+          <h3 className="text-sm font-bold text-slate-900 dark:text-white">Connect a broker through cTrader</h3>
+          <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">Connect IC Markets or another broker that offers cTrader. Enter the broker you want, then authorize with your cTrader ID and choose the matching broker account on the official cTrader page. ALGONEX discovers the broker name from the returned account; this field does not create a broker connection by itself.</p>
+        </div>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <label className="min-w-0 flex-1">
+            <span className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">Broker to connect</span>
+            <input value={brokerSearch} onChange={(event) => setBrokerSearch(event.target.value)} placeholder="e.g. IC Markets" className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
+          </label>
+          <div className="flex items-end">
+            <button type="button" onClick={() => void connect()} disabled={working || !brokerSearch.trim()} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-sky-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-sky-800 disabled:opacity-50 sm:w-auto">
+              {busy === 'connect' ? <Loader2 className="h-4 w-4 animate-spin" /> : <ExternalLink className="h-4 w-4" />} Connect via cTrader
+            </button>
+          </div>
+        </div>
+        {discoveredBrokers.length > 0 && <div className="space-y-2">
+          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">Discovered broker accounts</label>
+          <select value={brokerFilter} onChange={(event) => setBrokerFilter(event.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white">
+            <option value="ALL">All connected brokers ({accounts.length} accounts)</option>
+            {discoveredBrokers.map((broker) => <option key={broker} value={broker}>{broker} ({accounts.filter((account) => account.brokerName === broker).length})</option>)}
+          </select>
+        </div>}
+        <p className="text-[11px] text-slate-500 dark:text-slate-400">Supports any broker account accessible through cTrader OAuth. Brokers without cTrader access need a separate broker API or terminal integration.</p>
+      </section>
+
       <div className="flex flex-wrap gap-2">
         {!status?.connected ? (
           <button type="button" onClick={() => void connect()} disabled={working} className="inline-flex items-center gap-2 rounded-lg bg-sky-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-sky-800 disabled:opacity-50">
@@ -160,7 +190,7 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
           {status.tokenExpiresAt && <p className="text-xs text-slate-500 dark:text-slate-400">Current access token expires: {new Date(status.tokenExpiresAt).toLocaleString()}</p>}
           {status.scope === 'trading' && <p className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-200">The saved cTrader grant includes trading permission. ALGONEX execution is still disabled. Use “Reauthorize read-only” to replace it with accounts-only permission.</p>}
           {accounts.length > 0 && <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-[#26364B]">
-            {accounts.map((account) => <div key={account.accountId} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-3 last:border-0 dark:border-[#26364B]">
+            {filteredAccounts.map((account) => <div key={account.accountId} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-3 last:border-0 dark:border-[#26364B]">
               <div><div className="text-sm font-semibold text-slate-900 dark:text-white">{account.brokerName || `cTrader ${account.environment} account`}</div><div className="text-xs text-slate-500 dark:text-slate-400">Login {account.login || '—'} · ID {account.accountId}</div></div>
               <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${account.environment === 'REAL' ? 'bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300' : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'}`}>{account.environment}</span>
             </div>)}
