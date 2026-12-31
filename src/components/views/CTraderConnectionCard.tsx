@@ -13,6 +13,7 @@ type CTraderStatus = {
   connected: boolean;
   environment: 'DEMO_FIRST';
   tokenExpiresAt: string | null;
+  scope?: string | null;
   tradingEnabled: false;
 };
 
@@ -78,7 +79,9 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
       setAccounts(discoveredAccounts);
       const demoCount = discoveredAccounts.filter((account) => account.environment === 'DEMO').length;
       const realCount = discoveredAccounts.filter((account) => account.environment === 'REAL').length;
-      setMessage({ tone: 'success', text: `Found ${demoCount} DEMO and ${realCount} REAL account(s). Both environments are connected for read-only access; no trading actions were performed.` });
+      const envErrors = result.environmentErrors || {};
+      const partial = envErrors.DEMO || envErrors.REAL;
+      setMessage({ tone: partial ? 'info' : 'success', text: `Found ${demoCount} DEMO and ${realCount} REAL account(s). Account data is read-only; no trading actions were performed.${partial ? ` ${envErrors.DEMO || ''} ${envErrors.REAL || ''}` : ''}` });
     } catch (error) {
       setMessage({ tone: 'error', text: error instanceof Error ? error.message : 'DEMO account discovery failed.' });
     } finally {
@@ -117,7 +120,7 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
                 {status?.connected ? 'AUTHORIZED' : 'NOT CONNECTED'}
               </span>
             </div>
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Secure OAuth connection · DEMO account discovery · Read-only stage</p>
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Secure OAuth connection · DEMO and REAL account discovery · Read-only stage</p>
           </div>
         </div>
         <button type="button" onClick={() => void refreshStatus()} disabled={working} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-[#33465F] dark:text-slate-200 dark:hover:bg-[#1A2A40]">
@@ -141,6 +144,7 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
             <button type="button" onClick={() => void discover()} disabled={working} className="inline-flex items-center gap-2 rounded-lg bg-sky-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-sky-800 disabled:opacity-50">
               {busy === 'discover' ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />} Discover DEMO + REAL accounts
             </button>
+            <button type="button" onClick={() => void connect()} disabled={working} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-[#33465F] dark:text-slate-200 dark:hover:bg-[#1A2A40]">Reauthorize read-only</button>
             <button type="button" onClick={() => void disconnect()} disabled={working} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-[#33465F] dark:text-slate-200 dark:hover:bg-[#1A2A40]">
               <Unplug className="h-4 w-4" /> Disconnect
             </button>
@@ -154,6 +158,7 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
         <div className="space-y-2">
           <div className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100"><CheckCircle2 className="h-4 w-4 text-emerald-600" /> Authorized cTrader connection</div>
           {status.tokenExpiresAt && <p className="text-xs text-slate-500 dark:text-slate-400">Current access token expires: {new Date(status.tokenExpiresAt).toLocaleString()}</p>}
+          {status.scope === 'trading' && <p className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-200">The saved cTrader grant includes trading permission. ALGONEX execution is still disabled. Use “Reauthorize read-only” to replace it with accounts-only permission.</p>}
           {accounts.length > 0 && <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-[#26364B]">
             {accounts.map((account) => <div key={account.accountId} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-3 last:border-0 dark:border-[#26364B]">
               <div><div className="text-sm font-semibold text-slate-900 dark:text-white">{account.brokerName || `cTrader ${account.environment} account`}</div><div className="text-xs text-slate-500 dark:text-slate-400">Login {account.login || '—'} · ID {account.accountId}</div></div>
