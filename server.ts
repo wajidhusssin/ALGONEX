@@ -882,7 +882,8 @@ app.post('/api/ai/extract-source-strategy', async (req, res) => {
   if (!ai) return res.status(503).json({ error: 'AI is not configured. No fabricated fallback will be returned.', code: 'AI_NOT_CONFIGURED' });
   const prompt = [
     kind === 'custom' ? 'The SOURCE is the OWNER\'S OWN PLAIN-ENGLISH STRATEGY DESCRIPTION, not an external publication. Convert it into precise structured rules without changing the owner\'s intent. Never invent indicators, entries, exits, stops, targets, risk, instruments or timeframes. Do not fill missing details; list them as ambiguities or missingInformation and preserve the owner\'s wording in evidence quotes. If no systematic method exists, return empty arrays.' : 'Extract ONLY trading rules explicitly stated in SOURCE. Never invent indicators, entries, exits, stops, targets, risk, instruments or timeframes. Do not infer missing details. If no systematic method exists, return empty arrays.',
-    'SOURCE TYPE: ' + kind,\n    'SOURCE INTERPRETATION: ' + (kind === 'custom' ? 'Owner-authored strategy intent; preserve intent and ask for clarification on ambiguous rules.' : 'External learning material; extract only explicit statements.'),
+    'SOURCE TYPE: ' + kind,
+    'SOURCE INTERPRETATION: ' + (kind === 'custom' ? 'Owner-authored strategy intent; preserve intent and ask for clarification on ambiguous rules.' : 'External learning material; extract only explicit statements.'),
     'SOURCE TITLE: ' + title,
     'SOURCE URL: ' + (url || 'not supplied'),
     'SOURCE TEXT BEGIN', source, 'SOURCE TEXT END',
