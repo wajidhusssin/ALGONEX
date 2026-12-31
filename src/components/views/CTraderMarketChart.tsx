@@ -194,7 +194,6 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     root.style.position = 'relative';
     root.style.display = 'block';
 
-    const script = document.querySelector<HTMLScriptElement>('script[data-ctrader-market-widget="true"]') || document.createElement('script');
     const waitForApi = () => new Promise<void>((resolve, reject) => {
       const startedAt = Date.now();
       const check = () => {
@@ -212,24 +211,18 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
       check();
     });
     const loadScript = () => new Promise<void>((resolve, reject) => {
-      if ((window as any).putInitScript && (window as any).runPlugin) { resolve(); return; }
-      const onLoad = () => {
-        script.dataset.ctraderMarketWidgetLoaded = 'true';
-        resolve();
-      };
-      const onError = () => reject(new Error('The official cTrader Market Chart script could not be downloaded. Check browser network restrictions and try again.'));
-      script.addEventListener('load', onLoad, { once: true });
-      script.addEventListener('error', onError, { once: true });
-      if (!script.isConnected) {
-        script.src = 'https://ct.spotware.com/widget.js';
-        script.async = true;
-        script.dataset.ctraderMarketWidget = 'true';
-        document.head.appendChild(script);
-      } else if (script.dataset.ctraderMarketWidgetLoaded === 'true' || script.readyState === 'complete') {
-        script.removeEventListener('load', onLoad);
-        script.removeEventListener('error', onError);
-        resolve();
-      }
+      const api = window as any;
+      if (typeof api.putInitScript === 'function' && typeof api.runPlugin === 'function') { resolve(); return; }
+      // If a previous React mount left a script tag behind without the API globals,
+      // replace it rather than waiting for a load event that may already have fired.
+      document.querySelector<HTMLScriptElement>('script[data-ctrader-market-widget="true"]')?.remove();
+      const script = document.createElement('script');
+      script.src = 'https://ct.spotware.com/widget.js';
+      script.async = true;
+      script.dataset.ctraderMarketWidget = 'true';
+      script.addEventListener('load', () => resolve(), { once: true });
+      script.addEventListener('error', () => reject(new Error('The official cTrader Market Chart script could not be downloaded. Check browser network restrictions and try again.')), { once: true });
+      document.head.appendChild(script);
     });
 
     void (async () => {
