@@ -213,8 +213,11 @@ export async function getCTraderMarketData(
       subscribeToSpotTimestamp: true
     }, 2128);
     const spot = await spotPromise;
-    const bid = spot.bid == null ? null : Number(spot.bid) / 100000;
-    const ask = spot.ask == null ? null : Number(spot.ask) / 100000;
+    const bidRaw = spot.bid == null ? null : Number(spot.bid);
+    const askRaw = spot.ask == null ? null : Number(spot.ask);
+    const bid = bidRaw == null || !Number.isFinite(bidRaw) ? null : Number((bidRaw / 100000).toFixed(digits));
+    const ask = askRaw == null || !Number.isFinite(askRaw) ? null : Number((askRaw / 100000).toFixed(digits));
+    const validQuote = bid != null && ask != null && bid <= ask;
     return {
       environment,
       source: 'cTrader Open API',
@@ -223,7 +226,7 @@ export async function getCTraderMarketData(
       timeframe,
       digits,
       candles,
-      quote: { bid: bid == null ? null : Number(bid.toFixed(digits)), ask: ask == null ? null : Number(ask.toFixed(digits)), timestamp: spot.timestamp ? Number(spot.timestamp) : null },
+      quote: { bid: validQuote ? bid : null, ask: validQuote ? ask : null, timestamp: spot.timestamp ? Number(spot.timestamp) : null },
       receivedAt: new Date().toISOString(),
       dataType: 'BROKER_MARKET_DATA',
       tradingEnabled: false
@@ -328,17 +331,28 @@ export async function streamCTraderSpot(
     if (!selected?.symbolId) throw new Error('The selected symbol is not available on this cTrader account.');
     const symbolId = Number(selected.symbolId);
     const digits = Math.max(0, Math.min(8, Number(selected.digits ?? 5)));
+    let lastBid: number | null = null;
+    let lastAsk: number | null = null;
     const onSpot = (data: WebSocket.RawData) => {
       try {
         const envelope = JSON.parse(data.toString()) as OpenApiEnvelope;
         if (envelope.payloadType !== 2131 || !envelope.payload || String(envelope.payload.symbolId || '') !== String(symbolId)) return;
         const p = envelope.payload;
-        const bidRaw = p.bid == null ? null : Number(p.bid);
-        const askRaw = p.ask == null ? null : Number(p.ask);
+        // cTrader spot events are incremental: either side may be omitted when unchanged.
+        // Carry the last known side forward and emit only a complete, non-crossed quote.
+        if (p.bid != null) {
+          const raw = Number(p.bid);
+          if (Number.isFinite(raw)) lastBid = Number((raw / 100000).toFixed(digits));
+        }
+        if (p.ask != null) {
+          const raw = Number(p.ask);
+          if (Number.isFinite(raw)) lastAsk = Number((raw / 100000).toFixed(digits));
+        }
+        if (lastBid == null || lastAsk == null || lastBid > lastAsk) return;
         onQuote({
           symbol: safeSymbol,
-          bid: bidRaw == null || !Number.isFinite(bidRaw) ? null : Number((bidRaw / 100000).toFixed(digits)),
-          ask: askRaw == null || !Number.isFinite(askRaw) ? null : Number((askRaw / 100000).toFixed(digits)),
+          bid: lastBid,
+          ask: lastAsk,
           timestamp: p.timestamp == null ? null : Number(p.timestamp),
           receivedAt: new Date().toISOString()
         });
