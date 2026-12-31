@@ -14,15 +14,14 @@ import {
 export const MyStrategiesView: React.FC = () => {
   const { strategies, deleteStrategy, setActiveTab } = useTrading();
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<'all' | 'running' | 'draft'>('all');
+  const [filter, setFilter] = useState<'all' | 'draft'>('all');
 
   const filtered = strategies.filter((s) => {
     const matchesSearch =
       s.name.toLowerCase().includes(search.toLowerCase()) ||
       s.instrument.toLowerCase().includes(search.toLowerCase());
     if (!matchesSearch) return false;
-    if (filter === 'running') return s.state.includes('Running');
-    if (filter === 'draft') return s.state === 'Draft' || s.state === 'Paused';
+    if (filter === 'draft') return s.state === 'Draft' || s.state === 'Paused' || s.state === 'Stopped';
     return true;
   });
 
@@ -50,12 +49,8 @@ export const MyStrategiesView: React.FC = () => {
           options={[
             { value: 'all', label: `All (${strategies.length})` },
             {
-              value: 'running',
-              label: `Running (${strategies.filter((s) => s.state.includes('Running')).length})`,
-            },
-            {
               value: 'draft',
-              label: `Draft / Paused (${strategies.filter((s) => s.state === 'Draft' || s.state === 'Paused').length})`,
+              label: `Saved drafts (${strategies.filter((s) => s.state === 'Draft' || s.state === 'Paused' || s.state === 'Stopped').length})`,
             },
           ]}
         />
@@ -99,11 +94,7 @@ export const MyStrategiesView: React.FC = () => {
                       {s.instrument} · {s.timeframe} · {s.rules.riskPercent}% risk
                     </div>
                     <span
-                      className={`text-xs font-semibold whitespace-nowrap ${
-                        isRunning
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-slate-500 dark:text-slate-400'
-                      }`}
+                      className="text-xs font-semibold whitespace-nowrap text-slate-500 dark:text-slate-400"
                     >
                       {s.state}
                     </span>
@@ -117,32 +108,9 @@ export const MyStrategiesView: React.FC = () => {
                 </div>
 
                 <div className="grid grid-cols-3 gap-4 py-3.5 border-y border-slate-100 dark:border-[#1C293B] text-left">
-                  <div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400">Net P/L</div>
-                    <div
-                      className={`text-sm font-mono tabular-nums font-semibold mt-0.5 ${
-                        s.performance.netProfit >= 0
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-red-600 dark:text-red-400'
-                      }`}
-                    >
-                      ${s.performance.netProfit.toFixed(2)}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400">Win Rate</div>
-                    <div className="text-sm font-mono tabular-nums font-semibold text-slate-900 dark:text-white mt-0.5">
-                      {s.performance.winRate}%
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Profit Factor
-                    </div>
-                    <div className="text-sm font-mono tabular-nums font-semibold text-slate-900 dark:text-white mt-0.5">
-                      {s.performance.profitFactor}
-                    </div>
-                  </div>
+                  <div><div className="text-[11px] text-slate-500 dark:text-slate-400">Backtest</div><div className="text-sm font-semibold text-slate-600 dark:text-slate-300 mt-0.5">Not run</div></div>
+                  <div><div className="text-[11px] text-slate-500 dark:text-slate-400">Performance</div><div className="text-sm font-semibold text-slate-600 dark:text-slate-300 mt-0.5">No verified data</div></div>
+                  <div><div className="text-[11px] text-slate-500 dark:text-slate-400">Execution</div><div className="text-sm font-semibold text-slate-600 dark:text-slate-300 mt-0.5">Disabled</div></div>
                 </div>
 
                 <div className="flex items-center justify-between gap-2">
