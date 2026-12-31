@@ -213,20 +213,20 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
       }
     };
 
-    const existing = document.getElementById('ctrader-market-chart-init') as HTMLScriptElement | null;
+    const existing = document.getElementById('init') as HTMLScriptElement | null;
     const api = window as typeof window & { putInitScript?: (name: string) => void; runPlugin?: (id: string, config: { route: string }) => void };
     if (typeof api.putInitScript === 'function' && typeof api.runPlugin === 'function') {
       run();
-    } else if (existing) {
-      existing.addEventListener('load', run, { once: true });
+    } else if (existing && existing.dataset.loaded !== 'true') {
+      existing.addEventListener('load', () => { existing.dataset.loaded = 'true'; run(); }, { once: true });
       existing.addEventListener('error', () => { if (!cancelled) setError('Could not download cTrader widget.js from ct.spotware.com.'); }, { once: true });
     } else {
       const script = document.createElement('script');
-      script.id = 'ctrader-market-chart-init';
+      script.id = 'init';
       script.type = 'text/javascript';
       script.defer = true;
       script.src = 'https://ct.spotware.com/widget.js';
-      script.addEventListener('load', run, { once: true });
+      script.addEventListener('load', () => { script.dataset.loaded = 'true'; run(); }, { once: true });
       script.addEventListener('error', () => { if (!cancelled) setError('Could not download cTrader widget.js from ct.spotware.com.'); }, { once: true });
       document.body.appendChild(script);
     }
