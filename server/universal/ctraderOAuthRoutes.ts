@@ -247,7 +247,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       res.flushHeaders();
       res.write('event: status\\ndata: {"status":"connecting","source":"cTrader Open API"}\\n\\n');
       const heartbeat = setInterval(() => { if (!res.writableEnded) res.write(': keep-alive\\n\\n'); }, 20000);
-      req.on('close', () => { clearInterval(heartbeat); controller.abort(); });
+      res.on('close', () => { clearInterval(heartbeat); controller.abort(); });
       try {
         await streamCTraderSpot(accessToken, accountId, symbol, environment, (quote) => {
           if (!res.writableEnded) res.write(`event: quote\\ndata: ${JSON.stringify(quote)}\\n\\n`);
