@@ -1,7 +1,10 @@
 import WebSocket from 'ws';
 import { randomUUID } from 'crypto';
 
-const DEMO_WS_URL = 'wss://demo.ctraderapi.com:5036';
+type CTraderEnvironment = 'DEMO' | 'REAL';
+function getWsUrl(environment: CTraderEnvironment) {
+  return environment === 'REAL' ? 'wss://live.ctraderapi.com:5036' : 'wss://demo.ctraderapi.com:5036';
+}
 const REQUEST_TIMEOUT_MS = 12_000;
 
 type OpenApiEnvelope = {
@@ -64,8 +67,8 @@ function sendRequest(
  * Read-only DEMO account discovery. This module intentionally exposes no
  * order, position-modification, or execution methods.
  */
-export async function discoverCTraderDemoAccounts(accessToken: string) {
-  const socket = new WebSocket(DEMO_WS_URL, { handshakeTimeout: REQUEST_TIMEOUT_MS });
+export async function discoverCTraderAccountsForEnvironment(accessToken: string, environment: CTraderEnvironment) {
+  const socket = new WebSocket(getWsUrl(environment), { handshakeTimeout: REQUEST_TIMEOUT_MS });
   // Keep late socket errors from becoming unhandled process-level events.
   socket.on('error', () => undefined);
 
@@ -84,19 +87,19 @@ export async function discoverCTraderDemoAccounts(accessToken: string) {
     const result = await sendRequest(socket, 2149, { accessToken }, 2150);
     const accounts = Array.isArray(result.ctidTraderAccount) ? result.ctidTraderAccount as Array<Record<string, unknown>> : [];
     const demoAccounts = accounts
-      .filter((account) => account.isLive === false)
+      .filter((account) => account.isLive === (environment === 'REAL'))
       .map((account) => ({
         accountId: String(account.ctidTraderAccountId || ''),
         login: account.traderLogin == null ? null : String(account.traderLogin),
         brokerName: typeof account.brokerTitleShort === 'string' ? account.brokerTitleShort : null,
-        environment: 'DEMO' as const
+        environment
       }))
       .filter((account) => account.accountId.length > 0);
 
     return {
       accounts: demoAccounts,
       ignoredNonDemoAccounts: accounts.filter((account) => account.isLive === true).length,
-      environment: 'DEMO',
+      environment,
       readOnly: true
     };
   } finally {
@@ -134,11 +137,12 @@ function decodeTrendbars(rows: unknown, digits: number) {
  * Fetches broker-authoritative DEMO candles and a spot quote. This is deliberately
  * read-only: it has no order or position mutation methods.
  */
-export async function getCTraderDemoMarketData(
+export async function getCTraderMarketData(
   accessToken: string,
   accountId: string,
   symbolName: string,
   timeframe: string,
+  environment: CTraderEnvironment,
   count = 240
 ) {
   const period = PERIODS[timeframe];
@@ -147,7 +151,7 @@ export async function getCTraderDemoMarketData(
   const safeSymbol = symbolName.trim().toUpperCase();
   if (!/^[A-Z0-9._-]{2,32}$/.test(safeSymbol)) throw new Error('Invalid chart symbol.');
   const safeCount = Math.max(50, Math.min(500, Math.floor(count)));
-  const socket = new WebSocket(DEMO_WS_URL, { handshakeTimeout: REQUEST_TIMEOUT_MS });
+  const socket = new WebSocket(getWsUrl(environment), { handshakeTimeout: REQUEST_TIMEOUT_MS });
   socket.on('error', () => undefined);
   try {
     await new Promise<void>((resolve, reject) => {
@@ -163,8 +167,8 @@ export async function getCTraderDemoMarketData(
     const granted = Array.isArray(accountList.ctidTraderAccount)
       ? (accountList.ctidTraderAccount as Array<Record<string, unknown>>)
       : [];
-    const account = granted.find((item) => String(item.ctidTraderAccountId || '') === accountId && item.isLive === false);
-    if (!account) throw new Error('The selected account is not an authorized DEMO account.');
+    const account = granted.find((item) => String(item.ctidTraderAccountId || '') === accountId && item.isLive === (environment === 'REAL'));
+    if (!account) throw new Error(`The selected account is not an authorized ${environment} account.`);
     await sendRequest(socket, 2102, { ctidTraderAccountId: accountId, accessToken }, 2103);
     const symbolsResponse = await sendRequest(socket, 2114, { ctidTraderAccountId: accountId, includeArchivedSymbols: false }, 2115);
     const symbols = Array.isArray(symbolsResponse.symbol) ? symbolsResponse.symbol as Array<Record<string, unknown>> : [];
@@ -209,7 +213,7 @@ export async function getCTraderDemoMarketData(
     const bid = spot.bid == null ? null : Number(spot.bid) / 100000;
     const ask = spot.ask == null ? null : Number(spot.ask) / 100000;
     return {
-      environment: 'DEMO',
+      environment,
       source: 'cTrader Open API',
       symbol: safeSymbol,
       symbolId,
@@ -228,9 +232,9 @@ export async function getCTraderDemoMarketData(
 }
 
 
-export async function listCTraderDemoSymbols(accessToken: string, accountId: string) {
+export async function listCTraderSymbols(accessToken: string, accountId: string, environment: CTraderEnvironment) {
   if (!/^\d{1,24}$/.test(accountId)) throw new Error('Invalid cTrader DEMO account selection.');
-  const socket = new WebSocket(DEMO_WS_URL, { handshakeTimeout: REQUEST_TIMEOUT_MS });
+  const socket = new WebSocket(getWsUrl(environment), { handshakeTimeout: REQUEST_TIMEOUT_MS });
   socket.on('error', () => undefined);
   try {
     await new Promise<void>((resolve, reject) => {
@@ -246,8 +250,8 @@ export async function listCTraderDemoSymbols(accessToken: string, accountId: str
     const granted = Array.isArray(accountList.ctidTraderAccount)
       ? accountList.ctidTraderAccount as Array<Record<string, unknown>>
       : [];
-    if (!granted.some((item) => String(item.ctidTraderAccountId || '') === accountId && item.isLive === false)) {
-      throw new Error('The selected account is not an authorized DEMO account.');
+    if (!granted.some((item) => String(item.ctidTraderAccountId || '') === accountId && item.isLive === (environment === 'REAL'))) {
+      throw new Error(`The selected account is not an authorized ${environment} account.`);
     }
     await sendRequest(socket, 2102, { ctidTraderAccountId: accountId, accessToken }, 2103);
     const result = await sendRequest(socket, 2114, { ctidTraderAccountId: accountId, includeArchivedSymbols: false }, 2115);
@@ -260,4 +264,20 @@ export async function listCTraderDemoSymbols(accessToken: string, accountId: str
     if (socket.readyState === WebSocket.OPEN) socket.close();
     else if (socket.readyState === WebSocket.CONNECTING) socket.terminate();
   }
+}
+
+
+/** Discover both environments using their separate cTrader API connections. */
+export async function discoverCTraderAccounts(accessToken: string) {
+  const [demo, real] = await Promise.all([
+    discoverCTraderAccountsForEnvironment(accessToken, 'DEMO'),
+    discoverCTraderAccountsForEnvironment(accessToken, 'REAL')
+  ]);
+  return {
+    accounts: [...demo.accounts, ...real.accounts],
+    demoAccountCount: demo.accounts.length,
+    realAccountCount: real.accounts.length,
+    readOnly: true,
+    tradingEnabled: false
+  };
 }
