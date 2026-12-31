@@ -886,7 +886,8 @@ app.post('/api/ai/extract-source-strategy', async (req, res) => {
     'SOURCE TITLE: ' + title,
     'SOURCE URL: ' + (url || 'not supplied'),
     'SOURCE TEXT BEGIN', source, 'SOURCE TEXT END',
-    'Return only JSON: {"strategy":{"name":"string","summary":"string","instrument":null,"timeframe":null,"entryRules":[],"exitRules":[],"stopLoss":null,"takeProfit":null,"positionSizing":null,"riskControls":[],"managementRules":[],"ambiguities":[],"missingInformation":[],"evidence":[{"rule":"supported rule","quote":"exact short quote from source","locator":"exact timestamp/page/section or locator unavailable"}]}}.',
+    'Return only JSON: {"strategy":{"name":"string","summary":"string","instrument":null,"timeframe":null,"entryRules":[],"exitRules":[],"stopLoss":null,"takeProfit":null,"positionSizing":null,"riskControls":[],"managementRules":[],"ambiguities":[],"missingInformation":[],"evidence":[{"rule":"supported rule","quote":"exact short quote from source","locator":"exact timestamp/page/section or locator unavailable"}],"pineScript":"complete Pine Script v6 source code"}}.',
+    'Also generate a TradingView Pine Script v6 strategy in strategy() form, beginning exactly with //@version=6. The code must implement ONLY entry/exit/stop/target logic explicitly supported by the source and the extracted, evidence-validated rules. Never add default EMA/RSI/MACD, sessions, filters, trailing stops, position sizing, or other logic unless explicitly stated in SOURCE. Preserve AND/OR relationships only when stated. Use clear comments to identify each source-backed rule. If the source does not specify enough executable conditions, return a safe compilable strategy shell with no entry orders and comments naming what is missing; do not invent signals. Keep instrument/timeframe as chart-selected unless the source explicitly specifies them. Do not include broker execution or real-trading code.'
     'Every rule needs an exact verbatim quote contained in SOURCE. Never fabricate timestamps or page numbers. Unspecified values stay null or empty.'
   ].join('\n\n');
   try {
@@ -908,6 +909,12 @@ app.post('/api/ai/extract-source-strategy', async (req, res) => {
     if (strategy.stopLoss && !supported(strategy.stopLoss)) strategy.stopLoss = null;
     if (strategy.takeProfit && !supported(strategy.takeProfit)) strategy.takeProfit = null;
     if (strategy.positionSizing && !supported(strategy.positionSizing)) strategy.positionSizing = null;
+    const fallbackPine = `//@version=6\nstrategy("Source-derived strategy - rules incomplete", overlay=true, pyramiding=0)\n// No orders are generated because the supplied source did not provide enough verified executable entry/exit rules.\n// Review the missing information and provide the exact rule before implementing signals.`;
+    const candidatePine = typeof strategy.pineScript === 'string' ? strategy.pineScript.trim() : '';
+    strategy.pineScript = candidatePine.startsWith('//@version=6') && candidatePine.includes('strategy(') && candidatePine.length <= 20000
+      ? candidatePine
+      : fallbackPine;
+    if (strategy.pineScript === fallbackPine) strategy.missingInformation.push('A complete, valid Pine Script v6 strategy could not be generated from the supplied evidence; no trade signals were added.');
     return res.json({ strategy, source: { kind, title, url, charactersRead: source.length }, status: 'DRAFT_REQUIRES_OWNER_REVIEW' });
   } catch (error: any) {
     console.error('Source strategy extraction failed:', error);
