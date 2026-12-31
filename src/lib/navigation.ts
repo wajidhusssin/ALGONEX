@@ -67,6 +67,11 @@ export const NAV_META: Record<ActiveTab, NavMeta> = {
     section: 'Trading',
     description: 'Control running DEMO execution loops and verify runtime readiness.',
   },
+  ctrader_bot_system: {
+    title: 'cTrader Bot System',
+    section: 'BOT TRADING',
+    description: 'Manage cTrader authorization, DEMO accounts, market connectivity, strategy bots and execution readiness.',
+  },
   ai_assistant: {
     title: 'Trading Sidekick',
     section: 'Analytics',
