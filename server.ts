@@ -1012,57 +1012,83 @@ ${latestQuestion}` }, ...(chartImage ? [{ inlineData: chartImage }] : [])] }
 app.post('/api/ai/generate-strategy', (_req, res) => res.status(410).json({ error: 'Source material is required.', code: 'SOURCE_REQUIRED' }));
 
 // Extract strategy rules only from original source material supplied by the owner.
-app.post('/api/ai/extract-source-strategy', async (req, res) => {
+app.post('/api/ai/extract-source-strategy', (req, res) => {
   const body = req.body || {};
   const kind = ['youtube', 'document', 'transcript', 'custom'].includes(body.sourceKind) ? body.sourceKind : null;
   const source = typeof body.sourceText === 'string' ? body.sourceText.trim() : '';
   const title = typeof body.sourceTitle === 'string' ? body.sourceTitle.slice(0, 240) : 'Provided source';
-  const url = typeof body.sourceUrl === 'string' && /^https?:\/\/(www\.)?(youtube\.com|youtu\.be)\//i.test(body.sourceUrl) ? body.sourceUrl.slice(0, 1000) : '';
+  const url = typeof body.sourceUrl === 'string' && /^https?:\\/\\/(www\\.)?(youtube\\.com|youtu\\.be)\\//i.test(body.sourceUrl) ? body.sourceUrl.slice(0, 1000) : '';
   if (!kind || source.length < (kind === 'custom' ? 30 : 80)) return res.status(400).json({ error: kind === 'custom' ? 'Describe your strategy in at least 30 characters.' : 'At least 80 characters of source text are required.', code: 'SOURCE_TEXT_REQUIRED' });
   if (source.length > 50000) return res.status(413).json({ error: 'Split source into sections under 50,000 characters.', code: 'SOURCE_TOO_LONG' });
   if (kind === 'youtube' && !url) return res.status(400).json({ error: 'A valid YouTube URL is required.' });
-  if (!ai) return res.status(503).json({ error: 'AI is not configured. No fabricated fallback will be returned.', code: 'AI_NOT_CONFIGURED' });
-  const prompt = [
-    kind === 'custom' ? 'The SOURCE is the OWNER\'S OWN PLAIN-ENGLISH STRATEGY DESCRIPTION, not an external publication. Convert it into precise structured rules without changing the owner\'s intent. Never invent indicators, entries, exits, stops, targets, risk, instruments or timeframes. Do not fill missing details; list them as ambiguities or missingInformation and preserve the owner\'s wording in evidence quotes. If no systematic method exists, return empty arrays.' : 'Extract ONLY trading rules explicitly stated in SOURCE. Never invent indicators, entries, exits, stops, targets, risk, instruments or timeframes. Do not infer missing details. If no systematic method exists, return empty arrays.',
-    'SOURCE TYPE: ' + kind,
-    'SOURCE INTERPRETATION: ' + (kind === 'custom' ? 'Owner-authored strategy intent; preserve intent and ask for clarification on ambiguous rules.' : 'External learning material; extract only explicit statements.'),
-    'SOURCE TITLE: ' + title,
-    'SOURCE URL: ' + (url || 'not supplied'),
-    'SOURCE TEXT BEGIN', source, 'SOURCE TEXT END',
-    'Return only JSON: {"strategy":{"name":"string","summary":"string","instrument":null,"timeframe":null,"entryRules":[],"exitRules":[],"stopLoss":null,"takeProfit":null,"positionSizing":null,"riskControls":[],"managementRules":[],"ambiguities":[],"missingInformation":[],"evidence":[{"rule":"supported rule","quote":"exact short quote from source","locator":"exact timestamp/page/section or locator unavailable"}],"pineScript":"complete Pine Script v6 source code"}}.',
-    'Also generate a TradingView Pine Script v6 strategy in strategy() form, beginning exactly with //@version=6. The code must implement ONLY entry/exit/stop/target logic explicitly supported by the source and the extracted, evidence-validated rules. Never add default EMA/RSI/MACD, sessions, filters, trailing stops, position sizing, or other logic unless explicitly stated in SOURCE. Preserve AND/OR relationships only when stated. Use clear comments to identify each source-backed rule. If the source does not specify enough executable conditions, return a safe compilable strategy shell with no entry orders and comments naming what is missing; do not invent signals. Keep instrument/timeframe as chart-selected unless the source explicitly specifies them. Do not include broker execution or real-trading code.',
-    'Every rule needs an exact verbatim quote contained in SOURCE. Never fabricate timestamps or page numbers. Unspecified values stay null or empty.'
-  ].join('\n\n');
-  try {
-    const response = await ai.models.generateContent({ model: 'gemini-3.8-flash', contents: prompt });
-    const raw = response.text || '';
-    const match = raw.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
-    const parsed = JSON.parse((match ? match[1] : raw).trim());
-    const strategy = parsed && parsed.strategy;
-    if (!strategy || typeof strategy !== 'object') throw new Error('Invalid extraction response');
-    const keys = ['entryRules','exitRules','riskControls','managementRules','ambiguities','missingInformation','evidence'];
-    for (const key of keys) if (!Array.isArray(strategy[key])) strategy[key] = [];
-    strategy.evidence = strategy.evidence.filter((item: any) => item && typeof item.quote === 'string' && item.quote.length > 0 && source.includes(item.quote)).slice(0, 60);
-    const quotes = strategy.evidence.map((item: any) => item.quote.toLowerCase());
-    const supported = (rule: any) => typeof rule === 'string' && quotes.some((quote: string) => quote.includes(rule.toLowerCase()) || rule.toLowerCase().includes(quote));
-    strategy.entryRules = strategy.entryRules.filter(supported);
-    strategy.exitRules = strategy.exitRules.filter(supported);
-    strategy.riskControls = strategy.riskControls.filter(supported);
-    strategy.managementRules = strategy.managementRules.filter(supported);
-    if (strategy.stopLoss && !supported(strategy.stopLoss)) strategy.stopLoss = null;
-    if (strategy.takeProfit && !supported(strategy.takeProfit)) strategy.takeProfit = null;
-    if (strategy.positionSizing && !supported(strategy.positionSizing)) strategy.positionSizing = null;
-    const fallbackPine = `//@version=6\nstrategy("Source-derived strategy - rules incomplete", overlay=true, pyramiding=0)\n// No orders are generated because the supplied source did not provide enough verified executable entry/exit rules.\n// Review the missing information and provide the exact rule before implementing signals.`;
-    const candidatePine = typeof strategy.pineScript === 'string' ? strategy.pineScript.trim() : '';
-    strategy.pineScript = candidatePine.startsWith('//@version=6') && candidatePine.includes('strategy(') && candidatePine.length <= 20000
-      ? candidatePine
-      : fallbackPine;
-    if (strategy.pineScript === fallbackPine) strategy.missingInformation.push('A complete, valid Pine Script v6 strategy could not be generated from the supplied evidence; no trade signals were added.');
-    return res.json({ strategy, source: { kind, title, url, charactersRead: source.length }, status: 'DRAFT_REQUIRES_OWNER_REVIEW' });
-  } catch (error: any) {
-    console.error('Source strategy extraction failed:', error);
-    return res.status(502).json({ error: 'Could not extract a verifiable strategy. Try a smaller source section.', code: 'SOURCE_EXTRACTION_FAILED' });
-  }
+
+  // Deterministic extraction only: retain verbatim source lines and never ask an LLM
+  // to infer rules. This deliberately produces no executable signals or backtest results.
+  const lines = source.split(/\\r?\\n/).flatMap((line: string) => {
+    const trimmed = line.trim();
+    if (!trimmed) return [];
+    if (trimmed.length <= 1200) return [trimmed];
+    return trimmed.split(/(?<=[.!?])\\s+(?=[A-Z0-9])/).map((part: string) => part.trim()).filter(Boolean);
+  }).slice(0, 500);
+  const buckets: Record<string, string[]> = {
+    entryRules: [], exitRules: [], riskControls: [], managementRules: []
+  };
+  const evidence: Array<{rule:string;quote:string;locator:string}> = [];
+  let stopLoss: string | null = null;
+  let takeProfit: string | null = null;
+  let positionSizing: string | null = null;
+  const add = (bucket: string, line: string, locator: string) => {
+    if (!buckets[bucket].includes(line)) buckets[bucket].push(line);
+    if (!evidence.some((item) => item.quote === line)) evidence.push({ rule: line, quote: line, locator });
+  };
+  lines.forEach((line: string, index: number) => {
+    const lower = line.toLowerCase();
+    const locatorMatch = line.match(/(?:\\b\\d{1,2}:\\d{2}(?::\\d{2})?\\b|\\bpage\\s+\\d+\\b|\\bchapter\\s+[\\w.-]+\\b|\\bsection\\s+[\\w.-]+\\b)/i);
+    const locator = locatorMatch ? locatorMatch[0] : 'line ' + (index + 1);
+    if (/\\b(entry|enter|buy|sell|long|short|breakout|break down|breakdown|crosses? above|crosses? below|trigger|signal)\\b/.test(lower)) add('entryRules', line, locator);
+    if (/\\b(exit|close|take profit|target hit|opposite signal|reverse signal)\\b/.test(lower)) add('exitRules', line, locator);
+    if (/\\b(stop ?loss|\\bsl\\b|risk per trade|daily loss|drawdown|maximum risk|risk limit)\\b/.test(lower)) {
+      add('riskControls', line, locator);
+      if (/\\b(stop ?loss|\\bsl\\b)/.test(lower) && !stopLoss) stopLoss = line;
+    }
+    if (/\\b(take ?profit|\\btp\\b|trailing stop|move stop|break even|scale out|partial close|manage|management)\\b/.test(lower)) {
+      add('managementRules', line, locator);
+      if (/\\b(take ?profit|\\btp\\b)/.test(lower) && !takeProfit) takeProfit = line;
+    }
+    if (/\\b(position size|lot size|fixed lot|risk-based sizing|position sizing|contracts per trade)\\b/.test(lower)) {
+      positionSizing = positionSizing || line;
+      add('riskControls', line, locator);
+    }
+  });
+  const missingInformation: string[] = [];
+  if (!buckets.entryRules.length) missingInformation.push('No explicit entry condition was identified. Add the exact entry rule.');
+  if (!buckets.exitRules.length) missingInformation.push('No explicit exit condition was identified. Add the exact exit rule.');
+  if (!stopLoss) missingInformation.push('Stop-loss rule was not explicitly identified.');
+  if (!takeProfit) missingInformation.push('Take-profit rule was not explicitly identified.');
+  if (!positionSizing) missingInformation.push('Position sizing was not explicitly identified.');
+  if (!buckets.riskControls.length) missingInformation.push('No explicit risk-control rule was identified.');
+  const ambiguities = ['This is a deterministic keyword-assisted grouping of verbatim source lines, not an AI interpretation. Review every classification and move or edit rules manually before approval.'];
+  if (kind === 'youtube') ambiguities.push('The video URL was recorded, but captions were not fetched. Only the transcript text pasted into this form was read.');
+  if (kind === 'document') ambiguities.push('Only the text pasted or uploaded in a supported text format was read; unsupported document formats are not processed.');
+  const safeName = typeof body.strategyName === 'string' && body.strategyName.trim() ? body.strategyName.trim().slice(0, 120) : title.replace(/\\.[^.]+$/, '').slice(0, 120);
+  const strategy = {
+    name: safeName || 'Source-derived strategy draft',
+    summary: 'Verbatim source lines grouped by trading keywords. Every item requires owner verification; no missing rules were invented.',
+    instrument: typeof body.instrument === 'string' && body.instrument.trim() ? body.instrument.trim().slice(0, 32) : null,
+    timeframe: typeof body.timeframe === 'string' && body.timeframe.trim() ? body.timeframe.trim().slice(0, 12) : null,
+    entryRules: buckets.entryRules,
+    exitRules: buckets.exitRules,
+    stopLoss,
+    takeProfit,
+    positionSizing,
+    riskControls: buckets.riskControls,
+    managementRules: buckets.managementRules,
+    ambiguities,
+    missingInformation,
+    evidence: evidence.slice(0, 60),
+    pineScript: '//@version=6\\nstrategy("Source-derived draft - manual rules required", overlay=true, pyramiding=0)\\n// No entry or exit orders are implemented.\\n// Review the verbatim source evidence and manually implement validated rules before backtesting.'
+  };
+  return res.json({ strategy, source: { kind, title, url, charactersRead: source.length, extractionMethod: 'deterministic-verbatim-lines' }, status: 'DRAFT_REQUIRES_OWNER_REVIEW' });
 });
 // AI Performance Analyst
 app.post('/api/ai/analyze-performance', async (req, res) => {
