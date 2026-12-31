@@ -5,6 +5,16 @@ type CTraderEnvironment = 'DEMO' | 'REAL';
 function getWsUrl(environment: CTraderEnvironment) {
   return environment === 'REAL' ? 'wss://live.ctraderapi.com:5036' : 'wss://demo.ctraderapi.com:5036';
 }
+
+/**
+ * The cTrader account model marks isLive as optional. The selected host is
+ * already environment-specific, so only reject a conflicting flag when the
+ * broker actually supplied it; do not reject an authorized account merely
+ * because the optional field was omitted.
+ */
+function accountMatchesEnvironment(account: Record<string, unknown>, environment: CTraderEnvironment) {
+  return typeof account.isLive !== 'boolean' || account.isLive === (environment === 'REAL');
+}
 const REQUEST_TIMEOUT_MS = 12_000;
 
 type OpenApiEnvelope = {
@@ -90,7 +100,7 @@ export async function discoverCTraderAccountsForEnvironment(accessToken: string,
     const result = await sendRequest(socket, 2149, { accessToken }, 2150);
     const accounts = Array.isArray(result.ctidTraderAccount) ? result.ctidTraderAccount as Array<Record<string, unknown>> : [];
     const demoAccounts = accounts
-      .filter((account) => account.isLive === (environment === 'REAL'))
+      .filter((account) => accountMatchesEnvironment(account, environment))
       .map((account) => ({
         accountId: String(account.ctidTraderAccountId || ''),
         login: account.traderLogin == null ? null : String(account.traderLogin),
@@ -170,7 +180,7 @@ export async function getCTraderMarketData(
     const granted = Array.isArray(accountList.ctidTraderAccount)
       ? (accountList.ctidTraderAccount as Array<Record<string, unknown>>)
       : [];
-    const account = granted.find((item) => String(item.ctidTraderAccountId || '') === accountId && item.isLive === (environment === 'REAL'));
+    const account = granted.find((item) => String(item.ctidTraderAccountId || '') === accountId && accountMatchesEnvironment(item, environment));
     if (!account) throw new Error(`The selected account is not an authorized ${environment} account.`);
     await sendRequest(socket, 2102, { ctidTraderAccountId: Number(accountId), accessToken }, 2103);
     const symbolsResponse = await sendRequest(socket, 2114, { ctidTraderAccountId: Number(accountId), includeArchivedSymbols: false }, 2115);
