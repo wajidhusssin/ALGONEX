@@ -327,6 +327,7 @@ export async function streamCTraderSpot(
   const close = () => { if (socket.readyState === WebSocket.OPEN) socket.close(); else if (socket.readyState === WebSocket.CONNECTING) socket.terminate(); };
   if (signal.aborted) return;
   signal.addEventListener('abort', close, { once: true });
+  let heartbeat: ReturnType<typeof setInterval> | null = null;
   try {
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('cTrader live connection timed out.')), REQUEST_TIMEOUT_MS);
@@ -343,7 +344,7 @@ export async function streamCTraderSpot(
     // cTrader requires an application heartbeat every 10 seconds. Historical
     // requests are short-lived, but a spot subscription is long-lived; without
     // this heartbeat the broker may silently close an otherwise healthy stream.
-    const heartbeat = setInterval(() => {
+    heartbeat = setInterval(() => {
       if (socket.readyState === WebSocket.OPEN) {
         socket.send(JSON.stringify({ payloadType: 51, payload: {} }), () => undefined);
       }
@@ -394,7 +395,7 @@ export async function streamCTraderSpot(
     });
     socket.off('message', onSpot);
   } finally {
-    clearInterval(heartbeat);
+    if (heartbeat) clearInterval(heartbeat);
     signal.removeEventListener('abort', close);
     close();
   }
