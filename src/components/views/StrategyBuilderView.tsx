@@ -60,7 +60,7 @@ export const StrategyBuilderView: React.FC = () => {
   const extract = async (event: React.FormEvent) => {
     event.preventDefault();
     setError('');
-    if (!sourceReady) { setError('sourceKind === 'custom' ? 'Describe your strategy in at least 30 characters.' : 'Add the original source text or transcript before extraction. A video URL alone is not evidence.''); return; }
+    if (!sourceReady) { setError(sourceKind === 'custom' ? 'Describe your strategy in at least 30 characters.' : 'Add the original source text or transcript before extraction. A video URL alone is not evidence.'); return; }
     setLoading(true);
     try {
       const response = await fetch('/api/ai/extract-source-strategy', {
