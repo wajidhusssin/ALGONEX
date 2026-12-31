@@ -77,12 +77,12 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
       if (!active) return;
       const names = Array.isArray(result.symbols) ? result.symbols.map((item: { name?: string }) => String(item.name || '')).filter(Boolean) : [];
       setSymbols(names);
-      if (names.length && !names.includes(symbol)) setSymbol(names[0]);
-      if (!names.length) setError('The selected DEMO account returned no tradable symbols.');
+      setSymbol((current) => names.includes(current) ? current : (names[0] || current));
+      if (!names.length) setError(`The selected ${environment} account returned no symbols.`);
       else setError('');
     }).catch((err) => { if (active) setError(err instanceof Error ? err.message : 'Could not load broker symbols.'); });
     return () => { active = false; };
-  }, [accountId, environment, request, symbol]);
+  }, [accountId, environment, request]);
 
   const loadMarketData = useCallback(async (silent = false) => {
     if (!accountId) return;
@@ -120,7 +120,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     return { candles, min, max, x, y, maxVolume };
   }, [snapshot, zoom]);
 
-  const selectedAccount = accounts.find((account) => account.accountId === accountId);
+  const selectedAccount = accounts.find((account) => account.accountId === accountId && account.environment === environment);
 
   return (
     <section className={`rounded-2xl border border-slate-200 bg-white p-4 dark:border-[#26364B] dark:bg-[#111C2D] space-y-4 ${expanded ? 'ring-2 ring-sky-500/30' : ''}`}>
@@ -130,7 +130,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
           <div><h2 className="text-base font-bold text-slate-900 dark:text-white">cTrader Market Chart</h2><p className="text-xs text-slate-500">Broker candles and quotes · DEMO and REAL read-only</p></div>
         </div>
         <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold ${snapshot ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300' : 'bg-amber-50 text-amber-800 dark:bg-amber-950/30 dark:text-amber-300'}`}>
-          {snapshot ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}{snapshot ? '{environment} DATA RECEIVED' : 'WAITING FOR FEED'}
+          {snapshot ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}{snapshot ? `${environment} DATA RECEIVED` : 'WAITING FOR FEED'}
         </span>
       </div>
 
@@ -178,7 +178,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
         </div>
         <div className="relative h-[360px] sm:h-[460px]">
           {chart ? (
-            <svg viewBox="0 0 1000 340" preserveAspectRatio="none" className="h-full w-full" role="img" aria-label={`${symbol} ${timeframe} cTrader DEMO candlestick chart`}>
+            <svg viewBox="0 0 1000 340" preserveAspectRatio="none" className="h-full w-full" role="img" aria-label={`${symbol} ${timeframe} cTrader ${environment} candlestick chart`}>
               {Array.from({ length: 7 }, (_, i) => <line key={i} x1="0" x2="1000" y1={18 + i * 45} y2={18 + i * 45} stroke="currentColor" opacity=".12" strokeDasharray="3 5" />)}
               {chart.candles.map((candle, index) => {
                 const x = chart.x(index);
@@ -198,7 +198,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
           ) : (
             <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
               <CandlestickChart className="mb-3 h-10 w-10 text-slate-300 dark:text-slate-600" />
-              <p className="text-sm font-bold text-slate-700 dark:text-slate-200">{loading ? 'Loading broker candles…' : 'Waiting for cTrader {environment} data'}</p>
+              <p className="text-sm font-bold text-slate-700 dark:text-slate-200">{loading ? 'Loading broker candles…' : `Waiting for cTrader ${environment} data`}</p>
               <p className="mt-2 max-w-md text-xs leading-5 text-slate-500">Connect and authorize cTrader, then select an account for this environment. Only broker-returned candles and quotes are drawn.</p>
             </div>
           )}
