@@ -190,12 +190,15 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       res.setHeader('Cache-Control', 'no-store');
       return res.json({ environment, symbols, tradingEnabled: false });
     } catch (error) {
-      const message = error instanceof Error ? error.message : '';
+      const message = error instanceof Error ? error.message : 'Unknown cTrader symbol-list error';
+      console.error('[cTrader] instrument list request failed', { environment: req.body?.environment, message });
       const safeMessage = /not an authorized (DEMO|REAL)|invalid/i.test(message)
         ? message
         : message.startsWith('cTrader Open API error:')
           ? message
-          : 'Could not load symbols from the selected cTrader account. Check the workspace session and try again.';
+          : message.includes('timed out')
+            ? 'cTrader did not respond to the instrument request before the timeout. Retry in a moment.'
+            : 'Could not load instruments from cTrader. Check the selected account authorization and retry.';
       return res.status(503).json({ error: safeMessage, code: 'CTRADER_SYMBOLS_UNAVAILABLE' });
     }
   });

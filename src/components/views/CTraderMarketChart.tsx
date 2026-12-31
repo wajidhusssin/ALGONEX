@@ -31,8 +31,8 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [accountId, setAccountId] = useState('');
   const [symbols, setSymbols] = useState<string[]>([]);
+  const [symbolsLoading, setSymbolsLoading] = useState(false);
   const [symbol, setSymbol] = useState('EURUSD');
-  const [symbolSearch, setSymbolSearch] = useState('');
   const [timeframe, setTimeframe] = useState('M15');
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [liveQuote, setLiveQuote] = useState<LiveQuote | null>(null);
@@ -82,23 +82,37 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     if (!available.some((a) => a.accountId === accountId)) setAccountId(available[0]?.accountId || '');
   }, [accounts, environment, accountId]);
 
+  const loadSymbols = useCallback(async () => {
+    if (!accountId) {
+      setSymbols([]);
+      setError('Select an authorized cTrader account before loading instruments.');
+      return;
+    }
+    setSymbolsLoading(true);
+    setError('');
+    try {
+      const result = await request('/api/ctrader/market/symbols', 'POST', { accountId, environment });
+      const names = Array.isArray(result.symbols)
+        ? result.symbols.map((v: { name?: string }) => String(v.name || '').trim()).filter(Boolean)
+        : [];
+      setSymbols(names);
+      setSymbol((current) => names.includes(current) ? current : names[0] || '');
+      if (!names.length) setError('cTrader returned an empty instrument list for this account.');
+    } catch (e) {
+      setSymbols([]);
+      setError(e instanceof Error ? e.message : 'Could not load broker instruments.');
+    } finally {
+      setSymbolsLoading(false);
+    }
+  }, [accountId, environment, request]);
+
   useEffect(() => {
-    if (!accountId) return;
-    let active = true;
     setSymbols([]);
     setSnapshot(null);
     setLiveQuote(null);
     setDrawings([]);
-    request('/api/ctrader/market/symbols', 'POST', { accountId, environment }).then((result) => {
-      if (!active) return;
-      const names = Array.isArray(result.symbols) ? result.symbols.map((v: { name?: string }) => String(v.name || '')).filter(Boolean) : [];
-      setSymbols(names);
-      setSymbol((current) => names.includes(current) ? current : names[0] || current);
-      if (!names.length) setError('The selected cTrader account returned no tradable instruments.');
-      else setError('');
-    }).catch((e) => { if (active) setError(e instanceof Error ? e.message : 'Could not load broker instruments.'); });
-    return () => { active = false; };
-  }, [accountId, environment, request]);
+    void loadSymbols();
+  }, [loadSymbols]);
 
   const loadSnapshot = useCallback(async () => {
     if (!accountId || !symbol) return;
@@ -124,13 +138,21 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
     void (async () => {
       try {
-        const token = await mt5Client.ensureSession(role);
+        let token = await mt5Client.ensureSession(role);
         const params = new URLSearchParams({ accountId, environment, symbol });
-        const response = await fetch(`/api/ctrader/market/stream?${params}`, { headers: { Authorization: `Bearer ${token}`, Accept: 'text/event-stream' }, cache: 'no-store', signal: controller.signal });
-        if (!response.ok || !response.body) {
-          const data = await response.json().catch(() => ({}));
-          throw new Error(data.error || `Live broker feed unavailable (HTTP ${response.status}).`);
+        let response: Response | null = null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          response = await fetch(`/api/ctrader/market/stream?${params}`, { headers: { Authorization: `Bearer ${token}`, Accept: 'text/event-stream' }, cache: 'no-store', signal: controller.signal });
+          if (response.ok) break;
+          const data = await response.clone().json().catch(() => ({}));
+          if (attempt === 0 && (response.status === 401 || (response.status === 403 && data.code === 'SESSION_IP_CHANGED'))) {
+            mt5Client.clearSession();
+            token = await mt5Client.ensureSession(role);
+            continue;
+          }
+          throw new Error(data.error || `Live broker feed unavailable (HTTP ${response.status})${data.code ? ` · ${data.code}` : ''}.`);
         }
+        if (!response?.ok || !response.body) throw new Error('Live broker feed could not be opened.');
         reader = response.body.getReader();
         const decoder = new TextDecoder();
         let buffer = '';
@@ -214,7 +236,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     }
   };
   const selectedAccount = accounts.find((a) => a.accountId === accountId && a.environment === environment);
-  const filteredSymbols = symbols.filter((s) => s.toLowerCase().includes(symbolSearch.toLowerCase().trim()));
+  const filteredSymbols = symbols;
   const status = liveQuote ? 'LIVE TICK FEED' : snapshot ? 'BROKER CANDLES LOADED' : 'WAITING FOR FEED';
 
   return (
@@ -227,9 +249,10 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
       <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-[#26364B] dark:bg-[#0c1522]">
         <label className="text-[11px] font-semibold text-slate-500">ENVIRONMENT<select value={environment} onChange={(e) => setEnvironment(e.target.value as Environment)} className="mt-1 block min-w-24 rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"><option>DEMO</option><option>REAL</option></select></label>
         <label className="text-[11px] font-semibold text-slate-500">BROKER ACCOUNT<select value={accountId} onChange={(e) => setAccountId(e.target.value)} className="mt-1 block min-w-48 rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white">{accounts.filter((a) => a.environment === environment).map((a) => <option key={a.accountId} value={a.accountId}>{a.brokerName || 'cTrader'} · {a.login || a.accountId}</option>)}</select></label>
-        <label className="text-[11px] font-semibold text-slate-500">INSTRUMENT<input list="algonex-symbols" value={symbol} onChange={(e) => setSymbol(e.target.value.toUpperCase())} className="mt-1 block w-36 rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm font-bold text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white" /><datalist id="algonex-symbols">{filteredSymbols.map((s) => <option key={s} value={s} />)}</datalist></label>
+        <label className="text-[11px] font-semibold text-slate-500">INSTRUMENT<select value={symbol} disabled={symbolsLoading || symbols.length === 0} onChange={(e) => setSymbol(e.target.value)} className="mt-1 block min-w-40 rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm font-bold text-slate-900 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-white"><option value="">{symbolsLoading ? 'Loading instruments…' : symbols.length ? 'Choose instrument' : 'No instruments loaded'}</option>{filteredSymbols.map((s) => <option key={s} value={s}>{s}</option>)}</select></label>
         <label className="text-[11px] font-semibold text-slate-500">TIMEFRAME<select value={timeframe} onChange={(e) => { setTimeframe(e.target.value); setEndOffset(0); }} className="mt-1 block min-w-20 rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white">{timeframes.map((t) => <option key={t} value={t}>{periodLabels[t]}</option>)}</select></label>
-        <button onClick={() => void loadSnapshot()} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">Refresh data</button>
+        <button onClick={() => void loadSymbols()} disabled={symbolsLoading || !accountId} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">{symbolsLoading ? 'Loading instruments…' : 'Refresh instruments'}</button>
+        <button onClick={() => void loadSnapshot()} disabled={!symbol || !symbols.includes(symbol)} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">Refresh chart</button>
       </div>
 
       <div className="overflow-hidden rounded-xl border border-[#27364a] bg-[#0b1220] shadow-xl">
