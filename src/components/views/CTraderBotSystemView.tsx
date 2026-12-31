@@ -111,6 +111,12 @@ const StrategyBotConfigCard: React.FC<{ strategy: Strategy; trades: TradeRecord[
         </div>
       </section>
 
+
+      <section className="space-y-3">
+        <div><h2 className="text-base font-bold text-slate-900 dark:text-white">Strategy-specific bot settings & performance</h2><p className="text-xs text-slate-500 dark:text-slate-400">Set risk, launch timeframe and TP/SL independently for each strategy. Results are grouped by the strategy name recorded on each closed trade.</p></div>
+        {strategies.length === 0 ? <div className="rounded-xl border border-dashed border-slate-300 p-5 text-sm text-slate-500 dark:border-slate-700">Create a strategy in Strategy Development first. Its bot settings will appear here.</div> : <div className="space-y-4">{strategies.map((strategy) => <StrategyBotConfigCard key={strategy.id} strategy={strategy} trades={tradeHistory.filter((trade) => trade.strategyName === strategy.name)} onSave={updateStrategyBotSettings}/>)}</div>}
+      </section>
+
       <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-[#26364B] dark:bg-[#111C2D]">
         <h2 className="text-sm font-bold text-slate-900 dark:text-white">Execution safety rules</h2>
         <ul className="mt-3 grid gap-2 text-xs leading-5 text-slate-600 dark:text-slate-300 sm:grid-cols-2">
