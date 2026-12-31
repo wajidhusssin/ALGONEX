@@ -60,6 +60,14 @@ export interface Strategy {
   instrument: string;
   timeframe: string;
   state: StrategyState;
+  configuration?: {
+    direction: 'BUY' | 'SELL' | 'BOTH';
+    entryLogic: 'AND' | 'OR';
+    stopLossPips: number;
+    takeProfitPips: number;
+    maxSpreadPips: number;
+    maxConcurrentTrades: number;
+  };
   rules: {
     entry: StrategyRule[];
     exit: StrategyRule[];
