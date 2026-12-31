@@ -159,7 +159,7 @@ function decodeTrendbars(rows: unknown, digits: number) {
       high: round((low + highDelta) / 100000),
       low: round(low / 100000),
       close: round((low + closeDelta) / 100000),
-      volume: Number(bar.volume || 0),
+      volume: Number.isFinite(Number(bar.volume)) ? Math.max(0, Number(bar.volume)) : 0,
     };
   }).filter((bar): bar is NonNullable<typeof bar> => bar !== null).sort((a, b) => a.time - b.time);
 }
