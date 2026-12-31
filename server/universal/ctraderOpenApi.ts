@@ -117,19 +117,33 @@ export async function discoverCTraderAccountsForEnvironment(accessToken: string,
 
     const result = await sendRequest(socket, 2149, { accessToken }, 2150);
     const accounts = Array.isArray(result.ctidTraderAccount) ? result.ctidTraderAccount as Array<Record<string, unknown>> : [];
-    const demoAccounts = accounts
-      .filter((account) => accountMatchesEnvironment(account, environment))
-      .map((account) => ({
-        accountId: String(account.ctidTraderAccountId || ''),
-        login: account.traderLogin == null ? null : String(account.traderLogin),
-        brokerName: typeof account.brokerTitleShort === 'string' ? account.brokerTitleShort : null,
-        environment
-      }))
-      .filter((account) => account.accountId.length > 0);
+    // The account-list response is cTID-wide and must not be treated as
+    // proof that every returned account belongs to the endpoint we connected
+    // to. Authenticate each account against this environment's dedicated
+    // proxy; CANT_ROUTE_REQUEST means the account belongs to the other host.
+    const routedAccounts: Array<{ accountId: string; login: string | null; brokerName: string | null; environment: CTraderEnvironment }> = [];
+    for (const account of accounts) {
+      const accountId = String(account.ctidTraderAccountId || '');
+      if (!/^\\d{1,24}$/.test(accountId)) continue;
+      try {
+        await sendRequest(socket, 2102, { ctidTraderAccountId: Number(accountId), accessToken }, 2103);
+        routedAccounts.push({
+          accountId,
+          login: account.traderLogin == null ? null : String(account.traderLogin),
+          brokerName: typeof account.brokerTitleShort === 'string' ? account.brokerTitleShort : null,
+          environment
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : '';
+        if (!message.includes('CANT_ROUTE_REQUEST')) {
+          console.warn('[cTrader] account environment verification failed', { environment, accountId, message });
+        }
+      }
+    }
 
     return {
-      accounts: demoAccounts,
-      ignoredNonDemoAccounts: accounts.filter((account) => account.isLive === true).length,
+      accounts: routedAccounts,
+      ignoredNonDemoAccounts: accounts.length - routedAccounts.length,
       environment,
       readOnly: true
     };
