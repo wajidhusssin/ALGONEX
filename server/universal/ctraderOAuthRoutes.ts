@@ -2,7 +2,7 @@ import express, { type Request, type Response, type NextFunction } from 'express
 import postgres from 'postgres';
 import { createCipheriv, createDecipheriv, randomBytes, createHash } from 'crypto';
 import type { MT5GatewayService } from '../mt5/gateway.ts';
-import { discoverCTraderDemoAccounts, getCTraderDemoMarketData } from './ctraderOpenApi.ts';
+import { discoverCTraderDemoAccounts, getCTraderDemoMarketData, listCTraderDemoSymbols } from './ctraderOpenApi.ts';
 
 const DEFAULT_REDIRECT_URI = 'https://algonex-21df.onrender.com/api/ctrader/oauth/callback';
 const AUTHORIZATION_ENDPOINT = 'https://id.ctrader.com/my/settings/openapi/grantingaccess/';
@@ -170,6 +170,25 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       return res.json({ ...result, tradingEnabled: false });
     } catch {
       return res.status(503).json({ error: 'Could not discover cTrader DEMO accounts. Check the connection and try again.', code: 'CTRADER_DEMO_DISCOVERY_FAILED' });
+    }
+  });
+
+  router.post('/market/symbols', requireWorkspaceUser, async (req, res) => {
+    try {
+      await ensureSchema();
+      const session = (req as Request & { workspaceUser?: { userId: string } }).workspaceUser!;
+      const accountId = typeof req.body?.accountId === 'string' ? req.body.accountId : '';
+      if (!accountId) return res.status(400).json({ error: 'Select a cTrader DEMO account first.', code: 'MARKET_ACCOUNT_REQUIRED' });
+      const rows = await database().unsafe('SELECT access_token_encrypted FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId]);
+      if (rows.length !== 1) return res.status(409).json({ error: 'Connect cTrader before requesting symbols.', code: 'CTRADER_NOT_CONNECTED' });
+      const accessToken = decryptSecret(String((rows[0] as { access_token_encrypted: string }).access_token_encrypted));
+      const symbols = await listCTraderDemoSymbols(accessToken, accountId);
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({ environment: 'DEMO', symbols, tradingEnabled: false });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      const safeMessage = /not an authorized DEMO|invalid/i.test(message) ? message : 'Could not load symbols from the cTrader DEMO account.';
+      return res.status(503).json({ error: safeMessage, code: 'CTRADER_SYMBOLS_UNAVAILABLE' });
     }
   });
 
