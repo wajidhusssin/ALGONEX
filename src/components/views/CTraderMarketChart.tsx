@@ -18,35 +18,6 @@ const periodLabels: Record<string, string> = { M1: '1m', M5: '5m', M15: '15m', M
 const W = 1200, H = 650, LEFT = 18, RIGHT = 92, TOP = 22, PRICE_BOTTOM = 490, VOL_TOP = 510, BOTTOM = 610;
 const PLOT_W = W - LEFT - RIGHT;
 
-const forexCurrencies = new Set([
-  'USD','EUR','GBP','JPY','CHF','CAD','AUD','NZD',
-  'SGD','HKD','CNH','CNY','MXN','ZAR','TRY','PLN','HUF','CZK',
-  'SEK','NOK','DKK','ILS','SAR','AED','THB','KRW','INR','BRL',
-  'RUB','PHP','IDR','MYR'
-]);
-const majorForexPairs = new Set(['EURUSD','GBPUSD','USDJPY','USDCHF','USDCAD','AUDUSD','NZDUSD']);
-const g10Currencies = new Set(['USD','EUR','GBP','JPY','CHF','CAD','AUD','NZD']);
-
-function forexPairCode(name: string) {
-  const normalized = name.toUpperCase().replace(/[^A-Z]/g, '');
-  if (normalized.length < 6) return '';
-  const pair = normalized.slice(0, 6);
-  return forexCurrencies.has(pair.slice(0, 3)) && forexCurrencies.has(pair.slice(3, 6)) ? pair : '';
-}
-
-function isForexPair(name: string) {
-  return Boolean(forexPairCode(name));
-}
-
-function classifySymbol(name: string) {
-  const pair = forexPairCode(name);
-  if (!pair) return 'Other';
-  if (majorForexPairs.has(pair)) return 'Major';
-  const base = pair.slice(0, 3);
-  const quote = pair.slice(3, 6);
-  return g10Currencies.has(base) && g10Currencies.has(quote) ? 'Minor' : 'Exotic';
-}
-
 function isIcMarketsAccount(account: Account) {
   const broker = (account.brokerName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   // IC Markets' cTrader legal entity is returned by cTrader as Raw Trading Ltd.
@@ -63,6 +34,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [accountId, setAccountId] = useState('');
   const [symbols, setSymbols] = useState<string[]>([]);
+  const [symbolCategories, setSymbolCategories] = useState<Record<string, string>>({});
   const [symbolsLoading, setSymbolsLoading] = useState(false);
   const [instrumentSearch, setInstrumentSearch] = useState('');
   const [instrumentCategory, setInstrumentCategory] = useState('All');
@@ -130,12 +102,14 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
       } else {
         setAccountId('');
         setSymbols([]);
+        setSymbolCategories({});
         setError(discovered.length ? 'No IC Markets cTrader account was returned. This chart is restricted to IC Markets (Raw Trading Ltd).' : 'No cTrader accounts were returned. Confirm authorization, then refresh accounts.');
       }
     } catch (e) {
       setAccounts([]);
       setAccountId('');
       setSymbols([]);
+      setSymbolCategories({});
       setError(e instanceof Error ? e.message : 'Account discovery failed. Refresh accounts after authorization.');
     } finally {
       setAccountsLoading(false);
@@ -166,22 +140,24 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
       const result = await request('/api/ctrader/market/symbols', 'POST', { accountId, environment });
       // The broker response is the sole source of selectable instruments.
       // Do not seed or append common/demo symbols when the broker returns none.
-      const names = Array.isArray(result.symbols)
-        ? Array.from(new Set(result.symbols
-            .map((v: unknown) => {
-              if (typeof v === 'string') return v.trim();
-              if (v && typeof v === 'object' && 'name' in v && typeof (v as { name?: unknown }).name === 'string') {
-                return (v as { name: string }).name.trim();
-              }
-              return '';
-            })
-            .filter((name: string) => name.length > 0 && isForexPair(name))))
-        : [];
+      const brokerSymbols = Array.isArray(result.symbols) ? result.symbols as Array<Record<string, unknown> | string> : [];
+      const names = Array.from(new Set(brokerSymbols
+        .map((item) => typeof item === 'string' ? item.trim() : typeof item.name === 'string' ? item.name.trim() : '')
+        .filter((name) => name.length > 0)));
+      const categories: Record<string, string> = {};
+      for (const item of brokerSymbols) {
+        if (typeof item === 'string' || typeof item.name !== 'string') continue;
+        const name = item.name.trim();
+        const category = typeof item.categoryName === 'string' && item.categoryName.trim() ? item.categoryName.trim() : 'Other';
+        if (name) categories[name] = category;
+      }
+      setSymbolCategories(categories);
       setSymbols(names);
       setSymbol((current) => names.includes(current) ? current : names[0] || '');
-      if (!names.length) setError('No enabled IC Markets Forex pairs were returned for this account. Non-Forex instruments are hidden.');
+      if (!names.length) setError('No enabled instruments were returned by the selected IC Markets account.');
     } catch (e) {
       setSymbols([]);
+      setSymbolCategories({});
       setError(e instanceof Error ? e.message : 'Could not load broker instruments.');
     } finally {
       setSymbolsLoading(false);
@@ -190,6 +166,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
 
   useEffect(() => {
     setSymbols([]);
+    setSymbolCategories({});
     setSymbol('');
     setSnapshot(null);
     setLiveQuote(null);
@@ -406,14 +383,14 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     }
   };
   const selectedAccount = accounts.find((a) => a.accountId === accountId && a.environment === environment);
-  const instrumentCategories = useMemo(() => ['All', ...['Major', 'Minor', 'Exotic'].filter((category) => symbols.some((name) => classifySymbol(name) === category))], [symbols]);
+  const instrumentCategories = useMemo(() => ['All', ...Array.from(new Set(symbols.map((name) => symbolCategories[name] || 'Other'))).sort()], [symbols, symbolCategories]);
   const brokerFavorites = useMemo(() => favorites.filter((name) => symbols.includes(name)), [favorites, symbols]);
   const filteredSymbols = useMemo(() => symbols.filter((name) => {
     const matchesSearch = name.toLowerCase().includes(instrumentSearch.trim().toLowerCase());
-    const matchesCategory = instrumentCategory === 'All' || classifySymbol(name) === instrumentCategory;
+    const matchesCategory = instrumentCategory === 'All' || (symbolCategories[name] || 'Other') === instrumentCategory;
     const matchesFavorite = !showFavoritesOnly || brokerFavorites.includes(name);
     return matchesSearch && matchesCategory && matchesFavorite;
-  }), [symbols, instrumentSearch, instrumentCategory, showFavoritesOnly, brokerFavorites]);
+  }), [symbols, symbolCategories, instrumentSearch, instrumentCategory, showFavoritesOnly, brokerFavorites]);
   const isFavorite = favorites.includes(symbol);
   const toggleFavorite = () => setFavorites((current) => current.includes(symbol) ? current.filter((item) => item !== symbol) : [...current, symbol]);
   const status = feedStatus === 'live' ? 'LIVE TICK FEED' : feedStatus === 'connected' ? 'BROKER STREAM CONNECTED' : feedStatus === 'reconnecting' ? 'RECONNECTING TO BROKER' : feedStatus === 'offline' && snapshot ? 'BROKER CANDLES LOADED' : 'WAITING FOR FEED';
@@ -442,9 +419,9 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
           </div>
           <select value={symbol} disabled={symbolsLoading || filteredSymbols.length === 0} onChange={(e) => setSymbol(e.target.value)} className="mt-2 block w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm font-bold text-slate-900 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-white">
             <option value="">{symbolsLoading ? 'Loading instruments…' : filteredSymbols.length ? 'Choose instrument' : 'No matching instruments'}</option>
-            {filteredSymbols.map((s) => <option key={s} value={s}>{s} · {classifySymbol(s)}</option>)}
+            {filteredSymbols.map((s) => <option key={s} value={s}>{s} · {symbolCategories[s] || 'Other'}</option>)}
           </select>
-          <div className="mt-1 text-[10px] text-slate-500">{filteredSymbols.length} of {symbols.length} broker instruments</div>
+          <div className="mt-1 text-[10px] text-slate-500">{filteredSymbols.length} of {symbols.length} IC Markets instruments</div>
         </div>
         <label className="text-[11px] font-semibold text-slate-500">TIMEFRAME<select value={timeframe} onChange={(e) => { setTimeframe(e.target.value); setEndOffset(0); }} className="mt-1 block min-w-20 rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white">{timeframes.map((t) => <option key={t} value={t}>{periodLabels[t]}</option>)}</select></label>
         <button onClick={() => void loadSymbols()} disabled={symbolsLoading || !accountId} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">{symbolsLoading ? 'Loading instruments…' : 'Refresh instruments'}</button>
@@ -455,7 +432,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 bg-black px-3 py-2.5">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <div className="text-sm font-bold text-white">{symbol} <span className="ml-2 text-xs font-normal text-zinc-400">{timeframe} · {environment} · {selectedAccount?.brokerName || 'cTrader'}</span></div>
+              <div className="text-sm font-bold text-white">{symbol} <span className="ml-2 text-xs font-normal text-zinc-400">{timeframe} · {environment} · {selectedAccount?.brokerName || 'IC Markets'}</span></div>
               <button type="button" onClick={toggleFavorite} disabled={!symbol} aria-label={isFavorite ? 'Remove instrument from favorites' : 'Add instrument to favorites'} title={isFavorite ? 'Remove from favorites' : 'Add to favorites'} className={`rounded-md p-1.5 ${isFavorite ? 'text-amber-400 hover:bg-slate-700' : 'text-slate-400 hover:bg-slate-700 hover:text-amber-300'}`}><Star className="h-4 w-4" fill={isFavorite ? 'currentColor' : 'none'} /></button>
             </div>
             <div className="mt-1 text-[10px] text-zinc-500">{snapshot ? `${candles.length} broker candles` : 'Waiting for broker candle history'}</div>
