@@ -63,6 +63,7 @@ const traderGroups: NavGroup[] = [
     { id: 'my_strategies', label: 'Strategy Library', icon: Layers },
     { id: 'backtesting', label: 'Backtesting & Optimization', icon: SlidersHorizontal },
     { id: 'automated_trading', label: 'Bot Builder & Automation', icon: Bot },
+    { id: 'ctrader_bot_system', label: 'cTrader Bot System', icon: Link2 },
     { id: 'open_positions', label: 'Live Bot Positions', icon: Activity },
     { id: 'orders', label: 'Orders & Execution', icon: ListOrdered },
     { id: 'trade_history', label: 'Trade History & Journal', icon: History },
