@@ -41,11 +41,6 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const [liveQuote, setLiveQuote] = useState<LiveQuote | null>(null);
   const [lastPipMove, setLastPipMove] = useState(0);
   const [tickCount, setTickCount] = useState(0);
-  const [chartMode, setChartMode] = useState<'terminal' | 'official'>('terminal');
-  const [visibleBars, setVisibleBars] = useState(90);
-  const [crosshair, setCrosshair] = useState<{x:number;y:number}|null>(null);
-  const [horizontalLevels, setHorizontalLevels] = useState<number[]>([]);
-  const [drawingMode, setDrawingMode] = useState(false);
   const previousBid = useRef<number | null>(null);
   const widgetId = 'ctrader-plugin-root';
 
@@ -193,7 +188,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   // a script element with id="init", then putInitScript('runPlugin'), then runPlugin(root, {route}).
   useEffect(() => {
     const root = document.getElementById(widgetId);
-    if (!root || chartMode !== 'official') return;
+    if (!root) return;
     let cancelled = false;
     root.innerHTML = '';
     root.style.width = '100%';
@@ -241,7 +236,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
       cancelled = true;
       root.innerHTML = '';
     };
-  }, [widgetId, symbol, timeframe, chartMode]);
+  }, [widgetId, symbol, timeframe]);
 
   useEffect(() => {
     if (!liveQuote || !snapshot?.candles?.length) return;
@@ -264,15 +259,6 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     counts[category] = category === 'All' ? symbols.length : symbols.filter((name) => classifySymbol(name) === category).length;
     return counts;
   }, {} as Record<MarketCategory, number>), [symbols]);
-  const chartCandles = ((snapshot?.candles || []) as Candle[]).filter((bar) =>
-    Number.isFinite(bar.time) && Number.isFinite(bar.open) && Number.isFinite(bar.high) &&
-    Number.isFinite(bar.low) && Number.isFinite(bar.close)
-  ).slice(-visibleBars);
-  const chartHigh = chartCandles.length ? Math.max(...chartCandles.map((bar) => bar.high)) : 0;
-  const chartLow = chartCandles.length ? Math.min(...chartCandles.map((bar) => bar.low)) : 0;
-  const chartRange = Math.max(chartHigh - chartLow, Math.pow(10, -(snapshot?.digits ?? 5)) * 10);
-  const chartY = (price: number) => 28 + ((chartHigh - price) / chartRange) * 330;
-  const maxVolume = Math.max(1, ...chartCandles.map((bar) => Number(bar.volume) || 0));
   const currentBid = liveQuote?.bid ?? snapshot?.quote.bid ?? null;
   const currentAsk = liveQuote?.ask ?? snapshot?.quote.ask ?? null;
   const validCurrentQuote = currentBid != null && currentAsk != null && currentBid <= currentAsk;
@@ -332,59 +318,10 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
             <span><Crosshair className="mr-1 inline h-3 w-3" />{snapshot?.candles.length ?? 0} bars</span>
           </div>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#26364B] bg-[#0A1421] px-4 py-2">
-          <div className="flex items-center gap-1">
-            <button type="button" onClick={() => setChartMode('terminal')} className={`rounded-md px-3 py-1.5 text-xs font-semibold ${chartMode === 'terminal' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:bg-slate-800'}`}>Professional chart</button>
-            <button type="button" onClick={() => setChartMode('official')} className={`rounded-md px-3 py-1.5 text-xs font-semibold ${chartMode === 'official' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:bg-slate-800'}`}>Original cTrader widget</button>
-          </div>
-          <span className="text-[10px] text-slate-500">Broker OHLC candles · no indicators or synthetic prices</span>
+        <div className="border-b border-[#26364B] bg-[#0A1421] px-4 py-2 text-xs text-slate-400">
+          Original cTrader Market Chart · native chart toolbar, drawing tools, indicators, zoom and chart-type controls are inside the embedded chart.
         </div>
-        {chartMode === 'terminal' ? (
-          <div className="bg-[#080F1A]">
-            {chartCandles.length ? (
-              <div className="relative px-2 py-3">
-                <div className="absolute left-4 top-4 z-10 flex items-center gap-1 rounded-lg border border-slate-600 bg-[#101D2C]/95 p-1 shadow-xl">
-                  <button type="button" title="Crosshair cursor" onClick={() => setDrawingMode(false)} className={!drawingMode ? 'rounded bg-sky-600 px-3 py-2 text-xs text-white' : 'rounded px-3 py-2 text-xs text-slate-300'}>Crosshair</button>
-                  <button type="button" title="Add horizontal price level by clicking chart" onClick={() => setDrawingMode(true)} className={drawingMode ? 'rounded bg-amber-600 px-3 py-2 text-xs text-white' : 'rounded px-3 py-2 text-xs text-slate-300'}>Price line</button>
-                  <span className="mx-1 h-5 w-px bg-slate-600" />
-                  <button type="button" title="Zoom in" onClick={() => setVisibleBars((v) => Math.max(25, v - 10))} className="rounded px-3 py-2 text-sm text-white hover:bg-slate-700">＋</button>
-                  <button type="button" title="Zoom out" onClick={() => setVisibleBars((v) => Math.min(200, v + 10))} className="rounded px-3 py-2 text-sm text-white hover:bg-slate-700">－</button>
-                  <button type="button" title="Reset chart zoom and drawings" onClick={() => { setVisibleBars(90); setHorizontalLevels([]); setDrawingMode(false); }} className="rounded px-3 py-2 text-xs text-white hover:bg-slate-700">Reset</button>
-                </div>
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-2 pt-12 text-[10px] font-mono text-slate-400">
-                  <span>OHLC · {chartCandles.length} broker candles</span>
-                  <span>O {chartCandles[chartCandles.length - 1].open.toFixed(snapshot?.digits ?? 5)} · H {chartCandles[chartCandles.length - 1].high.toFixed(snapshot?.digits ?? 5)} · L {chartCandles[chartCandles.length - 1].low.toFixed(snapshot?.digits ?? 5)} · C {chartCandles[chartCandles.length - 1].close.toFixed(snapshot?.digits ?? 5)}</span>
-                </div>
-                <svg viewBox="0 0 1200 500" preserveAspectRatio="none" className="block h-[500px] w-full touch-none" role="img" onPointerMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); setCrosshair({ x: ((e.clientX-r.left)/r.width)*1200, y: ((e.clientY-r.top)/r.height)*500 }); }} onPointerLeave={() => setCrosshair(null)} onClick={(e) => { if (drawingMode) { const r=e.currentTarget.getBoundingClientRect(); setHorizontalLevels((levels) => [...levels, ((e.clientY-r.top)/r.height)*500]); } }} onWheel={(e) => { e.preventDefault(); setVisibleBars((v) => Math.max(25, Math.min(200, v + (e.deltaY > 0 ? 8 : -8)))); }} aria-label={`Broker candlestick chart for ${symbol} ${timeframe}`}>
-                  {[0,1,2,3,4,5].map((step) => {
-                    const y = 24 + step * 66;
-                    const value = chartHigh - (step / 5) * chartRange;
-                    return <g key={step}><line x1="0" x2="1200" y1={y} y2={y} stroke="#233247" strokeWidth="1" /><text x="1192" y={y - 4} textAnchor="end" fill="#8292A8" fontSize="12">{value.toFixed(snapshot?.digits ?? 5)}</text></g>;
-                  })}
-                  {validCurrentQuote && <line x1="0" x2="1200" y1={chartY(currentBid!)} y2={chartY(currentBid!)} stroke="#34D399" strokeDasharray="5 5" strokeWidth="1.5" />}
-                  {chartCandles.map((bar, index) => {
-                    const slot = 1160 / chartCandles.length;
-                    const x = 8 + index * slot + slot / 2;
-                    const up = bar.close >= bar.open;
-                    const bodyTop = chartY(Math.max(bar.open, bar.close));
-                    const bodyBottom = chartY(Math.min(bar.open, bar.close));
-                    const bodyHeight = Math.max(1.5, bodyBottom - bodyTop);
-                    const volumeHeight = (Math.max(0, Number(bar.volume) || 0) / maxVolume) * 72;
-                    const color = up ? '#22C55E' : '#F05252';
-                    return <g key={bar.time}><line x1={x} x2={x} y1={chartY(bar.high)} y2={chartY(bar.low)} stroke={color} strokeWidth={Math.max(1, slot * 0.22)} /><rect x={x - Math.max(1, slot * 0.32)} y={bodyTop} width={Math.max(1.5, slot * 0.64)} height={bodyHeight} fill={color} /><rect x={x - Math.max(1, slot * 0.32)} y={410 + (72 - volumeHeight)} width={Math.max(1.5, slot * 0.64)} height={volumeHeight} fill={color} opacity="0.55" /></g>;
-                  })}
-                  <line x1="0" x2="1200" y1="398" y2="398" stroke="#334155" strokeWidth="1" />
-                  <text x="10" y="414" fill="#8292A8" fontSize="10">TICK VOLUME</text>
-                  <text x="10" y="493" fill="#8292A8" fontSize="10">{new Date(chartCandles[0].time * 1000).toLocaleString()}</text>
-                  <text x="1190" y="493" textAnchor="end" fill="#8292A8" fontSize="10">{new Date(chartCandles[chartCandles.length - 1].time * 1000).toLocaleString()}</text>
-                {horizontalLevels.map((y,index)=><line key={'level-'+index} x1="0" x2="1200" y1={y} y2={y} stroke="#F5C451" strokeWidth="2" strokeDasharray="8 5" />)}
-                  {crosshair && <g pointerEvents="none"><line x1={crosshair.x} x2={crosshair.x} y1="0" y2="500" stroke="#A6B6C9" strokeDasharray="4 4" /><line x1="0" x2="1200" y1={crosshair.y} y2={crosshair.y} stroke="#A6B6C9" strokeDasharray="4 4" /></g>}</svg>
-              </div>
-            ) : <div className="flex h-[460px] items-center justify-center px-6 text-center text-sm text-slate-400">{error || 'Waiting for broker historical candles…'}</div>}
-          </div>
-        ) : (
-          <div id={widgetId} className="block h-[700px] min-h-[700px] w-full bg-[#080F1A]" style={{ width: "100%", height: "700px", position: "relative" }} aria-label="Official embedded cTrader Market Chart" />
-        )}
+        <div id={widgetId} className="block min-h-[760px] w-full bg-[#080F1A]" style={{ width: "100%", height: "760px", position: "relative", display: "block" }} aria-label="Official embedded cTrader Market Chart" />
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#26364B] bg-[#0D1725] px-4 py-3 text-[10px] text-slate-400">
           <span>Official cTrader Market Chart · {selectedAccount?.brokerName || `cTrader ${environment}`} account quotes</span>
           <span>{lastUpdated ? `Live broker update ${lastUpdated} · ${tickCount} ticks received` : 'Waiting for the first live broker tick'}</span>
@@ -393,7 +330,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
 
       {error && <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-200">{error}</div>}
       <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-xs leading-5 text-sky-900 dark:border-sky-900/50 dark:bg-sky-950/20 dark:text-sky-200">
-        <p><b>Data integrity:</b> Chart uses cTrader broker candles with integrated crosshair, zoom and price-level tools. Bid/ask and pip movement are received separately from your authorized cTrader {environment} account through the Open API spot-event stream. No synthetic prices are generated.</p>
+        <p><b>Native chart:</b> This panel embeds cTrader's own Market Chart widget. Its chart toolbar, drawing tools, indicators, chart types and zoom controls are part of the embedded cTrader chart, not separate ALGONEX controls. Bid/ask and pip movement remain separately sourced from your selected cTrader account through the read-only Open API stream.</p>
         <p className="mt-1">The quote stream is live while connected; if the market is closed, cTrader may send only an initial quote. Chart/widget availability and the broker quote stream are separate. No order, position or account setting can be changed here. REAL account data remains read-only.</p>
       </div>
     </section>
