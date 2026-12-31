@@ -55,7 +55,7 @@ const traderGroups: NavGroup[] = [
   { label: 'Research', items: [
     { id: 'broker_finder', label: 'Broker Finder', icon: SearchCheck },
   ]},
-  { label: 'Trading', items: [
+  { label: 'Manual Trading', items: [
     { id: 'live_trading', label: 'Live Chart', icon: TrendingUp },
     { id: 'mt5_web_terminal', label: 'TradingView + Broker Web Terminal MT5 & MT4', icon: MonitorPlay },
     { id: 'charts', label: 'ALGONEX Professional Chart', icon: LineChart },
@@ -209,7 +209,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
       </div>
       <nav className={cn("flex-1 overflow-y-auto px-3 py-3 space-y-5", sidebarCollapsed && "px-2 space-y-3")} aria-label="Main navigation">
         {groups.map((group) => {
-          const isCollapsible = ['Trading', 'BOT TRADING', 'Research & Insights', 'Management'].includes(group.label);
+          const isCollapsible = ['Manual Trading', 'BOT TRADING', 'Research & Insights', 'Management'].includes(group.label);
           const isCollapsed = isCollapsible && !!collapsedGroups[group.label];
           return <div key={t(group.label)}>
           {sidebarCollapsed ? <div className="h-px bg-white/15 mx-2 my-2" /> : isCollapsible ? (
