@@ -3,6 +3,7 @@ import postgres from 'postgres';
 import { createCipheriv, createDecipheriv, randomBytes, createHash } from 'crypto';
 import type { MT5GatewayService } from '../mt5/gateway.ts';
 import { discoverCTraderAccounts, getCTraderMarketData, listCTraderSymbols, streamCTraderSpot } from './ctraderOpenApi.ts';
+import { normalizeClientIp } from '../mt5/accessControl.ts';
 
 const DEFAULT_REDIRECT_URI = 'https://algonex-21df.onrender.com/api/ctrader/oauth/callback';
 const AUTHORIZATION_ENDPOINT = 'https://id.ctrader.com/my/settings/openapi/grantingaccess/';
@@ -71,7 +72,13 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
 
   const requireWorkspaceUser = (req: Request, res: Response, next: NextFunction) => {
     try {
-      const clientIp = req.ip || req.socket.remoteAddress || undefined;
+      // Use the original client IP consistently with the WebSocket gateway.
+      // Render appends proxy hops to X-Forwarded-For; req.ip can resolve to a
+      // different hop and incorrectly invalidate a valid workspace session.
+      const forwarded = req.headers['x-forwarded-for'];
+      const clientIp = typeof forwarded === 'string' && forwarded.trim()
+        ? normalizeClientIp(forwarded.split(',')[0]?.trim())
+        : normalizeClientIp(req.ip || req.socket.remoteAddress);
       const session = authGateway.verifyWorkspaceToken(bearer(req), clientIp);
       (req as Request & { workspaceUser?: typeof session }).workspaceUser = session;
       next();
