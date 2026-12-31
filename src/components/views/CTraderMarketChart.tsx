@@ -55,7 +55,9 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
         cache: 'no-store'
       });
       const data = await response.json().catch(() => ({}));
-      if (response.status === 401 && attempt === 0) {
+      const sessionExpired = response.status === 401;
+      const sessionIpChanged = response.status === 403 && data.code === 'SESSION_IP_CHANGED';
+      if ((sessionExpired || sessionIpChanged) && attempt === 0) {
         mt5Client.clearSession();
         token = await mt5Client.ensureSession(role);
         continue;
