@@ -155,7 +155,8 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
               if (typeof data.bid !== 'number' && typeof data.ask !== 'number') continue;
               const next: LiveQuote = { bid: typeof data.bid === 'number' ? data.bid : null, ask: typeof data.ask === 'number' ? data.ask : null, timestamp: data.timestamp ?? null, receivedAt: data.receivedAt || new Date().toISOString() };
               if (next.bid != null && previousBid.current != null) {
-                const digits = snapshot?.digits ?? 5;\n                const pip = classifySymbol(symbol) === 'Forex' ? Math.pow(10, -(digits >= 5 ? 4 : digits >= 3 ? 2 : digits)) : Math.pow(10, -digits);
+                const digits = snapshot?.digits ?? 5;
+                const pip = classifySymbol(symbol) === 'Forex' ? Math.pow(10, -(digits >= 5 ? 4 : digits >= 3 ? 2 : digits)) : Math.pow(10, -digits);
                 setLastPipMove((next.bid - previousBid.current) / pip);
               }
               if (next.bid != null) previousBid.current = next.bid;
