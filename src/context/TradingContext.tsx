@@ -108,7 +108,7 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setActiveTab('owner_dashboard');
   };
   const [environment, setEnvironment] = useState<TradingEnvironment>('DEMO');
-  const [realUnlocked, setRealUnlocked] = useState<boolean>(true);
+  const [realUnlocked, setRealUnlocked] = useState<boolean>(false);
 
   const [mt5Snapshot, setMt5Snapshot] = useState<MT5UiSnapshot | null>(null);
   const [mt5WsConnected, setMt5WsConnected] = useState<boolean>(false);
@@ -145,7 +145,7 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       emergencyStop: snap.state.emergencyStop,
       maxCombinedRisk: 2.0
     }));
-    setRealUnlocked(true);
+    setRealUnlocked(Boolean(snap.state.realAuthorized));
 
     // Map genuine registered MT5 terminals
     setBrokerConnections(
@@ -343,11 +343,19 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     });
   };
 
-  const unlockRealEnvironment = async (_confirmed: boolean): Promise<{ ok: boolean; error?: string }> => {
-    // REAL access is no longer gated by an Owner unlock.
-    setRealUnlocked(true);
-    setEnvironment('REAL');
-    return { ok: true };
+  const unlockRealEnvironment = async (confirmed: boolean): Promise<{ ok: boolean; error?: string }> => {
+    if (!confirmed) return { ok: false, error: 'Explicit confirmation is required.' };
+    try {
+      // The server remains authoritative: only an authenticated Owner can unlock REAL,
+      // and the gateway validates the exact confirmation phrase and audits the change.
+      const state = await mt5Client.setRealLock(true, 'ENABLE REAL TRADING', roleKey);
+      setRealUnlocked(Boolean(state.realAuthorized));
+      if (!state.realAuthorized) return { ok: false, error: 'The server did not authorize REAL trading.' };
+      setEnvironment('REAL');
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : 'REAL trading remains locked.' };
+    }
   };
 
   const generatePairingCode = async (label: string) => {
