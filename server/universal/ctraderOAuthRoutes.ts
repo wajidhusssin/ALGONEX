@@ -236,6 +236,8 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Could not retrieve cTrader DEMO market data.';
       const safeMessage = /not an authorized (DEMO|REAL)|not available|unsupported|invalid|no historical candles/i.test(message)
+        || message.startsWith('cTrader Open API error:')
+        || message.toLowerCase().includes('timed out')
         ? message
         : 'Could not retrieve cTrader market data. Check token validity and selected account environment.';
       return res.status(503).json({ error: safeMessage, code: 'CTRADER_MARKET_DATA_UNAVAILABLE' });
