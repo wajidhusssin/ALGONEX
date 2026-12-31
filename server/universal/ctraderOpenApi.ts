@@ -340,6 +340,14 @@ export async function streamCTraderSpot(
     const granted = Array.isArray(accountList.ctidTraderAccount) ? accountList.ctidTraderAccount as Array<Record<string, unknown>> : [];
     if (!granted.some((item) => String(item.ctidTraderAccountId || '') === accountId && accountMatchesEnvironment(item, environment))) throw new Error(`The selected account is not an authorized ${environment} account.`);
     await sendRequest(socket, 2102, { ctidTraderAccountId: Number(accountId), accessToken }, 2103);
+    // cTrader requires an application heartbeat every 10 seconds. Historical
+    // requests are short-lived, but a spot subscription is long-lived; without
+    // this heartbeat the broker may silently close an otherwise healthy stream.
+    const heartbeat = setInterval(() => {
+      if (socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ payloadType: 51, payload: {} }), () => undefined);
+      }
+    }, 10_000);
     let symbols = getCachedSymbols(accessToken, accountId, environment);
     if (!symbols) {
       const symbolResult = await sendRequest(socket, 2114, { ctidTraderAccountId: Number(accountId), includeArchivedSymbols: false }, 2115);
@@ -386,6 +394,7 @@ export async function streamCTraderSpot(
     });
     socket.off('message', onSpot);
   } finally {
+    clearInterval(heartbeat);
     signal.removeEventListener('abort', close);
     close();
   }
