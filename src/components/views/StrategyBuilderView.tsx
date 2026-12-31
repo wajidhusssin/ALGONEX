@@ -20,6 +20,7 @@ type ExtractedStrategy = {
   ambiguities?: string[];
   missingInformation?: string[];
   evidence?: Array<{ rule: string; quote: string; locator: string }>;
+  pineScript?: string;
 };
 
 export const StrategyBuilderView: React.FC = () => {
@@ -98,7 +99,8 @@ export const StrategyBuilderView: React.FC = () => {
       'TAKE PROFIT: ' + (draft.takeProfit || 'Not specified by source'),
       'RISK CONTROLS: ' + (draft.riskControls || []).join('; '),
       'AMBIGUITIES: ' + (draft.ambiguities || []).join('; '),
-      'MISSING INFORMATION: ' + (draft.missingInformation || []).join('; ')
+      'MISSING INFORMATION: ' + (draft.missingInformation || []).join('; '),
+      'PINE SCRIPT v6:\\n' + (draft.pineScript || '// Pine Script not generated: source rules are incomplete.')
     ].join('\n');
     const newStrategy: Strategy = {
       id: 'source-strategy-' + Date.now(),
@@ -153,6 +155,7 @@ export const StrategyBuilderView: React.FC = () => {
       {draft && <Card padding="lg" className="space-y-5">
         <div className="flex items-start justify-between gap-3"><div><h2 className="text-lg font-bold">{draft.name || 'Extracted strategy draft'}</h2><p className="text-xs text-slate-500 mt-1">Source-grounded draft · Not approved · Not backtested</p></div><span className="text-xs rounded-full bg-amber-100 px-3 py-1 text-amber-800">Review required</span></div>
         {draft.summary && <p className="text-sm text-slate-600 dark:text-slate-300">{draft.summary}</p>}
+        <section className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden"><div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-200 dark:border-slate-700"><div><h3 className="font-semibold text-sm">TradingView Pine Script v6</h3><p className="text-xs text-slate-500 mt-1">Generated from the extracted, source-supported rules</p></div><button type="button" className={btnSecondary} onClick={() => navigator.clipboard.writeText(draft.pineScript || '// Pine Script not available')} disabled={!draft.pineScript}><Save className="w-4 h-4" /> Copy script</button></div><pre className="max-h-[480px] overflow-auto bg-slate-950 text-emerald-300 p-4 text-xs leading-5 whitespace-pre">{draft.pineScript || '// No complete Pine Script could be generated. Review missing rules before proceeding.'}</pre></section>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-4"><h3 className="font-semibold text-sm mb-2">Entry rules</h3><ul className="list-disc pl-5 text-sm space-y-1">{(draft.entryRules || []).map((x,i)=><li key={i}>{x}</li>)}</ul></section>
           <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-4"><h3 className="font-semibold text-sm mb-2">Exit rules</h3><ul className="list-disc pl-5 text-sm space-y-1">{(draft.exitRules || []).map((x,i)=><li key={i}>{x}</li>)}</ul><p className="text-xs mt-2">Stop loss: {draft.stopLoss || 'Not specified'} · Take profit: {draft.takeProfit || 'Not specified'}</p></section>
