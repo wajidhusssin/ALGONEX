@@ -187,30 +187,75 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   useEffect(() => {
     const root = document.getElementById(widgetId);
     if (!root) return;
-    root.innerHTML = '';
     let cancelled = false;
-    const startWidget = () => {
-      if (cancelled) return;
-      const globals = window as any;
-      if (typeof globals.putInitScript !== 'function' || typeof globals.runPlugin !== 'function') return;
-      globals.putInitScript('runPlugin');
-      const route = `/market-chart/?s=${encodeURIComponent(symbol)}&period=${encodeURIComponent(timeframe)}&charttype=candlestick&palettename=dark&lang=en&w=1200&h=620`;
-      globals.runPlugin(widgetId, { route });
-    };
-    const existing = document.querySelector<HTMLScriptElement>('script[data-ctrader-market-widget="true"]');
-    if (existing && (window as any).runPlugin) startWidget();
-    else {
-      const script = existing || document.createElement('script');
-      if (!existing) {
+    root.innerHTML = '';
+    root.style.width = '100%';
+    root.style.height = '620px';
+    root.style.position = 'relative';
+    root.style.display = 'block';
+
+    const script = document.querySelector<HTMLScriptElement>('script[data-ctrader-market-widget="true"]') || document.createElement('script');
+    const waitForApi = () => new Promise<void>((resolve, reject) => {
+      const startedAt = Date.now();
+      const check = () => {
+        if (cancelled) { window.clearInterval(timer); return; }
+        const api = window as any;
+        if (typeof api.putInitScript === 'function' && typeof api.runPlugin === 'function') {
+          window.clearInterval(timer);
+          resolve();
+        } else if (Date.now() - startedAt > 12000) {
+          window.clearInterval(timer);
+          reject(new Error('cTrader widget script loaded, but its chart functions did not become available.'));
+        }
+      };
+      const timer = window.setInterval(check, 100);
+      check();
+    });
+    const loadScript = () => new Promise<void>((resolve, reject) => {
+      if ((window as any).putInitScript && (window as any).runPlugin) { resolve(); return; }
+      const onLoad = () => {
+        script.dataset.ctraderMarketWidgetLoaded = 'true';
+        resolve();
+      };
+      const onError = () => reject(new Error('The official cTrader Market Chart script could not be downloaded. Check browser network restrictions and try again.'));
+      script.addEventListener('load', onLoad, { once: true });
+      script.addEventListener('error', onError, { once: true });
+      if (!script.isConnected) {
         script.src = 'https://ct.spotware.com/widget.js';
         script.async = true;
         script.dataset.ctraderMarketWidget = 'true';
         document.head.appendChild(script);
+      } else if (script.dataset.ctraderMarketWidgetLoaded === 'true' || script.readyState === 'complete') {
+        script.removeEventListener('load', onLoad);
+        script.removeEventListener('error', onError);
+        resolve();
       }
-      script.addEventListener('load', startWidget, { once: true });
-      script.addEventListener('error', () => { if (!cancelled) setError('The official cTrader Market Chart widget could not be loaded. Check network access and try again.'); }, { once: true });
-    }
-    return () => { cancelled = true; root.innerHTML = ''; };
+    });
+
+    void (async () => {
+      try {
+        await loadScript();
+        await waitForApi();
+        if (cancelled) return;
+        const api = window as any;
+        api.putInitScript('runPlugin');
+        const route = `/market-chart/?s=${encodeURIComponent(symbol)}&period=${encodeURIComponent(timeframe)}&charttype=candlestick&palettename=dark&lang=en&w=1200&h=620`;
+        api.runPlugin(widgetId, { route });
+        root.dataset.ctraderWidgetState = 'initialized';
+        setError((current) => current.startsWith('cTrader widget') || current.startsWith('The official cTrader Market Chart') ? '' : current);
+      } catch (err) {
+        if (!cancelled) {
+          root.dataset.ctraderWidgetState = 'error';
+          setError(err instanceof Error ? err.message : 'cTrader Market Chart initialization failed.');
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      root.innerHTML = '';
+      delete root.dataset.ctraderWidgetState;
+    };
   }, [widgetId, symbol, timeframe]);
 
   const selectedAccount = accounts.find((account) => account.accountId === accountId && account.environment === environment);
