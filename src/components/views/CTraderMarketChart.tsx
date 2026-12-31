@@ -6,7 +6,7 @@ type Props = { role: 'TRADER' | 'OWNER' };
 type Environment = 'DEMO' | 'REAL';
 type Account = { accountId: string; login: string | null; brokerName: string | null; environment: Environment };
 type Candle = { time: number; open: number; high: number; low: number; close: number; volume: number };
-type Snapshot = { digits: number; candles: Candle[]; quote: { bid: number | null; ask: number | null; timestamp: number | null }; receivedAt: string };
+type Snapshot = { digits: number; candles: Candle[]; quote: { bid: number | null; ask: number | null; timestamp: number | null }; receivedAt: string; historyStart?: number; historyEnd?: number; historyComplete?: boolean };
 type LiveQuote = { bid: number; ask: number; timestamp: number | null; receivedAt: string };
 type FeedStatus = 'connecting' | 'connected' | 'live' | 'reconnecting' | 'offline';
 type Tool = 'crosshair' | 'horizontal' | 'trendline' | 'measure';
@@ -67,6 +67,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const [endOffset, setEndOffset] = useState(0);
   const [dragStart, setDragStart] = useState<{ x: number; offset: number } | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const chartWheelRef = useRef<HTMLDivElement | null>(null);
   const lastVolumeQuoteRef = useRef('');
 
   const request = useCallback(async (path: string, method = 'GET', body?: unknown, signal?: AbortSignal) => {
@@ -344,6 +345,31 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     const start = Math.max(0, end - visibleCount);
     return candles.slice(start, end);
   }, [candles, visibleCount, endOffset]);
+
+  useEffect(() => {
+    const target = chartWheelRef.current;
+    if (!target) return;
+    const handleWheel = (event: WheelEvent) => {
+      if (!candles.length) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const rect = target.getBoundingClientRect();
+      if (!rect.width) return;
+      const localX = (event.clientX - rect.left) / rect.width;
+      const anchorRatio = Math.max(0, Math.min(1, (localX - LEFT / W) / (PLOT_W / W)));
+      const startIndex = Math.max(0, candles.length - endOffset - visibleCount);
+      const anchorIndex = startIndex + anchorRatio * Math.max(0, visibleCount - 1);
+      const factor = Math.exp(Math.max(-0.35, Math.min(0.35, event.deltaY * 0.0015)));
+      const nextCount = Math.max(15, Math.min(candles.length, Math.round(visibleCount * factor)));
+      const nextStart = anchorIndex - anchorRatio * Math.max(0, nextCount - 1);
+      const nextEnd = nextStart + nextCount;
+      const nextOffset = Math.max(0, Math.min(candles.length - nextCount, Math.round(candles.length - nextEnd)));
+      setVisibleCount(nextCount);
+      setEndOffset(nextOffset);
+    };
+    target.addEventListener('wheel', handleWheel, { passive: false });
+    return () => target.removeEventListener('wheel', handleWheel);
+  }, [candles.length, visibleCount, endOffset]);
   const range = useMemo(() => {
     if (!visible.length) return { min: 0, max: 1, volumeMax: 1 };
     let min = Math.min(...visible.map((c) => c.low));
@@ -435,7 +461,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
               <div className="text-sm font-bold text-white">{symbol} <span className="ml-2 text-xs font-normal text-zinc-400">{timeframe} · {environment} · {selectedAccount?.brokerName || 'IC Markets'}</span></div>
               <button type="button" onClick={toggleFavorite} disabled={!symbol} aria-label={isFavorite ? 'Remove instrument from favorites' : 'Add instrument to favorites'} title={isFavorite ? 'Remove from favorites' : 'Add to favorites'} className={`rounded-md p-1.5 ${isFavorite ? 'text-amber-400 hover:bg-slate-700' : 'text-slate-400 hover:bg-slate-700 hover:text-amber-300'}`}><Star className="h-4 w-4" fill={isFavorite ? 'currentColor' : 'none'} /></button>
             </div>
-            <div className="mt-1 text-[10px] text-zinc-500">{snapshot ? `${candles.length} broker candles` : 'Waiting for broker candle history'}</div>
+            <div className="mt-1 text-[10px] text-zinc-500">{snapshot ? `${candles.length.toLocaleString()} broker candles · ${snapshot.historyComplete ? '6-month history loaded' : 'history limited by broker/API response cap'}` : 'Loading six-month broker candle history'}</div>
           </div>
           <div className="flex flex-wrap gap-4 text-[11px] font-mono">
             <span className="text-slate-400">BID <b className="ml-1 text-emerald-400">{validQuote ? fmt(currentBid!, digits) : '—'}</b></span>
@@ -453,9 +479,9 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
             <button type="button" onClick={() => { setVisibleCount(Math.min(100, Math.max(15, candles.length || 100))); setEndOffset(0); }} disabled={!candles.length} aria-label="Reset chart view" title="Reset chart view" className="rounded border border-zinc-700 bg-zinc-900 p-1.5 text-zinc-200 hover:bg-zinc-800 disabled:opacity-40"><RotateCcw className="h-3.5 w-3.5" /></button>
           </div>
         </div>
-        <div className="w-full overflow-hidden bg-black overscroll-contain" onWheelCapture={(event) => { event.preventDefault(); event.stopPropagation(); }}>
+        <div ref={chartWheelRef} className="w-full overflow-hidden bg-black overscroll-contain" style={{ overscrollBehavior: 'contain', touchAction: 'pan-x pan-y' }}>
           {visible.length ? (
-            <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${symbol} ${timeframe} broker candlestick chart`} className={`block h-auto w-full select-none touch-none overscroll-contain ${tool === 'crosshair' ? (dragStart ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-crosshair'}`} onPointerDown={handleChartClick} onPointerMove={(event) => { const p = pointFromEvent(event); if (dragStart && tool === 'crosshair') { const barWidth = PLOT_W / Math.max(1, visible.length); const shift = Math.round((p.x - dragStart.x) / barWidth); setEndOffset(Math.max(0, Math.min(Math.max(0, candles.length - visibleCount), dragStart.offset + shift))); } else { setCrosshair(p); } }} onPointerUp={(event) => { setDragStart(null); if (event.currentTarget.hasPointerCapture?.(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }} onPointerCancel={() => setDragStart(null)} onPointerLeave={() => { if (!dragStart) setCrosshair(null); }} onWheel={(event) => { event.preventDefault(); event.stopPropagation(); const factor = event.deltaY < 0 ? 0.82 : 1.22; setVisibleCount((n) => Math.max(15, Math.min(Math.max(15, candles.length), Math.round(n * factor)))); setEndOffset((n) => Math.min(n, Math.max(0, candles.length - Math.max(15, Math.min(Math.max(15, candles.length), Math.round(visibleCount * factor)))))); }}>
+            <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${symbol} ${timeframe} broker candlestick chart`} className={`block h-auto w-full select-none touch-none overscroll-contain ${tool === 'crosshair' ? (dragStart ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-crosshair'}`} onPointerDown={handleChartClick} onPointerMove={(event) => { const p = pointFromEvent(event); if (dragStart && tool === 'crosshair') { const barWidth = PLOT_W / Math.max(1, visible.length); const shift = Math.round((p.x - dragStart.x) / barWidth); setEndOffset(Math.max(0, Math.min(Math.max(0, candles.length - visibleCount), dragStart.offset + shift))); } else { setCrosshair(p); } }} onPointerUp={(event) => { setDragStart(null); if (event.currentTarget.hasPointerCapture?.(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }} onPointerCancel={() => setDragStart(null)} onPointerLeave={() => { if (!dragStart) setCrosshair(null); }}>
               <rect x="0" y="0" width={W} height={H} fill="#000000" />
               {Array.from({length:7},(_,i)=>{const y=TOP+i*(PRICE_BOTTOM-TOP)/6;const price=range.max-i*(range.max-range.min)/6;return <g key={i}><line x1={LEFT} x2={W-RIGHT} y1={y} y2={y} stroke="#252525" strokeWidth="1"/><text x={W-RIGHT+10} y={y+4} fontSize="12" fill="#b0b0b0">{fmt(price,digits)}</text></g>;})}
               {Array.from({length:7},(_,i)=>{const x=LEFT+i*PLOT_W/6;const idx=Math.min(visible.length-1,Math.floor(i*(visible.length-1)/6));return <g key={i}><line x1={x} x2={x} y1={TOP} y2={BOTTOM} stroke="#1e1e1e"/>{visible[idx]&&<text x={x} y={H-18} textAnchor="middle" fontSize="11" fill="#b0b0b0">{niceTime(visible[idx].time,timeframe)}</text>}</g>;})}
@@ -473,7 +499,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
         </div>
         {candles.length > 0 && <div className="flex items-center gap-3 border-t border-zinc-800 bg-black px-3 py-2"><span className="shrink-0 text-[10px] font-semibold text-zinc-400">HISTORY</span><input aria-label="Scroll chart history" type="range" min={0} max={Math.max(0, candles.length - visibleCount)} value={Math.min(endOffset, Math.max(0, candles.length - visibleCount))} onChange={(event) => setEndOffset(Number(event.target.value))} className="h-1.5 min-w-0 flex-1 cursor-pointer accent-sky-600"/><span className="shrink-0 text-[10px] tabular-nums text-zinc-400">{Math.min(endOffset, Math.max(0, candles.length - visibleCount))} / {Math.max(0, candles.length - visibleCount)}</span></div>}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800 bg-black px-3 py-2 text-[10px] text-zinc-400">
-          <span>Live source: cTrader Open API · {snapshot ? `${candles.length} candles` : 'No candle snapshot yet'}</span>
+          <span>Live source: cTrader Open API · {snapshot ? `${candles.length.toLocaleString()} candles · ${snapshot.historyComplete ? 'six-month range complete' : 'partial history returned'}` : 'No candle snapshot yet'}</span>
           <span>{lastUpdated ? `Last broker update ${lastUpdated}` : 'No live tick received'} · {tickCount} ticks</span>
         </div>
       </div>
