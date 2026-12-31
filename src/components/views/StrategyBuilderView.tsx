@@ -4,7 +4,7 @@ import { BookOpen, Youtube, FileUp, ShieldCheck, AlertTriangle, Save, Trash2, Lo
 import { Strategy } from '../../types/trading';
 import { Card, InlineBanner, PageHeader, btnPrimary, btnSecondary, inputBase, labelBase, selectBase, textareaBase } from '../ui';
 
-type SourceKind = 'youtube' | 'document' | 'transcript';
+type SourceKind = 'youtube' | 'document' | 'transcript' | 'custom';
 type ExtractedStrategy = {
   name?: string;
   summary?: string;
@@ -41,7 +41,7 @@ export const StrategyBuilderView: React.FC = () => {
 
   const sourceReady = useMemo(() => sourceKind === 'youtube'
     ? /^https?:\/\/(www\.)?(youtube\.com|youtu\.be)\//i.test(youtubeUrl) && sourceText.trim().length >= 80
-    : sourceText.trim().length >= 80, [sourceKind, youtubeUrl, sourceText]);
+    : sourceKind === 'custom' ? sourceText.trim().length >= 30 : sourceText.trim().length >= 80, [sourceKind, youtubeUrl, sourceText]);
 
   const readFile = async (file?: File) => {
     if (!file) return;
@@ -60,7 +60,7 @@ export const StrategyBuilderView: React.FC = () => {
   const extract = async (event: React.FormEvent) => {
     event.preventDefault();
     setError('');
-    if (!sourceReady) { setError('Add the original source text or transcript before extraction. A video URL alone is not evidence.'); return; }
+    if (!sourceReady) { setError('sourceKind === 'custom' ? 'Describe your strategy in at least 30 characters.' : 'Add the original source text or transcript before extraction. A video URL alone is not evidence.''); return; }
     setLoading(true);
     try {
       const response = await fetch('/api/ai/extract-source-strategy', {
@@ -68,7 +68,7 @@ export const StrategyBuilderView: React.FC = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           sourceKind,
-          sourceTitle: sourceTitle || (sourceKind === 'youtube' ? youtubeUrl : fileName || 'Provided source'),
+          sourceTitle: sourceTitle || (sourceKind === 'youtube' ? youtubeUrl : sourceKind === 'custom' ? 'Owner-described strategy' : fileName || 'Provided source'),
           sourceUrl: sourceKind === 'youtube' ? youtubeUrl : '',
           sourceText,
           instrument: instrument || null,
@@ -119,8 +119,8 @@ export const StrategyBuilderView: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Source-Based Strategy Development" description="Build strategies from your own books, documents and video lessons. ALGONEX extracts what the source actually teaches; it does not invent trading rules." />
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+      <PageHeader title="Source-Based Strategy Development" description="Build from books, documents, video lessons, or describe your own trading idea in plain English. ALGONEX structures only the rules you provide." />
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
         <button type="button" onClick={() => { setSourceKind('youtube'); setDraft(null); }} className={`rounded-xl border p-4 text-left transition ${sourceKind === 'youtube' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-500/10' : 'border-slate-200 dark:border-[#263449]'}`}>
           <Youtube className="w-5 h-5 mb-2 text-red-500" /><div className="font-semibold text-sm">YouTube lesson</div><p className="text-xs text-slate-500 mt-1">Video URL plus transcript/captions</p>
         </button>
@@ -130,6 +130,9 @@ export const StrategyBuilderView: React.FC = () => {
         <button type="button" onClick={() => { setSourceKind('transcript'); setDraft(null); }} className={`rounded-xl border p-4 text-left transition ${sourceKind === 'transcript' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-500/10' : 'border-slate-200 dark:border-[#263449]'}`}>
           <FileText className="w-5 h-5 mb-2 text-violet-500" /><div className="font-semibold text-sm">Pasted script</div><p className="text-xs text-slate-500 mt-1">Paste notes, transcript or lesson text</p>
         </button>
+        <button type="button" onClick={() => { setSourceKind('custom'); setDraft(null); setSourceTitle('My own strategy description'); setYoutubeUrl(''); setFileName(''); }} className={`rounded-xl border p-4 text-left transition ${sourceKind === 'custom' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-500/10' : 'border-slate-200 dark:border-[#263449]'}`}>
+          <FileText className="w-5 h-5 mb-2 text-emerald-500" /><div className="font-semibold text-sm">Describe my own strategy</div><p className="text-xs text-slate-500 mt-1">Explain your trading idea in plain English</p>
+        </button>
       </div>
 
       <form onSubmit={extract} className="grid grid-cols-1 xl:grid-cols-3 gap-5">
@@ -137,7 +140,7 @@ export const StrategyBuilderView: React.FC = () => {
           <div className="flex items-center gap-2"><FileUp className="w-5 h-5 text-emerald-600" /><h2 className="font-semibold">Original source material</h2></div>
           {sourceKind === 'youtube' && <div><label className={labelBase}>YouTube video URL</label><div className="relative"><Link2 className="absolute left-3 top-3.5 w-4 h-4 text-slate-400" /><input className={inputBase + ' pl-9'} value={youtubeUrl} onChange={e => setYoutubeUrl(e.target.value)} placeholder="https://www.youtube.com/watch?v=..." /></div><p className="text-xs text-amber-600 mt-2">Paste the transcript/captions below as well. Automatic YouTube transcript retrieval is not connected yet.</p></div>}
           {sourceKind === 'document' && <div><label className={labelBase}>Upload source file (TXT / MD / CSV)</label><input type="file" accept=".txt,.md,.csv,text/plain,text/markdown,text/csv" onChange={e => readFile(e.target.files?.[0])} className="block w-full text-sm text-slate-500 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-4 file:py-2 file:text-sm file:font-semibold dark:file:bg-slate-800" />{fileName && <p className="text-xs text-emerald-600 mt-2">Loaded: {fileName}</p>}<p className="text-xs text-amber-600 mt-2">PDF and DOCX parsing will be added in a later step; these formats are not falsely marked as processed.</p></div>}
-          <div><label className={labelBase}>{sourceKind === 'youtube' ? 'Transcript / captions (include timestamps if available)' : sourceKind === 'document' ? 'Document text / relevant pages' : 'Trading lesson script / notes'}</label><textarea value={sourceText} onChange={e => setSourceText(e.target.value)} rows={14} className={textareaBase} placeholder="Paste the source material here. Keep timestamps or page/section headings so extracted rules can be traced back to the original." /></div>
+          <div><label className={labelBase}>{sourceKind === 'youtube' ? 'Transcript / captions (include timestamps if available)' : sourceKind === 'document' ? 'Document text / relevant pages' : sourceKind === 'custom' ? 'Describe your trading strategy in your own words' : 'Trading lesson script / notes'}</label><textarea value={sourceText} onChange={e => setSourceText(e.target.value)} rows={14} className={textareaBase} placeholder={sourceKind === 'custom' ? "Example: Buy EURUSD on M15 when the 20 EMA crosses above the 50 EMA after candle close. Stop loss 25 pips, take profit 50 pips. Exit if the 20 EMA crosses back below the 50 EMA." : "Paste the source material here. Keep timestamps or page/section headings so extracted rules can be traced back to the original."} /></div>
           <div><label className={labelBase}>Source title</label><input className={inputBase} value={sourceTitle} onChange={e => setSourceTitle(e.target.value)} placeholder="Book title, chapter or video title" /></div>
           {error && <InlineBanner tone="danger" title="Cannot continue">{error}</InlineBanner>}
           <button type="submit" disabled={!sourceReady || loading} className={btnPrimary + ' w-full justify-center'}>{loading ? <><Loader2 className="w-4 h-4 animate-spin" /> Reading source and extracting rules…</> : 'Analyse source and build strategy draft'}</button>
