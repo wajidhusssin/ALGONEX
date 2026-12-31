@@ -1,476 +1,168 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useTrading } from '../../context/TradingContext';
-import { Plus, Trash2, RefreshCw, ArrowDown, CheckCircle2 } from 'lucide-react';
+import { BookOpen, Youtube, FileUp, ShieldCheck, AlertTriangle, Save, Trash2, Loader2, Link2, FileText } from 'lucide-react';
 import { Strategy } from '../../types/trading';
-import {
-  Card,
-  InlineBanner,
-  PageHeader,
-  SegmentedControl,
-  btnPrimary,
-  btnSecondary,
-  inputBase,
-  labelBase,
-  selectBase,
-  textareaBase,
-} from '../ui';
-import { cn } from '../utils/cn';
+import { Card, InlineBanner, PageHeader, btnPrimary, btnSecondary, inputBase, labelBase, selectBase, textareaBase } from '../ui';
 
-interface BuilderRule {
-  indicator: string;
-  condition: string;
-  value: string;
-}
+type SourceKind = 'youtube' | 'document' | 'transcript';
+type ExtractedStrategy = {
+  name?: string;
+  summary?: string;
+  instrument?: string | null;
+  timeframe?: string | null;
+  entryRules?: string[];
+  exitRules?: string[];
+  stopLoss?: string | null;
+  takeProfit?: string | null;
+  positionSizing?: string | null;
+  riskControls?: string[];
+  managementRules?: string[];
+  ambiguities?: string[];
+  missingInformation?: string[];
+  evidence?: Array<{ rule: string; quote: string; locator: string }>;
+};
 
 export const StrategyBuilderView: React.FC = () => {
   const { addStrategy, setActiveTab } = useTrading();
-  const [builderMode, setBuilderMode] = useState<'visual' | 'ai'>('visual');
+  const [sourceKind, setSourceKind] = useState<SourceKind>('youtube');
+  const [strategyName, setStrategyName] = useState('');
+  const [youtubeUrl, setYoutubeUrl] = useState('');
+  const [sourceTitle, setSourceTitle] = useState('');
+  const [sourceText, setSourceText] = useState('');
+  const [fileName, setFileName] = useState('');
+  const [instrument, setInstrument] = useState('');
+  const [timeframe, setTimeframe] = useState('');
+  const [riskPercent, setRiskPercent] = useState('1');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [draft, setDraft] = useState<ExtractedStrategy | null>(null);
+  const [reviewed, setReviewed] = useState(false);
 
-  const [name, setName] = useState('Bollinger Band Mean Reversion');
-  const [description, setDescription] = useState(
-    'Enters BUY when price touches the lower Bollinger Band and RSI confirms oversold momentum.'
-  );
-  const [instrument, setInstrument] = useState('EURUSD');
-  const [timeframe, setTimeframe] = useState('M15');
-  const [riskPercent, setRiskPercent] = useState(1.0);
-  const [logicOp, setLogicOp] = useState<'AND' | 'OR'>('AND');
-  const [entryRules, setEntryRules] = useState<BuilderRule[]>([
-    { indicator: 'EMA 20', condition: 'crosses_above', value: 'EMA 50' },
-    { indicator: 'RSI 14', condition: 'greater_than', value: '50' },
-  ]);
-  const [stopLossPips, setStopLossPips] = useState(25);
-  const [takeProfitPips, setTakeProfitPips] = useState(50);
+  const sourceReady = useMemo(() => sourceKind === 'youtube'
+    ? /^https?:\/\/(www\.)?(youtube\.com|youtu\.be)\//i.test(youtubeUrl) && sourceText.trim().length >= 80
+    : sourceText.trim().length >= 80, [sourceKind, youtubeUrl, sourceText]);
 
-  const [aiPrompt, setAiPrompt] = useState(
-    'Open a BUY position when the 20 EMA crosses above 50 EMA on M15, RSI is above 55, and the H1 trend is bullish.'
-  );
-  const [aiLoading, setAiLoading] = useState(false);
-  const [aiError, setAiError] = useState<string | null>(null);
-  const [aiResult, setAiResult] = useState<any>(null);
-
-  const addRule = () => {
-    setEntryRules((prev) => [
-      ...prev,
-      { indicator: 'ATR 14', condition: 'less_than', value: '15' },
-    ]);
+  const readFile = async (file?: File) => {
+    if (!file) return;
+    setError('');
+    if (file.size > 8 * 1024 * 1024) { setError('File is larger than 8 MB. Please use a smaller document.'); return; }
+    const ext = file.name.toLowerCase().split('.').pop();
+    if (!['txt', 'md', 'csv'].includes(ext || '')) {
+      setError('For this first version, upload TXT, Markdown or CSV. PDF/DOCX extraction is not enabled yet; do not treat an unprocessed file as read.');
+      return;
+    }
+    setFileName(file.name);
+    setSourceTitle(file.name);
+    setSourceText(await file.text());
   };
 
-  const removeRule = (index: number) => {
-    setEntryRules((prev) => prev.filter((_, i) => i !== index));
-  };
-
-  const updateRule = (index: number, field: keyof BuilderRule, value: string) => {
-    setEntryRules((prev) => prev.map((r, i) => (i === index ? { ...r, [field]: value } : r)));
-  };
-
-  const handleSaveVisual = (e: React.FormEvent) => {
-    e.preventDefault();
-    const newStrat: Strategy = {
-      id: `strat-${Date.now()}`,
-      name,
-      description,
-      instrument,
-      timeframe,
-      state: 'Draft',
-      rules: {
-        entry: entryRules.map((r) => ({
-          indicator: r.indicator,
-          condition: r.condition,
-          compareTo: isNaN(Number(r.value)) ? r.value : undefined,
-          value: isNaN(Number(r.value)) ? undefined : Number(r.value),
-        })),
-        exit: [
-          { indicator: 'Stop Loss', value: stopLossPips },
-          { indicator: 'Take Profit', value: takeProfitPips },
-        ],
-        riskPercent: Math.min(2.0, Math.max(0.1, riskPercent)),
-      },
-      performance: {
-        netProfit: 0,
-        winRate: 0,
-        totalTrades: 0,
-        profitFactor: 0,
-        maxDrawdown: 0,
-      },
-      createdAt: new Date().toISOString(),
-    };
-    addStrategy(newStrat);
-    setActiveTab('my_strategies');
-  };
-
-  const handleGenerateWithAI = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAiLoading(true);
-    setAiError(null);
+  const extract = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setError('');
+    if (!sourceReady) { setError('Add the original source text or transcript before extraction. A video URL alone is not evidence.'); return; }
+    setLoading(true);
     try {
-      const res = await fetch('/api/ai/generate-strategy', {
+      const response = await fetch('/api/ai/extract-source-strategy', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: aiPrompt }),
+        body: JSON.stringify({
+          sourceKind,
+          sourceTitle: sourceTitle || (sourceKind === 'youtube' ? youtubeUrl : fileName || 'Provided source'),
+          sourceUrl: sourceKind === 'youtube' ? youtubeUrl : '',
+          sourceText,
+          instrument: instrument || null,
+          timeframe: timeframe || null,
+          riskPercent: Number(riskPercent)
+        })
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not generate strategy.');
-      setAiResult(data);
-    } catch (err: any) {
-      setAiError(err.message || 'Strategy generation failed.');
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Source analysis failed.');
+      setDraft(data.strategy);
+      setReviewed(false);
+    } catch (e: any) {
+      setError(e?.message || 'Could not analyse the source.');
     } finally {
-      setAiLoading(false);
+      setLoading(false);
     }
   };
 
-  const handleAdoptAIStrategy = () => {
-    if (!aiResult) return;
-    const newStrat: Strategy = {
-      id: `strat-${Date.now()}`,
-      name: aiResult.name || 'AI Draft Strategy',
-      description: aiResult.description || aiPrompt,
-      instrument: aiResult.instrument || 'EURUSD',
-      timeframe: aiResult.timeframe || 'M15',
+  const saveDraft = () => {
+    if (!draft || !reviewed) return;
+    const sourceDescription = [
+      draft.summary || 'Strategy extracted from owner-provided source.',
+      'SOURCE: ' + (sourceTitle || (sourceKind === 'youtube' ? youtubeUrl : fileName || 'Provided source')),
+      'EVIDENCE: ' + (draft.evidence || []).map((e) => e.locator + ' — ' + e.rule + ' — "' + e.quote + '"').join(' | '),
+      'ENTRY RULES: ' + (draft.entryRules || []).join('; '),
+      'EXIT RULES: ' + (draft.exitRules || []).join('; '),
+      'STOP LOSS: ' + (draft.stopLoss || 'Not specified by source'),
+      'TAKE PROFIT: ' + (draft.takeProfit || 'Not specified by source'),
+      'RISK CONTROLS: ' + (draft.riskControls || []).join('; '),
+      'AMBIGUITIES: ' + (draft.ambiguities || []).join('; '),
+      'MISSING INFORMATION: ' + (draft.missingInformation || []).join('; ')
+    ].join('\n');
+    const newStrategy: Strategy = {
+      id: 'source-strategy-' + Date.now(),
+      name: strategyName.trim() || draft.name || 'Source-derived strategy',
+      description: sourceDescription,
+      instrument: instrument || draft.instrument || 'Not specified',
+      timeframe: timeframe || draft.timeframe || 'Not specified',
       state: 'Draft',
-      rules: aiResult.rules || { entry: [], exit: [], riskPercent: 1.0 },
-      performance: {
-        netProfit: 0,
-        winRate: 0,
-        totalTrades: 0,
-        profitFactor: 0,
-        maxDrawdown: 0,
-      },
-      createdAt: new Date().toISOString(),
+      rules: { entry: draft.entryRules || [], exit: draft.exitRules || [], riskPercent: Math.min(2, Math.max(0.1, Number(riskPercent) || 1)) },
+      performance: { netProfit: 0, winRate: 0, totalTrades: 0, profitFactor: 0, maxDrawdown: 0 },
+      createdAt: new Date().toISOString()
     };
-    addStrategy(newStrat);
+    addStrategy(newStrategy);
     setActiveTab('my_strategies');
   };
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Strategy Builder"
-        description="Build rule-based strategies on a clean visual canvas or convert plain-English ideas into structured conditions."
-        actions={
-          <SegmentedControl
-            value={builderMode}
-            onChange={setBuilderMode}
-            options={[
-              { value: 'visual', label: 'Visual Builder' },
-              { value: 'ai', label: 'AI Strategy Draft' },
-            ]}
-          />
-        }
-      />
+      <PageHeader title="Source-Based Strategy Development" description="Build strategies from your own books, documents and video lessons. ALGONEX extracts what the source actually teaches; it does not invent trading rules." />
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <button type="button" onClick={() => { setSourceKind('youtube'); setDraft(null); }} className={`rounded-xl border p-4 text-left transition ${sourceKind === 'youtube' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-500/10' : 'border-slate-200 dark:border-[#263449]'}`}>
+          <Youtube className="w-5 h-5 mb-2 text-red-500" /><div className="font-semibold text-sm">YouTube lesson</div><p className="text-xs text-slate-500 mt-1">Video URL plus transcript/captions</p>
+        </button>
+        <button type="button" onClick={() => { setSourceKind('document'); setDraft(null); }} className={`rounded-xl border p-4 text-left transition ${sourceKind === 'document' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-500/10' : 'border-slate-200 dark:border-[#263449]'}`}>
+          <BookOpen className="w-5 h-5 mb-2 text-blue-500" /><div className="font-semibold text-sm">Book / document</div><p className="text-xs text-slate-500 mt-1">Upload readable text or paste an excerpt</p>
+        </button>
+        <button type="button" onClick={() => { setSourceKind('transcript'); setDraft(null); }} className={`rounded-xl border p-4 text-left transition ${sourceKind === 'transcript' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-500/10' : 'border-slate-200 dark:border-[#263449]'}`}>
+          <FileText className="w-5 h-5 mb-2 text-violet-500" /><div className="font-semibold text-sm">Pasted script</div><p className="text-xs text-slate-500 mt-1">Paste notes, transcript or lesson text</p>
+        </button>
+      </div>
 
-      {builderMode === 'visual' ? (
-        <form onSubmit={handleSaveVisual} className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Left: Workflow Canvas */}
-          <Card padding="lg" className="lg:col-span-2 space-y-5">
-            <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-[#1C293B]">
-              <div>
-                <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-                  Entry Logic Flow
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Combine indicator rules using AND / OR logic
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <SegmentedControl<'AND' | 'OR'>
-                  size="xs"
-                  value={logicOp}
-                  onChange={setLogicOp}
-                  options={[
-                    { value: 'AND', label: 'Match ALL (AND)' },
-                    { value: 'OR', label: 'Match ANY (OR)' },
-                  ]}
-                />
-              </div>
-            </div>
+      <form onSubmit={extract} className="grid grid-cols-1 xl:grid-cols-3 gap-5">
+        <Card padding="lg" className="xl:col-span-2 space-y-4">
+          <div className="flex items-center gap-2"><FileUp className="w-5 h-5 text-emerald-600" /><h2 className="font-semibold">Original source material</h2></div>
+          {sourceKind === 'youtube' && <div><label className={labelBase}>YouTube video URL</label><div className="relative"><Link2 className="absolute left-3 top-3.5 w-4 h-4 text-slate-400" /><input className={inputBase + ' pl-9'} value={youtubeUrl} onChange={e => setYoutubeUrl(e.target.value)} placeholder="https://www.youtube.com/watch?v=..." /></div><p className="text-xs text-amber-600 mt-2">Paste the transcript/captions below as well. Automatic YouTube transcript retrieval is not connected yet.</p></div>}
+          {sourceKind === 'document' && <div><label className={labelBase}>Upload source file (TXT / MD / CSV)</label><input type="file" accept=".txt,.md,.csv,text/plain,text/markdown,text/csv" onChange={e => readFile(e.target.files?.[0])} className="block w-full text-sm text-slate-500 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-4 file:py-2 file:text-sm file:font-semibold dark:file:bg-slate-800" />{fileName && <p className="text-xs text-emerald-600 mt-2">Loaded: {fileName}</p>}<p className="text-xs text-amber-600 mt-2">PDF and DOCX parsing will be added in a later step; these formats are not falsely marked as processed.</p></div>}
+          <div><label className={labelBase}>{sourceKind === 'youtube' ? 'Transcript / captions (include timestamps if available)' : sourceKind === 'document' ? 'Document text / relevant pages' : 'Trading lesson script / notes'}</label><textarea value={sourceText} onChange={e => setSourceText(e.target.value)} rows={14} className={textareaBase} placeholder="Paste the source material here. Keep timestamps or page/section headings so extracted rules can be traced back to the original." /></div>
+          <div><label className={labelBase}>Source title</label><input className={inputBase} value={sourceTitle} onChange={e => setSourceTitle(e.target.value)} placeholder="Book title, chapter or video title" /></div>
+          {error && <InlineBanner tone="danger" title="Cannot continue">{error}</InlineBanner>}
+          <button type="submit" disabled={!sourceReady || loading} className={btnPrimary + ' w-full justify-center'}>{loading ? <><Loader2 className="w-4 h-4 animate-spin" /> Reading source and extracting rules…</> : 'Analyse source and build strategy draft'}</button>
+        </Card>
+        <Card padding="lg" className="space-y-4 h-fit">
+          <h2 className="font-semibold">Strategy configuration</h2>
+          <div><label className={labelBase}>Strategy name (optional)</label><input className={inputBase} value={strategyName} onChange={e => setStrategyName(e.target.value)} placeholder="Name your strategy" /></div>
+          <div><label className={labelBase}>Instrument (only if known)</label><input className={inputBase} value={instrument} onChange={e => setInstrument(e.target.value)} placeholder="Leave blank if source does not specify" /></div>
+          <div><label className={labelBase}>Timeframe (only if known)</label><select className={selectBase} value={timeframe} onChange={e => setTimeframe(e.target.value)}><option value="">Not specified / let source decide</option>{['M1','M5','M15','M30','H1','H4','D1','W1'].map(v => <option key={v}>{v}</option>)}</select></div>
+          <div><label className={labelBase}>Risk ceiling for later validation (%)</label><input type="number" min="0.1" max="2" step="0.1" className={inputBase} value={riskPercent} onChange={e => setRiskPercent(e.target.value)} /></div>
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-200"><ShieldCheck className="inline w-4 h-4 mr-1" />Extraction creates a draft only. It cannot start a bot, place orders or unlock REAL trading.</div>
+        </Card>
+      </form>
 
-            <div className="space-y-0">
-              {entryRules.map((rule, idx) => (
-                <div key={idx} className="flex flex-col">
-                  <div className="rounded-xl bg-slate-50 dark:bg-[#111A29] border border-slate-200 dark:border-[#1C293B] p-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-                    <div className="sm:col-span-4">
-                      <label className={labelBase}>Indicator</label>
-                      <select
-                        value={rule.indicator}
-                        onChange={(e) => updateRule(idx, 'indicator', e.target.value)}
-                        className={selectBase}
-                      >
-                        <option value="EMA 20">EMA 20</option>
-                        <option value="EMA 50">EMA 50</option>
-                        <option value="SMA 200">SMA 200</option>
-                        <option value="RSI 14">RSI 14</option>
-                        <option value="MACD Signal">MACD Signal</option>
-                        <option value="Bollinger Lower">Bollinger Lower</option>
-                        <option value="ATR 14">ATR 14</option>
-                      </select>
-                    </div>
-                    <div className="sm:col-span-4">
-                      <label className={labelBase}>Condition</label>
-                      <select
-                        value={rule.condition}
-                        onChange={(e) => updateRule(idx, 'condition', e.target.value)}
-                        className={selectBase}
-                      >
-                        <option value="crosses_above">Crosses above</option>
-                        <option value="crosses_below">Crosses below</option>
-                        <option value="greater_than">Greater than</option>
-                        <option value="less_than">Less than</option>
-                        <option value="touches">Touches</option>
-                      </select>
-                    </div>
-                    <div className="sm:col-span-3">
-                      <label className={labelBase}>Target / Value</label>
-                      <input
-                        type="text"
-                        value={rule.value}
-                        onChange={(e) => updateRule(idx, 'value', e.target.value)}
-                        className={`${inputBase} font-mono`}
-                      />
-                    </div>
-                    <div className="sm:col-span-1 flex justify-end">
-                      <button
-                        type="button"
-                        onClick={() => removeRule(idx)}
-                        disabled={entryRules.length <= 1}
-                        aria-label="Remove condition"
-                        className="h-10 w-10 rounded-lg flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 disabled:opacity-30 transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Connector */}
-                  <div className="flex items-center justify-center py-2">
-                    <div className="flex items-center gap-2 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-                      <span className="h-px w-8 bg-emerald-200 dark:bg-emerald-800" />
-                      <span>{idx < entryRules.length - 1 ? logicOp : 'THEN'}</span>
-                      <span className="h-px w-8 bg-emerald-200 dark:bg-emerald-800" />
-                    </div>
-                  </div>
-                </div>
-              ))}
-
-              {/* Action block */}
-              <div className="rounded-xl bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-900/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 text-sm font-medium text-emerald-900 dark:text-emerald-200">
-                  <ArrowDown className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  <span>
-                    Open position on <strong>{instrument}</strong> ({timeframe}) · Stop Loss{' '}
-                    <span className="font-mono">{stopLossPips}</span> pips · Take Profit{' '}
-                    <span className="font-mono">{takeProfitPips}</span> pips
-                  </span>
-                </div>
-                <button type="button" onClick={addRule} className={btnSecondary}>
-                  <Plus className="w-4 h-4" />
-                  <span>Add Rule</span>
-                </button>
-              </div>
-            </div>
-          </Card>
-
-          {/* Right: Parameters Panel */}
-          <Card padding="lg" className="space-y-4">
-            <h2 className="text-base font-semibold text-slate-900 dark:text-white pb-3 border-b border-slate-200 dark:border-[#1C293B]">
-              Strategy Details
-            </h2>
-
-            <div>
-              <label className={labelBase} htmlFor="strat-name">
-                Strategy Name
-              </label>
-              <input
-                id="strat-name"
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-                className={inputBase}
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className={labelBase} htmlFor="strat-symbol">
-                  Instrument
-                </label>
-                <select
-                  id="strat-symbol"
-                  value={instrument}
-                  onChange={(e) => setInstrument(e.target.value)}
-                  className={selectBase}
-                >
-                  <option value="EURUSD">EURUSD</option>
-                  <option value="GBPUSD">GBPUSD</option>
-                  <option value="XAUUSD">XAUUSD</option>
-                  <option value="BTCUSD">BTCUSD</option>
-                  <option value="US30">US30</option>
-                </select>
-              </div>
-              <div>
-                <label className={labelBase} htmlFor="strat-tf">
-                  Timeframe
-                </label>
-                <select
-                  id="strat-tf"
-                  value={timeframe}
-                  onChange={(e) => setTimeframe(e.target.value)}
-                  className={selectBase}
-                >
-                  <option value="M1">M1</option>
-                  <option value="M5">M5</option>
-                  <option value="M15">M15</option>
-                  <option value="H1">H1</option>
-                  <option value="H4">H4</option>
-                  <option value="D1">D1</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-3">
-              <div>
-                <label className={labelBase} htmlFor="strat-risk">
-                  Risk %
-                </label>
-                <input
-                  id="strat-risk"
-                  type="number"
-                  step="0.1"
-                  min="0.1"
-                  max="2.0"
-                  value={riskPercent}
-                  onChange={(e) => setRiskPercent(parseFloat(e.target.value) || 0.1)}
-                  className={`${inputBase} font-mono tabular-nums`}
-                />
-              </div>
-              <div>
-                <label className={labelBase} htmlFor="strat-sl">
-                  SL (pips)
-                </label>
-                <input
-                  id="strat-sl"
-                  type="number"
-                  min="5"
-                  value={stopLossPips}
-                  onChange={(e) => setStopLossPips(parseInt(e.target.value, 10) || 5)}
-                  className={`${inputBase} font-mono tabular-nums`}
-                />
-              </div>
-              <div>
-                <label className={labelBase} htmlFor="strat-tp">
-                  TP (pips)
-                </label>
-                <input
-                  id="strat-tp"
-                  type="number"
-                  min="5"
-                  value={takeProfitPips}
-                  onChange={(e) => setTakeProfitPips(parseInt(e.target.value, 10) || 5)}
-                  className={`${inputBase} font-mono tabular-nums`}
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className={labelBase} htmlFor="strat-desc">
-                Notes / Description
-              </label>
-              <textarea
-                id="strat-desc"
-                rows={3}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                className={textareaBase}
-              />
-            </div>
-
-            <button type="submit" className={cn(btnPrimary, 'w-full h-10')}>
-              Save Strategy Draft
-            </button>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center">
-              Saved as Draft. Strategies require validation before DEMO or REAL execution.
-            </p>
-          </Card>
-        </form>
-      ) : (
-        <div className="max-w-3xl space-y-6">
-          <Card padding="lg" className="space-y-4">
-            <div>
-              <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-                Describe your trading rules
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                AI converts natural language into structured rules for your review. Generated strategies are never auto-activated.
-              </p>
-            </div>
-
-            <form onSubmit={handleGenerateWithAI} className="space-y-4">
-              <textarea
-                value={aiPrompt}
-                onChange={(e) => setAiPrompt(e.target.value)}
-                rows={4}
-                placeholder="Example: Open a BUY position when the 20 EMA crosses above 50 EMA on M15 with RSI above 55..."
-                className={textareaBase}
-              />
-              <div className="flex items-center justify-between gap-3 flex-wrap">
-                <span className="text-xs text-slate-500 dark:text-slate-400">
-                  Max 2.0% risk ceiling applies automatically.
-                </span>
-                <button type="submit" disabled={aiLoading} className={btnPrimary}>
-                  {aiLoading && <RefreshCw className="w-4 h-4 animate-spin" />}
-                  <span>{aiLoading ? 'Generating...' : 'Generate Draft'}</span>
-                </button>
-              </div>
-            </form>
-          </Card>
-
-          {aiError && (
-            <InlineBanner tone="danger" title="Generation error">
-              {aiError}
-            </InlineBanner>
-          )}
-
-          {aiResult && (
-            <Card padding="lg" className="space-y-4">
-              <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-200 dark:border-[#1C293B]">
-                <div>
-                  <h3 className="text-base font-semibold text-slate-900 dark:text-white">
-                    {aiResult.name}
-                  </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    {aiResult.instrument} · {aiResult.timeframe} · Unapproved draft
-                  </p>
-                </div>
-                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
-                  <CheckCircle2 className="w-4 h-4" />
-                  Ready for review
-                </span>
-              </div>
-
-              <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
-                {aiResult.description}
-              </p>
-
-              <div className="rounded-xl bg-slate-50 dark:bg-[#111A29] border border-slate-200 dark:border-[#1C293B] p-4 text-xs font-mono text-slate-700 dark:text-slate-300 leading-relaxed">
-                {aiResult.explanation}
-              </div>
-
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setAiResult(null)}
-                  className={btnSecondary}
-                >
-                  Discard
-                </button>
-                <button type="button" onClick={handleAdoptAIStrategy} className={btnPrimary}>
-                  Save to My Strategies
-                </button>
-              </div>
-            </Card>
-          )}
+      {draft && <Card padding="lg" className="space-y-5">
+        <div className="flex items-start justify-between gap-3"><div><h2 className="text-lg font-bold">{draft.name || 'Extracted strategy draft'}</h2><p className="text-xs text-slate-500 mt-1">Source-grounded draft · Not approved · Not backtested</p></div><span className="text-xs rounded-full bg-amber-100 px-3 py-1 text-amber-800">Review required</span></div>
+        {draft.summary && <p className="text-sm text-slate-600 dark:text-slate-300">{draft.summary}</p>}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-4"><h3 className="font-semibold text-sm mb-2">Entry rules</h3><ul className="list-disc pl-5 text-sm space-y-1">{(draft.entryRules || []).map((x,i)=><li key={i}>{x}</li>)}</ul></section>
+          <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-4"><h3 className="font-semibold text-sm mb-2">Exit rules</h3><ul className="list-disc pl-5 text-sm space-y-1">{(draft.exitRules || []).map((x,i)=><li key={i}>{x}</li>)}</ul><p className="text-xs mt-2">Stop loss: {draft.stopLoss || 'Not specified'} · Take profit: {draft.takeProfit || 'Not specified'}</p></section>
+          <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-4"><h3 className="font-semibold text-sm mb-2">Risk & trade management</h3><ul className="list-disc pl-5 text-sm space-y-1">{[...(draft.riskControls || []), ...(draft.managementRules || [])].map((x,i)=><li key={i}>{x}</li>)}</ul><p className="text-xs mt-2">Position sizing: {draft.positionSizing || 'Not specified'}</p></section>
+          <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-4"><h3 className="font-semibold text-sm mb-2">Evidence references</h3>{(draft.evidence || []).length ? <ul className="space-y-2 text-xs">{draft.evidence!.map((e,i)=><li key={i}><b>{e.locator}</b> — {e.rule}<blockquote className="border-l-2 border-emerald-500 pl-2 mt-1 text-slate-500">“{e.quote}”</blockquote></li>)}</ul> : <p className="text-sm text-amber-600">No traceable evidence returned. Do not approve until evidence is checked.</p>}</section>
         </div>
-      )}
+        {((draft.ambiguities || []).length > 0 || (draft.missingInformation || []).length > 0) && <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950 dark:bg-amber-950/20 dark:text-amber-100"><h3 className="font-semibold text-sm mb-2"><AlertTriangle className="inline w-4 h-4 mr-1" />Ambiguities and missing rules</h3><ul className="list-disc pl-5 text-sm space-y-1">{[...(draft.ambiguities || []).map(x=>'Ambiguous: '+x), ...(draft.missingInformation || []).map(x=>'Missing: '+x)].map((x,i)=><li key={i}>{x}</li>)}</ul></div>}
+        <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)} className="mt-1" />I have reviewed the extracted rules and evidence. I understand unspecified rules remain unspecified.</label>
+        <div className="flex justify-end gap-2"><button type="button" className={btnSecondary} onClick={()=>{setDraft(null);setReviewed(false);}}> <Trash2 className="w-4 h-4" /> Discard draft</button><button type="button" disabled={!reviewed} onClick={saveDraft} className={btnPrimary}><Save className="w-4 h-4" /> Save to Strategy Library</button></div>
+      </Card>}
     </div>
   );
 };
