@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CandlestickChart, Crosshair, Maximize2, RefreshCw, Wifi, WifiOff } from 'lucide-react';
 import { mt5Client } from '../../lib/mt5Client';
 
@@ -6,7 +6,7 @@ type Props = { role: 'TRADER' | 'OWNER' };
 type Candle = { time: number; open: number; high: number; low: number; close: number; volume: number };
 type Environment = 'DEMO' | 'REAL';
 type Account = { accountId: string; login: string | null; brokerName: string | null; environment: Environment };
-type Snapshot = {
+type LiveQuote = { bid: number | null; ask: number | null; timestamp: number | null; receivedAt: string };\ntype Snapshot = {
   environment: Environment; source: string; symbol: string; timeframe: string; digits: number;
   candles: Candle[]; quote: { bid: number | null; ask: number | null; timestamp: number | null };
   receivedAt: string; dataType: 'BROKER_MARKET_DATA'; tradingEnabled: false;
@@ -49,7 +49,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [lastUpdated, setLastUpdated] = useState('');
+  const [lastUpdated, setLastUpdated] = useState('');\n  const [liveQuote, setLiveQuote] = useState<LiveQuote | null>(null);\n  const [lastPipMove, setLastPipMove] = useState(0);\n  const [tickCount, setTickCount] = useState(0);\n  const previousBid = useRef<number | null>(null);\n  const widgetId = useMemo(() => `ctrader-market-chart-${Math.random().toString(36).slice(2)}`, []);
 
   const request = useCallback(async (path: string, method = 'GET', body?: unknown) => {
     let token = await mt5Client.ensureSession(role);
@@ -136,6 +136,89 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     return () => window.clearInterval(timer);
   }, [accountId, symbol, timeframe, loadMarketData]);
 
+
+  useEffect(() => {
+    if (!accountId || !symbol) return;
+    const controller = new AbortController();
+    let active = true;
+    let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+    void (async () => {
+      try {
+        const token = await mt5Client.ensureSession(role);
+        const params = new URLSearchParams({ accountId, environment, symbol });
+        const response = await fetch(`/api/ctrader/market/stream?${params.toString()}`, {
+          headers: { Authorization: `Bearer ${token}`, Accept: 'text/event-stream' },
+          cache: 'no-store',
+          signal: controller.signal
+        });
+        if (!response.ok || !response.body) {
+          const data = await response.json().catch(() => ({}));
+          throw new Error(data.error || `Live cTrader feed unavailable (HTTP ${response.status}).`);
+        }
+        reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        while (active) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const blocks = buffer.split('\\n\\n');
+          buffer = blocks.pop() || '';
+          for (const block of blocks) {
+            const line = block.split('\\n').find((part) => part.startsWith('data:'));
+            if (!line) continue;
+            try {
+              const data = JSON.parse(line.slice(5).trim());
+              if (typeof data.bid !== 'number' && typeof data.ask !== 'number') continue;
+              const next: LiveQuote = { bid: typeof data.bid === 'number' ? data.bid : null, ask: typeof data.ask === 'number' ? data.ask : null, timestamp: data.timestamp ?? null, receivedAt: data.receivedAt || new Date().toISOString() };
+              if (next.bid != null && previousBid.current != null) {
+                const pip = classifySymbol(symbol) === 'Forex' ? Math.pow(10, -Math.max(0, (snapshot?.digits ?? 5) - 1)) : Math.pow(10, -(snapshot?.digits ?? 5));
+                setLastPipMove((next.bid - previousBid.current) / pip);
+              }
+              if (next.bid != null) previousBid.current = next.bid;
+              setLiveQuote(next);
+              setTickCount((count) => count + 1);
+              setLastUpdated(new Date(next.receivedAt).toLocaleTimeString());
+              setError('');
+            } catch { /* Ignore malformed event frames. */ }
+          }
+        }
+      } catch (err) {
+        if (active && !controller.signal.aborted) setError(err instanceof Error ? err.message : 'Live cTrader price stream disconnected.');
+      }
+    })();
+    return () => { active = false; controller.abort(); void reader?.cancel(); };
+  }, [accountId, environment, symbol, role, snapshot?.digits]);
+
+  useEffect(() => {
+    const root = document.getElementById(widgetId);
+    if (!root) return;
+    root.innerHTML = '';
+    let cancelled = false;
+    const startWidget = () => {
+      if (cancelled) return;
+      const globals = window as any;
+      if (typeof globals.putInitScript !== 'function' || typeof globals.runPlugin !== 'function') return;
+      globals.putInitScript('runPlugin');
+      const route = `/market-chart/?s=${encodeURIComponent(symbol)}&period=${encodeURIComponent(timeframe)}&charttype=candlestick&palettename=dark&lang=en&w=1200&h=620`;
+      globals.runPlugin(widgetId, { route });
+    };
+    const existing = document.querySelector<HTMLScriptElement>('script[data-ctrader-market-widget="true"]');
+    if (existing && (window as any).runPlugin) startWidget();
+    else {
+      const script = existing || document.createElement('script');
+      if (!existing) {
+        script.src = 'https://ct.spotware.com/widget.js';
+        script.async = true;
+        script.dataset.ctraderMarketWidget = 'true';
+        document.head.appendChild(script);
+      }
+      script.addEventListener('load', startWidget, { once: true });
+      script.addEventListener('error', () => { if (!cancelled) setError('The official cTrader Market Chart widget could not be loaded. Check network access and try again.'); }, { once: true });
+    }
+    return () => { cancelled = true; root.innerHTML = ''; };
+  }, [widgetId, symbol, timeframe]);
+
   const chart = useMemo(() => {
     const all = snapshot?.candles || [];
     const visibleCount = Math.max(30, Math.min(all.length, Math.round(all.length * 100 / zoom)));
@@ -198,7 +281,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-2">
           <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300"><CandlestickChart className="h-5 w-5" /></span>
-          <div><h2 className="text-base font-bold text-slate-900 dark:text-white">cTrader Market Chart</h2><p className="text-xs text-slate-500">Broker candles and quotes · DEMO and REAL read-only</p></div>
+          <div><h2 className="text-base font-bold text-slate-900 dark:text-white">cTrader Market Chart</h2><p className="text-xs text-slate-500">Official cTrader Market Chart · live account quote stream</p></div>
         </div>
         <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold ${snapshot ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300' : 'bg-amber-50 text-amber-800 dark:bg-amber-950/30 dark:text-amber-300'}`}>
           {snapshot ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}{snapshot ? `${environment} DATA RECEIVED` : 'WAITING FOR FEED'}
@@ -236,32 +319,13 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
         </label>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2 dark:border-slate-700 dark:bg-slate-900/70">
-        <div className="flex flex-wrap items-center gap-1" aria-label="Chart drawing tools">
-          {([
-            ['cursor', 'Cursor / pan'], ['crosshair', 'Crosshair'], ['horizontal', 'Horizontal line'], ['trendline', 'Trendline'], ['rectangle', 'Rectangle']
-          ] as const).map(([tool, label]) => <button key={tool} type="button" onClick={() => { setChartTool(tool); setPendingDrawing(null); }} title={label} aria-pressed={chartTool === tool} className={`rounded-md px-2.5 py-2 text-[11px] font-semibold transition ${chartTool === tool ? 'bg-sky-700 text-white' : 'text-slate-600 hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-800'}`}>{label}</button>)}
-          <button type="button" onClick={() => { setDrawings([]); setPendingDrawing(null); }} className="rounded-md px-2.5 py-2 text-[11px] text-slate-600 hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-800">Clear drawings</button>
-        </div>
-        <div className="text-[10px] text-slate-500">{chartTool === 'cursor' ? 'Drag chart to pan · wheel to zoom' : chartTool === 'crosshair' ? 'Move pointer to inspect candle' : chartTool === 'horizontal' ? 'Click chart to place a price level' : 'Click twice to complete drawing'}</div>
-      </div>
-      <div className="flex flex-wrap items-center justify-end gap-2 border-y border-slate-100 py-3 dark:border-slate-800">
-        <div className="flex items-center gap-2">
-          <button type="button" onClick={() => setZoom((value) => Math.max(50, value - 10))} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700">−</button>
-          <span className="text-xs tabular-nums text-slate-500">{zoom}%</span>
-          <button type="button" onClick={() => setZoom((value) => Math.min(200, value + 10))} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700">+</button>
-          <button type="button" onClick={() => { setZoom(100); setPanOffset(0); setExpanded((value) => !value); }} className="rounded-lg border border-slate-300 p-2 text-slate-600 dark:border-slate-700 dark:text-slate-300" title="Toggle chart focus"><Maximize2 className="h-4 w-4" /></button>
-          <button type="button" onClick={() => void loadMarketData()} disabled={loading || !accountId} className="inline-flex items-center gap-1 rounded-lg bg-sky-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"><RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} /> Refresh</button>
-        </div>
-      </div>
-
       <div className="overflow-hidden rounded-xl border border-[#26364B] bg-[#080F1A] text-slate-200 shadow-2xl shadow-slate-950/10">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#26364B] bg-[#0D1725] px-4 py-3">
           <div className="text-sm font-bold tracking-wide text-white">{symbol} <span className="ml-1 font-normal text-slate-500">{timeframe} · {environment}</span></div>
           <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-400">
-            <span>BID <b className="ml-1 font-mono text-emerald-400">{snapshot?.quote.bid ?? '—'}</b></span>
-            <span>ASK <b className="ml-1 font-mono text-rose-400">{snapshot?.quote.ask ?? '—'}</b></span>
-            <span>SPREAD <b className="ml-1 font-mono text-white">{snapshot?.quote.bid != null && snapshot?.quote.ask != null ? (snapshot.quote.ask - snapshot.quote.bid).toFixed(snapshot.digits) : '—'}</b></span>
+            <span>BID <b className="ml-1 font-mono text-emerald-400">{liveQuote?.bid ?? snapshot?.quote.bid ?? '—'}</b></span>
+            <span>ASK <b className="ml-1 font-mono text-rose-400">{liveQuote?.ask ?? snapshot?.quote.ask ?? '—'}</b></span>
+            <span>SPREAD <b className="ml-1 font-mono text-white">{(liveQuote?.bid ?? snapshot?.quote.bid) != null && (liveQuote?.ask ?? snapshot?.quote.ask) != null ? (((liveQuote?.ask ?? snapshot?.quote.ask)! - (liveQuote?.bid ?? snapshot?.quote.bid)!).toFixed(snapshot?.digits ?? 5)) : '—'}</b></span>\n            <span>LAST MOVE <b className={`ml-1 font-mono ${lastPipMove >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>{tickCount > 1 ? `${lastPipMove >= 0 ? '+' : ''}${lastPipMove.toFixed(1)} pips` : '—'}</b></span>\n            <span>LIVE TICKS <b className="ml-1 font-mono text-white">{tickCount}</b></span>
             <span><Crosshair className="mr-1 inline h-3 w-3" />{snapshot?.candles.length ?? 0} bars</span>
           </div>
         </div>
@@ -299,15 +363,15 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
           )}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#26364B] bg-[#0D1725] px-4 py-3 text-[10px] text-slate-400">
-          <span>{selectedAccount?.brokerName || `cTrader ${environment}`} · Raw market data</span>
-          <span>{lastUpdated ? `Last received ${lastUpdated} · refreshes every 15s` : 'No market snapshot received yet'}</span>
+          <span>Official cTrader Market Chart · {selectedAccount?.brokerName || `cTrader ${environment}`} account quotes</span>
+          <span>{lastUpdated ? `Live broker update ${lastUpdated} · ${tickCount} ticks received` : 'Waiting for the first live broker tick'}</span>
         </div>
       </div>
 
       {error && <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-200">{error}</div>}
       <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-xs leading-5 text-sky-900 dark:border-sky-900/50 dark:bg-sky-950/20 dark:text-sky-200">
-        <p><b>Data integrity:</b> Candles and bid/ask are requested from your authorized cTrader {environment} account. Volume is broker-reported tick volume, not centralized exchange volume. No built-in studies or strategy signals are applied.</p>
-        <p className="mt-1">Chart access is read-only. No order, position or account setting can be changed from this panel. REAL trading remains locked; REAL account data is read-only.</p>
+        <p><b>Data integrity:</b> Chart is the official cTrader Market Chart widget. Bid/ask and pip movement are received separately from your authorized cTrader {environment} account through the Open API spot-event stream. No synthetic prices are generated.</p>
+        <p className="mt-1">The quote stream is live while connected; if the market is closed, cTrader may send only an initial quote. Chart/widget availability and the broker quote stream are separate. No order, position or account setting can be changed here. REAL account data remains read-only.</p>
       </div>
     </section>
   );
