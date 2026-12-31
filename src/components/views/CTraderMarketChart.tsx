@@ -20,7 +20,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const [symbol, setSymbol] = useState('EURUSD');
   const [timeframe, setTimeframe] = useState('M15');
   const [strategyId, setStrategyId] = useState('all');
-  const [indicators, setIndicators] = useState({ ema: true, rsi: false, macd: false, volume: true, smc: true });
+  const [indicators, setIndicators] = useState({ ema: true, volume: true });
   const [zoom, setZoom] = useState(100);
   const [expanded, setExpanded] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -70,7 +70,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
       else setError('');
     }).catch((err) => { if (active) setError(err instanceof Error ? err.message : 'Could not load broker symbols.'); });
     return () => { active = false; };
-  }, [accountId, request]);
+  }, [accountId, request, symbol]);
 
   const loadMarketData = useCallback(async (silent = false) => {
     if (!accountId) return;
@@ -143,7 +143,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
             {timeframes.map((item) => <option key={item} value={item}>{periodLabels[item]}</option>)}
           </select>
         </label>
-        <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Strategy overlay
+        <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Strategy context
           <select value={strategyId} onChange={(event) => setStrategyId(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white">
             <option value="all">All strategies</option>{strategies.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
@@ -153,7 +153,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
       <div className="flex flex-wrap items-center justify-between gap-2 border-y border-slate-100 py-3 dark:border-slate-800">
         <div className="flex flex-wrap items-center gap-2">
           <span className="mr-1 text-[10px] font-bold uppercase tracking-wide text-slate-500">Studies</span>
-          {([['ema', 'EMA 20'], ['rsi', 'RSI'], ['macd', 'MACD'], ['volume', 'Tick volume'], ['smc', 'SMC structure']] as const).map(([key, label]) => <button key={key} type="button" onClick={() => toggle(key)} aria-pressed={indicators[key]} className={`rounded-full border px-3 py-1.5 text-[10px] font-semibold ${indicators[key] ? 'border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200' : 'border-slate-200 text-slate-500 dark:border-slate-700'}`}>{label}</button>)}
+          {([['ema', 'EMA 20'], ['volume', 'Tick volume']] as const).map(([key, label]) => <button key={key} type="button" onClick={() => toggle(key)} aria-pressed={indicators[key]} className={`rounded-full border px-3 py-1.5 text-[10px] font-semibold ${indicators[key] ? 'border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200' : 'border-slate-200 text-slate-500 dark:border-slate-700'}`}>{label}</button>)} <span className="rounded-full border border-slate-200 px-3 py-1.5 text-[10px] text-slate-400 dark:border-slate-700">RSI · MACD · SMC (next stage)</span>
         </div>
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => setZoom((value) => Math.max(50, value - 10))} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700">−</button>
