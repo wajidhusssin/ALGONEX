@@ -211,8 +211,9 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#26364B] bg-[#0D1725] px-4 py-3">
           <div className="text-sm font-bold tracking-wide text-white">{symbol} <span className="ml-1 font-normal text-slate-500">{timeframe} · {environment}</span></div>
           <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-400">
-            <span>Bid: <b className="text-slate-800 dark:text-slate-200">{snapshot?.quote.bid ?? '—'}</b></span>
-            <span>Ask: <b className="text-slate-800 dark:text-slate-200">{snapshot?.quote.ask ?? '—'}</b></span>
+            <span>BID <b className="ml-1 font-mono text-emerald-400">{snapshot?.quote.bid ?? '—'}</b></span>
+            <span>ASK <b className="ml-1 font-mono text-rose-400">{snapshot?.quote.ask ?? '—'}</b></span>
+            <span>SPREAD <b className="ml-1 font-mono text-white">{snapshot?.quote.bid != null && snapshot?.quote.ask != null ? (snapshot.quote.ask - snapshot.quote.bid).toFixed(snapshot.digits) : '—'}</b></span>
             <span><Crosshair className="mr-1 inline h-3 w-3" />{snapshot?.candles.length ?? 0} bars</span>
           </div>
         </div>
