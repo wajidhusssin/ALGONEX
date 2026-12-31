@@ -327,6 +327,7 @@ export async function streamCTraderSpot(
   const close = () => { if (socket.readyState === WebSocket.OPEN) socket.close(); else if (socket.readyState === WebSocket.CONNECTING) socket.terminate(); };
   if (signal.aborted) return;
   signal.addEventListener('abort', close, { once: true });
+  let heartbeat: ReturnType<typeof setInterval> | null = null;
   try {
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('cTrader live connection timed out.')), REQUEST_TIMEOUT_MS);
@@ -335,6 +336,13 @@ export async function streamCTraderSpot(
       signal.addEventListener('abort', () => { clearTimeout(timer); reject(new Error('Live quote stream closed.')); }, { once: true });
     });
     if (signal.aborted) return;
+    // Keep the cTrader application connection alive throughout authentication
+    // and the long-running market-data subscription (required every 10 seconds).
+    heartbeat = setInterval(() => {
+      if (socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ payloadType: 51, payload: {} }), () => undefined);
+      }
+    }, 10_000);
     await sendRequest(socket, 2100, { clientId: process.env.CTRADER_CLIENT_ID || '', clientSecret: process.env.CTRADER_CLIENT_SECRET || '' }, 2101);
     const accountList = await sendRequest(socket, 2149, { accessToken }, 2150);
     const granted = Array.isArray(accountList.ctidTraderAccount) ? accountList.ctidTraderAccount as Array<Record<string, unknown>> : [];
@@ -386,6 +394,7 @@ export async function streamCTraderSpot(
     });
     socket.off('message', onSpot);
   } finally {
+    if (heartbeat) clearInterval(heartbeat);
     signal.removeEventListener('abort', close);
     close();
   }
