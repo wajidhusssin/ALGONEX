@@ -41,7 +41,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const [lastPipMove, setLastPipMove] = useState(0);
   const [tickCount, setTickCount] = useState(0);
   const previousBid = useRef<number | null>(null);
-  const widgetId = useMemo(() => `ctrader-market-chart-${Math.random().toString(36).slice(2)}`, []);
+  const widgetId = 'ctrader-plugin-root';
 
   const request = useCallback(async (path: string, method = 'GET', body?: unknown) => {
     let token = await mt5Client.ensureSession(role);
@@ -124,7 +124,6 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     return undefined;
   }, [accountId, symbol, timeframe, loadMarketData]);
 
-
   useEffect(() => {
     if (!accountId || !symbol) return;
     const controller = new AbortController();
@@ -184,70 +183,57 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     return () => { active = false; controller.abort(); void reader?.cancel(); };
   }, [accountId, environment, symbol, role, snapshot?.digits]);
 
+  // Use cTrader's documented Market Chart embed code contract verbatim:
+  // a script element with id="init", then putInitScript('runPlugin'), then runPlugin(root, {route}).
   useEffect(() => {
     const root = document.getElementById(widgetId);
     if (!root) return;
     let cancelled = false;
     root.innerHTML = '';
     root.style.width = '100%';
-    root.style.height = '620px';
+    root.style.height = '700px';
+    root.style.minHeight = '700px';
     root.style.position = 'relative';
     root.style.display = 'block';
 
-    const waitForApi = () => new Promise<void>((resolve, reject) => {
-      const startedAt = Date.now();
-      const check = () => {
-        if (cancelled) { window.clearInterval(timer); return; }
-        const api = window as any;
-        if (typeof api.putInitScript === 'function' && typeof api.runPlugin === 'function') {
-          window.clearInterval(timer);
-          resolve();
-        } else if (Date.now() - startedAt > 12000) {
-          window.clearInterval(timer);
-          reject(new Error('cTrader widget script loaded, but its chart functions did not become available.'));
-        }
-      };
-      const timer = window.setInterval(check, 100);
-      check();
-    });
-    const loadScript = () => new Promise<void>((resolve, reject) => {
-      const api = window as any;
-      if (typeof api.putInitScript === 'function' && typeof api.runPlugin === 'function') { resolve(); return; }
-      // If a previous React mount left a script tag behind without the API globals,
-      // replace it rather than waiting for a load event that may already have fired.
-      document.querySelector<HTMLScriptElement>('script[data-ctrader-market-widget="true"]')?.remove();
-      const script = document.createElement('script');
-      script.src = 'https://ct.spotware.com/widget.js';
-      script.async = true;
-      script.dataset.ctraderMarketWidget = 'true';
-      script.addEventListener('load', () => resolve(), { once: true });
-      script.addEventListener('error', () => reject(new Error('The official cTrader Market Chart script could not be downloaded. Check browser network restrictions and try again.')), { once: true });
-      document.head.appendChild(script);
-    });
-
-    void (async () => {
-      try {
-        await loadScript();
-        await waitForApi();
-        if (cancelled) return;
-        const api = window as any;
-        api.putInitScript('runPlugin');
-        const route = `/market-chart/?s=${encodeURIComponent(symbol)}&period=${encodeURIComponent(timeframe)}&charttype=candlestick&palettename=dark&lang=en&w=1200&h=620`;
-        api.runPlugin(widgetId, { route });
-        root.dataset.ctraderWidgetState = 'initialized';
-        setError((current) => current.startsWith('cTrader widget') || current.startsWith('The official cTrader Market Chart') ? '' : current);
-      } catch (err) {
-        if (!cancelled) {
-          root.dataset.ctraderWidgetState = 'error';
-          setError(err instanceof Error ? err.message : 'cTrader Market Chart initialization failed.');
-        }
+    const run = () => {
+      if (cancelled) return;
+      const api = window as typeof window & { putInitScript?: (name: string) => void; runPlugin?: (id: string, config: { route: string }) => void };
+      if (typeof api.putInitScript !== 'function' || typeof api.runPlugin !== 'function') {
+        setError('The official cTrader widget script loaded, but its documented embed functions are unavailable. Check browser extensions or network blocking.');
+        return;
       }
-    })();
+      try {
+        api.putInitScript('runPlugin');
+        const route = `/market-chart/?s=${encodeURIComponent(symbol)}&period=${encodeURIComponent(timeframe)}&charttype=candlestick&palettename=dark&lang=en&w=1200&h=700`;
+        api.runPlugin(widgetId, { route });
+        setError('');
+      } catch (err) {
+        setError(err instanceof Error ? `cTrader chart embed failed: ${err.message}` : 'cTrader chart embed failed during initialization.');
+      }
+    };
+
+    const existing = document.getElementById('init') as HTMLScriptElement | null;
+    const api = window as typeof window & { putInitScript?: (name: string) => void; runPlugin?: (id: string, config: { route: string }) => void };
+    if (typeof api.putInitScript === 'function' && typeof api.runPlugin === 'function') {
+      run();
+    } else if (existing && existing.dataset.loaded !== 'true') {
+      existing.addEventListener('load', () => { existing.dataset.loaded = 'true'; run(); }, { once: true });
+      existing.addEventListener('error', () => { if (!cancelled) setError('Could not download cTrader widget.js from ct.spotware.com.'); }, { once: true });
+    } else {
+      const script = document.createElement('script');
+      script.id = 'init';
+      script.type = 'text/javascript';
+      script.defer = true;
+      script.src = 'https://ct.spotware.com/widget.js';
+      script.addEventListener('load', () => { script.dataset.loaded = 'true'; run(); }, { once: true });
+      script.addEventListener('error', () => { if (!cancelled) setError('Could not download cTrader widget.js from ct.spotware.com.'); }, { once: true });
+      document.body.appendChild(script);
+    }
 
     return () => {
       cancelled = true;
       root.innerHTML = '';
-      delete root.dataset.ctraderWidgetState;
     };
   }, [widgetId, symbol, timeframe]);
 
@@ -316,7 +302,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
             <span><Crosshair className="mr-1 inline h-3 w-3" />{snapshot?.candles.length ?? 0} bars</span>
           </div>
         </div>
-        <div id={widgetId} className="block h-[620px] min-h-[520px] w-full bg-[#080F1A]" style={{ width: "100%", height: "620px" }} aria-label="Official embedded cTrader Market Chart" />
+        <div id={widgetId} className="block h-[700px] min-h-[700px] w-full bg-[#080F1A]" style={{ width: "100%", height: "700px" }} aria-label="Official embedded cTrader Market Chart" />
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#26364B] bg-[#0D1725] px-4 py-3 text-[10px] text-slate-400">
           <span>Official cTrader Market Chart · {selectedAccount?.brokerName || `cTrader ${environment}`} account quotes</span>
           <span>{lastUpdated ? `Live broker update ${lastUpdated} · ${tickCount} ticks received` : 'Waiting for the first live broker tick'}</span>
