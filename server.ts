@@ -89,6 +89,9 @@ if (webTerminalDb) {
   await webTerminalDb.unsafe(
     'CREATE TABLE IF NOT EXISTS algonex_web_terminal_credentials (id SMALLINT PRIMARY KEY CHECK (id = 1), password_hash TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_by TEXT NOT NULL DEFAULT \'system\')'
   );
+  await webTerminalDb.unsafe(
+    'CREATE TABLE IF NOT EXISTS algonex_strategies (user_id TEXT NOT NULL, strategy_id TEXT NOT NULL, payload JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (user_id, strategy_id))'
+  );
   if (process.env.WEB_TERMINAL_PASSWORD) {
     await webTerminalDb.unsafe(
       'INSERT INTO algonex_web_terminal_credentials (id, password_hash, updated_by) VALUES (1, $1, $2) ON CONFLICT (id) DO NOTHING',
@@ -235,6 +238,117 @@ app.post('/api/ctrader/research/analyze', (req, res) => {
 });
 
 
+
+
+const getStrategyWorkspaceUser = (req: express.Request) => {
+  const header = req.headers.authorization || '';
+  if (!header.startsWith('Bearer ')) return null;
+  try {
+    return mt5Gateway.verifyWorkspaceToken(header.slice(7).trim(), req.ip || req.socket.remoteAddress);
+  } catch { return null; }
+};
+
+const validateSavedStrategy = (input: any) => {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  if (typeof input.id !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(input.id)) return null;
+  if (typeof input.name !== 'string' || !input.name.trim() || input.name.length > 120) return null;
+  if (typeof input.description !== 'string' || input.description.length > 50000) return null;
+  if (typeof input.instrument !== 'string' || input.instrument.length > 40) return null;
+  if (typeof input.timeframe !== 'string' || input.timeframe.length > 20) return null;
+  if (!input.rules || !Array.isArray(input.rules.entry) || !Array.isArray(input.rules.exit) ||
+      input.rules.entry.length > 100 || input.rules.exit.length > 100 ||
+      !Number.isFinite(input.rules.riskPercent) || input.rules.riskPercent < 0.1 || input.rules.riskPercent > 2) return null;
+  if (![ 'Draft', 'Paused', 'Stopped' ].includes(input.state)) return null;
+  const validRules = [...input.rules.entry, ...input.rules.exit].every((rule: any) =>
+    rule && typeof rule.indicator === 'string' && rule.indicator.length <= 1000);
+  if (!validRules) return null;
+  const createdAt = typeof input.createdAt === 'string' && !Number.isNaN(Date.parse(input.createdAt))
+    ? input.createdAt : new Date().toISOString();
+  return {
+    id: input.id, name: input.name.trim(), description: input.description,
+    instrument: input.instrument, timeframe: input.timeframe, state: input.state,
+    rules: input.rules, botSettings: input.botSettings && typeof input.botSettings === 'object' ? input.botSettings : undefined,
+    performance: { netProfit: 0, winRate: 0, totalTrades: 0, profitFactor: 0, maxDrawdown: 0 },
+    createdAt
+  };
+};
+
+app.get('/api/strategies', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const user = getStrategyWorkspaceUser(req);
+  if (!user) return res.status(401).json({ error: 'A valid ALGONEX workspace session is required.' });
+  if (!webTerminalDb) return res.status(503).json({ error: 'Strategy storage is unavailable because DATABASE_URL is not configured.' });
+  try {
+    const rows = await webTerminalDb.unsafe(
+      'SELECT payload FROM algonex_strategies WHERE user_id = $1 ORDER BY updated_at DESC',
+      [user.userId]
+    );
+    return res.json({ strategies: rows.map((row: any) => row.payload) });
+  } catch (error) {
+    console.error('Strategy list failed:', error instanceof Error ? error.message : 'unknown');
+    return res.status(503).json({ error: 'Saved strategies could not be loaded.' });
+  }
+});
+
+app.post('/api/strategies', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const user = getStrategyWorkspaceUser(req);
+  if (!user) return res.status(401).json({ error: 'A valid ALGONEX workspace session is required.' });
+  if (!webTerminalDb) return res.status(503).json({ error: 'Strategy storage is unavailable because DATABASE_URL is not configured.' });
+  const strategy = validateSavedStrategy(req.body?.strategy);
+  if (!strategy || strategy.state !== 'Draft') return res.status(400).json({ error: 'Only a valid strategy draft can be saved. Bot execution states are not accepted.' });
+  try {
+    await webTerminalDb.unsafe(
+      'INSERT INTO algonex_strategies (user_id, strategy_id, payload) VALUES ($1, $2, $3::jsonb) ON CONFLICT (user_id, strategy_id) DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()',
+      [user.userId, strategy.id, JSON.stringify(strategy)]
+    );
+    mt5Gateway.audit('INFO', 'STRATEGY_SAVED', 'Strategy draft saved to persistent workspace storage.', { userId: user.userId, meta: { strategyId: strategy.id } });
+    return res.status(201).json({ strategy });
+  } catch (error) {
+    console.error('Strategy save failed:', error instanceof Error ? error.message : 'unknown');
+    return res.status(503).json({ error: 'Strategy draft could not be saved.' });
+  }
+});
+
+app.put('/api/strategies/:id', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const user = getStrategyWorkspaceUser(req);
+  if (!user) return res.status(401).json({ error: 'A valid ALGONEX workspace session is required.' });
+  if (!webTerminalDb) return res.status(503).json({ error: 'Strategy storage is unavailable because DATABASE_URL is not configured.' });
+  const strategy = validateSavedStrategy(req.body?.strategy);
+  if (!strategy || strategy.id !== req.params.id) return res.status(400).json({ error: 'Strategy update is invalid or its ID does not match.' });
+  try {
+    const rows = await webTerminalDb.unsafe(
+      'UPDATE algonex_strategies SET payload = $3::jsonb, updated_at = NOW() WHERE user_id = $1 AND strategy_id = $2 RETURNING payload',
+      [user.userId, strategy.id, JSON.stringify(strategy)]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Saved strategy was not found in this workspace.' });
+    mt5Gateway.audit('INFO', 'STRATEGY_UPDATED', 'Saved strategy draft updated.', { userId: user.userId, meta: { strategyId: strategy.id } });
+    return res.json({ strategy: rows[0].payload });
+  } catch (error) {
+    console.error('Strategy update failed:', error instanceof Error ? error.message : 'unknown');
+    return res.status(503).json({ error: 'Strategy update could not be saved.' });
+  }
+});
+
+app.delete('/api/strategies/:id', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const user = getStrategyWorkspaceUser(req);
+  if (!user) return res.status(401).json({ error: 'A valid ALGONEX workspace session is required.' });
+  if (!webTerminalDb) return res.status(503).json({ error: 'Strategy storage is unavailable because DATABASE_URL is not configured.' });
+  try {
+    const rows = await webTerminalDb.unsafe(
+      'DELETE FROM algonex_strategies WHERE user_id = $1 AND strategy_id = $2 RETURNING strategy_id',
+      [user.userId, req.params.id]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Saved strategy was not found in this workspace.' });
+    mt5Gateway.audit('WARN', 'STRATEGY_DELETED', 'Saved strategy draft deleted.', { userId: user.userId, meta: { strategyId: req.params.id } });
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error('Strategy delete failed:', error instanceof Error ? error.message : 'unknown');
+    return res.status(503).json({ error: 'Strategy could not be deleted.' });
+  }
+});
 
 // API Routes
 app.get('/api/health', (_req, res) => {

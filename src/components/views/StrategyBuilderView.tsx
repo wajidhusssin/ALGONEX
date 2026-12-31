@@ -87,7 +87,7 @@ export const StrategyBuilderView: React.FC = () => {
     }
   };
 
-  const saveDraft = () => {
+  const saveDraft = async () => {
     if (!draft || !reviewed) return;
     const sourceDescription = [
       draft.summary || 'Strategy extracted from owner-provided source.',
@@ -113,8 +113,12 @@ export const StrategyBuilderView: React.FC = () => {
       performance: { netProfit: 0, winRate: 0, totalTrades: 0, profitFactor: 0, maxDrawdown: 0 },
       createdAt: new Date().toISOString()
     };
-    addStrategy(newStrategy);
-    setActiveTab('my_strategies');
+    try {
+      await addStrategy(newStrategy);
+      setActiveTab('my_strategies');
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Strategy could not be saved. Please try again.');
+    }
   };
 
   return (
