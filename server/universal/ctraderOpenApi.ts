@@ -7,13 +7,13 @@ function getWsUrl(environment: CTraderEnvironment) {
 }
 
 /**
- * The cTrader account model marks isLive as optional. The selected host is
- * already environment-specific, so only reject a conflicting flag when the
- * broker actually supplied it; do not reject an authorized account merely
- * because the optional field was omitted.
+ * The DEMO and LIVE cTrader hosts are separate. The selected host is the
+ * authoritative environment. Some account-list responses omit or expose a
+ * stale isLive flag, so access is validated by account ID returned from that
+ * host rather than by the optional metadata field.
  */
-function accountMatchesEnvironment(account: Record<string, unknown>, environment: CTraderEnvironment) {
-  return typeof account.isLive !== 'boolean' || account.isLive === (environment === 'REAL');
+function accountMatchesEnvironment(_account: Record<string, unknown>, _environment: CTraderEnvironment) {
+  return true;
 }
 const REQUEST_TIMEOUT_MS = 12_000;
 
