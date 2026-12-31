@@ -74,9 +74,9 @@ export async function discoverCTraderAccountsForEnvironment(accessToken: string,
 
   try {
     await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('cTrader DEMO connection timed out.')), REQUEST_TIMEOUT_MS);
+      const timer = setTimeout(() => reject(new Error('cTrader connection timed out.')), REQUEST_TIMEOUT_MS);
       socket.once('open', () => { clearTimeout(timer); resolve(); });
-      socket.once('error', () => { clearTimeout(timer); reject(new Error('Could not connect to cTrader DEMO.')); });
+      socket.once('error', () => { clearTimeout(timer); reject(new Error('Could not connect to the selected cTrader environment.')); });
     });
 
     await sendRequest(socket, 2100, {
@@ -147,7 +147,7 @@ export async function getCTraderMarketData(
 ) {
   const period = PERIODS[timeframe];
   if (!period) throw new Error('Unsupported cTrader chart timeframe.');
-  if (!/^\d{1,24}$/.test(accountId)) throw new Error('Invalid cTrader DEMO account selection.');
+  if (!/^\d{1,24}$/.test(accountId)) throw new Error('Invalid cTrader account selection.');
   const safeSymbol = symbolName.trim().toUpperCase();
   if (!/^[A-Z0-9._-]{2,32}$/.test(safeSymbol)) throw new Error('Invalid chart symbol.');
   const safeCount = Math.max(50, Math.min(500, Math.floor(count)));
@@ -155,9 +155,9 @@ export async function getCTraderMarketData(
   socket.on('error', () => undefined);
   try {
     await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('cTrader DEMO connection timed out.')), REQUEST_TIMEOUT_MS);
+      const timer = setTimeout(() => reject(new Error('cTrader connection timed out.')), REQUEST_TIMEOUT_MS);
       socket.once('open', () => { clearTimeout(timer); resolve(); });
-      socket.once('error', () => { clearTimeout(timer); reject(new Error('Could not connect to cTrader DEMO.')); });
+      socket.once('error', () => { clearTimeout(timer); reject(new Error('Could not connect to the selected cTrader environment.')); });
     });
     await sendRequest(socket, 2100, {
       clientId: process.env.CTRADER_CLIENT_ID || '',
@@ -173,7 +173,7 @@ export async function getCTraderMarketData(
     const symbolsResponse = await sendRequest(socket, 2114, { ctidTraderAccountId: accountId, includeArchivedSymbols: false }, 2115);
     const symbols = Array.isArray(symbolsResponse.symbol) ? symbolsResponse.symbol as Array<Record<string, unknown>> : [];
     const symbol = symbols.find((item) => String(item.symbolName || '').toUpperCase() === safeSymbol);
-    if (!symbol?.symbolId) throw new Error('This instrument is not available on the selected cTrader DEMO account.');
+    if (!symbol?.symbolId) throw new Error('This instrument is not available on the selected cTrader account.');
     const symbolId = String(symbol.symbolId);
     const digits = Number.isFinite(Number(symbol.digits)) ? Number(symbol.digits) : 5;
     const now = Date.now();
@@ -233,14 +233,14 @@ export async function getCTraderMarketData(
 
 
 export async function listCTraderSymbols(accessToken: string, accountId: string, environment: CTraderEnvironment) {
-  if (!/^\d{1,24}$/.test(accountId)) throw new Error('Invalid cTrader DEMO account selection.');
+  if (!/^\d{1,24}$/.test(accountId)) throw new Error('Invalid cTrader account selection.');
   const socket = new WebSocket(getWsUrl(environment), { handshakeTimeout: REQUEST_TIMEOUT_MS });
   socket.on('error', () => undefined);
   try {
     await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('cTrader DEMO connection timed out.')), REQUEST_TIMEOUT_MS);
+      const timer = setTimeout(() => reject(new Error('cTrader connection timed out.')), REQUEST_TIMEOUT_MS);
       socket.once('open', () => { clearTimeout(timer); resolve(); });
-      socket.once('error', () => { clearTimeout(timer); reject(new Error('Could not connect to cTrader DEMO.')); });
+      socket.once('error', () => { clearTimeout(timer); reject(new Error('Could not connect to the selected cTrader environment.')); });
     });
     await sendRequest(socket, 2100, {
       clientId: process.env.CTRADER_CLIENT_ID || '',
@@ -269,14 +269,20 @@ export async function listCTraderSymbols(accessToken: string, accountId: string,
 
 /** Discover both environments using their separate cTrader API connections. */
 export async function discoverCTraderAccounts(accessToken: string) {
-  const [demo, real] = await Promise.all([
+  const [demoResult, realResult] = await Promise.allSettled([
     discoverCTraderAccountsForEnvironment(accessToken, 'DEMO'),
     discoverCTraderAccountsForEnvironment(accessToken, 'REAL')
   ]);
+  const demo = demoResult.status === 'fulfilled' ? demoResult.value.accounts : [];
+  const real = realResult.status === 'fulfilled' ? realResult.value.accounts : [];
   return {
-    accounts: [...demo.accounts, ...real.accounts],
-    demoAccountCount: demo.accounts.length,
-    realAccountCount: real.accounts.length,
+    accounts: [...demo, ...real],
+    demoAccountCount: demo.length,
+    realAccountCount: real.length,
+    environmentErrors: {
+      DEMO: demoResult.status === 'rejected' ? 'DEMO account discovery failed.' : null,
+      REAL: realResult.status === 'rejected' ? 'REAL account discovery failed.' : null
+    },
     readOnly: true,
     tradingEnabled: false
   };
