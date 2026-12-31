@@ -266,7 +266,7 @@ export async function listCTraderSymbols(accessToken: string, accountId: string,
     const granted = Array.isArray(accountList.ctidTraderAccount)
       ? accountList.ctidTraderAccount as Array<Record<string, unknown>>
       : [];
-    if (!granted.some((item) => String(item.ctidTraderAccountId || '') === accountId && item.isLive === (environment === 'REAL'))) {
+    if (!granted.some((item) => String(item.ctidTraderAccountId || '') === accountId && accountMatchesEnvironment(item, environment))) {
       throw new Error(`The selected account is not an authorized ${environment} account.`);
     }
     await sendRequest(socket, 2102, { ctidTraderAccountId: Number(accountId), accessToken }, 2103);
@@ -333,7 +333,7 @@ export async function streamCTraderSpot(
     await sendRequest(socket, 2100, { clientId: process.env.CTRADER_CLIENT_ID || '', clientSecret: process.env.CTRADER_CLIENT_SECRET || '' }, 2101);
     const accountList = await sendRequest(socket, 2149, { accessToken }, 2150);
     const granted = Array.isArray(accountList.ctidTraderAccount) ? accountList.ctidTraderAccount as Array<Record<string, unknown>> : [];
-    if (!granted.some((item) => String(item.ctidTraderAccountId || '') === accountId && item.isLive === (environment === 'REAL'))) throw new Error(`The selected account is not an authorized ${environment} account.`);
+    if (!granted.some((item) => String(item.ctidTraderAccountId || '') === accountId && accountMatchesEnvironment(item, environment))) throw new Error(`The selected account is not an authorized ${environment} account.`);
     await sendRequest(socket, 2102, { ctidTraderAccountId: Number(accountId), accessToken }, 2103);
     const symbolResult = await sendRequest(socket, 2114, { ctidTraderAccountId: Number(accountId), includeArchivedSymbols: false }, 2115);
     const symbols = Array.isArray(symbolResult.symbol) ? symbolResult.symbol as Array<Record<string, unknown>> : [];
