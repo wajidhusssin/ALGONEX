@@ -186,12 +186,7 @@ export async function getCTraderDemoMarketData(
     }, 2138);
     const candles = decodeTrendbars(historical.trendbar, digits);
     if (!candles.length) throw new Error('cTrader returned no historical candles for this instrument and timeframe.');
-    await sendRequest(socket, 2127, {
-      ctidTraderAccountId: accountId,
-      symbolId: [symbolId],
-      subscribeToSpotTimestamp: true
-    }, 2128);
-    const spot = await new Promise<Record<string, unknown>>((resolve, reject) => {
+    const spotPromise = new Promise<Record<string, unknown>>((resolve, reject) => {
       const timer = setTimeout(() => { cleanup(); reject(new Error('Timed out waiting for the cTrader spot quote.')); }, REQUEST_TIMEOUT_MS);
       const onMessage = (data: WebSocket.RawData) => {
         try {
@@ -205,6 +200,12 @@ export async function getCTraderDemoMarketData(
       const cleanup = () => { clearTimeout(timer); socket.off('message', onMessage); };
       socket.on('message', onMessage);
     });
+    await sendRequest(socket, 2127, {
+      ctidTraderAccountId: accountId,
+      symbolId: [symbolId],
+      subscribeToSpotTimestamp: true
+    }, 2128);
+    const spot = await spotPromise;
     const bid = spot.bid == null ? null : Number(spot.bid) / 100000;
     const ask = spot.ask == null ? null : Number(spot.ask) / 100000;
     return {
