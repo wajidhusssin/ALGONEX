@@ -14,6 +14,18 @@ type Snapshot = {
 
 const timeframes = ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 'W1'];
 const periodLabels: Record<string, string> = { M1: '1m', M5: '5m', M15: '15m', M30: '30m', H1: '1h', H4: '4h', D1: '1D', W1: '1W' };
+type MarketCategory = 'All' | 'Forex' | 'Crypto' | 'Metals' | 'Indices' | 'Energies' | 'Shares' | 'Other';
+const marketCategories: MarketCategory[] = ['All', 'Forex', 'Crypto', 'Metals', 'Indices', 'Energies', 'Shares', 'Other'];
+function classifySymbol(name: string): Exclude<MarketCategory, 'All'> {
+  const s = name.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (/(BTC|XBT|ETH|LTC|XRP|SOL|ADA|DOGE|DOT|AVAX|LINK|BCH|BNB|TRX|TON|SHIB)/.test(s)) return 'Crypto';
+  if (/(XAU|GOLD|XAG|SILVER|XPT|PLATINUM|XPD|PALLADIUM)/.test(s)) return 'Metals';
+  if (/(US30|DJ30|NAS100|USTEC|US100|SPX500|US500|GER40|DE40|DAX|UK100|FTSE|JP225|JPN225|HK50|AUS200|EU50|STOXX)/.test(s)) return 'Indices';
+  if (/(WTI|BRENT|UKOIL|USOIL|NGAS|NATGAS|OIL|GAS)/.test(s)) return 'Energies';
+  if (/^[A-Z]{6}(\.?[A-Z0-9]+)?$/.test(name.toUpperCase()) && !/^(BTC|ETH|LTC|XRP|ADA|SOL|DOGE)/.test(s)) return 'Forex';
+  if (/^[A-Z]{1,6}(\.?[A-Z0-9]+)?$/.test(name.toUpperCase()) && !/(USD|EUR|GBP|JPY|CHF|AUD|NZD|CAD)$/.test(s)) return 'Shares';
+  return 'Other';
+}
 
 export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const [environment, setEnvironment] = useState<Environment>('DEMO');
@@ -23,6 +35,8 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const [expanded, setExpanded] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [symbols, setSymbols] = useState<string[]>([]);
+  const [symbolSearch, setSymbolSearch] = useState('');
+  const [marketCategory, setMarketCategory] = useState<MarketCategory>('All');
   const [accountId, setAccountId] = useState('');
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [loading, setLoading] = useState(false);
@@ -127,6 +141,14 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   }, [snapshot, zoom]);
 
   const selectedAccount = accounts.find((account) => account.accountId === accountId && account.environment === environment);
+  const filteredSymbols = useMemo(() => symbols.filter((name) => {
+    const matchesCategory = marketCategory === 'All' || classifySymbol(name) === marketCategory;
+    return matchesCategory && name.toLowerCase().includes(symbolSearch.trim().toLowerCase());
+  }), [symbols, marketCategory, symbolSearch]);
+  const categoryCounts = useMemo(() => marketCategories.reduce((counts, category) => {
+    counts[category] = category === 'All' ? symbols.length : symbols.filter((name) => classifySymbol(name) === category).length;
+    return counts;
+  }, {} as Record<MarketCategory, number>), [symbols]);
 
   return (
     <section className={`rounded-2xl border border-slate-200 bg-white p-4 dark:border-[#26364B] dark:bg-[#111C2D] space-y-4 ${expanded ? 'ring-2 ring-sky-500/30' : ''}`}>
@@ -151,9 +173,17 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
             {accounts.filter((account) => account.environment === environment).map((account) => <option key={account.accountId} value={account.accountId}>{account.brokerName || 'cTrader'} · {account.login || account.accountId}</option>)}
           </select>
         </label>
-        <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Instrument
-          <select value={symbol} onChange={(event) => setSymbol(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white">
-            {(symbols.length ? symbols : [symbol]).map((item) => <option key={item}>{item}</option>)}
+        <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Find instrument
+          <input value={symbolSearch} onChange={(event) => setSymbolSearch(event.target.value)} placeholder="Search all broker symbols…" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
+          <span className="mt-1 block text-[10px] font-normal text-slate-500">{symbols.length.toLocaleString()} instruments returned by this cTrader account</span>
+        </label>
+        <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Market category
+          <select value={marketCategory} onChange={(event) => setMarketCategory(event.target.value as MarketCategory)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white">
+            {marketCategories.map((category) => <option key={category} value={category}>{category} ({categoryCounts[category] ?? 0})</option>)}
+          </select>
+          <select aria-label="Broker instrument" value={symbol} onChange={(event) => setSymbol(event.target.value)} className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white">
+            {filteredSymbols.map((item) => <option key={item} value={item}>{item}</option>)}
+            {!filteredSymbols.length && <option value={symbol}>{symbols.length ? 'No matching instruments' : 'Waiting for broker symbols'}</option>}
           </select>
         </label>
         <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Timeframe
