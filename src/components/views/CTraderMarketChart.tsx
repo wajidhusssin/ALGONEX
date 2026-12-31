@@ -155,7 +155,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
               if (typeof data.bid !== 'number' && typeof data.ask !== 'number') continue;
               const next: LiveQuote = { bid: typeof data.bid === 'number' ? data.bid : null, ask: typeof data.ask === 'number' ? data.ask : null, timestamp: data.timestamp ?? null, receivedAt: data.receivedAt || new Date().toISOString() };
               if (next.bid != null && previousBid.current != null) {
-                const pip = classifySymbol(symbol) === 'Forex' ? Math.pow(10, -Math.max(0, (snapshot?.digits ?? 5) - 1)) : Math.pow(10, -(snapshot?.digits ?? 5));
+                const digits = snapshot?.digits ?? 5;\n                const pip = classifySymbol(symbol) === 'Forex' ? Math.pow(10, -(digits >= 5 ? 4 : digits >= 3 ? 2 : digits)) : Math.pow(10, -digits);
                 setLastPipMove((next.bid - previousBid.current) / pip);
               }
               if (next.bid != null) previousBid.current = next.bid;
@@ -261,7 +261,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
           <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-400">
             <span>BID <b className="ml-1 font-mono text-emerald-400">{liveQuote?.bid ?? snapshot?.quote.bid ?? '—'}</b></span>
             <span>ASK <b className="ml-1 font-mono text-rose-400">{liveQuote?.ask ?? snapshot?.quote.ask ?? '—'}</b></span>
-            <span>SPREAD <b className="ml-1 font-mono text-white">{(liveQuote?.bid ?? snapshot?.quote.bid) != null && (liveQuote?.ask ?? snapshot?.quote.ask) != null ? (((liveQuote?.ask ?? snapshot?.quote.ask)! - (liveQuote?.bid ?? snapshot?.quote.bid)!).toFixed(snapshot?.digits ?? 5)) : '—'}</b></span>\n            <span>LAST MOVE <b className={`ml-1 font-mono ${lastPipMove >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>{tickCount > 1 ? `${lastPipMove >= 0 ? '+' : ''}${lastPipMove.toFixed(1)} pips` : '—'}</b></span>\n            <span>LIVE TICKS <b className="ml-1 font-mono text-white">{tickCount}</b></span>
+            <span>SPREAD <b className="ml-1 font-mono text-white">{(liveQuote?.bid ?? snapshot?.quote.bid) != null && (liveQuote?.ask ?? snapshot?.quote.ask) != null ? (((liveQuote?.ask ?? snapshot?.quote.ask)! - (liveQuote?.bid ?? snapshot?.quote.bid)!).toFixed(snapshot?.digits ?? 5)) : '—'}</b></span>\n            <span>LAST MOVE <b className={`ml-1 font-mono ${lastPipMove >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>{tickCount > 1 ? `${lastPipMove >= 0 ? '+' : ''}${lastPipMove.toFixed(1)} ${classifySymbol(symbol) === 'Forex' ? 'pips' : 'points'}` : '—'}</b></span>\n            <span>LIVE TICKS <b className="ml-1 font-mono text-white">{tickCount}</b></span>
             <span><Crosshair className="mr-1 inline h-3 w-3" />{snapshot?.candles.length ?? 0} bars</span>
           </div>
         </div>
