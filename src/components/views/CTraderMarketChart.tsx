@@ -47,7 +47,6 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const [endOffset, setEndOffset] = useState(0);
   const [dragStart, setDragStart] = useState<{ x: number; offset: number } | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const previousBid = useRef<number | null>(null);
 
   const request = useCallback(async (path: string, method = 'GET', body?: unknown) => {
     let token = await mt5Client.ensureSession(role);
@@ -119,7 +118,6 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   useEffect(() => {
     if (!accountId || !symbol || !symbols.includes(symbol)) return;
     const controller = new AbortController();
-    previousBid.current = null;
     setLiveQuote(null);
     setTickCount(0);
     let active = true;
@@ -175,9 +173,6 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const currentBid = liveQuote?.bid ?? snapshot?.quote.bid ?? null;
   const currentAsk = liveQuote?.ask ?? snapshot?.quote.ask ?? null;
   const validQuote = currentBid != null && currentAsk != null && currentBid <= currentAsk;
-  const pipSize = classifySymbol(symbol) === 'Forex' ? (digits >= 5 ? 0.0001 : digits >= 3 ? 0.01 : Math.pow(10, -digits)) : Math.pow(10, -digits);
-  const pipMove = liveQuote && previousBid.current != null ? (liveQuote.bid - previousBid.current) / pipSize : null;
-  useEffect(() => { if (liveQuote) previousBid.current = liveQuote.bid; }, [liveQuote]);
 
   const visible = useMemo(() => {
     if (!candles.length) return [];
