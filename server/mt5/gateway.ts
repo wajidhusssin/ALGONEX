@@ -238,7 +238,10 @@ export class MT5GatewayService {
     const forwarded = req.headers['x-forwarded-for'];
     const isRenderProxy = Boolean(process.env.RENDER || process.env.RENDER_SERVICE_ID);
     if (isRenderProxy && typeof forwarded === 'string' && forwarded.trim()) {
-      return normalizeClientIp(forwarded.split(',').pop()?.trim());
+      // Render documents the first X-Forwarded-For entry as the original client IP.
+      // The right-most entry is a proxy hop and can vary between requests, which
+      // incorrectly invalidates otherwise-current workspace sessions.
+      return normalizeClientIp(forwarded.split(',')[0]?.trim());
     }
     return normalizeClientIp(req.socket.remoteAddress);
   }
