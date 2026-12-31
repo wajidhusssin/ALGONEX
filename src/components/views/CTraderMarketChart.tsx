@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, Crosshair, Minus, Plus, RotateCcw, Ruler, TrendingUp, Wifi, WifiOff } from 'lucide-react';
+import { Activity, Crosshair, Minus, Plus, RotateCcw, Ruler, Search, Star, TrendingUp, Wifi, WifiOff } from 'lucide-react';
 import { mt5Client } from '../../lib/mt5Client';
 
 type Props = { role: 'TRADER' | 'OWNER' };
@@ -34,6 +34,25 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const [accountId, setAccountId] = useState('');
   const [symbols, setSymbols] = useState<string[]>([]);
   const [symbolsLoading, setSymbolsLoading] = useState(false);
+  const [instrumentSearch, setInstrumentSearch] = useState('');
+  const [instrumentCategory, setInstrumentCategory] = useState('All');
+  const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
+  const [favorites, setFavorites] = useState<string[]>([]);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem('algonex:ctrader:favorites:v1');
+      if (saved) {
+        const parsed: unknown = JSON.parse(saved);
+        if (Array.isArray(parsed)) setFavorites(parsed.filter((item): item is string => typeof item === 'string'));
+      }
+    } catch { /* Favorites remain available for this session if storage is unavailable. */ }
+  }, []);
+
+  useEffect(() => {
+    try { window.localStorage.setItem('algonex:ctrader:favorites:v1', JSON.stringify(favorites)); }
+    catch { /* Ignore browser storage restrictions without affecting market data. */ }
+  }, [favorites]);
   const [symbol, setSymbol] = useState('EURUSD');
   const [timeframe, setTimeframe] = useState('M15');
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -330,7 +349,15 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     }
   };
   const selectedAccount = accounts.find((a) => a.accountId === accountId && a.environment === environment);
-  const filteredSymbols = symbols;
+  const instrumentCategories = useMemo(() => ['All', ...Array.from(new Set(symbols.map(classifySymbol))).sort()], [symbols]);
+  const filteredSymbols = useMemo(() => symbols.filter((name) => {
+    const matchesSearch = name.toLowerCase().includes(instrumentSearch.trim().toLowerCase());
+    const matchesCategory = instrumentCategory === 'All' || classifySymbol(name) === instrumentCategory;
+    const matchesFavorite = !showFavoritesOnly || favorites.includes(name);
+    return matchesSearch && matchesCategory && matchesFavorite;
+  }), [symbols, instrumentSearch, instrumentCategory, showFavoritesOnly, favorites]);
+  const isFavorite = favorites.includes(symbol);
+  const toggleFavorite = () => setFavorites((current) => current.includes(symbol) ? current.filter((item) => item !== symbol) : [...current, symbol]);
   const status = feedStatus === 'live' ? 'LIVE TICK FEED' : feedStatus === 'connected' ? 'BROKER STREAM CONNECTED' : feedStatus === 'reconnecting' ? 'RECONNECTING TO BROKER' : feedStatus === 'offline' && snapshot ? 'BROKER CANDLES LOADED' : 'WAITING FOR FEED';
 
   return (
@@ -344,7 +371,23 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
         <label className="text-[11px] font-semibold text-slate-500">ENVIRONMENT<select value={environment} onChange={(e) => setEnvironment(e.target.value as Environment)} className="mt-1 block min-w-24 rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"><option>DEMO</option><option>REAL</option></select></label>
         <label className="text-[11px] font-semibold text-slate-500">BROKER ACCOUNT<select value={accountId} onChange={(e) => setAccountId(e.target.value)} disabled={accountsLoading || accounts.filter((a) => a.environment === environment).length === 0} className="mt-1 block min-w-48 rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-white"><option value="">{accountsLoading ? 'Loading accounts…' : accounts.filter((a) => a.environment === environment).length ? 'Select account' : 'No accounts discovered'}</option>{accounts.filter((a) => a.environment === environment).map((a) => <option key={a.accountId} value={a.accountId}>{a.brokerName || 'cTrader'} · {a.login || a.accountId}</option>)}</select></label>
         <button onClick={() => void loadAccounts()} disabled={accountsLoading} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">{accountsLoading ? 'Refreshing accounts…' : 'Refresh accounts'}</button>
-        <label className="text-[11px] font-semibold text-slate-500">INSTRUMENT<select value={symbol} disabled={symbolsLoading || symbols.length === 0} onChange={(e) => setSymbol(e.target.value)} className="mt-1 block min-w-40 rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm font-bold text-slate-900 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-white"><option value="">{symbolsLoading ? 'Loading instruments…' : symbols.length ? 'Choose instrument' : 'No instruments loaded'}</option>{filteredSymbols.map((s) => <option key={s} value={s}>{s}</option>)}</select></label>
+        <div className="min-w-[260px] flex-1 basis-[300px]">
+          <label className="block text-[11px] font-semibold text-slate-500">SEARCH INSTRUMENT
+            <div className="mt-1 flex items-center gap-2 rounded-md border border-slate-300 bg-white px-2.5 dark:border-slate-700 dark:bg-slate-900">
+              <Search className="h-4 w-4 shrink-0 text-slate-400" />
+              <input value={instrumentSearch} onChange={(e) => setInstrumentSearch(e.target.value)} disabled={symbolsLoading || symbols.length === 0} placeholder={symbolsLoading ? 'Loading broker instruments…' : 'Search symbol, e.g. EURUSD'} className="min-w-0 flex-1 bg-transparent py-2 text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-white" />
+            </div>
+          </label>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {instrumentCategories.map((category) => <button key={category} type="button" onClick={() => setInstrumentCategory(category)} className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${instrumentCategory === category ? 'bg-sky-600 text-white' : 'border border-slate-300 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'}`}>{category}</button>)}
+            <button type="button" onClick={() => setShowFavoritesOnly((value) => !value)} className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-semibold ${showFavoritesOnly ? 'bg-amber-400 text-slate-950' : 'border border-amber-500/50 text-amber-700 dark:text-amber-300'}`}><Star className="h-3 w-3" />Favorites ({favorites.length})</button>
+          </div>
+          <select value={symbol} disabled={symbolsLoading || filteredSymbols.length === 0} onChange={(e) => setSymbol(e.target.value)} className="mt-2 block w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm font-bold text-slate-900 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-white">
+            <option value="">{symbolsLoading ? 'Loading instruments…' : filteredSymbols.length ? 'Choose instrument' : 'No matching instruments'}</option>
+            {filteredSymbols.map((s) => <option key={s} value={s}>{s} · {classifySymbol(s)}</option>)}
+          </select>
+          <div className="mt-1 text-[10px] text-slate-500">{filteredSymbols.length} of {symbols.length} broker instruments</div>
+        </div>
         <label className="text-[11px] font-semibold text-slate-500">TIMEFRAME<select value={timeframe} onChange={(e) => { setTimeframe(e.target.value); setEndOffset(0); }} className="mt-1 block min-w-20 rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white">{timeframes.map((t) => <option key={t} value={t}>{periodLabels[t]}</option>)}</select></label>
         <button onClick={() => void loadSymbols()} disabled={symbolsLoading || !accountId} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">{symbolsLoading ? 'Loading instruments…' : 'Refresh instruments'}</button>
         <button onClick={() => void loadSnapshot()} disabled={!symbol || !symbols.includes(symbol)} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">Refresh chart</button>
@@ -352,7 +395,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
 
       <div className="overflow-hidden rounded-xl border border-[#27364a] bg-[#0b1220] shadow-xl">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#26364B] bg-[#111c2c] px-3 py-2.5">
-          <div><div className="text-sm font-bold text-white">{symbol} <span className="ml-2 text-xs font-normal text-slate-400">{timeframe} · {environment} · {selectedAccount?.brokerName || 'cTrader'}</span></div><div className="mt-1 text-[10px] text-slate-500">{snapshot ? `${candles.length} broker candles` : 'Waiting for broker candle history'}</div></div>
+          <div><div className="flex flex-wrap items-center gap-2"><div className="text-sm font-bold text-white">{symbol} <span className="ml-2 text-xs font-normal text-slate-400">{timeframe} · {environment} · {selectedAccount?.brokerName || 'cTrader'}</span></div><button type="button" onClick={toggleFavorite} disabled={!symbol} aria-label={isFavorite ? 'Remove instrument from favorites' : 'Add instrument to favorites'} title={isFavorite ? 'Remove from favorites' : 'Add to favorites'} className={`rounded-md p-1.5 ${isFavorite ? 'text-amber-400 hover:bg-slate-700' : 'text-slate-400 hover:bg-slate-700 hover:text-amber-300'}`}><Star className="h-4 w-4" fill={isFavorite ? 'currentColor' : 'none'} /></button></div><div className="mt-1 text-[10px] text-slate-500">{snapshot ? `${candles.length} broker candles` : 'Waiting for broker candle history'}</div></div>
           <div className="flex flex-wrap gap-4 text-[11px] font-mono"><span className="text-slate-400">BID <b className="ml-1 text-emerald-400">{validQuote ? fmt(currentBid!, digits) : '—'}</b></span><span className="text-slate-400">ASK <b className="ml-1 text-rose-400">{validQuote ? fmt(currentAsk!, digits) : '—'}</b></span><span className="text-slate-400">SPREAD <b className="ml-1 text-white">{validQuote ? fmt(currentAsk! - currentBid!, digits) : '—'}</b></span><span className="text-slate-400">TICKS <b className="ml-1 text-white">{tickCount}</b></span></div>
         </div>
 
