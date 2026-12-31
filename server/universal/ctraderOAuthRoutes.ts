@@ -190,7 +190,11 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       return res.json({ environment, symbols, tradingEnabled: false });
     } catch (error) {
       const message = error instanceof Error ? error.message : '';
-      const safeMessage = /not an authorized (DEMO|REAL)|invalid/i.test(message) ? message : 'Could not load symbols from the selected cTrader account.';
+      const safeMessage = /not an authorized (DEMO|REAL)|invalid/i.test(message)
+        ? message
+        : message.startsWith('cTrader Open API error:')
+          ? message
+          : 'Could not load symbols from the selected cTrader account. Check the workspace session and try again.';
       return res.status(503).json({ error: safeMessage, code: 'CTRADER_SYMBOLS_UNAVAILABLE' });
     }
   });
