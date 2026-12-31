@@ -65,7 +65,13 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
 
   useEffect(() => {
     const available = accounts.filter((account) => account.environment === environment);
-    if (!available.some((account) => account.accountId === accountId)) setAccountId(available[0]?.accountId || '');
+    if (!available.length) {
+      setAccountId('');
+      setSnapshot(null);
+      setError(`No authorized ${environment} account is available. Discover or authorize an account for this environment first.`);
+      return;
+    }
+    if (!available.some((account) => account.accountId === accountId)) setAccountId(available[0].accountId);
   }, [accounts, environment, accountId]);
 
   useEffect(() => {
