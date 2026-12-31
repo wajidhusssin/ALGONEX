@@ -44,10 +44,10 @@ interface TradingContextType {
   connectBroker: (config: { brokerName: string; server: string; login: string; pass: string }) => Promise<void>;
   marketPrices: MarketPrice[];
   strategies: Strategy[];
-  addStrategy: (strategy: Strategy) => void;
-  updateStrategyState: (id: string, state: Strategy['state']) => void;
-  updateStrategyBotSettings: (id: string, settings: NonNullable<Strategy['botSettings']>) => void;
-  deleteStrategy: (id: string) => void;
+  addStrategy: (strategy: Strategy) => Promise<void>;
+  updateStrategyState: (id: string, state: Strategy['state']) => Promise<void>;
+  updateStrategyBotSettings: (id: string, settings: NonNullable<Strategy['botSettings']>) => Promise<void>;
+  deleteStrategy: (id: string) => Promise<void>;
   positions: Position[];
   closePosition: (id: string) => void;
   openPosition: (pos: Omit<Position, 'id' | 'currentPrice' | 'profit' | 'openTime'>) => void;
@@ -329,6 +329,16 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
   }, [roleKey, applySnapshot]);
 
+  useEffect(() => {
+    let active = true;
+    mt5Client.getStrategies(roleKey).then((saved) => {
+      if (active) setStrategies(saved);
+    }).catch((err) => {
+      if (active) setMt5Error(err instanceof Error ? err.message : 'Saved strategies could not be loaded.');
+    });
+    return () => { active = false; };
+  }, [roleKey]);
+
   const activeAccountMode = environment;
   const mt5FeedLive = Boolean(
     mt5Snapshot?.connections.some(
@@ -381,12 +391,18 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     throw new Error('Password-based simulated connections are disabled. Use Pairing Code + CABNEXA_Connector.mq5.');
   };
 
-  const addStrategy = (strat: Strategy) => {
-    setStrategies((prev) => [strat, ...prev]);
-    addAuditLog('STRATEGY_CREATE', `Created new strategy: ${strat.name}`);
+  const addStrategy = async (strat: Strategy) => {
+    try {
+      const saved = await mt5Client.saveStrategy({ ...strat, state: 'Draft' }, roleKey);
+      setStrategies((prev) => [saved, ...prev.filter((item) => item.id !== saved.id)]);
+      addAuditLog('STRATEGY_CREATE', `Saved new strategy: ${saved.name}`);
+    } catch (err) {
+      setMt5Error(err instanceof Error ? err.message : 'Strategy could not be saved.');
+      throw err;
+    }
   };
 
-  const updateStrategyBotSettings = (id: string, settings: NonNullable<Strategy['botSettings']>) => {
+  const updateStrategyBotSettings = async (id: string, settings: NonNullable<Strategy['botSettings']>) => {
     const safeSettings = {
       ...settings,
       manualRiskPerTradePercent: Math.min(2, Math.max(0.1, settings.manualRiskPerTradePercent)),
@@ -398,17 +414,27 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       manualStopLossPips: settings.manualStopLossPips === null ? null : Math.max(0.1, settings.manualStopLossPips),
       manualTakeProfitPips: settings.manualTakeProfitPips === null ? null : Math.max(0.1, settings.manualTakeProfitPips)
     };
-    setStrategies((prev) => prev.map((strategy) => strategy.id === id ? { ...strategy, botSettings: safeSettings } : strategy));
-    addAuditLog('STRATEGY_BOT_SETTINGS_UPDATE', 'Updated risk, timeframe and TP settings for strategy ' + id);
+    const current = strategies.find((strategy) => strategy.id === id);
+    if (!current) throw new Error('Saved strategy was not found.');
+    const saved = await mt5Client.updateStrategy({ ...current, botSettings: safeSettings }, roleKey);
+    setStrategies((prev) => prev.map((strategy) => strategy.id === id ? saved : strategy));
+    addAuditLog('STRATEGY_BOT_SETTINGS_UPDATE', 'Saved risk, timeframe and TP settings for strategy ' + id);
   };
 
-  const updateStrategyState = (id: string, state: Strategy['state']) => {
-    setStrategies((prev) => prev.map((s) => (s.id === id ? { ...s, state } : s)));
+  const updateStrategyState = async (id: string, state: Strategy['state']) => {
+    if (state === 'DEMO Running' || state === 'REAL Running' || state === 'Backtesting') {
+      throw new Error('Bot execution and backtesting are not connected. This strategy state cannot be set.');
+    }
+    const current = strategies.find((strategy) => strategy.id === id);
+    if (!current) throw new Error('Saved strategy was not found.');
+    const saved = await mt5Client.updateStrategy({ ...current, state }, roleKey);
+    setStrategies((prev) => prev.map((strategy) => strategy.id === id ? saved : strategy));
     addAuditLog('STRATEGY_STATE_CHANGE', `Strategy ${id} state changed to ${state}`);
   };
 
-  const deleteStrategy = (id: string) => {
-    setStrategies((prev) => prev.filter((s) => s.id !== id));
+  const deleteStrategy = async (id: string) => {
+    await mt5Client.deleteStrategy(id, roleKey);
+    setStrategies((prev) => prev.filter((strategy) => strategy.id !== id));
     addAuditLog('STRATEGY_DELETE', `Deleted strategy ${id}`);
   };
 
