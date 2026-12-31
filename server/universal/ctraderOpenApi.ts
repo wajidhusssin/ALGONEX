@@ -172,8 +172,8 @@ export async function getCTraderMarketData(
       : [];
     const account = granted.find((item) => String(item.ctidTraderAccountId || '') === accountId && item.isLive === (environment === 'REAL'));
     if (!account) throw new Error(`The selected account is not an authorized ${environment} account.`);
-    await sendRequest(socket, 2102, { ctidTraderAccountId: accountId, accessToken }, 2103);
-    const symbolsResponse = await sendRequest(socket, 2114, { ctidTraderAccountId: accountId, includeArchivedSymbols: false }, 2115);
+    await sendRequest(socket, 2102, { ctidTraderAccountId: Number(accountId), accessToken }, 2103);
+    const symbolsResponse = await sendRequest(socket, 2114, { ctidTraderAccountId: Number(accountId), includeArchivedSymbols: false }, 2115);
     const symbols = Array.isArray(symbolsResponse.symbol) ? symbolsResponse.symbol as Array<Record<string, unknown>> : [];
     const symbol = symbols.find((item) => String(item.symbolName || '').toUpperCase() === safeSymbol);
     if (!symbol?.symbolId) throw new Error('This instrument is not available on the selected cTrader account.');
@@ -184,7 +184,7 @@ export async function getCTraderMarketData(
     const toTimestamp = now;
     const fromTimestamp = now - periodMs[timeframe] * safeCount * 1.4;
     const historical = await sendRequest(socket, 2137, {
-      ctidTraderAccountId: accountId,
+      ctidTraderAccountId: Number(accountId),
       symbolId,
       period,
       count: safeCount,
@@ -208,7 +208,7 @@ export async function getCTraderMarketData(
       socket.on('message', onMessage);
     });
     await sendRequest(socket, 2127, {
-      ctidTraderAccountId: accountId,
+      ctidTraderAccountId: Number(accountId),
       symbolId: [symbolId],
       subscribeToSpotTimestamp: true
     }, 2128);
@@ -256,8 +256,8 @@ export async function listCTraderSymbols(accessToken: string, accountId: string,
     if (!granted.some((item) => String(item.ctidTraderAccountId || '') === accountId && item.isLive === (environment === 'REAL'))) {
       throw new Error(`The selected account is not an authorized ${environment} account.`);
     }
-    await sendRequest(socket, 2102, { ctidTraderAccountId: accountId, accessToken }, 2103);
-    const result = await sendRequest(socket, 2114, { ctidTraderAccountId: accountId, includeArchivedSymbols: false }, 2115);
+    await sendRequest(socket, 2102, { ctidTraderAccountId: Number(accountId), accessToken }, 2103);
+    const result = await sendRequest(socket, 2114, { ctidTraderAccountId: Number(accountId), includeArchivedSymbols: false }, 2115);
     const symbols = Array.isArray(result.symbol) ? result.symbol as Array<Record<string, unknown>> : [];
     return symbols
       .filter((item) => typeof item.symbolName === 'string' && item.symbolId != null)
