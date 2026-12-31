@@ -157,6 +157,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
             if (!line) continue;
             try {
               const data = JSON.parse(line.slice(5).trim());
+              if (block.includes('event: error')) { setError(data.message || 'Live cTrader stream error.'); continue; }
               if (typeof data.bid !== 'number' && typeof data.ask !== 'number') continue;
               const next: LiveQuote = { bid: typeof data.bid === 'number' ? data.bid : null, ask: typeof data.ask === 'number' ? data.ask : null, timestamp: data.timestamp ?? null, receivedAt: data.receivedAt || new Date().toISOString() };
               if (next.bid != null && previousBid.current != null) {
@@ -226,7 +227,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
           <div><h2 className="text-base font-bold text-slate-900 dark:text-white">cTrader Market Chart</h2><p className="text-xs text-slate-500">Official cTrader Market Chart · live account quote stream</p></div>
         </div>
         <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold ${snapshot ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300' : 'bg-amber-50 text-amber-800 dark:bg-amber-950/30 dark:text-amber-300'}`}>
-          {snapshot ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}{snapshot ? `${environment} DATA RECEIVED` : 'WAITING FOR FEED'}
+          {liveQuote ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}{liveQuote ? `${environment} LIVE TICK FEED` : snapshot ? `${environment} SNAPSHOT ONLY` : 'WAITING FOR FEED'}
         </span>
       </div>
 
