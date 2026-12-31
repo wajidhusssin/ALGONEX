@@ -356,7 +356,12 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     y: priceForY(Math.max(TOP, Math.min(PRICE_BOTTOM, p.y)))
   });
   const handleChartClick = (event: React.PointerEvent<SVGSVGElement>) => {
-    if (tool === 'crosshair') return;
+    if (tool === 'crosshair') {
+      const point = pointFromEvent(event);
+      setDragStart({ x: point.x, offset: endOffset });
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+      return;
+    }
     const p = toDataPoint(pointFromEvent(event));
     if (tool === 'horizontal') {
       setDrawings((all) => [...all, { id: Date.now(), kind: 'horizontal', x1: 0, x2: Math.max(0, visible.length - 1), y1: p.y, y2: p.y }]);
@@ -433,11 +438,16 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2 text-[10px] text-slate-500">
           <span className="font-semibold tracking-wide text-slate-700">ALGONEX NATIVE PROFESSIONAL CHART</span>
-          <span>Scroll to zoom · drag to pan · crosshair · manual drawings · broker tick volume</span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-2 hidden sm:inline">Mouse wheel: zoom · drag: pan</span>
+            <button type="button" onClick={() => setVisibleCount((n) => Math.max(15, Math.floor(n * 0.75)))} disabled={!candles.length || visibleCount <= 15} aria-label="Zoom in" title="Zoom in" className="rounded border border-slate-300 p-1.5 text-slate-700 hover:bg-slate-100 disabled:opacity-40"><Plus className="h-3.5 w-3.5" /></button>
+            <button type="button" onClick={() => setVisibleCount((n) => Math.min(Math.max(15, candles.length), Math.ceil(n * 1.35)))} disabled={!candles.length || visibleCount >= candles.length} aria-label="Zoom out" title="Zoom out" className="rounded border border-slate-300 p-1.5 text-slate-700 hover:bg-slate-100 disabled:opacity-40"><Minus className="h-3.5 w-3.5" /></button>
+            <button type="button" onClick={() => { setVisibleCount(Math.min(100, Math.max(15, candles.length || 100))); setEndOffset(0); }} disabled={!candles.length} aria-label="Reset chart view" title="Reset chart view" className="rounded border border-slate-300 p-1.5 text-slate-700 hover:bg-slate-100 disabled:opacity-40"><RotateCcw className="h-3.5 w-3.5" /></button>
+          </div>
         </div>
         <div className="w-full overflow-hidden bg-white">
           {visible.length ? (
-            <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${symbol} ${timeframe} broker candlestick chart`} className="block h-auto w-full select-none touch-none" onPointerDown={handleChartClick} onPointerMove={(event) => { const p = pointFromEvent(event); setCrosshair(p); }} onPointerLeave={() => setCrosshair(null)}>
+            <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${symbol} ${timeframe} broker candlestick chart`} className={`block h-auto w-full select-none touch-none ${tool === 'crosshair' ? (dragStart ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-crosshair'}`} onPointerDown={handleChartClick} onPointerMove={(event) => { const p = pointFromEvent(event); if (dragStart && tool === 'crosshair') { const barWidth = PLOT_W / Math.max(1, visible.length); const shift = Math.round((p.x - dragStart.x) / barWidth); setEndOffset(Math.max(0, Math.min(Math.max(0, candles.length - visibleCount), dragStart.offset + shift))); } else { setCrosshair(p); } }} onPointerUp={(event) => { setDragStart(null); if (event.currentTarget.hasPointerCapture?.(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }} onPointerCancel={() => setDragStart(null)} onPointerLeave={() => { if (!dragStart) setCrosshair(null); }} onWheel={(event) => { event.preventDefault(); const factor = event.deltaY < 0 ? 0.82 : 1.22; setVisibleCount((n) => Math.max(15, Math.min(Math.max(15, candles.length), Math.round(n * factor)))); setEndOffset((n) => Math.min(n, Math.max(0, candles.length - Math.max(15, Math.min(Math.max(15, candles.length), Math.round(visibleCount * factor)))))); }}>
               <rect x="0" y="0" width={W} height={H} fill="#ffffff" />
               {Array.from({length:7},(_,i)=>{const y=TOP+i*(PRICE_BOTTOM-TOP)/6;const price=range.max-i*(range.max-range.min)/6;return <g key={i}><line x1={LEFT} x2={W-RIGHT} y1={y} y2={y} stroke="#e8edf3" strokeWidth="1"/><text x={W-RIGHT+10} y={y+4} fontSize="12" fill="#64748b">{fmt(price,digits)}</text></g>;})}
               {Array.from({length:7},(_,i)=>{const x=LEFT+i*PLOT_W/6;const idx=Math.min(visible.length-1,Math.floor(i*(visible.length-1)/6));return <g key={i}><line x1={x} x2={x} y1={TOP} y2={BOTTOM} stroke="#f1f4f8"/>{visible[idx]&&<text x={x} y={H-18} textAnchor="middle" fontSize="11" fill="#64748b">{niceTime(visible[idx].time,timeframe)}</text>}</g>;})}
@@ -453,6 +463,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
             <div className="flex min-h-[420px] items-center justify-center text-sm text-slate-500">{error || (symbolsLoading ? 'Loading broker instruments…' : 'Select a broker account and instrument to load broker candles.')}</div>
           )}
         </div>
+        {candles.length > 0 && <div className="flex items-center gap-3 border-t border-slate-200 bg-white px-3 py-2"><span className="shrink-0 text-[10px] font-semibold text-slate-500">HISTORY</span><input aria-label="Scroll chart history" type="range" min={0} max={Math.max(0, candles.length - visibleCount)} value={Math.min(endOffset, Math.max(0, candles.length - visibleCount))} onChange={(event) => setEndOffset(Number(event.target.value))} className="h-1.5 min-w-0 flex-1 cursor-pointer accent-sky-600"/><span className="shrink-0 text-[10px] tabular-nums text-slate-500">{Math.min(endOffset, Math.max(0, candles.length - visibleCount))} / {Math.max(0, candles.length - visibleCount)}</span></div>}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#26364B] bg-[#111c2c] px-3 py-2 text-[10px] text-slate-400">
           <span>Live source: cTrader Open API · {snapshot ? `${candles.length} candles` : 'No candle snapshot yet'}</span>
           <span>{lastUpdated ? `Last broker update ${lastUpdated}` : 'No live tick received'} · {tickCount} ticks</span>
