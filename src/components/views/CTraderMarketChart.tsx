@@ -268,7 +268,9 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
           <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-400">
             <span>BID <b className="ml-1 font-mono text-emerald-400">{liveQuote?.bid ?? snapshot?.quote.bid ?? '—'}</b></span>
             <span>ASK <b className="ml-1 font-mono text-rose-400">{liveQuote?.ask ?? snapshot?.quote.ask ?? '—'}</b></span>
-            <span>SPREAD <b className="ml-1 font-mono text-white">{(liveQuote?.bid ?? snapshot?.quote.bid) != null && (liveQuote?.ask ?? snapshot?.quote.ask) != null ? (((liveQuote?.ask ?? snapshot?.quote.ask)! - (liveQuote?.bid ?? snapshot?.quote.bid)!).toFixed(snapshot?.digits ?? 5)) : '—'}</b></span>\n            <span>LAST MOVE <b className={`ml-1 font-mono ${lastPipMove >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>{tickCount > 1 ? `${lastPipMove >= 0 ? '+' : ''}${lastPipMove.toFixed(1)} ${classifySymbol(symbol) === 'Forex' ? 'pips' : 'points'}` : '—'}</b></span>\n            <span>LIVE TICKS <b className="ml-1 font-mono text-white">{tickCount}</b></span>
+            <span>SPREAD <b className="ml-1 font-mono text-white">{(liveQuote?.bid ?? snapshot?.quote.bid) != null && (liveQuote?.ask ?? snapshot?.quote.ask) != null ? (((liveQuote?.ask ?? snapshot?.quote.ask)! - (liveQuote?.bid ?? snapshot?.quote.bid)!).toFixed(snapshot?.digits ?? 5)) : '—'}</b></span>
+            <span>LAST MOVE <b className={`ml-1 font-mono ${lastPipMove >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>{tickCount > 1 ? `${lastPipMove >= 0 ? '+' : ''}${lastPipMove.toFixed(1)} ${classifySymbol(symbol) === 'Forex' ? 'pips' : 'points'}` : '—'}</b></span>
+            <span>LIVE TICKS <b className="ml-1 font-mono text-white">{tickCount}</b></span>
             <span><Crosshair className="mr-1 inline h-3 w-3" />{snapshot?.candles.length ?? 0} bars</span>
           </div>
         </div>
