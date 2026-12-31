@@ -6,7 +6,8 @@ type Props = { role: 'TRADER' | 'OWNER' };
 type Candle = { time: number; open: number; high: number; low: number; close: number; volume: number };
 type Environment = 'DEMO' | 'REAL';
 type Account = { accountId: string; login: string | null; brokerName: string | null; environment: Environment };
-type LiveQuote = { bid: number | null; ask: number | null; timestamp: number | null; receivedAt: string };\ntype Snapshot = {
+type LiveQuote = { bid: number | null; ask: number | null; timestamp: number | null; receivedAt: string };
+type Snapshot = {
   environment: Environment; source: string; symbol: string; timeframe: string; digits: number;
   candles: Candle[]; quote: { bid: number | null; ask: number | null; timestamp: number | null };
   receivedAt: string; dataType: 'BROKER_MARKET_DATA'; tradingEnabled: false;
@@ -162,10 +163,10 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
           const { value, done } = await reader.read();
           if (done) break;
           buffer += decoder.decode(value, { stream: true });
-          const blocks = buffer.split('\\n\\n');
+          const blocks = buffer.split('\n\n');
           buffer = blocks.pop() || '';
           for (const block of blocks) {
-            const line = block.split('\\n').find((part) => part.startsWith('data:'));
+            const line = block.split('\n').find((part) => part.startsWith('data:'));
             if (!line) continue;
             try {
               const data = JSON.parse(line.slice(5).trim());
@@ -329,39 +330,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
             <span><Crosshair className="mr-1 inline h-3 w-3" />{snapshot?.candles.length ?? 0} bars</span>
           </div>
         </div>
-        <div className="relative h-[460px] bg-[#080F1A] sm:h-[560px]">
-          {chart ? (
-            <svg viewBox="0 0 1000 380" preserveAspectRatio="none" className={`h-full w-full touch-none ${chartTool === 'cursor' ? 'cursor-grab active:cursor-grabbing' : chartTool === 'crosshair' ? 'cursor-crosshair' : 'cursor-cell'}`} role="img" aria-label={`${symbol} ${timeframe} cTrader ${environment} candlestick chart`} onPointerMove={handleChartPointerMove} onPointerDown={handleChartPointerDown} onPointerUp={handleChartPointerUp} onPointerLeave={() => { setCrosshair(null); setPanStart(null); }} onWheel={handleChartWheel}>
-              {Array.from({ length: 6 }, (_, i) => { const price = chart.max - (chart.max - chart.min) * i / 5; const y = 18 + i * 47.6; return <g key={i}><line x1="12" x2="930" y1={y} y2={y} stroke="#334155" opacity=".48" strokeDasharray="3 5" /><text x="944" y={y + 4} fontSize="11" fill="#94A3B8" fontFamily="monospace">{price.toFixed(snapshot?.digits ?? 5)}</text></g>; })}<line x1="12" x2="930" y1="274" y2="274" stroke="#334155" opacity=".8" /><text x="18" y="288" fontSize="9" fill="#64748B">TICK VOLUME</text>
-              {drawings.map((drawing) => drawing.type === 'horizontal'
-                ? <line key={drawing.id} x1={drawing.x1} y1={drawing.y1} x2={drawing.x2} y2={drawing.y2} stroke="#F59E0B" strokeWidth="1.5" strokeDasharray="6 4" />
-                : drawing.type === 'trendline'
-                  ? <line key={drawing.id} x1={drawing.x1} y1={drawing.y1} x2={drawing.x2} y2={drawing.y2} stroke="#38BDF8" strokeWidth="2" />
-                  : <rect key={drawing.id} x={Math.min(drawing.x1, drawing.x2)} y={Math.min(drawing.y1, drawing.y2)} width={Math.abs(drawing.x2 - drawing.x1)} height={Math.abs(drawing.y2 - drawing.y1)} fill="#38BDF8" fillOpacity=".08" stroke="#38BDF8" strokeWidth="1.5" />)}
-              {crosshair && <g pointerEvents="none"><line x1={crosshair.x} x2={crosshair.x} y1="18" y2="360" stroke="#CBD5E1" strokeWidth="1" strokeDasharray="3 4" opacity=".85" /><line x1="12" x2="930" y1={crosshair.y} y2={crosshair.y} stroke="#CBD5E1" strokeWidth="1" strokeDasharray="3 4" opacity=".85" /></g>}
-              {chart.candles.map((candle, index) => {
-                const x = chart.x(index);
-                const bodyTop = chart.y(Math.max(candle.open, candle.close));
-                const bodyBottom = chart.y(Math.min(candle.open, candle.close));
-                const rising = candle.close >= candle.open;
-                const width = Math.max(2, Math.min(12, 850 / chart.candles.length * 0.68));
-                return <g key={candle.time}>
-                  <line x1={x} x2={x} y1={chart.y(candle.high)} y2={chart.y(candle.low)} stroke={rising ? '#16a34a' : '#dc2626'} strokeWidth="1.2" />
-                  <rect x={x - width / 2} y={bodyTop} width={width} height={Math.max(1.5, bodyBottom - bodyTop)} fill={rising ? '#16a34a' : '#dc2626'} opacity=".9" />
-                  <rect x={x - width / 2} y={326 - candle.volume / chart.maxVolume * 34} width={width} height={candle.volume / chart.maxVolume * 34} fill={rising ? '#16a34a' : '#dc2626'} opacity=".35" />
-                </g>;
-              })}
-              {crosshair && chart && <g pointerEvents="none"><rect x="18" y="8" width="220" height="16" rx="3" fill="#172536" opacity=".96" /><text x="24" y="19" fontSize="10" fill="#E2E8F0" fontFamily="monospace">{(() => { const idx = Math.max(0, Math.min(chart.candles.length - 1, Math.round((crosshair.x - 22) / 870 * Math.max(1, chart.candles.length - 1)))); const c = chart.candles[idx]; return c ? `O ${c.open.toFixed(snapshot?.digits ?? 5)} H ${c.high.toFixed(snapshot?.digits ?? 5)} L ${c.low.toFixed(snapshot?.digits ?? 5)} C ${c.close.toFixed(snapshot?.digits ?? 5)}` : ''; })()}</text></g>}
-              {chart.candles.length > 1 && [0, Math.floor((chart.candles.length - 1) / 2), chart.candles.length - 1].map((index) => { const candle = chart.candles[index]; return <text key={candle.time} x={chart.x(index)} y="378" textAnchor={index === 0 ? "start" : index === chart.candles.length - 1 ? "end" : "middle"} fontSize="10" fill="#94A3B8">{new Date(candle.time * 1000).toLocaleString([], { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" })}</text>; })}{snapshot?.quote.bid != null && <g><line x1="12" x2="930" y1={chart.y(snapshot.quote.bid)} y2={chart.y(snapshot.quote.bid)} stroke="#22C55E" strokeWidth="1" strokeDasharray="5 4" opacity=".9" /><rect x="934" y={chart.y(snapshot.quote.bid) - 9} width="62" height="18" rx="3" fill="#15803D" /><text x="965" y={chart.y(snapshot.quote.bid) + 4} textAnchor="middle" fontSize="10" fill="#FFFFFF" fontFamily="monospace">{snapshot.quote.bid.toFixed(snapshot.digits)}</text></g>}
-            </svg>
-          ) : (
-            <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
-              <CandlestickChart className="mb-3 h-10 w-10 text-slate-300 dark:text-slate-600" />
-              <p className="text-sm font-bold text-slate-700 dark:text-slate-200">{loading ? 'Loading broker candles…' : `Waiting for cTrader ${environment} data`}</p>
-              <p className="mt-2 max-w-md text-xs leading-5 text-slate-500">Connect and authorize cTrader, then select an account for this environment. Only broker-returned candles and quotes are drawn.</p>
-            </div>
-          )}
-        </div>
+        <div id={widgetId} className="block h-[620px] min-h-[520px] w-full bg-[#080F1A]" style={{ width: "100%", height: "620px" }} aria-label="Official embedded cTrader Market Chart" />
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#26364B] bg-[#0D1725] px-4 py-3 text-[10px] text-slate-400">
           <span>Official cTrader Market Chart · {selectedAccount?.brokerName || `cTrader ${environment}`} account quotes</span>
           <span>{lastUpdated ? `Live broker update ${lastUpdated} · ${tickCount} ticks received` : 'Waiting for the first live broker tick'}</span>
