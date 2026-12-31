@@ -2,7 +2,6 @@ import express from 'express';
 import http from 'http';
 import { timingSafeEqual, randomBytes, scryptSync } from 'node:crypto';
 import postgres from 'postgres';
-import { GoogleGenAI } from '@google/genai';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { MT5GatewayService } from './server/mt5/gateway.ts';
@@ -36,9 +35,6 @@ app.use((err: any, _req: express.Request, res: express.Response, next: express.N
 
 const PORT = Number(process.env.PORT || 3000);
 
-// Initialize Gemini AI SDK if GEMINI_API_KEY is available
-const apiKey = process.env.GEMINI_API_KEY;
-const ai = apiKey ? new GoogleGenAI({ apiKey }) : null;
 
 // Initialize ALGONEX X Proprietary MT5 Broker Gateway + Universal Multi-Broker Adapter Manager
 const mt5Gateway = new MT5GatewayService();
@@ -360,8 +356,8 @@ app.get('/api/health', (_req, res) => {
   res.json({
     status: 'ok',
     timestamp: new Date().toISOString(),
-    aiEnabled: Boolean(ai),
-    aiProviders: { local: false, chatgpt: false, gemini: Boolean(ai) },
+    aiEnabled: false,
+    aiProviders: { local: false, chatgpt: false, gemini: false },
     universalGateway: {
       protocolVersion: '1.0.0',
       registeredAdapters: adapterManager.listDescriptors().map((a) => a.adapterId),
@@ -853,160 +849,11 @@ app.get('/api/market-intelligence/news', async (_req, res) => {
   }
 });
 
-// Gemini-powered trading assistant. The API key remains server-side only.
-app.post('/api/ai/chat', async (req, res) => {
-  if (!ai) {
-    return res.status(503).json({
-      error: 'Gemini is not configured. Add GEMINI_API_KEY to the Render service environment and redeploy.',
-      code: 'GEMINI_NOT_CONFIGURED'
-    });
-  }
-
-  const body = req.body || {};
-  const displayName = typeof body.displayName === 'string' ? body.displayName.trim().replace(/[^\p{L}\p{N} .'-]/gu, '').slice(0, 60) : '';
-  const rawMessages = Array.isArray(body.messages) ? body.messages.slice(-8) : [];
-  const messages = rawMessages
-    .filter((item: any) => item && (item.role === 'user' || item.role === 'assistant') && typeof item.text === 'string')
-    .map((item: any) => ({ role: item.role === 'assistant' ? 'model' : 'user', parts: [{ text: item.text.slice(0, 4000) }] }));
-  const latestQuestion = [...rawMessages].reverse().find((item: any) => item?.role === 'user' && typeof item.text === 'string')?.text?.trim();
-  if (!latestQuestion) return res.status(400).json({ error: 'A user question is required.', code: 'EMPTY_QUESTION' });
-
-  const rawChartImage = typeof body.chartImageDataUrl === 'string' ? body.chartImageDataUrl : '';
-  const imageMatch = rawChartImage.match(/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/);
-  const chartImage = imageMatch && imageMatch[2].length <= 1_500_000
-    ? { mimeType: `image/${imageMatch[1]}`, data: imageMatch[2] }
-    : null;
-  if (rawChartImage && !chartImage) {
-    return res.status(400).json({ error: 'Chart image is invalid or too large. Please post the chart again.', code: 'INVALID_CHART_IMAGE' });
-  }
-
-  const quoteSnapshot = Array.isArray(body.marketSnapshot) ? body.marketSnapshot.slice(0, 12).map((q: any) => ({
-    symbol: String(q?.symbol || '').slice(0, 24),
-    bid: Number.isFinite(Number(q?.bid)) ? Number(q.bid) : null,
-    ask: Number.isFinite(Number(q?.ask)) ? Number(q.ask) : null,
-    spread: Number.isFinite(Number(q?.spread)) ? Number(q.spread) : null,
-    timestamp: typeof q?.timestamp === 'string' ? q.timestamp.slice(0, 40) : null
-  })) : [];
-
-  const rawChart = body.chartSnapshot && typeof body.chartSnapshot === 'object' ? body.chartSnapshot : {};
-  const chartSymbol = String(rawChart.symbol || 'selected instrument').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 24);
-  const chartTimeframe = String(rawChart.timeframe || 'M15').slice(0, 8);
-  const chartSource = rawChart.source === 'MT5_AUTHENTICATED' ? 'MT5_AUTHENTICATED' : 'UNAVAILABLE';
-  const chartUpdatedAt = typeof rawChart.updatedAtUtc === 'string' ? rawChart.updatedAtUtc.slice(0, 40) : null;
-  const candles = Array.isArray(rawChart.candles) ? rawChart.candles.slice(-60).map((c: any) => ({
-    timeUtc: String(c?.timeUtc || '').slice(0, 40),
-    open: Number(c?.open), high: Number(c?.high), low: Number(c?.low), close: Number(c?.close),
-    volume: Number.isFinite(Number(c?.volume)) ? Number(c.volume) : 0
-  })).filter((c: any) => c.timeUtc && [c.open, c.high, c.low, c.close].every(Number.isFinite)) : [];
-
-  const news = Array.isArray(body.news) ? body.news.slice(0, 5).map((n: any) => ({
-    title: String(n?.title || '').slice(0, 240), source: String(n?.source || '').slice(0, 80),
-    publishedAt: typeof n?.publishedAt === 'string' ? n.publishedAt.slice(0, 40) : undefined,
-    summary: String(n?.summary || '').slice(0, 500), link: ''
-  })) : [];
-  const events = Array.isArray(body.events) ? body.events.slice(0, 8).map((e: any) => ({
-    title: String(e?.title || '').slice(0, 180), country: String(e?.country || '').slice(0, 12),
-    date: String(e?.date || '').slice(0, 40), impact: String(e?.impact || '').slice(0, 12),
-    actual: String(e?.actual || '').slice(0, 60), forecast: String(e?.forecast || '').slice(0, 60),
-    previous: String(e?.previous || '').slice(0, 60)
-  })) : [];
-  const calendarUpdatedAt = Date.parse(String(body.calendarUpdatedAt || ''));
-  const calendarFresh = body.calendarStale !== true && Number.isFinite(calendarUpdatedAt)
-    && Date.now() - calendarUpdatedAt >= -30_000 && Date.now() - calendarUpdatedAt <= 15 * 60_000;
-
-  const signal = buildMarketSignal({
-    symbol: chartSymbol, timeframe: chartTimeframe, candles: candles as any,
-    source: chartSource, updatedAtUtc: chartUpdatedAt, news, events, calendarFresh
-  });
-
-  const marketContext = [
-    'SERVER TIME UTC: ' + new Date().toISOString(),
-    'BROKER QUOTE SNAPSHOT (may be empty; timestamps must be checked): ' + JSON.stringify(quoteSnapshot),
-    'CHART SNAPSHOT: ' + JSON.stringify({ symbol: chartSymbol, timeframe: chartTimeframe, source: chartSource, updatedAtUtc: chartUpdatedAt, candleCount: candles.length }),
-    'USER-POSTED CHART IMAGE ATTACHED: ' + String(Boolean(chartImage)) + '. Visually inspect the attached image only for what is actually visible; do not infer hidden indicators or exact prices unless legible.',
-    'SERVER-RECOMPUTED SIGNAL ENGINE RESULT: ' + JSON.stringify(signal),
-    'LATEST PUBLIC NEWS HEADLINES: ' + JSON.stringify(news),
-    'ECONOMIC CALENDAR EVENTS: ' + JSON.stringify(events),
-    'CALENDAR FRESH: ' + String(calendarFresh)
-  ].join('\\n');
-
-  const systemInstruction = [
-    'You are the ALGONEX Gemini Trading Assistant: a precise, institutional-style market analyst and trading educator.',
-    'Respond in the same language as the user\'s latest question. If the user writes in English, reply in English; if they write in Urdu, Hindi, or Arabic, reply naturally in that language. Do not offer or require a language setting.',
-    'Answer the actual question clearly and conversationally. Use the supplied market context when relevant; explain what is known, unknown, and why.',
-    'Your permitted subject is trading and directly related topics only: financial markets, forex, stocks, crypto, commodities, trading tools, charts, strategies, broker connectivity, market news, risk management and trading education.',
-    'If the user asks about anything unrelated to trading, do not answer that request. Reply politely and briefly: Sorry, ' + (displayName || 'there') + ', I’m really sorry, but I can only help with trading and market-related questions. Please ask me something about trading.',
-    'When a natural greeting or short acknowledgement is appropriate, address the visitor by their provided name.',
-    'The SERVER-RECOMPUTED SIGNAL ENGINE RESULT is authoritative. Never change BUY, SELL, or WAIT, never invent a signal, and never present WAIT as BUY/SELL.',
-    'TRADE DECISION CONCLUSION: When the user asks whether to enter, exit, buy, sell, hold, or what to do next, finish with a clearly labelled CONCLUSION / ACTION section. State one practical action: BUY, SELL, HOLD, or WAIT / NO TRADE. Use BUY or SELL only when the server-recomputed signal status explicitly matches that direction and its data is fresh and verified. If the signal is WAIT, data is missing/stale, or evidence conflicts, conclude WAIT / NO TRADE and explain the exact missing confirmation. Never force a trade just to provide an answer.',
-    'For a verified BUY/SELL setup, state the instrument and timeframe, the signal reason, the engine-provided entry reference, stop-loss and take-profit only when present, and key invalidation conditions. Do not invent levels. State that the user must independently confirm spread, execution price and position size before any order. Never place or execute a trade.',
-    'For an existing position, distinguish HOLD from a new entry; do not tell the user to close or add to a position without sufficient position-specific data. If position details are absent, say you cannot determine whether to hold or close.',
-
-    'Only quote prices, indicators, candle patterns, levels, spreads, news, or event facts present in the supplied context. Do not fabricate missing or stale data. If the chart source is unavailable or stale, say so.',
-    'News is context, not a trade instruction. Separate verified facts from interpretation and scenarios. Do not claim to have searched the live web.',
-    'Do not promise outcomes or give certainty. Do not execute trades or recommend bypassing safeguards.',
-    'ALGONEX safety rules are immutable: REAL remains locked unless separately owner-authorized; never suggest bypassing REAL authorization, Emergency Stop, or the combined 2.0% open-risk ceiling. Do not calculate or authorize trades that violate these controls.',
-    'Never request broker passwords, API secrets, access tokens, or account credentials. Avoid repeating account identifiers.',
-    'For educational questions, answer directly even when live market data is absent.',
-    'Choose the depth and length yourself based on the complexity of the question. Give complete, thoughtful answers when useful; explain market structure, evidence, assumptions, scenarios, calculations, and uncertainty clearly. Keep simple questions simple, but never truncate a useful answer merely to be brief.',
-    'Do not add generic introductions, unrelated market summaries, or unsolicited suggestions. Do not restate the question.'
-  ].join('\\n');
-
-  try {
-    const stream = await ai.models.generateContentStream({
-      model: process.env.GEMINI_MODEL || 'gemini-3.8-flash',
-      contents: [
-        ...messages.slice(0, -1),
-        { role: 'user', parts: [{ text: `Respond in the same language as this latest user question.
-
-CURRENT ALGONEX MARKET CONTEXT:
-${marketContext}
-
-USER QUESTION:
-${latestQuestion}` }, ...(chartImage ? [{ inlineData: chartImage }] : [])] }
-      ],
-      config: { systemInstruction, temperature: 0.2 }
-    });
-    res.status(200);
-    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-cache, no-transform');
-    res.setHeader('Connection', 'keep-alive');
-    res.setHeader('X-Accel-Buffering', 'no');
-    res.flushHeaders();
-    for await (const chunk of stream) {
-      const text = String(chunk.text || '');
-      if (text) res.write('data: ' + JSON.stringify({ text }) + '\n\n');
-    }
-    res.write('data: [DONE]\n\n');
-    return res.end();
-  } catch (error: any) {
-    const rawStatus = error?.status ?? error?.statusCode ?? error?.response?.status;
-    const status = Number(rawStatus);
-    const rawCode = String(error?.code || error?.error?.status || '').toUpperCase();
-    const message = String(error?.message || error?.error?.message || 'Unknown Gemini provider error');
-    const diagnostic = {
-      status: Number.isFinite(status) ? status : undefined,
-      providerCode: rawCode.slice(0, 80),
-      errorName: String(error?.name || 'Error').slice(0, 80),
-      message: message.replace(/(key|token|authorization)\s*[:=]\s*[^\s,;]+/ig, '$1=[redacted]').slice(0, 500)
-    };
-    console.error('Gemini chat request failed:', diagnostic);
-    let userError = 'Gemini provider request failed. Check the ALGONEX server logs for the Gemini diagnostic, then retry.';
-    if (status === 429 || rawCode.includes('RESOURCE_EXHAUSTED') || /rate.?limit|quota exceeded/i.test(message)) {
-      userError = 'Gemini usage limit reached. Wait and retry, or check the API key project quota in Google AI Studio.';
-    } else if (status === 401 || status === 403 || rawCode.includes('UNAUTHENTICATED') || rawCode.includes('PERMISSION_DENIED')) {
-      userError = 'Gemini rejected the API key or its permissions. Check GEMINI_API_KEY in Render and confirm the key is enabled for the Gemini Developer API.';
-    } else if (status === 404 || /model.*(not found|not supported|does not exist)|not found.*model/i.test(message)) {
-      userError = 'The configured Gemini model is unavailable for this API key. Check GEMINI_MODEL in Render or remove it to use the app default.';
-    } else if (status === 400 || rawCode.includes('INVALID_ARGUMENT')) {
-      userError = 'Gemini rejected the request format. The server has logged the provider diagnostic for correction.';
-    }
-    if (res.headersSent) {
-      res.write('data: ' + JSON.stringify({ error: userError }) + String.fromCharCode(10, 10));
-      return res.end();
-    }
-    return res.status(status === 429 ? 429 : 502).json({ error: userError, code: status === 429 ? 'GEMINI_RATE_LIMIT' : 'GEMINI_REQUEST_FAILED' });
-  }});
+// AI provider integration is intentionally disabled: no Gemini or paid model API calls.
+app.post('/api/ai/chat', (_req, res) => res.status(503).json({
+  error: 'AI chat is disabled because no model provider has been approved for ALGONEX. Strategy source extraction remains deterministic and source-only.',
+  code: 'AI_PROVIDER_DISABLED'
+}));
 
 // Legacy free-text strategy generation is disabled to prevent invented rules.
 app.post('/api/ai/generate-strategy', (_req, res) => res.status(410).json({ error: 'Source material is required.', code: 'SOURCE_REQUIRED' }));
@@ -1090,40 +937,11 @@ app.post('/api/ai/extract-source-strategy', (req, res) => {
   };
   return res.json({ strategy, source: { kind, title, url, charactersRead: source.length, extractionMethod: 'deterministic-verbatim-lines' }, status: 'DRAFT_REQUIRES_OWNER_REVIEW' });
 });
-// AI Performance Analyst
-app.post('/api/ai/analyze-performance', async (req, res) => {
-  const { trades, metrics } = req.body;
-
-  if (!ai) {
-    return res.json({
-      analysis: 'Based on your recent trading performance, your win rate is stable but average losses slightly exceed average wins during high volatility sessions (London/New York overlap). Consider tightening stop-losses on M15 timeframes and avoiding trades during high impact news releases.',
-      recommendations: [
-        'Reduce risk per trade from 1.5% to 1.0%',
-        'Add session filter to avoid spread widening at market close',
-        'Implement trailing stop after 1:1 risk-reward achieved'
-      ]
-    });
-  }
-
-  try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.8-flash',
-      contents: `You are ALGONEX X's elite AI Performance Analyst. Analyze these trading metrics and recent trades:
-Metrics: ${JSON.stringify(metrics)}
-Recent Trades summary: ${JSON.stringify(trades?.slice(-20) || [])}
-
-Provide a professional performance analysis, identifying weaknesses, market regime risks, and 3 actionable recommendations. Return response as JSON with keys: analysis (string), recommendations (array of strings).`
-    });
-
-    const text = response.text || '';
-    const jsonMatch = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/) || [null, text];
-    const parsed = JSON.parse(jsonMatch[1].trim());
-    res.json(parsed);
-  } catch (error: any) {
-    console.error('AI Analysis error:', error);
-    res.status(500).json({ error: error.message || 'Failed to analyze performance' });
-  }
-});
+// Performance analysis must use broker-confirmed records and an approved provider.
+app.post('/api/ai/analyze-performance', (_req, res) => res.status(503).json({
+  error: 'AI performance analysis is disabled until a model provider is explicitly approved. No sample recommendations or invented metrics are returned.',
+  code: 'AI_PROVIDER_DISABLED'
+}));
 
 // Legacy simulated Exness-hardcoded endpoint removed — direct callers to proprietary gateway
 app.post('/api/broker/connect', (_req, res) => {
