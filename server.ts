@@ -10,6 +10,7 @@ import { createMT5Router } from './server/mt5/routes.ts';
 import { createDefaultAdapterManager } from './server/universal/adapterManager.ts';
 import { createUniversalRouter } from './server/universal/routes.ts';
 import { createCTraderOAuthRouter } from './server/universal/ctraderOAuthRoutes.ts';
+import { analyzeMarketStructure } from './server/universal/marketResearch.ts';
 import { buildMarketSignal } from './src/lib/marketSignalEngine.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -207,6 +208,33 @@ app.post('/api/web-terminal/admin-reset-password', async (req, res) => {
 });
 
 app.use('/api/ctrader', createCTraderOAuthRouter(mt5Gateway));
+
+app.post('/api/ctrader/research/analyze', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const header = req.headers.authorization || '';
+  if (!header.startsWith('Bearer ')) return res.status(401).json({ error: 'ALGONEX workspace authentication is required.' });
+  try {
+    mt5Gateway.verifyWorkspaceToken(header.slice(7).trim(), req.ip || req.socket.remoteAddress);
+  } catch {
+    return res.status(401).json({ error: 'ALGONEX workspace session is invalid or expired.' });
+  }
+  try {
+    const candles = req.body?.candles;
+    const report = analyzeMarketStructure(candles, req.body?.options || {});
+    return res.json({
+      report,
+      source: { provider: 'AUTHENTICATED_CANDLE_INPUT', suppliedBy: 'CALLER', liveFeedConnected: false },
+      tradingEnabled: false
+    });
+  } catch (error) {
+    return res.status(400).json({
+      error: error instanceof Error ? error.message : 'Market research input is invalid.',
+      code: 'MARKET_RESEARCH_INPUT_INVALID'
+    });
+  }
+});
+
+
 
 // API Routes
 app.get('/api/health', (_req, res) => {

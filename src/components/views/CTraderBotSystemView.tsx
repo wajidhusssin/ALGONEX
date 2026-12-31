@@ -1,12 +1,13 @@
 import React from 'react';
-import { Activity, BarChart3, CandlestickChart, Cpu, LockKeyhole, RadioTower, ShieldCheck, Workflow } from 'lucide-react';
+import { Activity, BarChart3, CandlestickChart, Cpu, LockKeyhole, RadioTower, ShieldCheck, Workflow, BrainCircuit, Waves } from 'lucide-react';
 import { useTrading } from '../../context/TradingContext';
 import { CTraderConnectionCard } from './CTraderConnectionCard';
 
 const stages = [
   { title: 'Secure cTrader OAuth', detail: 'Authorize your Spotware application and store tokens encrypted on the server.', state: 'AVAILABLE', icon: LockKeyhole },
   { title: 'DEMO account discovery', detail: 'Discover and identify DEMO accounts. REAL accounts are excluded.', state: 'AVAILABLE', icon: ShieldCheck },
-  { title: 'Live prices and candles', detail: 'Market-data streaming, symbol metadata and historical candles from cTrader.', state: 'NEXT BUILD', icon: CandlestickChart },
+  { title: 'Deterministic market research core', detail: 'OHLC swing structure, BOS/CHoCH, fair value gaps, equal-high/low liquidity pools and candle-volume profile calculations.', state: 'ENGINE BUILT', icon: BrainCircuit },
+  { title: 'Live cTrader market feed', detail: 'Authenticated historical candles, tick stream, bid/ask volume and Level II depth.', state: 'NEXT BUILD', icon: Waves },
   { title: 'Independent strategy bots', detail: 'Create, pause and monitor one isolated bot for each approved strategy.', state: 'NOT ENABLED', icon: Cpu },
   { title: 'Risk-checked execution', detail: 'Order validation, idempotency, broker confirmations and emergency stop.', state: 'LOCKED', icon: Workflow },
   { title: 'Bot analytics', detail: 'Broker-confirmed trades, equity, drawdown, win rate and per-bot reports.', state: 'AWAITING DATA', icon: BarChart3 },
@@ -58,6 +59,38 @@ export const CTraderBotSystemView: React.FC = () => {
               <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">{detail}</p>
             </article>
           ))}
+        </div>
+      </section>
+
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#26364B] dark:bg-[#111C2D] space-y-4">
+        <div className="flex items-start gap-3">
+          <BrainCircuit className="mt-0.5 h-5 w-5 text-sky-600 dark:text-sky-300" />
+          <div>
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">Autonomous Market Research Lab</h2>
+            <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">Selected operating mode: continuous learning with automatic DEMO trading after data, validation, risk and worker gates are implemented. The selection does not start a bot or place orders yet.</p>
+          </div>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {[
+            ['Volume profile', 'Candle-volume allocation, POC, value-area high/low', 'ENGINE BUILT'],
+            ['SMC & liquidity', 'Swing highs/lows, BOS, CHoCH, FVG and equal-level pools', 'ENGINE BUILT'],
+            ['Order flow', 'Bid/ask delta, footprint, absorption and exhaustion', 'NEEDS TICK DATA'],
+            ['Market depth', 'Level II liquidity and depth changes', 'NEEDS DEPTH FEED'],
+            ['Research loop', 'Hypothesis generation, out-of-sample testing and drift checks', 'NEXT BUILD'],
+            ['DEMO bot runtime', 'Independent workers, durable state and broker-confirmed orders', 'LOCKED PENDING BUILD']
+          ].map(([name, detail, state]) => (
+            <div key={name} className="rounded-xl border border-slate-200 p-3 dark:border-[#26364B]">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-bold text-slate-900 dark:text-white">{name}</h3>
+                <span className="rounded-full bg-slate-100 px-2 py-1 text-[9px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">{state}</span>
+              </div>
+              <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">{detail}</p>
+            </div>
+          ))}
+        </div>
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-200">
+          Data integrity: cTrader candle volume may be tick volume, not centralized exchange volume. The current research core does not invent bid/ask delta or Level II data. No live feed, persistent bot worker or order execution is connected by this build.
         </div>
       </section>
 
