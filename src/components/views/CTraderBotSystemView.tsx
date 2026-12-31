@@ -9,7 +9,7 @@ const stages = [
   { title: 'Secure cTrader OAuth', detail: 'Authorize your Spotware application and store tokens encrypted on the server.', state: 'AVAILABLE', icon: LockKeyhole },
   { title: 'DEMO + REAL account discovery', detail: 'Discover both account environments through their separate cTrader connections. Account access and market data remain read-only.', state: 'AVAILABLE', icon: ShieldCheck },
   { title: 'Deterministic market research core', detail: 'OHLC swing structure, BOS/CHoCH, fair value gaps, equal-high/low liquidity pools and candle-volume profile calculations.', state: 'ENGINE BUILT', icon: BrainCircuit },
-  { title: 'cTrader DEMO + REAL market data', detail: 'Authenticated broker symbols, historical OHLC candles, bid/ask snapshots and broker tick volume from the selected environment. Continuous tick streaming and Level II depth remain future work.', state: 'SNAPSHOTS BUILT', icon: Waves },
+  { title: 'cTrader DEMO + REAL market data', detail: 'Authenticated broker symbols, historical OHLC candles and account-scoped live bid/ask events. Live feed reliability is being verified; Level II depth is not yet implemented.', state: 'STREAM IMPLEMENTED', icon: Waves },
   { title: 'Independent strategy bots', detail: 'Create, pause and monitor one isolated bot for each approved strategy.', state: 'NOT ENABLED', icon: Cpu },
   { title: 'Risk-checked execution', detail: 'Order validation, idempotency, broker confirmations and emergency stop.', state: 'LOCKED', icon: Workflow },
   { title: 'Bot analytics', detail: 'Broker-confirmed trades, equity, drawdown, win rate and per-bot reports.', state: 'AWAITING DATA', icon: BarChart3 },
@@ -84,7 +84,7 @@ export const CTraderBotSystemView: React.FC = () => {
           <RadioTower className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-300" />
           <div className="space-y-1">
             <h2 className="text-sm font-bold text-amber-900 dark:text-amber-200">Read-only market data is not bot execution</h2>
-            <p className="text-xs leading-5 text-amber-800 dark:text-amber-300">cTrader OAuth, DEMO and REAL account discovery, broker symbol lookup, historical candles and bid/ask snapshots are being connected in read-only mode. Quotes refresh periodically; continuous push streaming, Level II depth, persistent bot workers, order execution and broker-confirmed analytics are not enabled. No bot can place orders from this stage.</p>
+            <p className="text-xs leading-5 text-amber-800 dark:text-amber-300">cTrader OAuth, DEMO and REAL account discovery, broker symbol lookup, historical candles and account-scoped live quote streaming are implemented in read-only mode. Feed reliability is being verified. Level II depth, persistent bot workers, order execution and broker-confirmed analytics are not enabled. No bot can place orders from this stage.</p>
           </div>
         </div>
       </section>
@@ -117,7 +117,7 @@ export const CTraderBotSystemView: React.FC = () => {
           <BrainCircuit className="mt-0.5 h-5 w-5 text-sky-600 dark:text-sky-300" />
           <div>
             <h2 className="text-base font-bold text-slate-900 dark:text-white">Autonomous Market Research Lab</h2>
-            <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">Selected operating mode: continuous learning with automatic DEMO trading after data, validation, risk and worker gates are implemented. The selection does not start a bot or place orders yet.</p>
+            <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">Research and autonomous learning are planned, not running. No strategy is currently being learned or traded automatically. DEMO execution will remain disabled until the strategy, risk controls, persistent worker and broker confirmations are implemented and approved.</p>
           </div>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -139,7 +139,7 @@ export const CTraderBotSystemView: React.FC = () => {
           ))}
         </div>
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-200">
-          Data integrity: cTrader candle volume may be tick volume, not centralized exchange volume. The current research core does not invent bid/ask delta or Level II data. No live feed, persistent bot worker or order execution is connected by this build.
+          Data integrity: cTrader candle volume may be tick volume, not centralized exchange volume. The live quote stream is implemented but must be verified against the selected broker account. ALGONEX does not invent bid/ask delta or Level II data. Persistent bot workers and order execution are not connected yet.
         </div>
       </section>
 
