@@ -228,7 +228,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         res.setHeader('Cache-Control', 'private, max-age=2');
         return res.json(cached.value);
       }
-      const snapshot = await getCTraderMarketData(accessToken, accountId, symbol, timeframe, environment, 240);
+      const snapshot = await getCTraderMarketData(accessToken, accountId, symbol, timeframe, environment, 500);
       for (const [key, value] of marketSnapshotCache) if (value.expiresAt <= Date.now()) marketSnapshotCache.delete(key);
       marketSnapshotCache.set(cacheKey, { expiresAt: Date.now() + 3_000, value: snapshot });
       res.setHeader('Cache-Control', 'private, max-age=2');
