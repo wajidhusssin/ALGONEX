@@ -230,19 +230,45 @@ export async function getCTraderMarketData(
     if (!symbol?.symbolId) throw new Error('This instrument is not available on the selected cTrader account.');
     const symbolId = String(symbol.symbolId);
     const digits = Number.isFinite(Number(symbol.digits)) ? Number(symbol.digits) : 5;
-    const now = Date.now();
-    const periodMs: Record<string, number> = { M1: 60000, M5: 300000, M15: 900000, M30: 1800000, H1: 3600000, H4: 14400000, D1: 86400000, W1: 604800000 };
-    const toTimestamp = now;
-    const fromTimestamp = now - periodMs[timeframe] * safeCount * 1.4;
-    const historical = await sendRequest(socket, 2137, {
-      ctidTraderAccountId: Number(accountId),
-      symbolId: Number(symbolId),
-      period,
-      count: safeCount,
-      fromTimestamp,
-      toTimestamp
-    }, 2138);
-    const candles = decodeTrendbars(historical.trendbar, digits);
+    const toTimestamp = Date.now();
+    // Request a six-calendar-month history window. cTrader limits each
+    // trendbar response, so page backwards using the oldest returned candle.
+    const fromDate = new Date(toTimestamp);
+    fromDate.setUTCMonth(fromDate.getUTCMonth() - 6);
+    const fromTimestamp = fromDate.getTime();
+    const pageSize = safeCount;
+    const maxHistoryPages = 90;
+    const allTrendbars: unknown[] = [];
+    let pageToTimestamp = toTimestamp;
+    let historyComplete = false;
+    for (let page = 0; page < maxHistoryPages; page += 1) {
+      const historical = await sendRequest(socket, 2137, {
+        ctidTraderAccountId: Number(accountId),
+        symbolId: Number(symbolId),
+        period,
+        count: pageSize,
+        fromTimestamp,
+        toTimestamp: pageToTimestamp
+      }, 2138);
+      const rows = Array.isArray(historical.trendbar) ? historical.trendbar : [];
+      if (!rows.length) {
+        historyComplete = true;
+        break;
+      }
+      allTrendbars.push(...rows);
+      const pageCandles = decodeTrendbars(rows, digits);
+      const oldestTime = pageCandles[0]?.time;
+      if (!oldestTime || oldestTime * 1000 <= fromTimestamp || historical.hasMore === false || rows.length < pageSize) {
+        historyComplete = true;
+        break;
+      }
+      const nextToTimestamp = oldestTime * 1000 - 1;
+      if (nextToTimestamp >= pageToTimestamp) break;
+      pageToTimestamp = nextToTimestamp;
+      // cTrader allows at most five historical requests per second per connection.
+      await new Promise((resolve) => setTimeout(resolve, 210));
+    }
+    const candles = decodeTrendbars(allTrendbars, digits);
     if (!candles.length) throw new Error('cTrader returned no historical candles for this instrument and timeframe.');
     // Historical candles are returned immediately. Live quotes arrive through
     // the dedicated SSE stream; waiting for a first tick here made chart loading
@@ -255,6 +281,9 @@ export async function getCTraderMarketData(
       timeframe,
       digits,
       candles,
+      historyStart: fromTimestamp,
+      historyEnd: toTimestamp,
+      historyComplete,
       quote: { bid: null, ask: null, timestamp: null },
       receivedAt: new Date().toISOString(),
       dataType: 'BROKER_MARKET_DATA',
