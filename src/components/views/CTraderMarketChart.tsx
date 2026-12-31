@@ -8,10 +8,12 @@ type Account = { accountId: string; login: string | null; brokerName: string | n
 type Candle = { time: number; open: number; high: number; low: number; close: number; volume: number };
 type Snapshot = { digits: number; candles: Candle[]; quote: { bid: number | null; ask: number | null; timestamp: number | null }; receivedAt: string };
 type LiveQuote = { bid: number; ask: number; timestamp: number | null; receivedAt: string };
+type FeedStatus = 'connecting' | 'connected' | 'live' | 'reconnecting' | 'offline';
 type Tool = 'crosshair' | 'horizontal' | 'trendline' | 'measure';
 type Drawing = { id: number; kind: 'horizontal' | 'trendline'; x1: number; y1: number; x2: number; y2: number };
 
 const timeframes = ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 'W1'];
+const timeframeSeconds: Record<string, number> = { M1: 60, M5: 300, M15: 900, M30: 1800, H1: 3600, H4: 14400, D1: 86400, W1: 604800 };
 const periodLabels: Record<string, string> = { M1: '1m', M5: '5m', M15: '15m', M30: '30m', H1: '1h', H4: '4h', D1: '1D', W1: '1W' };
 const W = 1200, H = 650, LEFT = 18, RIGHT = 92, TOP = 22, PRICE_BOTTOM = 490, VOL_TOP = 510, BOTTOM = 610;
 const PLOT_W = W - LEFT - RIGHT;
@@ -36,6 +38,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const [timeframe, setTimeframe] = useState('M15');
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [liveQuote, setLiveQuote] = useState<LiveQuote | null>(null);
+  const [feedStatus, setFeedStatus] = useState<FeedStatus>('connecting');
   const [error, setError] = useState('');
   const [lastUpdated, setLastUpdated] = useState('');
   const [tickCount, setTickCount] = useState(0);
@@ -152,56 +155,113 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   }, [accountId, symbol, timeframe, symbols, loadSnapshot]);
 
   useEffect(() => {
-    if (!accountId || !symbol || !symbols.includes(symbol)) return;
+    if (!accountId || !symbol || !symbols.includes(symbol)) {
+      setFeedStatus('offline');
+      return;
+    }
     const controller = new AbortController();
     setLiveQuote(null);
     setTickCount(0);
+    setFeedStatus('connecting');
     let active = true;
     let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+
+    const waitBeforeRetry = (ms: number) => new Promise<void>((resolve) => {
+      let timer: ReturnType<typeof setTimeout>;
+      const finish = () => {
+        clearTimeout(timer);
+        controller.signal.removeEventListener('abort', finish);
+        resolve();
+      };
+      timer = setTimeout(finish, ms);
+      controller.signal.addEventListener('abort', finish, { once: true });
+    });
+
     void (async () => {
-      try {
-        let token = await mt5Client.ensureSession(role);
-        const params = new URLSearchParams({ accountId, environment, symbol });
-        let response: Response | null = null;
-        for (let attempt = 0; attempt < 2; attempt++) {
-          response = await fetch(`/api/ctrader/market/stream?${params}`, { headers: { Authorization: `Bearer ${token}`, Accept: 'text/event-stream' }, cache: 'no-store', signal: controller.signal });
-          if (response.ok) break;
-          const data = await response.clone().json().catch(() => ({}));
-          if (attempt === 0 && (response.status === 401 || (response.status === 403 && data.code === 'SESSION_IP_CHANGED'))) {
-            mt5Client.clearSession();
-            token = await mt5Client.ensureSession(role);
-            continue;
+      let retry = 0;
+      while (active && !controller.signal.aborted) {
+        try {
+          setFeedStatus(retry === 0 ? 'connecting' : 'reconnecting');
+          let token = await mt5Client.ensureSession(role);
+          const params = new URLSearchParams({ accountId, environment, symbol });
+          let response: Response | null = null;
+          for (let attempt = 0; attempt < 2; attempt++) {
+            response = await fetch(`/api/ctrader/market/stream?${params}`, {
+              headers: { Authorization: `Bearer ${token}`, Accept: 'text/event-stream' },
+              cache: 'no-store',
+              signal: controller.signal
+            });
+            if (response.ok) break;
+            const data = await response.clone().json().catch(() => ({}));
+            if (attempt === 0 && (response.status === 401 || (response.status === 403 && data.code === 'SESSION_IP_CHANGED'))) {
+              mt5Client.clearSession();
+              token = await mt5Client.ensureSession(role);
+              continue;
+            }
+            const error = new Error(data.error || `Live broker feed unavailable (HTTP ${response.status})${data.code ? ` · ${data.code}` : ''}.`) as Error & { permanent?: boolean };
+            error.permanent = response.status >= 400 && response.status < 500 && response.status !== 429;
+            throw error;
           }
-          throw new Error(data.error || `Live broker feed unavailable (HTTP ${response.status})${data.code ? ` · ${data.code}` : ''}.`);
-        }
-        if (!response?.ok || !response.body) throw new Error('Live broker feed could not be opened.');
-        reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = '';
-        while (active) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const blocks = buffer.split('\n\n');
-          buffer = blocks.pop() || '';
-          for (const block of blocks) {
-            const line = block.split('\n').find((part) => part.startsWith('data:'));
-            if (!line) continue;
-            try {
-              const data = JSON.parse(line.slice(5).trim());
-              if (block.includes('event: error')) { setError(data.message || 'Live price stream error.'); continue; }
+          if (!response?.ok || !response.body) throw new Error('Live broker feed could not be opened.');
+          setFeedStatus('connected');
+          reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = '';
+          while (active) {
+            const { value, done } = await reader.read();
+            if (done) throw new Error('The cTrader live stream closed. Reconnecting…');
+            buffer += decoder.decode(value, { stream: true });
+            const blocks = buffer.split('\n\n');
+            buffer = blocks.pop() || '';
+            for (const block of blocks) {
+              const line = block.split('\n').find((part) => part.startsWith('data:'));
+              if (!line) continue;
+              let data: any;
+              try { data = JSON.parse(line.slice(5).trim()); }
+              catch { continue; }
+              if (block.includes('event: error')) throw new Error(data.message || 'cTrader live price stream error.');
               if (typeof data.bid !== 'number' || typeof data.ask !== 'number' || data.bid > data.ask) continue;
-              const quote = { bid: data.bid, ask: data.ask, timestamp: data.timestamp ?? null, receivedAt: data.receivedAt || new Date().toISOString() };
+              const quote: LiveQuote = {
+                bid: data.bid,
+                ask: data.ask,
+                timestamp: data.timestamp ?? null,
+                receivedAt: data.receivedAt || new Date().toISOString()
+              };
               setLiveQuote(quote);
+              setFeedStatus('live');
               setTickCount((n) => n + 1);
               setLastUpdated(new Date(quote.receivedAt).toLocaleTimeString());
               setError('');
-            } catch { /* Ignore malformed SSE frames. */ }
+              retry = 0;
+            }
+          }
+        } catch (e) {
+          if (!active || controller.signal.aborted) break;
+          const message = e instanceof Error ? e.message : 'Live feed disconnected.';
+          setError(message);
+          const permanent = Boolean((e as Error & { permanent?: boolean }).permanent);
+          if (permanent) {
+            setFeedStatus('offline');
+            setLiveQuote(null);
+            break;
+          }
+          setFeedStatus('reconnecting');
+          await waitBeforeRetry(Math.min(1000 * (2 ** retry), 15000));
+          retry += 1;
+        } finally {
+          if (reader) {
+            await reader.cancel().catch(() => undefined);
+            reader = null;
           }
         }
-      } catch (e) { if (active && !controller.signal.aborted) setError(e instanceof Error ? e.message : 'Live feed disconnected.'); }
+      }
     })();
-    return () => { active = false; controller.abort(); void reader?.cancel(); };
+
+    return () => {
+      active = false;
+      controller.abort();
+      void reader?.cancel();
+    };
   }, [accountId, environment, symbol, role, symbols]);
 
   const candles = useMemo(() => {
@@ -209,9 +269,21 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     if (!base.length || !liveQuote) return base;
     const next = [...base];
     const last = next[next.length - 1];
-    next[next.length - 1] = { ...last, high: Math.max(last.high, liveQuote.bid), low: Math.min(last.low, liveQuote.bid), close: liveQuote.bid };
+    const rawTimestamp = Number(liveQuote.timestamp);
+    const tickSeconds = rawTimestamp > 1e12
+      ? Math.floor(rawTimestamp / 1000)
+      : rawTimestamp > 1e9
+        ? Math.floor(rawTimestamp)
+        : Math.floor(Date.parse(liveQuote.receivedAt) / 1000);
+    const interval = timeframeSeconds[timeframe] || 900;
+    const candleTime = Math.floor(tickSeconds / interval) * interval;
+    if (candleTime > last.time) {
+      next.push({ time: candleTime, open: last.close, high: Math.max(last.close, liveQuote.bid), low: Math.min(last.close, liveQuote.bid), close: liveQuote.bid, volume: 0 });
+    } else if (candleTime === last.time) {
+      next[next.length - 1] = { ...last, high: Math.max(last.high, liveQuote.bid), low: Math.min(last.low, liveQuote.bid), close: liveQuote.bid };
+    }
     return next;
-  }, [snapshot, liveQuote]);
+  }, [snapshot, liveQuote, timeframe]);
 
   const digits = snapshot?.digits ?? 5;
   const currentBid = liveQuote?.bid ?? snapshot?.quote.bid ?? null;
@@ -259,13 +331,13 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   };
   const selectedAccount = accounts.find((a) => a.accountId === accountId && a.environment === environment);
   const filteredSymbols = symbols;
-  const status = liveQuote ? 'LIVE TICK FEED' : snapshot ? 'BROKER CANDLES LOADED' : 'WAITING FOR FEED';
+  const status = feedStatus === 'live' ? 'LIVE TICK FEED' : feedStatus === 'connected' ? 'BROKER STREAM CONNECTED' : feedStatus === 'reconnecting' ? 'RECONNECTING TO BROKER' : feedStatus === 'offline' && snapshot ? 'BROKER CANDLES LOADED' : 'WAITING FOR FEED';
 
   return (
     <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 dark:border-[#26364B] dark:bg-[#101a29]">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><div className="flex items-center gap-2"><Activity className="h-5 w-5 text-sky-500" /><h2 className="text-lg font-bold text-slate-900 dark:text-white">ALGONEX Professional Chart</h2></div><p className="mt-1 text-xs text-slate-500">Native broker-candle chart · live tick updates · integrated drawing tools</p></div>
-        <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[11px] font-bold ${liveQuote ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300'}`}>{liveQuote ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}{status}</span>
+        <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[11px] font-bold ${feedStatus === 'live' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300' : feedStatus === 'connected' ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/50 dark:text-sky-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300'}`}>{feedStatus === 'live' || feedStatus === 'connected' ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}{status}</span>
       </div>
 
       <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-[#26364B] dark:bg-[#0c1522]">
