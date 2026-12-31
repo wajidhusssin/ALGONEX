@@ -33,7 +33,6 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const [symbols, setSymbols] = useState<string[]>([]);
   const [symbolsLoading, setSymbolsLoading] = useState(false);
   const [symbol, setSymbol] = useState('EURUSD');
-  const [symbolSearch] = useState('');
   const [timeframe, setTimeframe] = useState('M15');
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [liveQuote, setLiveQuote] = useState<LiveQuote | null>(null);
@@ -237,7 +236,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     }
   };
   const selectedAccount = accounts.find((a) => a.accountId === accountId && a.environment === environment);
-  const filteredSymbols = symbols.filter((s) => s.toLowerCase().includes(symbolSearch.toLowerCase().trim()));
+  const filteredSymbols = symbols;
   const status = liveQuote ? 'LIVE TICK FEED' : snapshot ? 'BROKER CANDLES LOADED' : 'WAITING FOR FEED';
 
   return (
