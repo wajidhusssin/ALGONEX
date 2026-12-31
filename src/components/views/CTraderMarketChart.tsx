@@ -4,9 +4,10 @@ import { mt5Client } from '../../lib/mt5Client';
 
 type Props = { role: 'TRADER' | 'OWNER' };
 type Candle = { time: number; open: number; high: number; low: number; close: number; volume: number };
-type Account = { accountId: string; login: string | null; brokerName: string | null; environment: 'DEMO' };
+type Environment = 'DEMO' | 'REAL';
+type Account = { accountId: string; login: string | null; brokerName: string | null; environment: Environment };
 type Snapshot = {
-  environment: 'DEMO'; source: string; symbol: string; timeframe: string; digits: number;
+  environment: Environment; source: string; symbol: string; timeframe: string; digits: number;
   candles: Candle[]; quote: { bid: number | null; ask: number | null; timestamp: number | null };
   receivedAt: string; dataType: 'BROKER_MARKET_DATA'; tradingEnabled: false;
 };
@@ -15,6 +16,7 @@ const timeframes = ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 'W1'];
 const periodLabels: Record<string, string> = { M1: '1m', M5: '5m', M15: '15m', M30: '30m', H1: '1h', H4: '4h', D1: '1D', W1: '1W' };
 
 export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
+  const [environment, setEnvironment] = useState<Environment>('DEMO');
   const [symbol, setSymbol] = useState('EURUSD');
   const [timeframe, setTimeframe] = useState('M15');
   const [zoom, setZoom] = useState(100);
@@ -28,50 +30,71 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const [lastUpdated, setLastUpdated] = useState('');
 
   const request = useCallback(async (path: string, method = 'GET', body?: unknown) => {
-    const token = await mt5Client.ensureSession(role);
-    const response = await fetch(path, {
-      method,
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      cache: 'no-store'
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || `Request failed (HTTP ${response.status})`);
-    return data;
+    let token = await mt5Client.ensureSession(role);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const response = await fetch(path, {
+        method,
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        cache: 'no-store'
+      });
+      const data = await response.json().catch(() => ({}));
+      if (response.status === 401 && attempt === 0) {
+        mt5Client.clearSession();
+        token = await mt5Client.ensureSession(role);
+        continue;
+      }
+      if (!response.ok) throw new Error(data.error || `Request failed (HTTP ${response.status})${data.code ? ` · ${data.code}` : ''}`);
+      return data;
+    }
+    throw new Error('Workspace session could not be renewed. Please sign in again.');
   }, [role]);
 
   useEffect(() => {
     let active = true;
     void request('/api/ctrader/oauth/accounts/discover', 'POST').then((result) => {
       if (!active) return;
-      const demo = Array.isArray(result.accounts) ? result.accounts as Account[] : [];
-      setAccounts(demo);
-      if (demo.length) setAccountId(demo[0].accountId);
-      else setError('No authorized cTrader DEMO account was found. Connect cTrader and discover DEMO accounts above.');
+      const discovered = Array.isArray(result.accounts) ? result.accounts as Account[] : [];
+      setAccounts(discovered);
+      const preferred = discovered.find((account) => account.environment === 'DEMO') || discovered[0];
+      if (preferred) { setEnvironment(preferred.environment); setAccountId(preferred.accountId); }
+      else setError('No authorized cTrader DEMO or REAL account was found. Connect cTrader and discover accounts above.');
     }).catch((err) => { if (active) setError(err instanceof Error ? err.message : 'Could not load cTrader DEMO accounts.'); });
     return () => { active = false; };
   }, [request]);
 
   useEffect(() => {
+    const available = accounts.filter((account) => account.environment === environment);
+    if (!available.length) {
+      setAccountId('');
+      setSnapshot(null);
+      setError(`No authorized ${environment} account is available. Discover or authorize an account for this environment first.`);
+      return;
+    }
+    if (!available.some((account) => account.accountId === accountId)) setAccountId(available[0].accountId);
+  }, [accounts, environment, accountId]);
+
+  useEffect(() => {
     if (!accountId) return;
     let active = true;
     setSnapshot(null);
-    void request('/api/ctrader/market/symbols', 'POST', { accountId }).then((result) => {
+    setSymbols([]);
+    void request('/api/ctrader/market/symbols', 'POST', { accountId, environment }).then((result) => {
       if (!active) return;
       const names = Array.isArray(result.symbols) ? result.symbols.map((item: { name?: string }) => String(item.name || '')).filter(Boolean) : [];
       setSymbols(names);
-      if (names.length && !names.includes(symbol)) setSymbol(names[0]);
-      if (!names.length) setError('The selected DEMO account returned no tradable symbols.');
+      setSymbol((current) => names.includes(current) ? current : (names[0] || current));
+      if (!names.length) setError(`The selected ${environment} account returned no symbols.`);
       else setError('');
     }).catch((err) => { if (active) setError(err instanceof Error ? err.message : 'Could not load broker symbols.'); });
     return () => { active = false; };
-  }, [accountId, request, symbol]);
+  }, [accountId, environment, request]);
 
   const loadMarketData = useCallback(async (silent = false) => {
     if (!accountId) return;
     if (!silent) setLoading(true);
     try {
-      const result = await request('/api/ctrader/market/snapshot', 'POST', { accountId, symbol, timeframe });
+      const result = await request('/api/ctrader/market/snapshot', 'POST', { accountId, environment, symbol, timeframe });
       setSnapshot(result as Snapshot);
       setLastUpdated(new Date(result.receivedAt || Date.now()).toLocaleTimeString());
       setError('');
@@ -80,7 +103,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [accountId, symbol, timeframe, request]);
+  }, [accountId, environment, symbol, timeframe, request]);
 
   useEffect(() => {
     if (!accountId) return;
@@ -103,24 +126,29 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     return { candles, min, max, x, y, maxVolume };
   }, [snapshot, zoom]);
 
-  const selectedAccount = accounts.find((account) => account.accountId === accountId);
+  const selectedAccount = accounts.find((account) => account.accountId === accountId && account.environment === environment);
 
   return (
     <section className={`rounded-2xl border border-slate-200 bg-white p-4 dark:border-[#26364B] dark:bg-[#111C2D] space-y-4 ${expanded ? 'ring-2 ring-sky-500/30' : ''}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-2">
           <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300"><CandlestickChart className="h-5 w-5" /></span>
-          <div><h2 className="text-base font-bold text-slate-900 dark:text-white">cTrader Market Chart</h2><p className="text-xs text-slate-500">Broker candles and quotes · DEMO read-only</p></div>
+          <div><h2 className="text-base font-bold text-slate-900 dark:text-white">cTrader Market Chart</h2><p className="text-xs text-slate-500">Broker candles and quotes · DEMO and REAL read-only</p></div>
         </div>
         <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold ${snapshot ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300' : 'bg-amber-50 text-amber-800 dark:bg-amber-950/30 dark:text-amber-300'}`}>
-          {snapshot ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}{snapshot ? 'DEMO DATA RECEIVED' : 'WAITING FOR FEED'}
+          {snapshot ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}{snapshot ? `${environment} DATA RECEIVED` : 'WAITING FOR FEED'}
         </span>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">DEMO account
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Environment
+          <select value={environment} onChange={(event) => { setEnvironment(event.target.value as Environment); setSnapshot(null); }} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white">
+            <option value="DEMO">DEMO</option><option value="REAL">REAL · read-only</option>
+          </select>
+        </label>
+        <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">{environment} account
           <select value={accountId} onChange={(event) => setAccountId(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white">
-            {accounts.map((account) => <option key={account.accountId} value={account.accountId}>{account.brokerName || 'cTrader'} · {account.login || account.accountId}</option>)}
+            {accounts.filter((account) => account.environment === environment).map((account) => <option key={account.accountId} value={account.accountId}>{account.brokerName || 'cTrader'} · {account.login || account.accountId}</option>)}
           </select>
         </label>
         <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Instrument
@@ -147,7 +175,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-[#0A1422]">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-3 py-2 dark:border-slate-800">
-          <div className="text-xs font-bold text-slate-800 dark:text-slate-200">{symbol} <span className="ml-1 font-normal text-slate-500">{timeframe} · DEMO</span></div>
+          <div className="text-xs font-bold text-slate-800 dark:text-slate-200">{symbol} <span className="ml-1 font-normal text-slate-500">{timeframe} · {environment}</span></div>
           <div className="flex flex-wrap items-center gap-3 text-[10px] text-slate-500">
             <span>Bid: <b className="text-slate-800 dark:text-slate-200">{snapshot?.quote.bid ?? '—'}</b></span>
             <span>Ask: <b className="text-slate-800 dark:text-slate-200">{snapshot?.quote.ask ?? '—'}</b></span>
@@ -156,7 +184,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
         </div>
         <div className="relative h-[360px] sm:h-[460px]">
           {chart ? (
-            <svg viewBox="0 0 1000 340" preserveAspectRatio="none" className="h-full w-full" role="img" aria-label={`${symbol} ${timeframe} cTrader DEMO candlestick chart`}>
+            <svg viewBox="0 0 1000 340" preserveAspectRatio="none" className="h-full w-full" role="img" aria-label={`${symbol} ${timeframe} cTrader ${environment} candlestick chart`}>
               {Array.from({ length: 7 }, (_, i) => <line key={i} x1="0" x2="1000" y1={18 + i * 45} y2={18 + i * 45} stroke="currentColor" opacity=".12" strokeDasharray="3 5" />)}
               {chart.candles.map((candle, index) => {
                 const x = chart.x(index);
@@ -176,21 +204,21 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
           ) : (
             <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
               <CandlestickChart className="mb-3 h-10 w-10 text-slate-300 dark:text-slate-600" />
-              <p className="text-sm font-bold text-slate-700 dark:text-slate-200">{loading ? 'Loading broker candles…' : 'Waiting for cTrader DEMO data'}</p>
-              <p className="mt-2 max-w-md text-xs leading-5 text-slate-500">Connect and authorize cTrader, then select a DEMO account. Only broker-returned candles and quotes are drawn.</p>
+              <p className="text-sm font-bold text-slate-700 dark:text-slate-200">{loading ? 'Loading broker candles…' : `Waiting for cTrader ${environment} data`}</p>
+              <p className="mt-2 max-w-md text-xs leading-5 text-slate-500">Connect and authorize cTrader, then select an account for this environment. Only broker-returned candles and quotes are drawn.</p>
             </div>
           )}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-3 py-2 text-[10px] text-slate-500 dark:border-slate-800">
-          <span>{selectedAccount?.brokerName || 'cTrader DEMO'} · Raw market data</span>
+          <span>{selectedAccount?.brokerName || `cTrader ${environment}`} · Raw market data</span>
           <span>{lastUpdated ? `Last received ${lastUpdated} · refreshes every 15s` : 'No market snapshot received yet'}</span>
         </div>
       </div>
 
       {error && <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-200">{error}</div>}
       <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-xs leading-5 text-sky-900 dark:border-sky-900/50 dark:bg-sky-950/20 dark:text-sky-200">
-        <p><b>Data integrity:</b> Candles and bid/ask are requested from your authorized cTrader DEMO account. Volume is broker-reported tick volume, not centralized exchange volume. No built-in studies or strategy signals are applied.</p>
-        <p className="mt-1">Chart access is read-only. No order, position or account setting can be changed from this panel. REAL trading remains locked.</p>
+        <p><b>Data integrity:</b> Candles and bid/ask are requested from your authorized cTrader {environment} account. Volume is broker-reported tick volume, not centralized exchange volume. No built-in studies or strategy signals are applied.</p>
+        <p className="mt-1">Chart access is read-only. No order, position or account setting can be changed from this panel. REAL trading remains locked; REAL account data is read-only.</p>
       </div>
     </section>
   );

@@ -7,9 +7,9 @@ import { CTraderMarketChart } from './CTraderMarketChart';
 
 const stages = [
   { title: 'Secure cTrader OAuth', detail: 'Authorize your Spotware application and store tokens encrypted on the server.', state: 'AVAILABLE', icon: LockKeyhole },
-  { title: 'DEMO account discovery', detail: 'Discover and identify DEMO accounts. REAL accounts are excluded.', state: 'AVAILABLE', icon: ShieldCheck },
+  { title: 'DEMO + REAL account discovery', detail: 'Discover both account environments through their separate cTrader connections. Account access and market data remain read-only.', state: 'AVAILABLE', icon: ShieldCheck },
   { title: 'Deterministic market research core', detail: 'OHLC swing structure, BOS/CHoCH, fair value gaps, equal-high/low liquidity pools and candle-volume profile calculations.', state: 'ENGINE BUILT', icon: BrainCircuit },
-  { title: 'cTrader DEMO market data', detail: 'Authenticated broker symbols, historical OHLC candles, bid/ask snapshots and broker tick volume. Continuous tick streaming and Level II depth remain future work.', state: 'SNAPSHOTS BUILT', icon: Waves },
+  { title: 'cTrader DEMO + REAL market data', detail: 'Authenticated broker symbols, historical OHLC candles, bid/ask snapshots and broker tick volume from the selected environment. Continuous tick streaming and Level II depth remain future work.', state: 'SNAPSHOTS BUILT', icon: Waves },
   { title: 'Independent strategy bots', detail: 'Create, pause and monitor one isolated bot for each approved strategy.', state: 'NOT ENABLED', icon: Cpu },
   { title: 'Risk-checked execution', detail: 'Order validation, idempotency, broker confirmations and emergency stop.', state: 'LOCKED', icon: Workflow },
   { title: 'Bot analytics', detail: 'Broker-confirmed trades, equity, drawdown, win rate and per-bot reports.', state: 'AWAITING DATA', icon: BarChart3 },
@@ -53,7 +53,7 @@ const StrategyBotConfigCard: React.FC<{ strategy: Strategy; trades: TradeRecord[
         </div>
       </div>
       <p className="rounded-lg bg-amber-50 p-3 text-[11px] text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">Hard ceiling: 2% risk per trade. Bot-managed risk may reduce exposure but cannot exceed this cap. Saving does not start a bot.</p>
-      <div className="flex items-center justify-between"><span className="text-xs text-slate-500">DEMO first · REAL locked</span><button type="button" onClick={save} disabled={invalidManual} className="rounded-lg bg-sky-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">Save bot settings</button></div>
+      <div className="flex items-center justify-between"><span className="text-xs text-slate-500">DEMO execution first · REAL execution locked</span><button type="button" onClick={save} disabled={invalidManual} className="rounded-lg bg-sky-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">Save bot settings</button></div>
       {invalidManual && <p className="text-xs text-rose-600">Enter valid manual SL and TP pips.</p>}
       {saved && <p className="text-xs text-emerald-600">Saved for this workspace session. Execution remains disabled.</p>}
     </article>
@@ -84,7 +84,7 @@ export const CTraderBotSystemView: React.FC = () => {
           <RadioTower className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-300" />
           <div className="space-y-1">
             <h2 className="text-sm font-bold text-amber-900 dark:text-amber-200">Read-only market data is not bot execution</h2>
-            <p className="text-xs leading-5 text-amber-800 dark:text-amber-300">cTrader OAuth, DEMO account discovery, broker symbol lookup, historical candles and bid/ask snapshots are now available in read-only DEMO mode. Quotes refresh periodically; continuous push streaming, Level II depth, persistent bot workers, order execution and broker-confirmed analytics are not enabled. No bot can place orders from this stage.</p>
+            <p className="text-xs leading-5 text-amber-800 dark:text-amber-300">cTrader OAuth, DEMO and REAL account discovery, broker symbol lookup, historical candles and bid/ask snapshots are being connected in read-only mode. Quotes refresh periodically; continuous push streaming, Level II depth, persistent bot workers, order execution and broker-confirmed analytics are not enabled. No bot can place orders from this stage.</p>
           </div>
         </div>
       </section>
@@ -152,7 +152,7 @@ export const CTraderBotSystemView: React.FC = () => {
       <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-[#26364B] dark:bg-[#111C2D]">
         <h2 className="text-sm font-bold text-slate-900 dark:text-white">Execution safety rules</h2>
         <ul className="mt-3 grid gap-2 text-xs leading-5 text-slate-600 dark:text-slate-300 sm:grid-cols-2">
-          <li>• DEMO account selection is mandatory during initial validation.</li>
+          <li>• DEMO account selection is mandatory for initial bot validation; REAL account data remains read-only.</li>
           <li>• REAL accounts and REAL order routes remain locked.</li>
           <li>• Bots may only execute the exact strategy rules you approve.</li>
           <li>• Risk checks and emergency-stop validation precede every order.</li>

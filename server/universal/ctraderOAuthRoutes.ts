@@ -2,7 +2,7 @@ import express, { type Request, type Response, type NextFunction } from 'express
 import postgres from 'postgres';
 import { createCipheriv, createDecipheriv, randomBytes, createHash } from 'crypto';
 import type { MT5GatewayService } from '../mt5/gateway.ts';
-import { discoverCTraderDemoAccounts, getCTraderDemoMarketData, listCTraderDemoSymbols } from './ctraderOpenApi.ts';
+import { discoverCTraderAccounts, getCTraderMarketData, listCTraderSymbols } from './ctraderOpenApi.ts';
 
 const DEFAULT_REDIRECT_URI = 'https://algonex-21df.onrender.com/api/ctrader/oauth/callback';
 const AUTHORIZATION_ENDPOINT = 'https://id.ctrader.com/my/settings/openapi/grantingaccess/';
@@ -76,7 +76,9 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       next();
     } catch (error) {
       const status = typeof (error as any)?.status === 'number' ? (error as any).status : 401;
-      res.status(status).json({ error: 'A valid ALGONEX workspace session is required.', code: 'AUTH_REQUIRED' });
+      const code = typeof (error as any)?.code === 'string' ? (error as any).code : 'AUTH_REQUIRED';
+      const message = error instanceof Error ? error.message : 'A valid ALGONEX workspace session is required.';
+      res.status(status).json({ error: message, code });
     }
   };
 
@@ -108,7 +110,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       const url = new URL(AUTHORIZATION_ENDPOINT);
       url.searchParams.set('client_id', process.env.CTRADER_CLIENT_ID);
       url.searchParams.set('redirect_uri', redirectUri);
-      url.searchParams.set('scope', 'trading');
+      url.searchParams.set('scope', 'accounts');
       url.searchParams.set('product', 'web');
       url.searchParams.set('state', state);
       res.setHeader('Cache-Control', 'no-store');
@@ -145,9 +147,9 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       if (!Number.isFinite(expiresIn) || expiresIn < 60 || expiresIn > 5184000) return res.status(502).type('html').send(page('Invalid token lifetime', 'cTrader returned an unexpected token lifetime. No connection was saved.'));
       await sql.unsafe(
         'INSERT INTO ctrader_oauth_connections (user_id, access_token_encrypted, refresh_token_encrypted, token_expires_at, token_scope, updated_at) VALUES ($1, $2, $3, $4, $5, NOW()) ON CONFLICT (user_id) DO UPDATE SET access_token_encrypted = EXCLUDED.access_token_encrypted, refresh_token_encrypted = EXCLUDED.refresh_token_encrypted, token_expires_at = EXCLUDED.token_expires_at, token_scope = EXCLUDED.token_scope, updated_at = NOW()',
-        [saved.user_id, encryptSecret(tokenData.accessToken), encryptSecret(tokenData.refreshToken), new Date(Date.now() + expiresIn * 1000), 'trading']
+        [saved.user_id, encryptSecret(tokenData.accessToken), encryptSecret(tokenData.refreshToken), new Date(Date.now() + expiresIn * 1000), 'accounts']
       );
-      return res.status(200).type('html').send(page('cTrader authorized', 'Your cTrader authorization was received and tokens were encrypted and saved in Neon. Trading and account streaming are not enabled yet.'));
+      return res.status(200).type('html').send(page('cTrader authorized', 'Your cTrader read-only authorization was received and tokens were encrypted and saved in Neon. Account and market-data access only; trading is not enabled.'));
     } catch {
       return res.status(503).type('html').send(page('Connection not saved', 'ALGONEX could not safely complete authorization. Please try again later.'));
     }
@@ -165,11 +167,11 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         return res.status(409).json({ error: 'Connect a cTrader account first.', code: 'CTRADER_NOT_CONNECTED' });
       }
       const accessToken = decryptSecret(String((rows[0] as { access_token_encrypted: string }).access_token_encrypted));
-      const result = await discoverCTraderDemoAccounts(accessToken);
+      const result = await discoverCTraderAccounts(accessToken);
       res.setHeader('Cache-Control', 'no-store');
       return res.json({ ...result, tradingEnabled: false });
     } catch {
-      return res.status(503).json({ error: 'Could not discover cTrader DEMO accounts. Check the connection and try again.', code: 'CTRADER_DEMO_DISCOVERY_FAILED' });
+      return res.status(503).json({ error: 'Could not discover cTrader accounts. Check the connection and try again.', code: 'CTRADER_ACCOUNT_DISCOVERY_FAILED' });
     }
   });
 
@@ -178,16 +180,17 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       await ensureSchema();
       const session = (req as Request & { workspaceUser?: { userId: string } }).workspaceUser!;
       const accountId = typeof req.body?.accountId === 'string' ? req.body.accountId : '';
-      if (!accountId) return res.status(400).json({ error: 'Select a cTrader DEMO account first.', code: 'MARKET_ACCOUNT_REQUIRED' });
+      const environment = req.body?.environment === 'REAL' ? 'REAL' : req.body?.environment === 'DEMO' ? 'DEMO' : '';
+      if (!accountId || !environment) return res.status(400).json({ error: 'Select a cTrader environment and account first.', code: 'MARKET_ACCOUNT_REQUIRED' });
       const rows = await database().unsafe('SELECT access_token_encrypted FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId]);
       if (rows.length !== 1) return res.status(409).json({ error: 'Connect cTrader before requesting symbols.', code: 'CTRADER_NOT_CONNECTED' });
       const accessToken = decryptSecret(String((rows[0] as { access_token_encrypted: string }).access_token_encrypted));
-      const symbols = await listCTraderDemoSymbols(accessToken, accountId);
+      const symbols = await listCTraderSymbols(accessToken, accountId, environment);
       res.setHeader('Cache-Control', 'no-store');
-      return res.json({ environment: 'DEMO', symbols, tradingEnabled: false });
+      return res.json({ environment, symbols, tradingEnabled: false });
     } catch (error) {
       const message = error instanceof Error ? error.message : '';
-      const safeMessage = /not an authorized DEMO|invalid/i.test(message) ? message : 'Could not load symbols from the cTrader DEMO account.';
+      const safeMessage = /not an authorized (DEMO|REAL)|invalid/i.test(message) ? message : 'Could not load symbols from the selected cTrader account.';
       return res.status(503).json({ error: safeMessage, code: 'CTRADER_SYMBOLS_UNAVAILABLE' });
     }
   });
@@ -201,20 +204,21 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       if (now - previous < 8000) return res.status(429).json({ error: 'Please wait before refreshing cTrader market data again.', code: 'MARKET_RATE_LIMIT' });
       marketRequestTimes.set(session.userId, now);
       const accountId = typeof req.body?.accountId === 'string' ? req.body.accountId : '';
+      const environment = req.body?.environment === 'REAL' ? 'REAL' : req.body?.environment === 'DEMO' ? 'DEMO' : '';
       const symbol = typeof req.body?.symbol === 'string' ? req.body.symbol : '';
       const timeframe = typeof req.body?.timeframe === 'string' ? req.body.timeframe : '';
-      if (!accountId || !symbol || !timeframe) return res.status(400).json({ error: 'DEMO account, symbol and timeframe are required.', code: 'MARKET_PARAMS_REQUIRED' });
+      if (!accountId || !environment || !symbol || !timeframe) return res.status(400).json({ error: 'Environment, account, symbol and timeframe are required.', code: 'MARKET_PARAMS_REQUIRED' });
       const rows = await database().unsafe('SELECT access_token_encrypted FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId]);
       if (rows.length !== 1) return res.status(409).json({ error: 'Connect cTrader before requesting market data.', code: 'CTRADER_NOT_CONNECTED' });
       const accessToken = decryptSecret(String((rows[0] as { access_token_encrypted: string }).access_token_encrypted));
-      const snapshot = await getCTraderDemoMarketData(accessToken, accountId, symbol, timeframe, 240);
+      const snapshot = await getCTraderMarketData(accessToken, accountId, symbol, timeframe, environment, 240);
       res.setHeader('Cache-Control', 'no-store');
       return res.json(snapshot);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Could not retrieve cTrader DEMO market data.';
-      const safeMessage = /not an authorized DEMO|not available|unsupported|invalid|no historical candles/i.test(message)
+      const safeMessage = /not an authorized (DEMO|REAL)|not available|unsupported|invalid|no historical candles/i.test(message)
         ? message
-        : 'Could not retrieve cTrader DEMO market data. Check token validity and try again.';
+        : 'Could not retrieve cTrader market data. Check token validity and selected account environment.';
       return res.status(503).json({ error: safeMessage, code: 'CTRADER_MARKET_DATA_UNAVAILABLE' });
     }
   });
