@@ -211,10 +211,10 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
             const { value, done } = await reader.read();
             if (done) throw new Error('The cTrader live stream closed. Reconnecting…');
             buffer += decoder.decode(value, { stream: true });
-            const blocks = buffer.split('\\n\\n');
+            const blocks = buffer.split('\n\n');
             buffer = blocks.pop() || '';
             for (const block of blocks) {
-              const line = block.split('\\n').find((part) => part.startsWith('data:'));
+              const line = block.split('\n').find((part) => part.startsWith('data:'));
               if (!line) continue;
               let data: any;
               try { data = JSON.parse(line.slice(5).trim()); }
