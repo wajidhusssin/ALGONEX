@@ -290,3 +290,70 @@ export async function discoverCTraderAccounts(accessToken: string) {
     tradingEnabled: false
   };
 }
+
+
+/** Stream live read-only bid/ask events from the selected cTrader account. */
+export async function streamCTraderSpot(
+  accessToken: string,
+  accountId: string,
+  symbolName: string,
+  environment: CTraderEnvironment,
+  onQuote: (quote: { symbol: string; bid: number | null; ask: number | null; timestamp: number | null; receivedAt: string }) => void,
+  signal: AbortSignal
+) {
+  if (!/^\d{1,24}$/.test(accountId)) throw new Error('Invalid cTrader account selection.');
+  const safeSymbol = symbolName.trim().toUpperCase();
+  if (!/^[A-Z0-9._-]{2,32}$/.test(safeSymbol)) throw new Error('Invalid cTrader symbol.');
+  const socket = new WebSocket(getWsUrl(environment), { handshakeTimeout: REQUEST_TIMEOUT_MS });
+  socket.on('error', () => undefined);
+  const close = () => { if (socket.readyState === WebSocket.OPEN) socket.close(); else if (socket.readyState === WebSocket.CONNECTING) socket.terminate(); };
+  if (signal.aborted) return;
+  signal.addEventListener('abort', close, { once: true });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('cTrader live connection timed out.')), REQUEST_TIMEOUT_MS);
+      socket.once('open', () => { clearTimeout(timer); resolve(); });
+      socket.once('error', () => { clearTimeout(timer); reject(new Error('Could not connect to cTrader live prices.')); });
+      signal.addEventListener('abort', () => { clearTimeout(timer); reject(new Error('Live quote stream closed.')); }, { once: true });
+    });
+    if (signal.aborted) return;
+    await sendRequest(socket, 2100, { clientId: process.env.CTRADER_CLIENT_ID || '', clientSecret: process.env.CTRADER_CLIENT_SECRET || '' }, 2101);
+    const accountList = await sendRequest(socket, 2149, { accessToken }, 2150);
+    const granted = Array.isArray(accountList.ctidTraderAccount) ? accountList.ctidTraderAccount as Array<Record<string, unknown>> : [];
+    if (!granted.some((item) => String(item.ctidTraderAccountId || '') === accountId && item.isLive === (environment === 'REAL'))) throw new Error(`The selected account is not an authorized ${environment} account.`);
+    await sendRequest(socket, 2102, { ctidTraderAccountId: Number(accountId), accessToken }, 2103);
+    const symbolResult = await sendRequest(socket, 2114, { ctidTraderAccountId: Number(accountId), includeArchivedSymbols: false }, 2115);
+    const symbols = Array.isArray(symbolResult.symbol) ? symbolResult.symbol as Array<Record<string, unknown>> : [];
+    const selected = symbols.find((item) => String(item.symbolName || '').toUpperCase() === safeSymbol);
+    if (!selected?.symbolId) throw new Error('The selected symbol is not available on this cTrader account.');
+    const symbolId = Number(selected.symbolId);
+    const digits = Math.max(0, Math.min(8, Number(selected.digits ?? 5)));
+    const onSpot = (data: WebSocket.RawData) => {
+      try {
+        const envelope = JSON.parse(data.toString()) as OpenApiEnvelope;
+        if (envelope.payloadType !== 2131 || !envelope.payload || String(envelope.payload.symbolId || '') !== String(symbolId)) return;
+        const p = envelope.payload;
+        const bidRaw = p.bid == null ? null : Number(p.bid);
+        const askRaw = p.ask == null ? null : Number(p.ask);
+        onQuote({
+          symbol: safeSymbol,
+          bid: bidRaw == null || !Number.isFinite(bidRaw) ? null : Number((bidRaw / 100000).toFixed(digits)),
+          ask: askRaw == null || !Number.isFinite(askRaw) ? null : Number((askRaw / 100000).toFixed(digits)),
+          timestamp: p.timestamp == null ? null : Number(p.timestamp),
+          receivedAt: new Date().toISOString()
+        });
+      } catch { /* Ignore unrelated protocol frames. */ }
+    };
+    socket.on('message', onSpot);
+    await sendRequest(socket, 2127, { ctidTraderAccountId: Number(accountId), symbolId: [symbolId], subscribeToSpotTimestamp: true }, 2128);
+    await new Promise<void>((resolve) => {
+      if (signal.aborted) return resolve();
+      socket.once('close', resolve);
+      signal.addEventListener('abort', () => { close(); resolve(); }, { once: true });
+    });
+    socket.off('message', onSpot);
+  } finally {
+    signal.removeEventListener('abort', close);
+    close();
+  }
+}

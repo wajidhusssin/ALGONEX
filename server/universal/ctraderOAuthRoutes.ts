@@ -2,7 +2,7 @@ import express, { type Request, type Response, type NextFunction } from 'express
 import postgres from 'postgres';
 import { createCipheriv, createDecipheriv, randomBytes, createHash } from 'crypto';
 import type { MT5GatewayService } from '../mt5/gateway.ts';
-import { discoverCTraderAccounts, getCTraderMarketData, listCTraderSymbols } from './ctraderOpenApi.ts';
+import { discoverCTraderAccounts, getCTraderMarketData, listCTraderSymbols, streamCTraderSpot } from './ctraderOpenApi.ts';
 
 const DEFAULT_REDIRECT_URI = 'https://algonex-21df.onrender.com/api/ctrader/oauth/callback';
 const AUTHORIZATION_ENDPOINT = 'https://id.ctrader.com/my/settings/openapi/grantingaccess/';
@@ -224,6 +224,43 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         ? message
         : 'Could not retrieve cTrader market data. Check token validity and selected account environment.';
       return res.status(503).json({ error: safeMessage, code: 'CTRADER_MARKET_DATA_UNAVAILABLE' });
+    }
+  });
+
+
+  router.get('/market/stream', requireWorkspaceUser, async (req, res) => {
+    const accountId = typeof req.query.accountId === 'string' ? req.query.accountId : '';
+    const environment = req.query.environment === 'REAL' ? 'REAL' : req.query.environment === 'DEMO' ? 'DEMO' : '';
+    const symbol = typeof req.query.symbol === 'string' ? req.query.symbol : '';
+    if (!/^\d{1,24}$/.test(accountId) || !environment || !/^[A-Za-z0-9._-]{2,32}$/.test(symbol)) return res.status(400).json({ error: 'A valid account, environment and symbol are required.', code: 'MARKET_PARAMS_REQUIRED' });
+    try {
+      await ensureSchema();
+      const session = (req as Request & { workspaceUser?: { userId: string } }).workspaceUser!;
+      const rows = await database().unsafe('SELECT access_token_encrypted FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId]);
+      if (rows.length !== 1) return res.status(409).json({ error: 'Connect cTrader before requesting live prices.', code: 'CTRADER_NOT_CONNECTED' });
+      const accessToken = decryptSecret(String((rows[0] as { access_token_encrypted: string }).access_token_encrypted));
+      const controller = new AbortController();
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+      res.setHeader('X-Accel-Buffering', 'no');
+      res.flushHeaders();
+      res.write('event: status\ndata: {"status":"connecting","source":"cTrader Open API"}\n\n');
+      const heartbeat = setInterval(() => { if (!res.writableEnded) res.write(': keep-alive\n\n'); }, 20000);
+      res.on('close', () => { clearInterval(heartbeat); controller.abort(); });
+      try {
+        await streamCTraderSpot(accessToken, accountId, symbol, environment, (quote) => {
+          if (!res.writableEnded) res.write(`event: quote\ndata: ${JSON.stringify(quote)}\n\n`);
+        }, controller.signal);
+      } catch (error) {
+        if (!controller.signal.aborted && !res.writableEnded) res.write(`event: error\ndata: ${JSON.stringify({ message: error instanceof Error ? error.message : 'Live price stream failed.' })}\n\n`);
+      } finally {
+        clearInterval(heartbeat);
+        if (!res.writableEnded) res.end();
+      }
+    } catch {
+      if (!res.headersSent) return res.status(503).json({ error: 'Could not start cTrader live price stream.', code: 'CTRADER_STREAM_UNAVAILABLE' });
+      if (!res.writableEnded) res.end();
     }
   });
 
