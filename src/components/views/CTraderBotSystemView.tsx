@@ -55,7 +55,7 @@ const StrategyBotConfigCard: React.FC<{ strategy: Strategy; trades: TradeRecord[
       <p className="rounded-lg bg-amber-50 p-3 text-[11px] text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">Hard ceiling: 2% risk per trade. Bot-managed risk may reduce exposure but cannot exceed this cap. Saving does not start a bot.</p>
       <div className="flex items-center justify-between"><span className="text-xs text-slate-500">DEMO execution first · REAL execution locked</span><button type="button" onClick={save} disabled={invalidManual} className="rounded-lg bg-sky-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">Save bot settings</button></div>
       {invalidManual && <p className="text-xs text-rose-600">Enter valid manual SL and TP pips.</p>}
-      {saved && <p className="text-xs text-emerald-600">Saved for this workspace session. Execution remains disabled.</p>}
+      {saved && <p className="text-xs text-emerald-600">Saved to your persistent strategy record. Execution remains disabled.</p>}
     </article>
   );
 };

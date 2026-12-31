@@ -43,8 +43,8 @@ export const AutomatedTradingView: React.FC = () => {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="AI Auto Trader"
-        description="Configure a broker-connected trading bot. DEMO-only rollout with server-side risk enforcement."
+        title="DEMO Bot Setup"
+        description="Review broker prerequisites and planned settings. The persistent strategy runner is not deployed, so execution remains disabled."
       />
 
       {emergencyStop && (
@@ -58,13 +58,13 @@ export const AutomatedTradingView: React.FC = () => {
           <div className="flex items-center gap-3">
             <div className="rounded-xl bg-indigo-50 p-3 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300"><Bot className="h-6 w-6" /></div>
             <div>
-              <h2 className="text-lg font-semibold text-slate-900 dark:text-white">AI Auto Trader</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Broker-connected · DEMO only · REAL locked</p>
+              <h2 className="text-lg font-semibold text-slate-900 dark:text-white">DEMO Bot Setup</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Broker readiness only · DEMO first · REAL locked</p>
             </div>
           </div>
           <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold ${canArm ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300' : 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300'}`}>
             {canArm ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
-            {canArm ? 'DEMO connection ready' : 'Setup required'}
+            {canArm ? 'Broker prerequisites met — runtime locked' : 'Setup required'}
           </span>
         </div>
 
@@ -99,7 +99,7 @@ export const AutomatedTradingView: React.FC = () => {
             </div>
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900 dark:border-amber-500/20 dark:bg-amber-500/5 dark:text-amber-200">
               <div className="mb-1 flex items-center gap-2 font-semibold"><AlertTriangle className="h-4 w-4" /> Execution is not armed</div>
-              This screen is the bot setup and readiness stage. It does not place trades yet. The live strategy runner must be deployed and verified against broker DEMO data before automatic execution can be enabled. No simulated orders or balances are created.
+              This screen checks broker prerequisites only. It does not arm a bot or place trades. A persistent strategy runner, verified execution rules and broker-confirmed DEMO order handling are still required. No simulated orders or balances are created.
             </div>
             <button type="button" onClick={() => setActiveTab('broker_connections')} className={btnSecondary}>
               <Settings2 className="h-4 w-4" /> Open broker connections <ArrowRight className="h-4 w-4" />
