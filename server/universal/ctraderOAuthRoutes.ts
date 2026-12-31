@@ -110,7 +110,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       const url = new URL(AUTHORIZATION_ENDPOINT);
       url.searchParams.set('client_id', process.env.CTRADER_CLIENT_ID);
       url.searchParams.set('redirect_uri', redirectUri);
-      url.searchParams.set('scope', 'trading');
+      url.searchParams.set('scope', 'accounts');
       url.searchParams.set('product', 'web');
       url.searchParams.set('state', state);
       res.setHeader('Cache-Control', 'no-store');
@@ -147,9 +147,9 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       if (!Number.isFinite(expiresIn) || expiresIn < 60 || expiresIn > 5184000) return res.status(502).type('html').send(page('Invalid token lifetime', 'cTrader returned an unexpected token lifetime. No connection was saved.'));
       await sql.unsafe(
         'INSERT INTO ctrader_oauth_connections (user_id, access_token_encrypted, refresh_token_encrypted, token_expires_at, token_scope, updated_at) VALUES ($1, $2, $3, $4, $5, NOW()) ON CONFLICT (user_id) DO UPDATE SET access_token_encrypted = EXCLUDED.access_token_encrypted, refresh_token_encrypted = EXCLUDED.refresh_token_encrypted, token_expires_at = EXCLUDED.token_expires_at, token_scope = EXCLUDED.token_scope, updated_at = NOW()',
-        [saved.user_id, encryptSecret(tokenData.accessToken), encryptSecret(tokenData.refreshToken), new Date(Date.now() + expiresIn * 1000), 'trading']
+        [saved.user_id, encryptSecret(tokenData.accessToken), encryptSecret(tokenData.refreshToken), new Date(Date.now() + expiresIn * 1000), 'accounts']
       );
-      return res.status(200).type('html').send(page('cTrader authorized', 'Your cTrader authorization was received and tokens were encrypted and saved in Neon. Trading and account streaming are not enabled yet.'));
+      return res.status(200).type('html').send(page('cTrader authorized', 'Your cTrader read-only authorization was received and tokens were encrypted and saved in Neon. Account and market-data access only; trading is not enabled.'));
     } catch {
       return res.status(503).type('html').send(page('Connection not saved', 'ALGONEX could not safely complete authorization. Please try again later.'));
     }
@@ -171,7 +171,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       res.setHeader('Cache-Control', 'no-store');
       return res.json({ ...result, tradingEnabled: false });
     } catch {
-      return res.status(503).json({ error: 'Could not discover cTrader accounts. Check the connection and try again.', code: 'CTRADER_DEMO_DISCOVERY_FAILED' });
+      return res.status(503).json({ error: 'Could not discover cTrader accounts. Check the connection and try again.', code: 'CTRADER_ACCOUNT_DISCOVERY_FAILED' });
     }
   });
 
