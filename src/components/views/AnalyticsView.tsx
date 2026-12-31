@@ -24,6 +24,8 @@ export const AnalyticsView: React.FC = () => {
   const grossLoss = Math.abs(losses.reduce((acc, t) => acc + Math.min(0, t.pnl), 0));
   const profitFactor = grossLoss > 0 ? (grossProfit / grossLoss).toFixed(2) : grossProfit > 0 ? '∞' : '0.00';
 
+  const strategyStats = Object.values(tradeHistory.reduce((groups, trade) => { const key = trade.strategyName || 'Unassigned strategy'; const group = groups[key] || { name: key, trades: 0, wins: 0, net: 0, grossProfit: 0, grossLoss: 0 }; group.trades += 1; group.net += trade.pnl; if (trade.pnl > 0) { group.wins += 1; group.grossProfit += trade.pnl; } if (trade.pnl < 0) group.grossLoss += Math.abs(trade.pnl); groups[key] = group; return groups; }, {} as Record<string, { name: string; trades: number; wins: number; net: number; grossProfit: number; grossLoss: number }>));
+
   const barData = tradeHistory.map((t) => ({
     label: t.symbol,
     pnl: t.pnl,
