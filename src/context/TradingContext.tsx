@@ -46,6 +46,7 @@ interface TradingContextType {
   strategies: Strategy[];
   addStrategy: (strategy: Strategy) => void;
   updateStrategyState: (id: string, state: Strategy['state']) => void;
+  updateStrategyBotSettings: (id: string, settings: NonNullable<Strategy['botSettings']>) => void;
   deleteStrategy: (id: string) => void;
   positions: Position[];
   closePosition: (id: string) => void;
@@ -385,6 +386,22 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     addAuditLog('STRATEGY_CREATE', `Created new strategy: ${strat.name}`);
   };
 
+  const updateStrategyBotSettings = (id: string, settings: NonNullable<Strategy['botSettings']>) => {
+    const safeSettings = {
+      ...settings,
+      manualRiskPerTradePercent: Math.min(2, Math.max(0.1, settings.manualRiskPerTradePercent)),
+      maxRiskPerTradePercent: Math.min(2, Math.max(0.1, settings.maxRiskPerTradePercent)),
+      dailyLossLimitPercent: Math.min(10, Math.max(0.1, settings.dailyLossLimitPercent)),
+      maxDrawdownPercent: Math.min(20, Math.max(0.5, settings.maxDrawdownPercent)),
+      maxOpenPositions: Math.min(10, Math.max(1, Math.floor(settings.maxOpenPositions))),
+      autoRiskRewardRatio: Math.min(10, Math.max(0.5, settings.autoRiskRewardRatio)),
+      manualStopLossPips: settings.manualStopLossPips === null ? null : Math.max(0.1, settings.manualStopLossPips),
+      manualTakeProfitPips: settings.manualTakeProfitPips === null ? null : Math.max(0.1, settings.manualTakeProfitPips)
+    };
+    setStrategies((prev) => prev.map((strategy) => strategy.id === id ? { ...strategy, botSettings: safeSettings } : strategy));
+    addAuditLog('STRATEGY_BOT_SETTINGS_UPDATE', 'Updated risk, timeframe and TP settings for strategy ' + id);
+  };
+
   const updateStrategyState = (id: string, state: Strategy['state']) => {
     setStrategies((prev) => prev.map((s) => (s.id === id ? { ...s, state } : s)));
     addAuditLog('STRATEGY_STATE_CHANGE', `Strategy ${id} state changed to ${state}`);
@@ -497,6 +514,7 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       strategies,
       addStrategy,
       updateStrategyState,
+      updateStrategyBotSettings,
       deleteStrategy,
       positions,
       closePosition,
