@@ -232,7 +232,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
     const accountId = typeof req.query.accountId === 'string' ? req.query.accountId : '';
     const environment = req.query.environment === 'REAL' ? 'REAL' : req.query.environment === 'DEMO' ? 'DEMO' : '';
     const symbol = typeof req.query.symbol === 'string' ? req.query.symbol : '';
-    if (!/^\\d{1,24}$/.test(accountId) || !environment || !/^[A-Za-z0-9._-]{2,32}$/.test(symbol)) return res.status(400).json({ error: 'A valid account, environment and symbol are required.', code: 'MARKET_PARAMS_REQUIRED' });
+    if (!/^\d{1,24}$/.test(accountId) || !environment || !/^[A-Za-z0-9._-]{2,32}$/.test(symbol)) return res.status(400).json({ error: 'A valid account, environment and symbol are required.', code: 'MARKET_PARAMS_REQUIRED' });
     try {
       await ensureSchema();
       const session = (req as Request & { workspaceUser?: { userId: string } }).workspaceUser!;
