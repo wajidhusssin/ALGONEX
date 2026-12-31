@@ -25,7 +25,13 @@ export const CTraderTradingViewChart: React.FC<Props> = ({
   const volumeSeriesRef = useRef<any>(null);
   const bidLineRef = useRef<any>(null);
   const askLineRef = useRef<any>(null);
+  const drawingsRef = useRef<any[]>([]);
+  const firstPointRef = useRef<{ time: number; price: number } | null>(null);
+  const activeToolRef = useRef('cursor');
   const identityRef = useRef('');
+  const [activeTool, setActiveTool] = useState('cursor');
+  const [drawingCount, setDrawingCount] = useState(0);
+  useEffect(() => { activeToolRef.current = activeTool; firstPointRef.current = null; }, [activeTool]);
   const [libraryReady, setLibraryReady] = useState(() => Boolean(window.LightweightCharts));
   const [libraryError, setLibraryError] = useState('');
 
@@ -64,19 +70,19 @@ export const CTraderTradingViewChart: React.FC<Props> = ({
       width: hostRef.current.clientWidth || 900,
       height: 520,
       layout: {
-        background: { type: lib.ColorType.Solid, color: '#0b1220' },
-        textColor: '#a9b8cc',
+        background: { type: lib.ColorType.Solid, color: '#ffffff' },
+        textColor: '#d8dee8',
         fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif',
         fontSize: 12,
         attributionLogo: true
       },
       grid: {
-        vertLines: { color: '#1b2a3d' },
+        vertLines: { color: '#edf1f5' },
         horzLines: { color: '#1b2a3d' }
       },
       crosshair: {
         mode: lib.CrosshairMode.Normal,
-        vertLine: { color: '#8da2bd', width: 1, style: lib.LineStyle.Dashed, labelBackgroundColor: '#334155' },
+        vertLine: { color: '#94a3b8', width: 1, style: lib.LineStyle.Dashed, labelBackgroundColor: '#334155' },
         horzLine: { color: '#8da2bd', width: 1, style: lib.LineStyle.Dashed, labelBackgroundColor: '#334155' }
       },
       rightPriceScale: { borderColor: '#334155', scaleMargins: { top: 0.08, bottom: 0.22 } },
@@ -115,6 +121,35 @@ export const CTraderTradingViewChart: React.FC<Props> = ({
     chartRef.current = chart;
     candleSeriesRef.current = candlesSeries;
     volumeSeriesRef.current = volumeSeries;
+    const onChartClick = (param: any) => {
+      const tool = activeToolRef.current;
+      if (!tool || tool === 'cursor' || !param?.time || !param?.point) return;
+      const price = candlesSeries.coordinateToPrice(param.point.y);
+      const time = typeof param.time === 'number' ? param.time : null;
+      if (price == null || !Number.isFinite(price) || time == null) return;
+      if (tool === 'horizontal') {
+        const line = candlesSeries.createPriceLine({ price, color: '#2563eb', lineWidth: 2, lineStyle: lib.LineStyle.Solid, axisLabelVisible: true, title: '水平線' });
+        drawingsRef.current.push({ kind: 'price', series: candlesSeries, item: line });
+      } else if (tool === 'trendline' || tool === 'fibonacci') {
+        const first = firstPointRef.current;
+        if (!first) { firstPointRef.current = { time, price }; return; }
+        if (first.time === time) { firstPointRef.current = null; return; }
+        if (tool === 'trendline') {
+          const lineSeries = chart.addSeries(lib.LineSeries, { color: '#2563eb', lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: true });
+          lineSeries.setData([{ time: Math.min(first.time, time), value: first.time < time ? first.price : price }, { time: Math.max(first.time, time), value: first.time < time ? price : first.price }]);
+          drawingsRef.current.push({ kind: 'series', series: lineSeries });
+        } else {
+          const low = Math.min(first.price, price), high = Math.max(first.price, price);
+          [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1].forEach((level) => {
+            const line = candlesSeries.createPriceLine({ price: high - (high - low) * level, color: level === 0 || level === 1 ? '#7c3aed' : '#a78bfa', lineWidth: 1, lineStyle: lib.LineStyle.Dashed, axisLabelVisible: true, title: (level * 100).toFixed(1) + '%' });
+            drawingsRef.current.push({ kind: 'price', series: candlesSeries, item: line });
+          });
+        }
+        firstPointRef.current = null;
+      }
+      setDrawingCount(drawingsRef.current.length);
+    };
+    chart.subscribeClick(onChartClick);
     const resize = new ResizeObserver((entries) => {
       const rect = entries[0]?.contentRect;
       if (rect && rect.width > 0) chart.applyOptions({ width: Math.floor(rect.width) });
@@ -122,12 +157,14 @@ export const CTraderTradingViewChart: React.FC<Props> = ({
     resize.observe(hostRef.current);
     return () => {
       resize.disconnect();
+      chart.unsubscribeClick(onChartClick);
       chart.remove();
       chartRef.current = null;
       candleSeriesRef.current = null;
       volumeSeriesRef.current = null;
       bidLineRef.current = null;
       askLineRef.current = null;
+      drawingsRef.current = [];
     };
   }, [libraryReady, digits]);
 
@@ -165,20 +202,29 @@ export const CTraderTradingViewChart: React.FC<Props> = ({
   }, [bid, ask, libraryReady]);
 
   return (
-    <div className="relative bg-[#0b1220]">
+    <div className="relative bg-white text-slate-800">
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-2 text-xs">
+        <span className="mr-1 font-semibold text-slate-600">Drawing tools</span>
+        {([["cursor", "Cursor"], ["trendline", "Trend line"], ["horizontal", "Horizontal line"], ["fibonacci", "Fib retracement"]] as const).map(([tool, label]) => (
+          <button key={tool} onClick={() => setActiveTool(tool)} className={"rounded-md border px-3 py-1.5 font-medium " + (activeTool === tool ? "border-blue-600 bg-blue-50 text-blue-700" : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50")}>{label}</button>
+        ))}
+        <button onClick={() => { drawingsRef.current.forEach((d) => { try { if (d.kind === "price") d.series.removePriceLine(d.item); else d.series.applyOptions({ visible: false }); } catch { /* ignore removed drawing */ } }); drawingsRef.current = []; firstPointRef.current = null; setDrawingCount(0); }} className="rounded-md border border-slate-300 px-3 py-1.5 text-slate-600 hover:bg-slate-50">Clear drawings</button>
+        <span className="ml-auto text-slate-500">{drawingCount} drawing elements</span>
+      </div>
+      {activeTool !== "cursor" && <div className="border-b border-blue-100 bg-blue-50 px-3 py-1.5 text-xs text-blue-800">{activeTool === "horizontal" ? "Click once on the chart to place a horizontal line." : "Click two points on the chart to complete the drawing."}</div>}
       {!libraryReady && (
-        <div className="absolute inset-0 z-10 flex min-h-[520px] flex-col items-center justify-center gap-3 bg-[#0b1220] px-6 text-center">
-          <div className="text-sm font-semibold text-slate-200">{libraryError ? 'Chart library unavailable' : 'Loading TradingView chart…'}</div>
-          <p className="max-w-md text-xs leading-5 text-slate-400">{libraryError || 'Preparing the professional chart with your selected cTrader broker data.'}</p>
-          {libraryError && <button onClick={() => window.location.reload()} className="rounded-md border border-slate-600 px-3 py-2 text-xs text-slate-200 hover:bg-slate-800">Reload chart</button>}
+        <div className="absolute inset-0 z-10 flex min-h-[520px] flex-col items-center justify-center gap-3 bg-white px-6 text-center">
+          <div className="text-sm font-semibold text-slate-700">{libraryError ? 'Chart library unavailable' : 'Loading TradingView chart…'}</div>
+          <p className="max-w-md text-xs leading-5 text-slate-500">{libraryError || 'Preparing the professional chart with your selected cTrader broker data.'}</p>
+          {libraryError && <button onClick={() => window.location.reload()} className="rounded-md border border-slate-300 px-3 py-2 text-xs text-slate-700 hover:bg-slate-100">Reload chart</button>}
         </div>
       )}
       <div ref={hostRef} className="h-[520px] w-full" role="img" aria-label={symbol + ' ' + timeframe + ' cTrader broker candlestick chart'} />
       {libraryReady && candleData.length === 0 && (
-        <div className="absolute inset-0 flex min-h-[520px] flex-col items-center justify-center gap-3 bg-[#0b1220]/95 px-6 text-center">
-          <div className="text-sm font-semibold text-slate-200">{error ? 'Market data unavailable' : 'Waiting for cTrader candles'}</div>
-          <p className="max-w-md text-xs leading-5 text-slate-400">{error || 'Select an authorized cTrader account and broker instrument to load historical candles.'}</p>
-          <button onClick={onRetry} className="rounded-md border border-slate-600 px-3 py-2 text-xs text-slate-200 hover:bg-slate-800">Retry market data</button>
+        <div className="absolute inset-0 flex min-h-[520px] flex-col items-center justify-center gap-3 bg-white/95 px-6 text-center">
+          <div className="text-sm font-semibold text-slate-700">{error ? 'Market data unavailable' : 'Waiting for cTrader candles'}</div>
+          <p className="max-w-md text-xs leading-5 text-slate-500">{error || 'Select an authorized cTrader account and broker instrument to load historical candles.'}</p>
+          <button onClick={onRetry} className="rounded-md border border-slate-300 px-3 py-2 text-xs text-slate-700 hover:bg-slate-100">Retry market data</button>
         </div>
       )}
     </div>
