@@ -27,7 +27,7 @@ const StrategyBotConfigCard: React.FC<{ strategy: Strategy; trades: TradeRecord[
   const net = trades.reduce((sum, t) => sum + t.pnl, 0);
   const grossWin = wins.reduce((sum, t) => sum + t.pnl, 0);
   const grossLoss = Math.abs(losses.reduce((sum, t) => sum + t.pnl, 0));
-  const update = <K extends keyof StrategyBotSettings>(key: K, value: StrategyBotSettings[K]) => { setSettings((old) => ({ ...old, [key]: value })); setSaved(false); };
+  const update = (key: keyof StrategyBotSettings, value: any) => { setSettings((old) => ({ ...old, [key]: value })); setSaved(false); };
   const invalidManual = settings.takeProfitMode === 'MANUAL' && (!(Number(settings.manualStopLossPips) > 0) || !(Number(settings.manualTakeProfitPips) > 0));
   const save = () => { if (!invalidManual) { onSave(strategy.id, settings); setSaved(true); } };
   const metrics = [['Net P/L', (net >= 0 ? '+' : '-') + '
