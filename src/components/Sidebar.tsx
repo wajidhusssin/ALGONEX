@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   TrendingUp,
   MonitorPlay,
+  CandlestickChart,
   SearchCheck,
   Cpu,
   Wallet,
@@ -54,6 +55,7 @@ const traderGroups: NavGroup[] = [
   ]},
   { label: 'Manual Trading', items: [
     { id: 'live_trading', label: 'Live Chart', icon: TrendingUp },
+    { id: 'charts', label: 'ALGONEX Professional Chart', icon: CandlestickChart },
     { id: 'mt5_web_terminal', label: 'TradingView + Broker Web Terminal MT5 & MT4', icon: MonitorPlay },
   ]},
   { label: 'BOT TRADING', items: [

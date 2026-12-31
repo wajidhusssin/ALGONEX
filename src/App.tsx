@@ -18,6 +18,7 @@ const MyStrategiesView = lazy(() => import('./components/views/MyStrategiesView'
 const BacktestingView = lazy(() => import('./components/views/BacktestingView').then((module) => ({ default: module.BacktestingView })));
 const AutomatedTradingView = lazy(() => import('./components/views/AutomatedTradingView').then((module) => ({ default: module.AutomatedTradingView })));
 const CTraderBotSystemView = lazy(() => import('./components/views/CTraderBotSystemView').then((module) => ({ default: module.CTraderBotSystemView })));
+const ProfessionalChartView = lazy(() => import('./components/views/ProfessionalChartView').then((module) => ({ default: module.ProfessionalChartView })));
 const OpenPositionsView = lazy(() => import('./components/views/OpenPositionsView').then((module) => ({ default: module.OpenPositionsView })));
 const OrdersView = lazy(() => import('./components/views/OrdersView').then((module) => ({ default: module.OrdersView })));
 const TradeHistoryView = lazy(() => import('./components/views/TradeHistoryView').then((module) => ({ default: module.TradeHistoryView })));
@@ -102,6 +103,7 @@ const MainContent: React.FC = () => {
     switch (activeTab) {
       case 'dashboard': return <DashboardView />;
       case 'live_trading': return <LiveTradingView />;
+      case 'charts': return <ProfessionalChartView />;
       case 'mt5_web_terminal': return null; // The broker iframe is rendered persistently below so navigation does not destroy its login session.
       case 'broker_connections': return <BrokerConnectionsView />;
       case 'broker_finder': return <BrokerFinderView />;
