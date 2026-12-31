@@ -61,6 +61,11 @@ function sendRequest(
       } catch {
         return;
       }
+      // cTrader responses echo clientMsgId so errors from one request must not
+      // reject a different in-flight request on the same WebSocket. Some proxy
+      // errors omit the ID; accept those only because this helper permits one
+      // outstanding request per socket call site.
+      if (message.clientMsgId && message.clientMsgId !== clientMsgId) return;
       if (message.payloadType === 2142) {
         cleanup();
         const details = message.payload || {};
