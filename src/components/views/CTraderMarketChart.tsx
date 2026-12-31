@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CandlestickChart, Crosshair, Maximize2, RefreshCw, Wifi, WifiOff } from 'lucide-react';
-import { useTrading } from '../../context/TradingContext';
 import { mt5Client } from '../../lib/mt5Client';
 
 type Props = { role: 'TRADER' | 'OWNER' };
@@ -16,11 +15,8 @@ const timeframes = ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 'W1'];
 const periodLabels: Record<string, string> = { M1: '1m', M5: '5m', M15: '15m', M30: '30m', H1: '1h', H4: '4h', D1: '1D', W1: '1W' };
 
 export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
-  const { strategies } = useTrading();
   const [symbol, setSymbol] = useState('EURUSD');
   const [timeframe, setTimeframe] = useState('M15');
-  const [strategyId, setStrategyId] = useState('all');
-  const [indicators, setIndicators] = useState({ ema: true, volume: true });
   const [zoom, setZoom] = useState(100);
   const [expanded, setExpanded] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -30,7 +26,6 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [lastUpdated, setLastUpdated] = useState('');
-  const toggle = (key: keyof typeof indicators) => setIndicators((current) => ({ ...current, [key]: !current[key] }));
 
   const request = useCallback(async (path: string, method = 'GET', body?: unknown) => {
     const token = await mt5Client.ensureSession(role);
@@ -105,15 +100,10 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     const x = (index: number) => 18 + index * (964 / Math.max(1, candles.length - 1));
     const y = (price: number) => 18 + (max - price) / range * 270;
     const maxVolume = Math.max(1, ...candles.map((c) => c.volume));
-    const emaValues: number[] = [];
-    const alpha = 2 / (20 + 1);
-    candles.forEach((c, i) => emaValues.push(i === 0 ? c.close : c.close * alpha + emaValues[i - 1] * (1 - alpha)));
-    const emaPoints = emaValues.map((value, i) => `${x(i)},${y(value)}`).join(' ');
-    return { candles, min, max, x, y, maxVolume, emaPoints };
+    return { candles, min, max, x, y, maxVolume };
   }, [snapshot, zoom]);
 
   const selectedAccount = accounts.find((account) => account.accountId === accountId);
-  const selectedStrategy = strategyId === 'all' ? 'All strategies' : strategies.find((item) => item.id === strategyId)?.name || 'Selected strategy';
 
   return (
     <section className={`rounded-2xl border border-slate-200 bg-white p-4 dark:border-[#26364B] dark:bg-[#111C2D] space-y-4 ${expanded ? 'ring-2 ring-sky-500/30' : ''}`}>
@@ -127,7 +117,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
         </span>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">DEMO account
           <select value={accountId} onChange={(event) => setAccountId(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white">
             {accounts.map((account) => <option key={account.accountId} value={account.accountId}>{account.brokerName || 'cTrader'} · {account.login || account.accountId}</option>)}
@@ -143,18 +133,9 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
             {timeframes.map((item) => <option key={item} value={item}>{periodLabels[item]}</option>)}
           </select>
         </label>
-        <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Strategy context
-          <select value={strategyId} onChange={(event) => setStrategyId(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white">
-            <option value="all">All strategies</option>{strategies.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
-        </label>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-y border-slate-100 py-3 dark:border-slate-800">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="mr-1 text-[10px] font-bold uppercase tracking-wide text-slate-500">Studies</span>
-          {([['ema', 'EMA 20'], ['volume', 'Tick volume']] as const).map(([key, label]) => <button key={key} type="button" onClick={() => toggle(key)} aria-pressed={indicators[key]} className={`rounded-full border px-3 py-1.5 text-[10px] font-semibold ${indicators[key] ? 'border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200' : 'border-slate-200 text-slate-500 dark:border-slate-700'}`}>{label}</button>)} <span className="rounded-full border border-slate-200 px-3 py-1.5 text-[10px] text-slate-400 dark:border-slate-700">RSI · MACD · SMC (next stage)</span>
-        </div>
+      <div className="flex flex-wrap items-center justify-end gap-2 border-y border-slate-100 py-3 dark:border-slate-800">
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => setZoom((value) => Math.max(50, value - 10))} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700">−</button>
           <span className="text-xs tabular-nums text-slate-500">{zoom}%</span>
@@ -186,10 +167,9 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
                 return <g key={candle.time}>
                   <line x1={x} x2={x} y1={chart.y(candle.high)} y2={chart.y(candle.low)} stroke={rising ? '#16a34a' : '#dc2626'} strokeWidth="1.2" />
                   <rect x={x - width / 2} y={bodyTop} width={width} height={Math.max(1.5, bodyBottom - bodyTop)} fill={rising ? '#16a34a' : '#dc2626'} opacity=".9" />
-                  {indicators.volume && <rect x={x - width / 2} y={326 - candle.volume / chart.maxVolume * 34} width={width} height={candle.volume / chart.maxVolume * 34} fill={rising ? '#16a34a' : '#dc2626'} opacity=".35" />}
+                  <rect x={x - width / 2} y={326 - candle.volume / chart.maxVolume * 34} width={width} height={candle.volume / chart.maxVolume * 34} fill={rising ? '#16a34a' : '#dc2626'} opacity=".35" />
                 </g>;
               })}
-              {indicators.ema && <polyline points={chart.emaPoints} fill="none" stroke="#eab308" strokeWidth="2" vectorEffect="non-scaling-stroke" />}
               <text x="12" y="14" fontSize="10" fill="currentColor" opacity=".65">High {chart.max.toFixed(snapshot?.digits ?? 5)}</text>
               <text x="12" y="310" fontSize="10" fill="currentColor" opacity=".65">Low {chart.min.toFixed(snapshot?.digits ?? 5)}</text>
             </svg>
@@ -202,14 +182,14 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
           )}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-3 py-2 text-[10px] text-slate-500 dark:border-slate-800">
-          <span>{selectedAccount?.brokerName || 'cTrader DEMO'} · {selectedStrategy}</span>
+          <span>{selectedAccount?.brokerName || 'cTrader DEMO'} · Raw market data</span>
           <span>{lastUpdated ? `Last received ${lastUpdated} · refreshes every 15s` : 'No market snapshot received yet'}</span>
         </div>
       </div>
 
       {error && <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-200">{error}</div>}
       <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-xs leading-5 text-sky-900 dark:border-sky-900/50 dark:bg-sky-950/20 dark:text-sky-200">
-        <p><b>Data integrity:</b> Candles and bid/ask are requested from your authorized cTrader DEMO account. Volume is broker-reported tick volume, not centralized exchange volume. EMA 20 is calculated from returned closes. RSI, MACD, SMC overlays, drawing tools and continuous push streaming are not active yet.</p>
+        <p><b>Data integrity:</b> Candles and bid/ask are requested from your authorized cTrader DEMO account. Volume is broker-reported tick volume, not centralized exchange volume. No built-in studies or strategy signals are applied.</p>
         <p className="mt-1">Chart access is read-only. No order, position or account setting can be changed from this panel. REAL trading remains locked.</p>
       </div>
     </section>
