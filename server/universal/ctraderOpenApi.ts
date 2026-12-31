@@ -301,7 +301,7 @@ export async function streamCTraderSpot(
   onQuote: (quote: { symbol: string; bid: number | null; ask: number | null; timestamp: number | null; receivedAt: string }) => void,
   signal: AbortSignal
 ) {
-  if (!/^\\d{1,24}$/.test(accountId)) throw new Error('Invalid cTrader account selection.');
+  if (!/^\d{1,24}$/.test(accountId)) throw new Error('Invalid cTrader account selection.');
   const safeSymbol = symbolName.trim().toUpperCase();
   if (!/^[A-Z0-9._-]{2,32}$/.test(safeSymbol)) throw new Error('Invalid cTrader symbol.');
   const socket = new WebSocket(getWsUrl(environment), { handshakeTimeout: REQUEST_TIMEOUT_MS });
