@@ -124,7 +124,7 @@ export async function discoverCTraderAccountsForEnvironment(accessToken: string,
     const routedAccounts: Array<{ accountId: string; login: string | null; brokerName: string | null; environment: CTraderEnvironment }> = [];
     for (const account of accounts) {
       const accountId = String(account.ctidTraderAccountId || '');
-      if (!/^\\d{1,24}$/.test(accountId)) continue;
+      if (!/^\d{1,24}$/.test(accountId)) continue;
       try {
         await sendRequest(socket, 2102, { ctidTraderAccountId: Number(accountId), accessToken }, 2103);
         routedAccounts.push({
