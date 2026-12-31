@@ -295,9 +295,28 @@ export async function listCTraderSymbols(accessToken: string, accountId: string,
       symbols = Array.isArray(result.symbol) ? result.symbol as Array<Record<string, unknown>> : [];
       saveCachedSymbols(accessToken, accountId, environment, symbols);
     }
+    let categories: Array<Record<string, unknown>> = [];
+    try {
+      const categoryResult = await sendRequest(socket, 2160, { ctidTraderAccountId: Number(accountId) }, 2161);
+      categories = Array.isArray(categoryResult.symbolCategory)
+        ? categoryResult.symbolCategory as Array<Record<string, unknown>>
+        : [];
+    } catch (error) {
+      // Keep the broker's symbol list usable if category metadata is unavailable;
+      // the UI will label those instruments "Other" rather than guessing.
+      console.warn('[cTrader] symbol category metadata unavailable', error instanceof Error ? error.message : error);
+    }
+    const categoryNames = new Map(categories
+      .filter((category) => category.id != null && typeof category.name === 'string')
+      .map((category) => [String(category.id), String(category.name).trim()]));
     return symbols
       .filter((item) => typeof item.symbolName === 'string' && item.symbolId != null && item.enabled !== false)
-      .map((item) => ({ name: String(item.symbolName).trim(), symbolId: String(item.symbolId), digits: Number(item.digits ?? 5) }))
+      .map((item) => ({
+        name: String(item.symbolName).trim(),
+        symbolId: String(item.symbolId),
+        digits: Number(item.digits ?? 5),
+        categoryName: item.symbolCategoryId == null ? 'Other' : (categoryNames.get(String(item.symbolCategoryId)) || 'Other')
+      }))
       .filter((item) => item.name.length > 0)
       .sort((a, b) => a.name.localeCompare(b.name));
   } finally {
