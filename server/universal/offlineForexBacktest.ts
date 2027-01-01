@@ -148,7 +148,7 @@ export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
   if (!costValidation.ready || !costValidation.assumptions) return blocked(costValidation.missing);
   if (!spec.entryConditions.length || !spec.exitConditions.length) return blocked(['Entry and exit condition groups cannot be empty.']);
 
-  const directions = [...new Set(spec.entryConditions.map((condition: any) => directionForKind(condition?.kind)))];
+  const directions = [...new Set(spec.entryConditions.map((condition: any) => directionForKind(condition?.kind, condition?.side)))];
   if (directions.length !== 1 || directions[0] === null) {
     return blocked(['Entry conditions must resolve to one supported direction; mixed or ambiguous long/short groups are blocked.']);
   }
