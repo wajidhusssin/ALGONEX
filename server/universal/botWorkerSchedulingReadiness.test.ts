@@ -45,6 +45,18 @@ test('expired-only jobs and unapproved strategy remain blocked', () => {
   assert.ok(result.blockers.includes('Strategy has no approved execution snapshot.'));
 });
 
+test('invalid staged-job counts are explicit blockers rather than silently normalized', () => {
+  for (const count of [Number.NaN, Number.POSITIVE_INFINITY, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+    const result = assessBotSchedulerReadiness({ ...base, pendingStagedJobs: count });
+    assert.equal(result.eligible, false);
+    assert.ok(result.blockers.includes('Staged job diagnostic counts are invalid and cannot be trusted.'));
+    assert.equal(result.schedulerEnabled, false);
+    assert.equal(result.executionEnabled, false);
+  }
+  const result = assessBotSchedulerReadiness({ ...base, expiredStagedJobs: -1 });
+  assert.ok(result.blockers.includes('Staged job diagnostic counts are invalid and cannot be trusted.'));
+});
+
 test('even a healthy worker cannot dispatch staged jobs or execute orders', () => {
   const result = assessBotSchedulerReadiness({
     ...base, lifecycleState: 'APPROVED', workerEnabled: true,
