@@ -11,6 +11,7 @@ export interface StrategyBotLifecycleInput {
   id?: unknown;
   state?: unknown;
   botSettings?: unknown;
+  rules?: { riskPercent?: unknown };
 }
 
 /**
@@ -36,7 +37,7 @@ export function assessStrategyBotLifecycle(input: StrategyBotLifecycleInput) {
   const botId = 'ALG-BOT-' + strategyId;
   const risk = validateStrategyRiskSettings(input.botSettings);
   const errors = risk.errors.map((field) => 'Invalid or missing bot setting: ' + field);
-  const strategyRisk = (input as StrategyBotLifecycleInput & { rules?: { riskPercent?: unknown } }).rules?.riskPercent;
+  const strategyRisk = input.rules?.riskPercent;
   const riskMismatch = risk.ready && (typeof strategyRisk !== 'number' ||
     !Number.isFinite(strategyRisk) || strategyRisk !== risk.riskPercent);
   if (riskMismatch) errors.push('Strategy riskPercent does not match the effective bot risk setting.');
