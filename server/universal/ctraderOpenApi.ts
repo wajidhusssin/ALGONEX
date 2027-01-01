@@ -697,32 +697,45 @@ export async function getCTraderForexPositionSize(
   });
   if (!sizing.ready) throw new Error(sizing.reason);
   const symbols = await listCTraderSymbols(accessToken, accountId, environment);
-  const existingPositions = await Promise.all(capital.openPositions.map(async (rawPosition) => {
+  if (capital.openPositions.length > 20) throw new Error('More than 20 open positions require a smaller, staged risk review.');
+  const positionSymbolById = new Map(symbols.map((item) => [item.symbolId, item]));
+  const resolvedPositions = capital.openPositions.map((rawPosition) => {
     if (!rawPosition || typeof rawPosition !== 'object') throw new Error('Broker returned a malformed open position.');
     const position = rawPosition as Record<string, any>;
     const tradeData = position.tradeData && typeof position.tradeData === 'object' ? position.tradeData as Record<string, any> : {};
     const symbolId = typeof tradeData.symbolId === 'string' && /^\d{1,24}$/.test(tradeData.symbolId)
       ? tradeData.symbolId
       : (typeof tradeData.symbolId === 'number' && Number.isSafeInteger(tradeData.symbolId) && tradeData.symbolId >= 0 ? String(tradeData.symbolId) : '');
-    const matchingSymbols = symbols.filter((item) => item.symbolId === symbolId);
-    if (!symbolId || matchingSymbols.length !== 1) throw new Error('An open position has no unique broker symbol mapping.');
-    const positionSymbol = matchingSymbols[0];
-    const positionValuation = await getCTraderForexPipValue(accessToken, accountId, environment, positionSymbol.name);
-    const quote = await getCTraderSymbolSpotQuote(accessToken, accountId, environment, positionSymbol.name);
+    const positionSymbol = positionSymbolById.get(symbolId);
+    if (!symbolId || !positionSymbol) throw new Error('An open position has no unique broker symbol mapping.');
+    return { position, tradeData, positionSymbol };
+  });
+  const positionMarketData = new Map<string, { valuation: Awaited<ReturnType<typeof getCTraderForexPipValue>>; quote: Awaited<ReturnType<typeof getCTraderSymbolSpotQuote>> }>();
+  const uniquePositionSymbols = Array.from(new Map(resolvedPositions.map((item) => [item.positionSymbol.name, item.positionSymbol])).values());
+  await Promise.all(uniquePositionSymbols.map(async (positionSymbol) => {
+    const [valuation, quote] = await Promise.all([
+      getCTraderForexPipValue(accessToken, accountId, environment, positionSymbol.name),
+      getCTraderSymbolSpotQuote(accessToken, accountId, environment, positionSymbol.name)
+    ]);
+    positionMarketData.set(positionSymbol.name, { valuation, quote });
+  }));
+  const existingPositions = resolvedPositions.map(({ position, tradeData, positionSymbol }) => {
+    const marketData = positionMarketData.get(positionSymbol.name);
+    if (!marketData) throw new Error('Fresh broker valuation and quote are unavailable for an open position.');
     const risk = calculateCTraderOpenForexPositionRisk({
       positionId: position.positionId,
       instrumentType: positionSymbol.instrumentClassification?.instrumentType,
       tradeSide: tradeData.tradeSide,
       stopLoss: position.stopLoss,
       stopLossTriggerMethod: position.stopLossTriggerMethod,
-      bid: quote.bid,
-      ask: quote.ask,
+      bid: marketData.quote.bid,
+      ask: marketData.quote.ask,
       volumeCents: tradeData.volume,
-      lotSizeCents: positionValuation.volumeLimits?.rawCents?.lotSize,
-      pipSize: positionValuation.valuation.pipSize,
-      pipValuePerLot: positionValuation.valuation.valuePerLot,
+      lotSizeCents: marketData.valuation.volumeLimits?.rawCents?.lotSize,
+      pipSize: marketData.valuation.valuation.pipSize,
+      pipValuePerLot: marketData.valuation.valuation.valuePerLot,
       accountCurrency: capital.accountCurrency,
-      valuationCurrency: positionValuation.valuation.accountCurrency
+      valuationCurrency: marketData.valuation.valuation.accountCurrency
     });
     if (!risk.ready || !risk.positionId) throw new Error(risk.reason);
     return {
@@ -732,7 +745,7 @@ export async function getCTraderForexPositionSize(
       accountCurrency: risk.accountCurrency,
       riskAtStop: risk.riskAtStop
     };
-  }));
+  });
   const portfolioRisk = assessCTraderPortfolioRiskCapacity({
     sizingCapital: capital.sizingCapital,
     accountCurrency: capital.accountCurrency,
