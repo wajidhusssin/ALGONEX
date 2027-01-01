@@ -673,8 +673,8 @@ export async function getCTraderForexPipValue(
     valuation,
     volumeLimits: selected.normalizedVolumeLimits,
     observedAtUtc: new Date().toISOString(),
-    symbolMetadataSource: 'cTrader Open API broker symbol classification and asset metadata',
-    valuationSource: 'cTrader Open API broker account/symbol metadata and live spot quote',
+    symbolMetadataSource: 'cTrader Open API symbol metadata',
+    valuationSource: 'cTrader Open API Forex valuation',
     source: 'cTrader Open API broker symbol/account metadata and live spot quote',
     tradingEnabled: false,
     backtestingEnabled: false
