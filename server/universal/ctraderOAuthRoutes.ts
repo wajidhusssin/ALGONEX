@@ -3,7 +3,7 @@ import postgres from 'postgres';
 import { createCipheriv, createDecipheriv, randomBytes, createHash } from 'crypto';
 import type { MT5GatewayService } from '../mt5/gateway.ts';
 import { analyzeMarketStructure } from './marketResearch.ts';
-import { discoverCTraderAccounts, getCTraderCurrencyConversionQuote, getCTraderForexPipValue, getCTraderForexPositionSize, getCTraderOpenPositions, getCTraderMarketData, getCTraderHistoricalBidAskQuotes, listCTraderSymbols, streamCTraderSpot } from './ctraderOpenApi.ts';
+import { discoverCTraderAccounts, getCTraderCurrencyConversionQuote, getCTraderForexPipValue, getCTraderForexPositionSize, getCTraderOpenPositions, getCTraderMarketData, getCTraderHistoricalBidAskQuotes, getCTraderDealHistory, listCTraderSymbols, streamCTraderSpot } from './ctraderOpenApi.ts';
 import { normalizeClientIp } from '../mt5/accessControl.ts';
 import { runOfflineForexBacktest } from './offlineForexBacktest.ts';
 import { prepareConservativeBacktestHistory } from './backtestDataReadiness.ts';
@@ -481,6 +481,40 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         ? message
         : 'Historical broker quote data could not be retrieved or validated.';
       return res.status(503).json({ error: safeMessage, code: 'HISTORICAL_SPREAD_UNAVAILABLE', backtestingEnabled: false, executionEnabled: false });
+    }
+  });
+
+  router.post('/market/deal-history', requireWorkspaceUser, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      await ensureSchema();
+      const session = (req as Request & { workspaceUser?: { userId: string } }).workspaceUser!;
+      const accountId = typeof req.body?.accountId === 'string' ? req.body.accountId : '';
+      const environment = req.body?.environment === 'REAL' ? 'REAL' : req.body?.environment === 'DEMO' ? 'DEMO' : '';
+      const maxRows = req.body?.maxRows === undefined ? 500 : req.body.maxRows;
+      if (!/^\d{1,24}$/.test(accountId) || !environment ||
+          !Number.isSafeInteger(maxRows) || maxRows < 1 || maxRows > 500) {
+        return res.status(400).json({ error: 'Select a valid authorized cTrader account and a deal-history limit from 1 to 500.', code: 'CTRADER_DEAL_HISTORY_PARAMS_INVALID' });
+      }
+      const tokenRows = await database().unsafe(
+        'SELECT access_token_encrypted FROM ctrader_oauth_connections WHERE user_id = $1',
+        [session.userId]
+      );
+      if (tokenRows.length !== 1) {
+        return res.status(409).json({ error: 'Connect cTrader before requesting broker deal history.', code: 'CTRADER_NOT_CONNECTED' });
+      }
+      const accessToken = decryptSecret(String((tokenRows[0] as { access_token_encrypted: string }).access_token_encrypted));
+      const history = await getCTraderDealHistory(accessToken, accountId, environment, maxRows);
+      return res.json(history);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'cTrader deal history is unavailable.';
+      const safeMessage = message.startsWith('cTrader Open API error:') ||
+        /not authorized|not available|unsupported|invalid|timed out|history|deal/i.test(message)
+        ? message : 'Could not retrieve verified read-only cTrader deal history.';
+      return res.status(503).json({
+        error: safeMessage, code: 'CTRADER_DEAL_HISTORY_UNAVAILABLE',
+        readOnly: true, backtestingEnabled: false, executionEnabled: false
+      });
     }
   });
 

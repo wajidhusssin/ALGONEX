@@ -25,7 +25,7 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
   const [accounts, setAccounts] = useState<CTraderAccount[]>([]);
   const [brokerSearch, setBrokerSearch] = useState('');
   const [brokerFilter, setBrokerFilter] = useState('ALL');
-  const [busy, setBusy] = useState<'connect' | 'status' | 'discover' | 'disconnect' | 'sizing' | null>(null);
+  const [busy, setBusy] = useState<'connect' | 'status' | 'discover' | 'disconnect' | 'sizing' | 'history' | null>(null);
   const [message, setMessage] = useState<{ tone: 'success' | 'error' | 'info'; text: string } | null>(null);
   const [sizingAccountId, setSizingAccountId] = useState('');
   const [sizingSymbol, setSizingSymbol] = useState('EURUSD');
@@ -34,6 +34,8 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
   const [maxPortfolioRiskPercent, setMaxPortfolioRiskPercent] = useState('');
   const [sizingResult, setSizingResult] = useState<any>(null);
   const [sizingError, setSizingError] = useState<string | null>(null);
+  const [dealHistory, setDealHistory] = useState<any>(null);
+  const [dealHistoryError, setDealHistoryError] = useState('');
 
   const request = useCallback(async (path: string, method = 'GET', body?: Record<string, unknown>) => {
     let token = await mt5Client.ensureSession(role);
@@ -98,6 +100,8 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
       setSizingAccountId(discoveredAccounts.find((account) => account.environment === 'DEMO')?.accountId || '');
       setSizingResult(null);
       setSizingError(null);
+      setDealHistory(null);
+      setDealHistoryError('');
       window.dispatchEvent(new Event('algonex:ctrader-accounts-updated'));
       const demoCount = discoveredAccounts.filter((account) => account.environment === 'DEMO').length;
       const realCount = discoveredAccounts.filter((account) => account.environment === 'REAL').length;
@@ -138,6 +142,29 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
     }
   };
 
+  const loadDealHistory = async () => {
+    const selectedAccount = accounts.find(account => account.accountId === sizingAccountId);
+    if (!selectedAccount) {
+      setDealHistoryError('Select one of your discovered cTrader accounts first.');
+      return;
+    }
+    setBusy('history');
+    setDealHistory(null);
+    setDealHistoryError('');
+    try {
+      const result = await request('/api/ctrader/oauth/market/deal-history', 'POST', {
+        accountId: selectedAccount.accountId,
+        environment: selectedAccount.environment,
+        maxRows: 500
+      });
+      setDealHistory(result);
+    } catch (error) {
+      setDealHistoryError(error instanceof Error ? error.message : 'Broker deal history could not be loaded.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const disconnect = async () => {
     if (!window.confirm('Disconnect the saved cTrader authorization from this ALGONEX workspace?')) return;
     setBusy('disconnect');
@@ -148,6 +175,8 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
       setSizingAccountId('');
       setSizingResult(null);
       setSizingError(null);
+      setDealHistory(null);
+      setDealHistoryError('');
       setMessage({ tone: 'success', text: 'cTrader authorization disconnected.' });
     } catch (error) {
       setMessage({ tone: 'error', text: error instanceof Error ? error.message : 'Could not disconnect cTrader.' });
@@ -248,7 +277,7 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
             <form onSubmit={(event) => void calculateAdvisorySize(event)} className="grid gap-3 sm:grid-cols-2">
               <label className="block sm:col-span-2">
                 <span className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">cTrader account</span>
-                <select value={sizingAccountId} onChange={(event) => { setSizingAccountId(event.target.value); setSizingResult(null); }} required className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white">
+                <select value={sizingAccountId} onChange={(event) => { setSizingAccountId(event.target.value); setSizingResult(null); setDealHistory(null); setDealHistoryError(''); }} required className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white">
                   <option value="">Select discovered account</option>
                   {accounts.map((account) => <option key={account.accountId} value={account.accountId}>{account.brokerName || 'cTrader'} · {account.environment} · {account.login || account.accountId}</option>)}
                 </select>
@@ -297,8 +326,46 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
             </div>}
             <p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">Existing Forex positions are included only when their broker stops, symbol metadata, fresh quotes and pip values verify. Unprotected or unsupported positions and any pending orders block sizing. Closing commission, slippage and gap risk are not included. No order is placed.</p>
           </section>}
-
-                    {accounts.length > 0 && <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-[#26364B]">
+          {accounts.length > 0 && <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-[#26364B] dark:bg-[#111C2D] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div><h3 className="text-sm font-bold text-slate-900 dark:text-white">Broker-confirmed execution history</h3><p className="mt-1 text-xs text-slate-500">Read-only cTrader deals for the account selected above. Maximum 500 records per request.</p></div>
+              <button type="button" onClick={() => void loadDealHistory()} disabled={working || !sizingAccountId} className="inline-flex items-center gap-2 rounded-lg bg-sky-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">
+                {busy === 'history' ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Load deal history
+              </button>
+            </div>
+            {dealHistoryError && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-2 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/20 dark:text-red-300">{dealHistoryError}</p>}
+            {dealHistory && <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="rounded-lg bg-slate-50 p-2 dark:bg-slate-800"><p className="text-[10px] text-slate-500">Deals received</p><b className="text-lg">{dealHistory.records.length}</b></div>
+                <div className="rounded-lg bg-slate-50 p-2 dark:bg-slate-800"><p className="text-[10px] text-slate-500">Closing deals</p><b className="text-lg">{dealHistory.records.filter((record: any) => record.close).length}</b></div>
+                <div className="rounded-lg bg-slate-50 p-2 dark:bg-slate-800"><p className="text-[10px] text-slate-500">More history</p><b className="text-sm">{dealHistory.hasMore ? 'Yes' : 'No'}</b></div>
+                <div className="rounded-lg bg-slate-50 p-2 dark:bg-slate-800"><p className="text-[10px] text-slate-500">Analytics</p><b className="text-sm">Not aggregated</b></div>
+              </div>
+              {dealHistory.records.length > 0 ? <div className="space-y-2">
+                {[...dealHistory.records].slice(-12).reverse().map((record: any) => <article key={record.dealId} className="rounded-lg border border-slate-200 p-3 text-xs dark:border-slate-700">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <b className="text-slate-900 dark:text-white">{record.symbol || ('Symbol #' + record.symbolId)} · {record.tradeSide}</b>
+                    <span className="rounded bg-slate-100 px-2 py-1 text-[10px] font-semibold dark:bg-slate-800">{record.status}{record.close ? ' · CLOSE' : ' · DEAL'}</span>
+                  </div>
+                  <p className="mt-1 text-[10px] text-slate-500">{new Date(record.executionTimestampMs).toLocaleString()} · Position {record.positionId} · Deal {record.dealId}</p>
+                  <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    <div><p className="text-[10px] text-slate-500">Execution price</p><b>{record.executionPrice ?? 'Unavailable'}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Entry reference</p><b>{record.close?.entryPrice ?? '—'}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Realized gross</p><b>{record.close?.grossProfit === null || record.close?.grossProfit === undefined ? 'Precision unavailable' : record.close.grossProfit.toFixed(2) + ' ' + (accounts.find(account => account.accountId === sizingAccountId)?.accountCurrency?.currencyCode || '')}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Close swap</p><b>{record.close?.swap === null || record.close?.swap === undefined ? '—' : record.close.swap.toFixed(2)}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Close commission</p><b>{record.close?.commission === null || record.close?.commission === undefined ? '—' : record.close.commission.toFixed(2)}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Conversion fee</p><b>{record.close?.pnlConversionFee === null || record.close?.pnlConversionFee === undefined ? '—' : record.close.pnlConversionFee.toFixed(2)}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Deal commission</p><b>{record.dealCommission === null ? '—' : record.dealCommission.toFixed(2)}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Filled protocol volume</p><b>{record.filledVolumeProtocolCents}</b></div>
+                  </div>
+                  {(record.label || record.comment) && <p className="mt-2 break-words text-[10px] text-slate-500">Label: {record.label || '—'} · Comment: {record.comment || '—'}</p>}
+                </article>)}
+              </div> : <p className="text-xs text-slate-500">The broker returned no deal records for this account.</p>}
+              {dealHistory.hasMore && <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-800 dark:bg-amber-950/20 dark:text-amber-200">The broker reports additional matching history beyond this response. This sample is incomplete.</p>}
+              <p className="text-[10px] leading-5 text-slate-500">{dealHistory.note} Deal-level commission and close-position commission are shown separately and are not added together. Partial closes are not combined into completed trades, so no net P/L, win rate or bot attribution is inferred.</p>
+            </div>}
+          </section>}
+          {accounts.length > 0 && <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-[#26364B]">
             {filteredAccounts.map((account) => <div key={account.accountId} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-3 last:border-0 dark:border-[#26364B]">
               <div><div className="text-sm font-semibold text-slate-900 dark:text-white">{account.brokerName || `cTrader ${account.environment} account`}</div><div className="text-xs text-slate-500 dark:text-slate-400">Login {account.login || '—'} · ID {account.accountId}</div><div className="mt-1 text-xs text-slate-500 dark:text-slate-400">Account currency: <span className="font-semibold text-slate-700 dark:text-slate-200">{account.accountCurrency?.ready && account.accountCurrency.currencyCode ? account.accountCurrency.currencyCode : 'Unresolved — broker mapping unavailable'}</span></div></div>
               <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${account.environment === 'REAL' ? 'bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300' : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'}`}>{account.environment}</span>
