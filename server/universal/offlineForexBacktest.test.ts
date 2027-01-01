@@ -33,7 +33,8 @@ const costs = {
 };
 const metadata = {
   symbol: 'EURUSD', instrumentType: 'FOREX', accountCurrency: 'USD',
-  pipSize: 0.0001, pipValuePerLot: 10, minLots: 0.01, maxLots: 10, stepLots: 0.01,
+  pipSize: 0.0001, pipValuePerLot: 10,
+  volumeLimits: { ready: true, minLots: 0.01, maxLots: 10, stepLots: 0.01, source: 'cTrader Open API symbol metadata', rawCents: { lotSize: 100000000, minVolume: 1000000, maxVolume: 1000000000, stepVolume: 1000000 } },
   observedAtUtc: '2027-01-01T11:00:00.000Z',
   symbolMetadataSource: 'cTrader Open API symbol metadata',
   valuationSource: 'cTrader Open API Forex valuation'
@@ -68,6 +69,7 @@ test('rejects unapproved, altered, stale and mismatched input before simulation'
   assert.equal(runOfflineForexBacktest({ ...base, costs: { ...costs, observedAtUtc: '2026-12-30T00:00:00.000Z' } }).ready, false);
   assert.equal(runOfflineForexBacktest({ ...base, initialCapitalCurrency: 'EUR' }).ready, false);
   assert.equal(runOfflineForexBacktest({ ...base, instrumentMetadata: { ...metadata, instrumentType: 'CFD' } }).ready, false);
+  assert.equal(runOfflineForexBacktest({ ...base, instrumentMetadata: { ...metadata, volumeLimits: { ...metadata.volumeLimits, minLots: 1 } } }).ready, false);
 });
 
 test('rejects timeframe mismatch, multi-position settings and overnight positions', () => {
