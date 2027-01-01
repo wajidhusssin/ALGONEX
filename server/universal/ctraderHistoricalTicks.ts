@@ -122,7 +122,7 @@ export function assertCTraderTickWindowComplete(hasMore: unknown) {
 
 /** Summarize observed historical quote spreads without returning or persisting raw ticks. */
 export function summarizeCTraderHistoricalSpreads(
-  quotes: Array<{ timeMs: number; bid: number; ask: number; spread: number; sideSkewMs: number }>
+  quotes: Array<{ timeMs: number; bid: number; ask: number; spread: number; sideSkewMs: number; olderSide: 'BID' | 'ASK' | 'SAME_TIMESTAMP' }>
 ) {
   if (!Array.isArray(quotes) || quotes.length === 0) {
     throw new Error('No synchronized historical bid/ask quotes are available for spread analysis.');
@@ -132,6 +132,8 @@ export function summarizeCTraderHistoricalSpreads(
     if (!Number.isSafeInteger(quote.timeMs) || quote.timeMs <= previousTime
       || !Number.isFinite(quote.bid) || !Number.isFinite(quote.ask)
       || !Number.isFinite(quote.spread) || !Number.isSafeInteger(quote.sideSkewMs) || quote.sideSkewMs < 0
+      || !['BID', 'ASK', 'SAME_TIMESTAMP'].includes(quote.olderSide)
+      || (quote.sideSkewMs === 0) !== (quote.olderSide === 'SAME_TIMESTAMP')
       || quote.bid <= 0 || quote.ask < quote.bid || quote.spread < 0
       || Math.abs((quote.ask - quote.bid) - quote.spread) > 1e-8) {
       throw new Error('Historical quote series is invalid; spread statistics were not calculated.');
