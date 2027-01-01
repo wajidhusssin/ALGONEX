@@ -14,6 +14,8 @@ test('derives conservative sizing capital from broker balance and net unrealized
     assert.equal(result.netUnrealizedPnL, -250);
     assert.equal(result.derivedEquity, 9_750);
     assert.equal(result.sizingCapital, 9_750);
+    assert.equal(result.openPositionCount, 1);
+    assert.deepEqual(result.openPositionIds, ['1']);
   }
 });
 
@@ -33,7 +35,11 @@ test('does not increase sizing capital from floating profit and supports no open
     pnlMoneyDigits: 2, accountCurrency: 'USD', capturedAt: 1_800_000_000_000
   });
   assert.equal(flat.ready, true);
-  if (flat.ready) assert.equal(flat.sizingCapital, 10_000);
+  if (flat.ready) {
+    assert.equal(flat.sizingCapital, 10_000);
+    assert.equal(flat.openPositionCount, 0);
+    assert.deepEqual(flat.openPositionIds, []);
+  }
 });
 
 test('blocks malformed money precision, PnL rows, duplicate positions and unsafe values', () => {

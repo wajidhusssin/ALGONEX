@@ -31,6 +31,7 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
   const [sizingSymbol, setSizingSymbol] = useState('EURUSD');
   const [riskPercent, setRiskPercent] = useState('1');
   const [stopLossPips, setStopLossPips] = useState('20');
+  const [maxPortfolioRiskPercent, setMaxPortfolioRiskPercent] = useState('');
   const [sizingResult, setSizingResult] = useState<any>(null);
   const [sizingError, setSizingError] = useState<string | null>(null);
 
@@ -126,7 +127,8 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
         environment: selectedAccount.environment,
         symbol: sizingSymbol.trim(),
         riskPercent: Number(riskPercent),
-        stopLossPips: Number(stopLossPips)
+        stopLossPips: Number(stopLossPips),
+        maxPortfolioRiskPercent: Number(maxPortfolioRiskPercent)
       });
       setSizingResult(result);
     } catch (error) {
@@ -263,6 +265,10 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
                 <span className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">Risk per proposed trade (%) · max 2%</span>
                 <input type="number" min="0.01" max="2" step="0.01" required value={riskPercent} onChange={(event) => { setRiskPercent(event.target.value); setSizingResult(null); }} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
               </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">Maximum portfolio risk (%)</span>
+                <input type="number" min="0.01" max="100" step="0.01" required value={maxPortfolioRiskPercent} onChange={(event) => { setMaxPortfolioRiskPercent(event.target.value); setSizingResult(null); }} placeholder="Enter your portfolio cap" className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
+              </label>
               <div className="flex items-end">
                 <button type="submit" disabled={working || !sizingAccountId || !sizingSymbol.trim()} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-sky-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-sky-800 disabled:opacity-50">
                   {busy === 'sizing' ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />} Calculate advisory size
@@ -284,8 +290,12 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
                 <div><div className="text-[10px] uppercase tracking-wide text-slate-500">Pip value / lot</div><div className="mt-1 text-sm font-semibold tabular-nums text-slate-900 dark:text-white">{sizingResult.pipValuation.valuePerLot.toFixed(4)} {sizingResult.pipValuation.accountCurrency}</div></div>
               </div>
               <p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">{sizingResult.note}</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div><div className="text-[10px] uppercase tracking-wide text-slate-500">Portfolio risk budget</div><div className="mt-1 text-sm font-semibold tabular-nums text-slate-900 dark:text-white">{sizingResult.portfolioRisk.portfolioRiskBudget.toFixed(2)} {sizingResult.accountCapital.accountCurrency}</div></div>
+                <div><div className="text-[10px] uppercase tracking-wide text-slate-500">Remaining risk capacity</div><div className="mt-1 text-sm font-semibold tabular-nums text-slate-900 dark:text-white">{sizingResult.portfolioRisk.remainingRiskCapacity.toFixed(2)} {sizingResult.accountCapital.accountCurrency}</div></div>
+              </div>
             </div>}
-            <p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">The calculation does not reserve risk for other open positions or correlated exposure, and net unrealized PnL excludes potential closing commission. It is not a backtest or a trade instruction.</p>
+            <p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">For safety, sizing is blocked whenever cTrader reports open positions because their stop risk is not yet verified. Net unrealized PnL excludes potential closing commission. No order is placed.</p>
           </section>}
 
                     {accounts.length > 0 && <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-[#26364B]">

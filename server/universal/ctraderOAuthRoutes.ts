@@ -219,15 +219,16 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       const symbol = typeof req.body?.symbol === 'string' ? req.body.symbol.trim() : '';
       const riskPercent = typeof req.body?.riskPercent === 'number' ? req.body.riskPercent : NaN;
       const stopLossPips = typeof req.body?.stopLossPips === 'number' ? req.body.stopLossPips : NaN;
+      const maxPortfolioRiskPercent = typeof req.body?.maxPortfolioRiskPercent === 'number' ? req.body.maxPortfolioRiskPercent : NaN;
       if (!/^\d{1,24}$/.test(accountId) || !Number.isSafeInteger(Number(accountId)) || !environment ||
           !/^[A-Za-z0-9._/-]{2,32}$/.test(symbol) || !Number.isFinite(riskPercent) ||
-          !Number.isFinite(stopLossPips) || riskPercent <= 0 || riskPercent > 2 || stopLossPips <= 0) {
-        return res.status(400).json({ error: 'Provide a valid account, environment, symbol, risk percentage up to 2%, and stop-loss distance in pips.', code: 'FOREX_POSITION_SIZE_PARAMS_INVALID' });
+          !Number.isFinite(stopLossPips) || !Number.isFinite(maxPortfolioRiskPercent) || riskPercent <= 0 || riskPercent > 2 || stopLossPips <= 0 || maxPortfolioRiskPercent <= 0 || maxPortfolioRiskPercent > 100) {
+        return res.status(400).json({ error: 'Provide a valid account, environment, symbol, risk percentage up to 2%, stop-loss distance in pips, and portfolio risk cap (0–100%).', code: 'FOREX_POSITION_SIZE_PARAMS_INVALID' });
       }
       const rows = await database().unsafe('SELECT access_token_encrypted FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId]);
       if (rows.length !== 1) return res.status(409).json({ error: 'Connect cTrader before requesting position sizing.', code: 'CTRADER_NOT_CONNECTED' });
       const accessToken = decryptSecret(String((rows[0] as { access_token_encrypted: string }).access_token_encrypted));
-      const result = await getCTraderForexPositionSize(accessToken, accountId, environment, symbol, riskPercent, stopLossPips);
+      const result = await getCTraderForexPositionSize(accessToken, accountId, environment, symbol, riskPercent, stopLossPips, maxPortfolioRiskPercent);
       res.setHeader('Cache-Control', 'no-store');
       return res.json(result);
     } catch (error) {

@@ -4,7 +4,7 @@ import { inspectBrokerCandles } from './candleIntegrity.ts';
 import { isCTraderHistoryRangeComplete } from './historyPagination.ts';
 import { assessCTraderSymbolSpecification, classifyCTraderInstrument, deriveCTraderPipSize, extractCTraderSymbolSpecification, normalizeCTraderVolumeLimits, resolveCTraderAsset, resolveCTraderSymbolAssets, assessCTraderForexSizingReadiness } from './ctraderSymbolSpecification.ts';
 import { calculateCTraderForexPipValue, selectCTraderConversionSymbol } from './ctraderForexValuation.ts';
-import { calculateCTraderForexPositionSize, calculateCTraderSizingCapital } from './ctraderAccountRisk.ts';
+import { assessCTraderPortfolioRiskCapacity, calculateCTraderForexPositionSize, calculateCTraderSizingCapital } from './ctraderAccountRisk.ts';
 
 type CTraderEnvironment = 'DEMO' | 'REAL';
 function getWsUrl(environment: CTraderEnvironment) {
@@ -672,7 +672,8 @@ export async function getCTraderForexPositionSize(
   environment: CTraderEnvironment,
   symbolName: string,
   riskPercent: number,
-  stopLossPips: number
+  stopLossPips: number,
+  maxPortfolioRiskPercent: number
 ) {
   const [capital, instrument] = await Promise.all([
     getCTraderAccountSizingCapital(accessToken, accountId, environment),
@@ -695,12 +696,21 @@ export async function getCTraderForexPositionSize(
     stepLots: limits.stepLots
   });
   if (!sizing.ready) throw new Error(sizing.reason);
+  const portfolioRisk = assessCTraderPortfolioRiskCapacity({
+    sizingCapital: capital.sizingCapital,
+    accountCurrency: capital.accountCurrency,
+    maxPortfolioRiskPercent,
+    proposedPositionRisk: sizing.estimatedRisk,
+    existingPositions: capital.openPositionIds.map((positionId) => ({ positionId, stopLossVerified: false, metadataVerified: false }))
+  });
+  if (!portfolioRisk.ready) throw new Error(portfolioRisk.reason);
   return {
     symbol: instrument.symbol,
     environment,
     accountCapital: capital,
     pipValuation: instrument.valuation,
     sizing,
+    portfolioRisk,
     tradingEnabled: false,
     backtestingEnabled: false,
     note: 'Advisory sizing result only. No order has been created or submitted.'
