@@ -32,6 +32,20 @@ test('rejects invalid non-UTC approval timestamp and malformed strategy', () => 
   assert.equal(createApprovedStrategySnapshot({ ...valid, strategy: null }).ready, false);
 });
 
+test('requires canonical UTC approval time and persisted strategy identity', () => {
+  for (const approvedAtUtc of [
+    '2027-01-01',
+    '2027-01-01T12:00:00Z',
+    '2027-01-01T07:00:00.000-05:00',
+    '2027-02-30T12:00:00.000Z'
+  ]) {
+    assert.equal(createApprovedStrategySnapshot({ ...valid, approvedAtUtc }).ready, false);
+  }
+  assert.equal(createApprovedStrategySnapshot({ ...valid, approvedAtUtc: 123 as unknown as string }).ready, false);
+  assert.equal(createApprovedStrategySnapshot({ ...valid, strategy: { name: 'Missing ID' } }).ready, false);
+  assert.equal(createApprovedStrategySnapshot({ ...valid, strategy: { id: 'strategy-1', name: ' ' } }).ready, false);
+});
+
 test('snapshot content is detached from the caller mutable strategy object', () => {
   const source = structuredClone(strategy);
   const result = createApprovedStrategySnapshot({ ...valid, strategy: source });
