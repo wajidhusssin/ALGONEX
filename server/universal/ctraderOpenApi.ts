@@ -4,6 +4,7 @@ import { inspectBrokerCandles } from './candleIntegrity.ts';
 import { isCTraderHistoryRangeComplete } from './historyPagination.ts';
 import { assessCTraderSymbolSpecification, classifyCTraderInstrument, deriveCTraderPipSize, extractCTraderSymbolSpecification, normalizeCTraderVolumeLimits, resolveCTraderAsset, resolveCTraderSymbolAssets, assessCTraderForexSizingReadiness } from './ctraderSymbolSpecification.ts';
 import { calculateCTraderForexPipValue, selectCTraderConversionSymbol } from './ctraderForexValuation.ts';
+import { calculateCTraderForexPositionSize, calculateCTraderSizingCapital } from './ctraderAccountRisk.ts';
 
 type CTraderEnvironment = 'DEMO' | 'REAL';
 function getWsUrl(environment: CTraderEnvironment) {
@@ -657,8 +658,111 @@ export async function getCTraderForexPipValue(
     symbol: requestedSymbol,
     environment,
     valuation,
+    volumeLimits: selected.normalizedVolumeLimits,
     source: 'cTrader Open API broker symbol/account metadata and live spot quote',
     tradingEnabled: false,
     backtestingEnabled: false
   };
+}
+
+/** Produce an advisory Forex lot size from fresh broker capital and pip value. */
+export async function getCTraderForexPositionSize(
+  accessToken: string,
+  accountId: string,
+  environment: CTraderEnvironment,
+  symbolName: string,
+  riskPercent: number,
+  stopLossPips: number
+) {
+  const [capital, instrument] = await Promise.all([
+    getCTraderAccountSizingCapital(accessToken, accountId, environment),
+    getCTraderForexPipValue(accessToken, accountId, environment, symbolName)
+  ]);
+  if (!capital.ready) throw new Error(capital.reason);
+  if (capital.accountCurrency !== instrument.valuation.accountCurrency) {
+    throw new Error('Account currency differs between broker capital and pip valuation snapshots.');
+  }
+  const limits = instrument.volumeLimits;
+  if (!limits?.ready) throw new Error(limits?.reason || 'Broker volume limits are unresolved.');
+  const sizing = calculateCTraderForexPositionSize({
+    sizingCapital: capital.sizingCapital,
+    accountCurrency: capital.accountCurrency,
+    riskPercent,
+    stopLossPips,
+    pipValuePerLot: instrument.valuation.valuePerLot,
+    minLots: limits.minLots,
+    maxLots: limits.maxLots,
+    stepLots: limits.stepLots
+  });
+  if (!sizing.ready) throw new Error(sizing.reason);
+  return {
+    symbol: instrument.symbol,
+    environment,
+    accountCapital: capital,
+    pipValuation: instrument.valuation,
+    sizing,
+    tradingEnabled: false,
+    backtestingEnabled: false,
+    note: 'Advisory sizing result only. No order has been created or submitted.'
+  };
+}
+
+
+/** Read broker balance and net unrealized PnL to derive conservative sizing capital. */
+export async function getCTraderAccountSizingCapital(
+  accessToken: string,
+  accountId: string,
+  environment: CTraderEnvironment
+) {
+  if (!/^\d{1,24}$/.test(accountId) || !Number.isSafeInteger(Number(accountId))) {
+    throw new Error('The selected cTrader account ID is outside safe numeric precision.');
+  }
+  const socket = new WebSocket(getWsUrl(environment), { handshakeTimeout: REQUEST_TIMEOUT_MS });
+  socket.on('error', () => undefined);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('cTrader connection timed out.')), REQUEST_TIMEOUT_MS);
+      socket.once('open', () => { clearTimeout(timer); resolve(); });
+      socket.once('error', () => { clearTimeout(timer); reject(new Error('Could not connect to the selected cTrader environment.')); });
+    });
+    await sendRequest(socket, 2100, {
+      clientId: process.env.CTRADER_CLIENT_ID || '',
+      clientSecret: process.env.CTRADER_CLIENT_SECRET || ''
+    }, 2101);
+    const accountList = await sendRequest(socket, 2149, { accessToken }, 2150);
+    const granted = Array.isArray(accountList.ctidTraderAccount)
+      ? accountList.ctidTraderAccount as Array<Record<string, unknown>> : [];
+    if (!granted.some((item) => String(item.ctidTraderAccountId || '') === accountId)) {
+      throw new Error(\`The selected account is not an authorized \${environment} account.\`);
+    }
+    await sendRequest(socket, 2102, { ctidTraderAccountId: Number(accountId), accessToken }, 2103);
+    const traderResponse = await sendRequest(socket, 2121, { ctidTraderAccountId: Number(accountId) }, 2122);
+    const trader = traderResponse.trader && typeof traderResponse.trader === 'object'
+      ? traderResponse.trader as Record<string, unknown> : {};
+    if (trader.ctidTraderAccountId != null && String(trader.ctidTraderAccountId) !== accountId) {
+      throw new Error('cTrader returned account metadata for a different account.');
+    }
+    const assetResponse = await sendRequest(socket, 2112, { ctidTraderAccountId: Number(accountId) }, 2113);
+    const assets = Array.isArray(assetResponse.asset) ? assetResponse.asset : [];
+    const accountCurrency = resolveCTraderAsset(trader.depositAssetId, assets);
+    if (!accountCurrency.ready || !accountCurrency.currencyCode) {
+      throw new Error('Broker account deposit currency is unresolved.');
+    }
+    const pnlResponse = await sendRequest(socket, 2187, { ctidTraderAccountId: Number(accountId) }, 2188);
+    if (pnlResponse.ctidTraderAccountId != null && String(pnlResponse.ctidTraderAccountId) !== accountId) {
+      throw new Error('cTrader returned unrealized PnL for a different account.');
+    }
+    const snapshot = calculateCTraderSizingCapital({
+      balance: trader.balance,
+      balanceMoneyDigits: trader.moneyDigits,
+      positionUnrealizedPnL: pnlResponse.positionUnrealizedPnL,
+      pnlMoneyDigits: pnlResponse.moneyDigits,
+      accountCurrency: accountCurrency.currencyCode,
+      capturedAt: Date.now()
+    });
+    return snapshot;
+  } finally {
+    if (socket.readyState === WebSocket.OPEN) socket.close();
+    else if (socket.readyState === WebSocket.CONNECTING) socket.terminate();
+  }
 }
