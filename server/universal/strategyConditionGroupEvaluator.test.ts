@@ -4,7 +4,7 @@ import { evaluateConditionGroup } from './strategyConditionGroupEvaluator.ts';
 
 const candles = [
   { time: 100, open: 10, high: 11, low: 9, close: 9.5 },
-  { time: 200, open: 9.4, high: 12, low: 9.2, close: 11.5 }
+  { time: 200, open: 10.5, high: 12, low: 9.2, close: 11.5 }
 ];
 
 test('requires explicit ALL or ANY grouping', () => {
