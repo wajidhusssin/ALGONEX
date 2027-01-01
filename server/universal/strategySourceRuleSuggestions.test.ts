@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { suggestStructuredStrategyRules } from './strategySourceRuleSuggestions.ts';
+import { groupStrategySourceLines } from './strategySourceGrouping.ts';
 
 test('maps only exact supported source patterns into structured, cited conditions',()=>{
   const lines=[
@@ -98,5 +99,24 @@ test('does not choose between conflicting take-profit modes or infer unsupported
   assert.ok(result.ambiguities.some(item=>item.reason.includes('fixed pip distance')));
   assert.ok(result.ambiguities.some(item=>item.reason.includes('outside supported bounds')));
   assert.ok(result.ambiguities.some(item=>item.reason.includes('Position-sizing method')));
+});
+
+
+test('connects source grouping to evidence-linked risk-setting suggestions',()=>{
+  const lines=[
+    'Risk 1% per trade.',
+    'Stop loss 25 pips.',
+    'Take profit at 2R.',
+    'Daily loss limit 3%.',
+    'Max drawdown 10%.',
+    'Max open positions 1.'
+  ].map((text,index)=>({text,locator:'page '+(index+1)}));
+  const grouped=groupStrategySourceLines(lines);
+  const result=suggestStructuredStrategyRules(grouped.buckets,grouped.evidence);
+  assert.deepEqual(result.riskSettings.map(item=>item.field),[
+    'riskPercent','manualStopLossPips','autoRiskRewardRatio','dailyLossLimitPercent','maxDrawdownPercent','maxOpenPositions'
+  ]);
+  assert.equal(result.riskSettings.length,6);
+  assert.equal(result.ambiguities.length,0);
 });
 
