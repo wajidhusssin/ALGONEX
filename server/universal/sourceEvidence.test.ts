@@ -22,3 +22,14 @@ test('explicit locators on a quote are retained and long lines keep their source
   assert.ok(lines.every(line => line.locator === 'Page 7' && line.sourceLine === 1));
   assert.ok(lines.every(line => quote.includes(line.text)));
 });
+
+test('repeated quotations retain distinct page locators', () => {
+  const lines = buildSourceEvidenceLines('Page 2\nWait for a close above resistance.\nPage 9\nWait for a close above resistance.');
+  assert.deepEqual(lines.map(line => line.locator), ['Page 2', 'Page 9']);
+  assert.equal(lines[0].text, lines[1].text);
+});
+
+test('source parsing is bounded to 500 evidence lines', () => {
+  const source = Array.from({ length: 700 }, (_, index) => 'Rule line ' + (index + 1)).join('\n');
+  assert.equal(buildSourceEvidenceLines(source).length, 500);
+});
