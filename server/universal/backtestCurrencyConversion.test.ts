@@ -115,3 +115,35 @@ test('blocks cTrader conversion quotes for CFDs, unresolved assets, invalid and 
   assert.equal(buildCTraderForexConversionQuote({ ...base, bid: 1.2, ask: 1.1 }).ready, false);
   assert.equal(buildCTraderForexConversionQuote({ ...base, observedAt: 0 }).ready, false);
 });
+
+
+import { calculateCTraderForexPipValueFromSpotEvent } from './backtestCurrencyConversion.ts';
+
+test('composes cTrader broker metadata and direct spot conversion into Forex pip value', () => {
+  const result = calculateCTraderForexPipValueFromSpotEvent({
+    brokerCategoryName: 'Forex', baseAssetId: '10', quoteAssetId: '20',
+    assets: [{ assetId: '10', name: 'EUR' }, { assetId: '20', name: 'USD' }],
+    accountCurrency: 'USD', bid: 1.1, ask: 1.1002, observedAt: now - 1000, now,
+    contractSize: 100000, pipSize: 0.0001
+  });
+  assert.equal(result.ready, true);
+  if (result.ready) assert.equal(result.valuePerLot, 10);
+});
+
+test('composes inverse spot conversion conservatively and blocks unsupported currency paths', () => {
+  const inverse = calculateCTraderForexPipValueFromSpotEvent({
+    brokerCategoryName: 'Forex', baseAssetId: '10', quoteAssetId: '20',
+    assets: [{ assetId: '10', name: 'EUR' }, { assetId: '20', name: 'USD' }],
+    accountCurrency: 'EUR', bid: 1.1, ask: 1.1002, observedAt: now - 1000, now,
+    contractSize: 100000, pipSize: 0.0001
+  });
+  assert.equal(inverse.ready, true);
+  if (inverse.ready) assert.equal(inverse.valuePerLot, 10 / 1.1002);
+  const blocked = calculateCTraderForexPipValueFromSpotEvent({
+    brokerCategoryName: 'Forex', baseAssetId: '10', quoteAssetId: '20',
+    assets: [{ assetId: '10', name: 'EUR' }, { assetId: '20', name: 'USD' }],
+    accountCurrency: 'GBP', bid: 1.1, ask: 1.1002, observedAt: now - 1000, now,
+    contractSize: 100000, pipSize: 0.0001
+  });
+  assert.equal(blocked.ready, false);
+});
