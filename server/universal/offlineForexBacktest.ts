@@ -155,16 +155,17 @@ export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
   let pendingEntry: TradeDirection | null = null;
   let pendingExit = false;
 
-  const closePosition = (exitTime: number, exitPrice: number, reason: string, collision = false, gap = false) => {
+  const closePosition = (exitTime: number, baseExitPrice: number, fillPrice: number, reason: string, collision = false, gap = false) => {
     if (!position) throw new Error('Internal simulation state lost its open position.');
     const directionSign = position.direction === 'LONG' ? 1 : -1;
-    const grossPnl = (exitPrice - position.entryPrice) * directionSign * position.volume * priceValuePerLot;
+    const grossPnl = (baseExitPrice - position.entryPrice) * directionSign * position.volume * priceValuePerLot;
     const spreadCost = costs.spreadPips * pipValuePerLot * position.volume;
     const commissionCost = costs.commissionPerLot * position.volume * (costs.commissionBasis === 'PER_SIDE' ? 2 : 1);
-    const slippageCost = position.entrySlippageCost;
+    const exitSlippageCost = costs.slippagePips * pipValuePerLot * position.volume;
+    const slippageCost = position.entrySlippageCost + exitSlippageCost;
     const trade = {
       id: closedTrades.length + 1, direction: position.direction,
-      entryTime: position.entryTime, exitTime, entryPrice: position.entryPrice, exitPrice,
+      entryTime: position.entryTime, exitTime, entryPrice: position.entryPrice, exitPrice: fillPrice,
       stopPrice: position.stopPrice, targetPrice: position.targetPrice, volumeLots: position.volume,
       exitReason: reason, conservativeCollision: collision, gapThroughStop: gap,
       grossPnl, spreadCost, commissionCost, slippageCost
@@ -208,8 +209,9 @@ export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
         openedThisBar = true;
       }
       if (pendingExit && position) {
-        const exitPrice = candle.open + (position.direction === 'LONG' ? -1 : 1) * costs.slippagePips * pipSize;
-        closePosition(candle.time, exitPrice, 'CONDITION_NEXT_OPEN');
+        const baseExitPrice = candle.open;
+        const fillPrice = baseExitPrice + (position.direction === 'LONG' ? -1 : 1) * costs.slippagePips * pipSize;
+        closePosition(candle.time, baseExitPrice, fillPrice, 'CONDITION_NEXT_OPEN');
         pendingExit = false;
       }
       if (position && !openedThisBar) {
@@ -219,7 +221,8 @@ export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
           targetPrice: position.targetPrice, pipSize, slippagePips: costs.slippagePips
         });
         if (bracket) {
-          closePosition(candle.time, bracket.fillPrice, bracket.reason, bracket.conservativeCollision, bracket.gapThroughStop);
+          const baseExitPrice = bracket.gapThroughStop ? candle.open : bracket.triggerPrice;
+          closePosition(candle.time, baseExitPrice, bracket.fillPrice, bracket.reason, bracket.conservativeCollision, bracket.gapThroughStop);
         }
       }
       if (position) {
