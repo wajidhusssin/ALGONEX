@@ -2,7 +2,7 @@ import express, { type Request, type Response, type NextFunction } from 'express
 import postgres from 'postgres';
 import { createCipheriv, createDecipheriv, randomBytes, createHash } from 'crypto';
 import type { MT5GatewayService } from '../mt5/gateway.ts';
-import { discoverCTraderAccounts, getCTraderCurrencyConversionQuote, getCTraderForexPipValue, getCTraderMarketData, listCTraderSymbols, streamCTraderSpot } from './ctraderOpenApi.ts';
+import { discoverCTraderAccounts, getCTraderCurrencyConversionQuote, getCTraderForexPipValue, getCTraderForexPositionSize, getCTraderMarketData, listCTraderSymbols, streamCTraderSpot } from './ctraderOpenApi.ts';
 import { normalizeClientIp } from '../mt5/accessControl.ts';
 
 const DEFAULT_REDIRECT_URI = 'https://algonex-21df.onrender.com/api/ctrader/oauth/callback';
@@ -207,6 +207,36 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
             ? 'cTrader did not respond to the instrument request before the timeout. Retry in a moment.'
             : 'Could not load instruments from cTrader. Check the selected account authorization and retry.';
       return res.status(503).json({ error: safeMessage, code: 'CTRADER_SYMBOLS_UNAVAILABLE' });
+    }
+  });
+
+  router.post('/market/forex-position-size', requireWorkspaceUser, async (req, res) => {
+    try {
+      await ensureSchema();
+      const session = (req as Request & { workspaceUser?: { userId: string } }).workspaceUser!;
+      const accountId = typeof req.body?.accountId === 'string' ? req.body.accountId : '';
+      const environment = req.body?.environment === 'REAL' ? 'REAL' : req.body?.environment === 'DEMO' ? 'DEMO' : '';
+      const symbol = typeof req.body?.symbol === 'string' ? req.body.symbol.trim() : '';
+      const riskPercent = typeof req.body?.riskPercent === 'number' ? req.body.riskPercent : NaN;
+      const stopLossPips = typeof req.body?.stopLossPips === 'number' ? req.body.stopLossPips : NaN;
+      if (!/^\d{1,24}$/.test(accountId) || !Number.isSafeInteger(Number(accountId)) || !environment ||
+          !/^[A-Za-z0-9._/-]{2,32}$/.test(symbol) || !Number.isFinite(riskPercent) ||
+          !Number.isFinite(stopLossPips) || riskPercent <= 0 || riskPercent > 2 || stopLossPips <= 0) {
+        return res.status(400).json({ error: 'Provide a valid account, environment, symbol, risk percentage up to 2%, and stop-loss distance in pips.', code: 'FOREX_POSITION_SIZE_PARAMS_INVALID' });
+      }
+      const rows = await database().unsafe('SELECT access_token_encrypted FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId]);
+      if (rows.length !== 1) return res.status(409).json({ error: 'Connect cTrader before requesting position sizing.', code: 'CTRADER_NOT_CONNECTED' });
+      const accessToken = decryptSecret(String((rows[0] as { access_token_encrypted: string }).access_token_encrypted));
+      const result = await getCTraderForexPositionSize(accessToken, accountId, environment, symbol, riskPercent, stopLossPips);
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json(result);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not calculate Forex position size.';
+      const safeMessage = message.startsWith('cTrader Open API error:') || message.includes('timed out') ||
+        message.includes('unresolved') || message.includes('not authorized') || message.includes('not available')
+        ? message
+        : 'Could not calculate a conservative lot size from the selected broker account and symbol.';
+      return res.status(503).json({ error: safeMessage, code: 'CTRADER_FOREX_POSITION_SIZE_UNAVAILABLE', tradingEnabled: false, backtestingEnabled: false });
     }
   });
 
