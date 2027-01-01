@@ -133,3 +133,34 @@ test('blocks portfolio risk over budget, duplicate IDs and invalid risk values',
   assert.equal(assessCTraderPortfolioRiskCapacity({ ...base, existingPositions: [base.existingPositions[0], base.existingPositions[0]] }).ready, false);
   assert.equal(assessCTraderPortfolioRiskCapacity({ ...base, proposedPositionRisk: -1 }).ready, false);
 });
+
+
+import { verifyCTraderOpenPositionInventory } from './ctraderAccountRisk.ts';
+
+test('verifies broker reconcile positions match unrealized PnL inventory exactly', () => {
+  const result = verifyCTraderOpenPositionInventory({
+    reconcilePositions: [{ positionId: '1' }, { positionId: '2' }],
+    pnlPositions: [{ positionId: '2' }, { positionId: '1' }],
+    pendingOrders: []
+  });
+  assert.equal(result.ready, true);
+  if (result.ready) assert.deepEqual(result.positionIds.sort(), ['1', '2']);
+});
+
+test('blocks mismatched or malformed inventory and any pending orders', () => {
+  assert.equal(verifyCTraderOpenPositionInventory({
+    reconcilePositions: [{ positionId: '1' }],
+    pnlPositions: [],
+    pendingOrders: []
+  }).ready, false);
+  assert.equal(verifyCTraderOpenPositionInventory({
+    reconcilePositions: [{ positionId: '1' }],
+    pnlPositions: [{ positionId: '1' }],
+    pendingOrders: [{ orderId: '8' }]
+  }).ready, false);
+  assert.equal(verifyCTraderOpenPositionInventory({
+    reconcilePositions: [{ positionId: Number.MAX_SAFE_INTEGER + 1 }],
+    pnlPositions: [{ positionId: '9007199254740992' }],
+    pendingOrders: []
+  }).ready, false);
+});
