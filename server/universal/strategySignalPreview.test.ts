@@ -155,3 +155,57 @@ test('blocks stale latest completed candles instead of presenting old signals as
   assert.equal(result.signal,'BLOCKED');
   assert.ok(result.reasons[0].includes('stale'));
 });
+
+test('honors explicit ANY and ALL entry semantics on completed broker candles',()=>{
+  const makeStrategy=(mode:'ANY'|'ALL')=>({...strategy,executionSpec:{
+    entryConditions:[
+      {id:'price-entry',kind:'CLOSE_ABOVE_PREVIOUS_HIGH',side:'LONG',provenance:'MANUAL'},
+      {id:'rsi-entry',kind:'RSI_ABOVE',side:'LONG',provenance:'MANUAL',indicatorPeriod:2,threshold:99}
+    ],
+    exitConditions:[{id:'exit',kind:'CLOSE_BELOW_PREVIOUS_LOW',side:'SHORT',provenance:'MANUAL'}],
+    entryMatchMode:mode,exitMatchMode:'ALL'
+  }});
+  for(const mode of ['ANY','ALL'] as const){
+    const selected=makeStrategy(mode);
+    const snap=createApprovedStrategySnapshot({strategy:selected,ownerUserId,approvedByOwner:true,approvedAtUtc:'2027-01-01T10:00:00.000Z',readinessStatus:'RULES_REVIEW_REQUIRED'});
+    assert.equal(snap.ready,true);
+    if(!snap.ready) continue;
+    const result=previewApprovedStrategySignal({ownerUserId,strategyId:selected.id,snapshotId:snap.snapshot.snapshotId,snapshot:snap.snapshot,currentStrategy:selected,candles,timeframe:'M5',nowMs});
+    assert.equal(result.ready,true);
+    assert.equal(result.signal,mode==='ANY'?'ENTRY_LONG':'NO_SIGNAL');
+  }
+});
+
+test('blocks ANY entry groups when matched conditions imply conflicting directions',()=>{
+  const selected={...strategy,executionSpec:{
+    entryConditions:[
+      {id:'long-entry',kind:'CLOSE_ABOVE_PREVIOUS_HIGH',side:'LONG',provenance:'MANUAL'},
+      {id:'short-entry',kind:'CLOSE_ABOVE_PREVIOUS_HIGH',side:'SHORT',provenance:'MANUAL'}
+    ],
+    exitConditions:[{id:'exit',kind:'CLOSE_BELOW_PREVIOUS_LOW',side:'SHORT',provenance:'MANUAL'}],
+    entryMatchMode:'ANY',exitMatchMode:'ALL'
+  }};
+  const snap=createApprovedStrategySnapshot({strategy:selected,ownerUserId,approvedByOwner:true,approvedAtUtc:'2027-01-01T10:00:00.000Z',readinessStatus:'RULES_REVIEW_REQUIRED'});
+  assert.equal(snap.ready,true);
+  if(!snap.ready) return;
+  const result=previewApprovedStrategySignal({ownerUserId,strategyId:selected.id,snapshotId:snap.snapshot.snapshotId,snapshot:snap.snapshot,currentStrategy:selected,candles,timeframe:'M5',nowMs});
+  assert.equal(result.ready,false);
+  assert.equal(result.signal,'BLOCKED');
+  assert.ok(result.reasons[0].includes('one unambiguous trade direction'));
+});
+
+test('returns EXIT when only the approved exit group matches',()=>{
+  const selected={...strategy,executionSpec:{
+    entryConditions:[{id:'entry',kind:'CLOSE_BELOW_PREVIOUS_LOW',side:'LONG',provenance:'MANUAL'}],
+    exitConditions:[{id:'exit',kind:'CLOSE_ABOVE_PREVIOUS_HIGH',side:'LONG',provenance:'MANUAL'}],
+    entryMatchMode:'ALL',exitMatchMode:'ALL'
+  }};
+  const snap=createApprovedStrategySnapshot({strategy:selected,ownerUserId,approvedByOwner:true,approvedAtUtc:'2027-01-01T10:00:00.000Z',readinessStatus:'RULES_REVIEW_REQUIRED'});
+  assert.equal(snap.ready,true);
+  if(!snap.ready) return;
+  const result=previewApprovedStrategySignal({ownerUserId,strategyId:selected.id,snapshotId:snap.snapshot.snapshotId,snapshot:snap.snapshot,currentStrategy:selected,candles,timeframe:'M5',nowMs});
+  assert.equal(result.ready,true);
+  assert.equal(result.signal,'EXIT');
+  assert.equal(result.direction,null);
+});
+
