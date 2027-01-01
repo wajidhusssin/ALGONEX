@@ -335,7 +335,7 @@ const persistStrategyBotRecord = async (tx: any, userId: string, strategy: any) 
   if (!tx) throw new Error('Bot registry storage is unavailable.');
   const lifecycle = assessStrategyBotLifecycle(strategy);
   await tx.unsafe(
-    "INSERT INTO algonex_strategy_bots (user_id, strategy_id, bot_id, lifecycle_state, intended_environment, backtesting_enabled, execution_enabled) VALUES ($1, $2, $3, $4, 'DEMO', FALSE, FALSE) ON CONFLICT (user_id, strategy_id) DO UPDATE SET bot_id = EXCLUDED.bot_id, lifecycle_state = EXCLUDED.lifecycle_state, intended_environment = 'DEMO', backtesting_enabled = FALSE, execution_enabled = FALSE, updated_at = NOW()",
+    "INSERT INTO algonex_strategy_bots (user_id, strategy_id, bot_id, lifecycle_state, intended_environment, backtesting_enabled, execution_enabled) VALUES ($1, $2, $3, $4, 'DEMO', FALSE, FALSE) ON CONFLICT (user_id, strategy_id) DO UPDATE SET bot_id = EXCLUDED.bot_id, lifecycle_state = EXCLUDED.lifecycle_state, intended_environment = 'DEMO', backtesting_enabled = FALSE, execution_enabled = FALSE, updated_at = NOW() WHERE algonex_strategy_bots.bot_id IS DISTINCT FROM EXCLUDED.bot_id OR algonex_strategy_bots.lifecycle_state IS DISTINCT FROM EXCLUDED.lifecycle_state",
     [userId, strategy.id, lifecycle.botId, lifecycle.state]
   );
 };
