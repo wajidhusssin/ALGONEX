@@ -14,9 +14,13 @@ export function assessBotWorkerHealth(input: BotWorkerHealthInput) {
   const staleAfterMs = Number.isFinite(input.staleAfterMs) && Number(input.staleAfterMs) > 0
     ? Number(input.staleAfterMs)
     : 60_000;
-  const heartbeatMs = typeof input.heartbeatAt === 'string' || input.heartbeatAt instanceof Date
-    ? new Date(input.heartbeatAt).getTime()
-    : Number.NaN;
+  const heartbeatMs = input.heartbeatAt instanceof Date
+    ? input.heartbeatAt.getTime()
+    : typeof input.heartbeatAt === 'string' &&
+      /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$/.test(input.heartbeatAt) &&
+      new Date(input.heartbeatAt).toISOString() === input.heartbeatAt
+      ? Date.parse(input.heartbeatAt)
+      : Number.NaN;
 
   let state: BotWorkerHealthState = 'DORMANT';
   let ageMs: number | null = null;
