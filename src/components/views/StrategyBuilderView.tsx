@@ -174,7 +174,11 @@ export const StrategyBuilderView: React.FC = () => {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Source analysis failed.');
       buildStrategySourceEvidence(data.strategy?.evidence);
-      if (data.source?.transcriptFetched && typeof data.source.transcriptText === 'string') {\n        setSourceText(data.source.transcriptText);\n        if (data.source.title) setSourceTitle(data.source.title);\n      }\n      setDraft(data.strategy);
+      if (data.source?.transcriptFetched && typeof data.source.transcriptText === 'string') {
+        setSourceText(data.source.transcriptText);
+        if (data.source.title) setSourceTitle(data.source.title);
+      }
+      setDraft(data.strategy);
       setReviewed(false);
       setUnverifiedEvidenceAcknowledged(false);
       setStructuredEntry([]);
