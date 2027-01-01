@@ -13,7 +13,7 @@ import { analyzeMarketStructure } from './server/universal/marketResearch.ts';
 import { buildMarketSignal } from './src/lib/marketSignalEngine.ts';
 import { assessStrategyReadiness } from './server/universal/strategyReadiness.ts';
 import { buildSourceEvidenceLines } from './server/universal/sourceEvidence.ts';
-import { isValidYouTubeVideoUrl } from './server/universal/youtubeSourceUrl.ts';
+import { isValidYouTubeVideoUrl } from './src/utils/youtubeSourceUrl.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
