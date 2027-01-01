@@ -140,6 +140,41 @@ test('resolves side-directed RSI entries in the offline simulator without enabli
   }
 });
 
+test('resolves MACD crossover direction in offline simulation without enabling backtesting',()=>{
+  const macdStrategy={
+    ...strategy,
+    executionSpec:{
+      version:1,status:'INCOMPLETE',
+      entryConditions:[{id:'macd-entry',kind:'MACD_CROSS_ABOVE',side:'LONG',provenance:'MANUAL',fastPeriod:2,slowPeriod:3,signalPeriod:2}],
+      exitConditions:[{id:'rsi-exit',kind:'RSI_BELOW',side:'SHORT',provenance:'MANUAL',indicatorPeriod:2,threshold:20}],
+      entryMatchMode:'ALL',exitMatchMode:'ALL'
+    }
+  };
+  const approved=createApprovedStrategySnapshot({strategy:macdStrategy,ownerUserId:'owner-1',approvedByOwner:true,approvedAtUtc:'2027-01-01T10:00:00.000Z',readinessStatus:'RULES_REVIEW_REQUIRED'});
+  assert.equal(approved.ready,true);
+  if(!approved.ready) return;
+  const closes=[1.1005,1.1004,1.1003,1.1004,1.1002,1.1008,1.1010,1.1010,1.1010];
+  const candles=closes.map((close,index)=>({
+    time:1735689600+index*300,
+    open:index===6?1.1010:close,
+    high:index===6?1.1011:close+0.0001,
+    low:index===6?1.1007:close-0.0001,
+    close
+  }));
+  const startMs=candles[0].time*1000;
+  const endMs=candles[candles.length-1].time*1000;
+  const result=runOfflineForexBacktest({
+    ...input(),snapshot:approved.snapshot,
+    history:{...history,historyStart:startMs,historyEnd:endMs,requestedStart:startMs,requestedEnd:endMs,candles}
+  });
+  assert.equal(result.ready,true,JSON.stringify(result.errors));
+  if(result.ready){
+    assert.equal(result.trades[0].entryTime,candles[6].time);
+    assert.equal(result.backtestingEnabled,false);
+    assert.equal(result.executionEnabled,false);
+  }
+});
+
 test('rejects unapproved, altered, stale and mismatched input before simulation', () => {
   const base = input();
   assert.equal(runOfflineForexBacktest({ ...base, ownerUserId: 'other-owner' }).ready, false);
