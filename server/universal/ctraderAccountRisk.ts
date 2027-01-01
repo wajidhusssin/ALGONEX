@@ -3,7 +3,10 @@ import { calculateConservativeVolume } from './backtestRiskLedger.ts';
 function safeDecimalId(value: unknown, maxDigits = 24): string {
   let raw = '';
   if (typeof value === 'string' && /^\d+$/.test(value) && value.length <= maxDigits) raw = value;
-  else if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) raw = String(value);
+  else if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) {
+    const numericId = String(value);
+    if (numericId.length <= maxDigits) raw = numericId;
+  }
   if (!raw) return '';
   return raw.replace(/^0+(?=\d)/, '');
 }
@@ -236,19 +239,23 @@ export function verifyCTraderOpenPositionInventory(input: {
   }
   const readIds = (rows: unknown[]) => {
     const ids: string[] = [];
+    const seen = new Set<string>();
     for (const row of rows) {
       if (!row || typeof row !== 'object') return null;
       const raw = (row as Record<string, unknown>).positionId;
       const id = safeDecimalId(raw);
-      if (!id || ids.includes(id)) return null;
+      if (!id || seen.has(id)) return null;
+      seen.add(id);
       ids.push(id);
     }
-    return ids;
+    return { ids, seen };
   };
-  const reconcileIds = readIds(input.reconcilePositions);
-  const pnlIds = readIds(input.pnlPositions);
-  if (!reconcileIds || !pnlIds) return blocked('cTrader position inventory contains malformed or duplicate broker position IDs.');
-  if (reconcileIds.length !== pnlIds.length || reconcileIds.some((id) => !pnlIds.includes(id))) {
+  const reconcile = readIds(input.reconcilePositions);
+  const pnl = readIds(input.pnlPositions);
+  if (!reconcile || !pnl) return blocked('cTrader position inventory contains malformed or duplicate broker position IDs.');
+  const reconcileIds = reconcile.ids;
+  const pnlIds = pnl.ids;
+  if (reconcileIds.length !== pnlIds.length || reconcileIds.some((id) => !pnl.seen.has(id))) {
     return blocked('cTrader reconcile positions and unrealized PnL inventory do not match exactly.');
   }
   if (input.pendingOrders.length > 0) {
