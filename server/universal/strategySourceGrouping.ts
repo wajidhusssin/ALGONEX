@@ -36,7 +36,7 @@ export function groupStrategySourceLines(lines: StrategySourceGroupingLine[]): S
     const directEntry = /\b(entry|enter|buy|sell|long|short|breakout|break down|breakdown|crosses? above|crosses? below|trigger|signal)\b/.test(lower);
     const indicatorCondition =
       /\b(ema|sma|macd|rsi|stochastic|bollinger|atr|adx|cci|vwap|bos|choch|break of structure|change of character)\b/.test(lower) &&
-      /\b(above|below|cross(?:es|ed|over)?|break(?:s|ing|en)?|reversal|overbought|oversold|divergen(?:ce|t)|confirmation|signal)\b/.test(lower);
+      /\b(above|below|cross(?:es|ed|over)?|break(?:s|ing|en)?|broken|reversal|overbought|oversold|divergen(?:ce|t)|confirmation|signal)\b/.test(lower);
     if (directEntry || indicatorCondition) add('entryRules', line, locator);
     if (/\b(exit|close|take profit|target hit|opposite signal|reverse signal|stop out)\b/.test(lower)) add('exitRules', line, locator);
     if (/\b(stop ?loss|\bsl\b|risk per trade|daily loss|drawdown|maximum risk|risk limit)\b/.test(lower)) {
