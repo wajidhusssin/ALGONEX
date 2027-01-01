@@ -1,0 +1,38 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { assessBotWorkerHealth } from './botWorkerHealth.ts';
+
+test('disabled worker is dormant even when a heartbeat is present', () => {
+  const result = assessBotWorkerHealth({ workerEnabled: false, heartbeatAt: '2027-01-01T00:00:00Z', nowMs: Date.parse('2027-01-01T00:00:10Z') });
+  assert.equal(result.state, 'DORMANT');
+  assert.equal(result.workerRuntimeEnabled, false);
+  assert.equal(result.canRestart, false);
+  assert.equal(result.canExecuteOrders, false);
+});
+
+test('enabled worker with a fresh heartbeat is reported healthy (assessment only)', () => {
+  const result = assessBotWorkerHealth({ workerEnabled: true, heartbeatAt: '2027-01-01T00:00:09Z', nowMs: Date.parse('2027-01-01T00:00:10Z') });
+  assert.equal(result.state, 'HEALTHY');
+  assert.equal(result.heartbeatAgeMs, 1000);
+  assert.equal(result.workerRuntimeEnabled, false);
+});
+
+test('missing or stale heartbeat fails closed', () => {
+  assert.equal(assessBotWorkerHealth({ workerEnabled: true, nowMs: 1000 }).state, 'STALE');
+  assert.equal(assessBotWorkerHealth({ workerEnabled: true, heartbeatAt: '2027-01-01T00:00:00Z', nowMs: Date.parse('2027-01-01T00:02:00Z') }).state, 'STALE');
+});
+
+test('pause request takes precedence over heartbeat health', () => {
+  const result = assessBotWorkerHealth({ workerEnabled: true, pauseRequested: true, heartbeatAt: '2027-01-01T00:00:09Z', nowMs: Date.parse('2027-01-01T00:00:10Z') });
+  assert.equal(result.state, 'PAUSED');
+});
+
+test('future and invalid heartbeats are stale', () => {
+  assert.equal(assessBotWorkerHealth({ workerEnabled: true, heartbeatAt: 'invalid', nowMs: 1000 }).state, 'STALE');
+  assert.equal(assessBotWorkerHealth({ workerEnabled: true, heartbeatAt: '1970-01-01T00:00:02Z', nowMs: 1000 }).state, 'STALE');
+});
+
+test('invalid stale timeout falls back to the safe default', () => {
+  const result = assessBotWorkerHealth({ workerEnabled: true, heartbeatAt: '2027-01-01T00:00:00Z', nowMs: Date.parse('2027-01-01T00:01:00Z'), staleAfterMs: -1 });
+  assert.equal(result.state, 'HEALTHY');
+});
