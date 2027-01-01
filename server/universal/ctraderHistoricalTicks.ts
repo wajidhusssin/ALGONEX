@@ -245,25 +245,42 @@ export function summarizeCTraderSpreadsByUtcBand(
     { id: 'US_PROXY', label: '13:00–20:59 UTC · US proxy', startHour: 13, endHour: 21 },
     { id: 'LATE_UTC', label: '21:00–23:59 UTC · late UTC', startHour: 21, endHour: 24 }
   ];
-  const groups = bands.map(band => {
-    const bandQuotes = quotes.filter(quote => {
-      if (!Number.isSafeInteger(quote.timeMs) || !Number.isFinite(quote.spread) || quote.spread < 0) {
-        throw new Error('Historical quote data is invalid for UTC band analysis.');
-      }
-      const hour = new Date(quote.timeMs).getUTCHours();
-      return hour >= band.startHour && hour < band.endHour;
-    });
-    const values = bandQuotes.map(quote => quote.spread).sort((a, b) => a - b);
+  // Bucket observations in one pass rather than filtering the complete history
+  // once per band. Keep only spread values and distinct UTC dates per bucket.
+  const buckets = bands.map(() => ({
+    values: [] as number[],
+    dates: new Set<string>(),
+    firstQuoteTimestamp: null as number | null,
+    lastQuoteTimestamp: null as number | null
+  }));
+  for (const quote of quotes) {
+    if (!Number.isSafeInteger(quote.timeMs) || !Number.isFinite(quote.spread) || quote.spread < 0) {
+      throw new Error('Historical quote data is invalid for UTC band analysis.');
+    }
+    const hour = new Date(quote.timeMs).getUTCHours();
+    const bandIndex = bands.findIndex(band => hour >= band.startHour && hour < band.endHour);
+    if (bandIndex < 0) throw new Error('Historical quote timestamp is invalid for UTC band analysis.');
+    const bucket = buckets[bandIndex];
+    bucket.values.push(quote.spread);
+    bucket.dates.add(new Date(quote.timeMs).toISOString().slice(0, 10));
+    if (bucket.firstQuoteTimestamp === null || quote.timeMs < bucket.firstQuoteTimestamp) {
+      bucket.firstQuoteTimestamp = quote.timeMs;
+    }
+    if (bucket.lastQuoteTimestamp === null || quote.timeMs > bucket.lastQuoteTimestamp) {
+      bucket.lastQuoteTimestamp = quote.timeMs;
+    }
+  }
+  const groups = bands.map((band, index) => {
+    const bucket = buckets[index];
+    const values = bucket.values.sort((a, b) => a - b);
     const percentile = (p: number) => values.length ? values[Math.max(0, Math.ceil(p * values.length) - 1)] : null;
-    const observedUtcDateCount = new Set(bandQuotes.map(quote => new Date(quote.timeMs).toISOString().slice(0, 10))).size;
     return {
       id: band.id,
       label: band.label,
       quoteCount: values.length,
-      observedUtcDateCount,
-      // Reduce timestamps without spreading large broker histories into function arguments.
-      firstQuoteTimestamp: bandQuotes.length ? bandQuotes.reduce((minimum, quote) => Math.min(minimum, quote.timeMs), Number.POSITIVE_INFINITY) : null,
-      lastQuoteTimestamp: bandQuotes.length ? bandQuotes.reduce((maximum, quote) => Math.max(maximum, quote.timeMs), Number.NEGATIVE_INFINITY) : null,
+      observedUtcDateCount: bucket.dates.size,
+      firstQuoteTimestamp: bucket.firstQuoteTimestamp,
+      lastQuoteTimestamp: bucket.lastQuoteTimestamp,
       spreadPriceUnits: values.length ? {
         minimum: values[0],
         median: percentile(0.5),
