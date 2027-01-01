@@ -6,6 +6,7 @@ import { analyzeMarketStructure } from './marketResearch.ts';
 import { discoverCTraderAccounts, getCTraderCurrencyConversionQuote, getCTraderForexPipValue, getCTraderForexPositionSize, getCTraderOpenPositions, getCTraderMarketData, getCTraderHistoricalBidAskQuotes, getCTraderDealHistory, listCTraderSymbols, streamCTraderSpot } from './ctraderOpenApi.ts';
 import { normalizeClientIp } from '../mt5/accessControl.ts';
 import { runOfflineForexBacktest } from './offlineForexBacktest.ts';
+import { previewApprovedStrategySignal } from './strategySignalPreview.ts';
 import { prepareConservativeBacktestHistory } from './backtestDataReadiness.ts';
 import { validateApprovedBacktestBinding } from './approvedBacktestBinding.ts';
 import { validateBacktestHistoryRequest } from './backtestHistoryRequest.ts';
@@ -407,6 +408,68 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         /not authorized|not available|unsupported|invalid|timed out|historical|between 12 and 10,000/i.test(message)
         ? message : 'Could not run research on verified cTrader market data.';
       return res.status(503).json({ error: safeMessage, code: 'MARKET_RESEARCH_UNAVAILABLE', readOnly: true, executionEnabled: false });
+    }
+  });
+
+  router.post('/bots/signal-preview', requireWorkspaceUser, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const session = (req as Request & { workspaceUser?: { userId: string; role?: string } }).workspaceUser!;
+    if (session.role !== 'OWNER') return res.status(403).json({ error: 'Owner access is required for approved strategy signal previews.', code: 'OWNER_REQUIRED', executionEnabled: false });
+    try {
+      await ensureSchema();
+      const accountId = typeof req.body?.accountId === 'string' ? req.body.accountId : '';
+      const environment = req.body?.environment === 'REAL' ? 'REAL' : req.body?.environment === 'DEMO' ? 'DEMO' : '';
+      const symbol = typeof req.body?.symbol === 'string' ? req.body.symbol.trim().toUpperCase() : '';
+      const timeframe = typeof req.body?.timeframe === 'string' ? req.body.timeframe : '';
+      const strategyId = typeof req.body?.strategyId === 'string' ? req.body.strategyId : '';
+      const snapshotId = typeof req.body?.snapshotId === 'string' ? req.body.snapshotId : '';
+      if (!/^\d{1,24}$/.test(accountId) || !environment || !/^[A-Z0-9._/-]{2,32}$/.test(symbol) ||
+          !['M1','M5','M15','M30','H1','H4','D1','W1'].includes(timeframe) ||
+          !/^[A-Za-z0-9_-]{1,100}$/.test(strategyId) || !/^[a-f0-9]{64}$/.test(snapshotId)) {
+        return res.status(400).json({ error: 'Provide a valid account, environment, symbol, timeframe, strategy ID and exact approved snapshot ID.', code: 'SIGNAL_PREVIEW_PARAMS_INVALID', executionEnabled: false });
+      }
+      const [snapshotRows, strategyRows, tokenRows] = await Promise.all([
+        database().unsafe('SELECT payload FROM algonex_strategy_snapshots WHERE user_id = $1 AND strategy_id = $2 AND snapshot_id = $3', [session.userId, strategyId, snapshotId]),
+        database().unsafe('SELECT payload FROM algonex_strategies WHERE user_id = $1 AND strategy_id = $2', [session.userId, strategyId]),
+        database().unsafe('SELECT access_token_encrypted FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId])
+      ]);
+      if (snapshotRows.length !== 1) return res.status(404).json({ error: 'The exact approved strategy snapshot was not found in this Owner workspace.', code: 'STRATEGY_SNAPSHOT_NOT_FOUND', executionEnabled: false });
+      if (strategyRows.length !== 1) return res.status(404).json({ error: 'The current saved strategy was not found in this Owner workspace.', code: 'CURRENT_STRATEGY_NOT_FOUND', executionEnabled: false });
+      if (tokenRows.length !== 1) return res.status(409).json({ error: 'Connect cTrader before requesting a broker-backed signal preview.', code: 'CTRADER_NOT_CONNECTED', executionEnabled: false });
+      const snapshot = snapshotRows[0].payload;
+      const currentStrategy = strategyRows[0].payload;
+      const binding = validateApprovedBacktestBinding({ ownerUserId: session.userId, strategyId, snapshotId, snapshot, currentStrategy });
+      if (!binding.ready) return res.status(409).json({ error: 'Approved strategy snapshot does not match the exact current saved strategy.', code: 'APPROVED_SNAPSHOT_BINDING_FAILED', details: binding.errors, readOnly: true, executionEnabled: false });
+      const approvedStrategy = (snapshot as any).strategy;
+      const configuredTimeframe = approvedStrategy?.botSettings?.executionTimeframe || approvedStrategy?.timeframe;
+      if (String(approvedStrategy?.instrument || '').trim().toUpperCase() !== symbol || configuredTimeframe !== timeframe) {
+        return res.status(409).json({ error: 'Selected symbol and timeframe must exactly match the approved strategy and its saved bot configuration.', code: 'STRATEGY_MARKET_SELECTION_MISMATCH', readOnly: true, executionEnabled: false });
+      }
+      const accessToken = decryptSecret(String((tokenRows[0] as { access_token_encrypted: string }).access_token_encrypted));
+      const marketData = await getCTraderMarketData(accessToken, accountId, symbol, timeframe, environment, 500);
+      if (marketData.source !== 'cTrader Open API' || marketData.environment !== environment ||
+          marketData.symbol !== symbol || marketData.timeframe !== timeframe) {
+        return res.status(409).json({ error: 'Broker market data did not match the requested account selection.', code: 'SIGNAL_PREVIEW_SOURCE_MISMATCH', readOnly: true, executionEnabled: false });
+      }
+      const preview = previewApprovedStrategySignal({
+        ownerUserId: session.userId, strategyId, snapshotId, snapshot, currentStrategy,
+        timeframe, nowMs: Date.now(),
+        candles: marketData.candles.map(candle => ({ time: candle.time, open: candle.open, high: candle.high, low: candle.low, close: candle.close }))
+      });
+      return res.status(preview.ready ? 200 : 422).json({
+        preview,
+        source: { provider: marketData.source, brokerName: marketData.brokerName, environment: marketData.environment,
+          accountId, symbol: marketData.symbol, timeframe: marketData.timeframe,
+          receivedAt: marketData.receivedAt, receivedCandleCount: marketData.candles.length,
+          historyComplete: marketData.historyComplete },
+        readOnly: true, backtestingEnabled: false, executionEnabled: false
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Strategy signal preview is unavailable.';
+      const safeMessage = message.startsWith('cTrader Open API error:') ||
+        /not authorized|not available|unsupported|invalid|timed out/i.test(message)
+        ? message : 'Could not evaluate the approved strategy against verified broker candles.';
+      return res.status(503).json({ error: safeMessage, code: 'SIGNAL_PREVIEW_UNAVAILABLE', readOnly: true, backtestingEnabled: false, executionEnabled: false });
     }
   });
 
