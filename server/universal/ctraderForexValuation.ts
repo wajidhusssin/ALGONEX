@@ -7,7 +7,7 @@ import {
   deriveCTraderForexContractSize,
   deriveCTraderPipSize,
   resolveCTraderSymbolAssets,
-  type extractCTraderSymbolSpecification
+  extractCTraderSymbolSpecification
 } from './ctraderSymbolSpecification.ts';
 
 type SymbolSpecification = ReturnType<typeof extractCTraderSymbolSpecification>;
