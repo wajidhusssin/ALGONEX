@@ -62,6 +62,8 @@ export const BacktestingView: React.FC = () => {
   const [confirmCosts, setConfirmCosts] = useState(false);
   const [loading, setLoading] = useState(false);
   const [savingCosts, setSavingCosts] = useState(false);
+  const [checkingHistory, setCheckingHistory] = useState(false);
+  const [historyCheck, setHistoryCheck] = useState<any>(null);
   const [message, setMessage] = useState<{ tone: 'success' | 'error' | 'info'; text: string } | null>(null);
 
   const selectedStrategy = strategies.find(strategy => strategy.id === selectedStrategyId);
@@ -166,6 +168,32 @@ export const BacktestingView: React.FC = () => {
     void loadCosts();
     return () => { cancelled = true; };
   }, [selectedAccountId, symbol, role, request]);
+
+  const checkBrokerHistory = async () => {
+    if (!selectedAccount || !validRange || !symbol || !timeframe) {
+      setMessage({ tone: 'error', text: 'Select a cTrader account, symbol and valid date range first.' });
+      return;
+    }
+    setCheckingHistory(true);
+    setHistoryCheck(null);
+    setMessage(null);
+    try {
+      const data = await request('/api/ctrader/oauth/market/backtest-preflight', 'POST', {
+        accountId: selectedAccount.accountId,
+        environment: selectedAccount.environment,
+        symbol: symbol.trim().toUpperCase(),
+        timeframe,
+        requestedStart: requestedStartMs,
+        requestedEnd: requestedEndMs
+      });
+      setHistoryCheck(data);
+      setMessage({ tone: data.ready ? 'success' : 'info', text: data.ready ? 'Broker history, valuation and volume metadata passed preflight. Simulation remains locked.' : 'Broker data was returned, but one or more readiness checks did not pass.' });
+    } catch (error) {
+      setMessage({ tone: 'error', text: error instanceof Error ? error.message : 'Broker history preflight failed.' });
+    } finally {
+      setCheckingHistory(false);
+    }
+  };
 
   const saveCosts = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -291,7 +319,18 @@ export const BacktestingView: React.FC = () => {
           <div className="rounded-xl border border-slate-200 p-3 dark:border-[#26364B]">
             <div className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100"><LockKeyhole className="h-4 w-4" /> Run remains disabled</div>
             <p className="mt-1 text-xs text-slate-500">Strategy approval, data readiness, account metadata and costs must all pass. Even when ready, no DEMO or REAL orders are submitted.</p>
-            <button type="button" disabled className={`${btnPrimary} mt-3 w-full opacity-50`}>Backtest locked pending final review</button>
+            <button type="button" onClick={() => void checkBrokerHistory()} disabled={checkingHistory || !selectedAccount || !validRange || !symbol || !timeframe} className={`${btnPrimary} mt-3 w-full disabled:opacity-50`}>{checkingHistory ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Database className="h-4 w-4" />} Check broker history and metadata</button>
+            <button type="button" disabled className={`${btnPrimary} mt-2 w-full opacity-50`}>Backtest locked pending final review</button>
+            {historyCheck && <div className="mt-3 rounded-lg border border-slate-200 p-3 text-xs dark:border-[#26364B]">
+              <p className="font-semibold text-slate-800 dark:text-slate-100">Broker preflight: {historyCheck.ready ? 'All checks passed' : 'Readiness checks incomplete'}</p>
+              <p className="mt-1 text-slate-500">{historyCheck.history?.candleCount ?? 0} candles · {historyCheck.history?.source || 'cTrader'} · {historyCheck.history?.timeframe || timeframe}</p>
+              <div className="mt-2 grid grid-cols-3 gap-2">
+                <span className={historyCheck.checks?.historyReady ? 'text-emerald-600' : 'text-amber-600'}>History {historyCheck.checks?.historyReady ? '✓' : '—'}</span>
+                <span className={historyCheck.checks?.valuationReady ? 'text-emerald-600' : 'text-amber-600'}>Valuation {historyCheck.checks?.valuationReady ? '✓' : '—'}</span>
+                <span className={historyCheck.checks?.volumeReady ? 'text-emerald-600' : 'text-amber-600'}>Volume {historyCheck.checks?.volumeReady ? '✓' : '—'}</span>
+              </div>
+              <p className="mt-2 text-slate-500">Instrument: {historyCheck.instrument?.instrumentType || 'unresolved'} · Account currency: {historyCheck.instrument?.accountCurrency || 'unresolved'} · Read-only</p>
+            </div>}
           </div>
         </Card>
 
