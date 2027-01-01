@@ -27,8 +27,27 @@ export interface CTraderPositionHistorySummary {
   issues: string[];
 }
 
+export interface CTraderBotPositionPerformance {
+  strategyId: string;
+  positionCount: number;
+  closedPositionCount: number;
+  openPositionCount: number;
+  incompletePositionCount: number;
+  invalidPositionCount: number;
+  realizedGrossProfit: number | null;
+  realizedSwap: number | null;
+  closeCommission: number | null;
+  pnlConversionFee: number | null;
+  dealCommission: number | null;
+  netPnl: null;
+  winRate: null;
+  profitFactor: null;
+  analyticsReady: false;
+}
+
 export interface CTraderPositionHistoryAggregation {
   positions: CTraderPositionHistorySummary[];
+  botPerformance: CTraderBotPositionPerformance[];
   positionCount: number;
   closedPositionCount: number;
   openPositionCount: number;
@@ -75,6 +94,51 @@ function uniqueMetadata(values: Array<string | null>, field: string, issues: str
   return unique[0] || null;
 }
 
+
+function sumPositionMoney(
+  positions: CTraderPositionHistorySummary[],
+  field: 'realizedGrossProfit' | 'realizedSwap' | 'closeCommission' | 'pnlConversionFee'
+): number | null {
+  if (positions.length === 0 || positions.some(position => !position.historyComplete || position.status === 'INVALID' || position.status === 'INCOMPLETE')) return null;
+  const closed = positions.filter(position => BigInt(position.closedVolumeProtocolCents) > 0n);
+  if (closed.length === 0) return 0;
+  if (closed.some(position => position[field] === null)) return null;
+  const total = closed.reduce((sum, position) => sum + (position[field] ?? 0), 0);
+  return Number.isFinite(total) ? total : null;
+}
+
+export function aggregateCTraderBotPositionPerformance(
+  positions: CTraderPositionHistorySummary[],
+  strategyIds: string[]
+): CTraderBotPositionPerformance[] {
+  return [...new Set(strategyIds)].filter(id => /^[A-Za-z0-9_-]{1,100}$/.test(id)).map(strategyId => {
+    const attributed = positions.filter(position => position.botStrategyId === strategyId);
+    const count = (status: CTraderPositionHistorySummary['status']) => attributed.filter(position => position.status === status).length;
+    const complete = attributed.length > 0 && attributed.every(position =>
+      position.historyComplete && position.status !== 'INVALID' && position.status !== 'INCOMPLETE'
+    );
+    const dealCommission = !complete || attributed.some(position => position.dealCommission === null)
+      ? null
+      : attributed.reduce((sum, position) => sum + (position.dealCommission ?? 0), 0);
+    return {
+      strategyId,
+      positionCount: attributed.length,
+      closedPositionCount: count('CLOSED'),
+      openPositionCount: count('OPEN'),
+      incompletePositionCount: count('INCOMPLETE'),
+      invalidPositionCount: count('INVALID'),
+      realizedGrossProfit: sumPositionMoney(attributed, 'realizedGrossProfit'),
+      realizedSwap: sumPositionMoney(attributed, 'realizedSwap'),
+      closeCommission: sumPositionMoney(attributed, 'closeCommission'),
+      pnlConversionFee: sumPositionMoney(attributed, 'pnlConversionFee'),
+      dealCommission: Number.isFinite(dealCommission as number) ? dealCommission : null,
+      netPnl: null,
+      winRate: null,
+      profitFactor: null,
+      analyticsReady: false
+    };
+  });
+}
 
 /**
  * Reconciles deal volume by cTrader position ID, including partial closes.
@@ -161,6 +225,7 @@ export function aggregateCTraderPositionDeals(
   const count = (status: CTraderPositionHistorySummary['status']) => positions.filter(position => position.status === status).length;
   return {
     positions,
+    botPerformance: aggregateCTraderBotPositionPerformance(positions, strategyIds),
     positionCount: positions.length,
     closedPositionCount: count('CLOSED'),
     openPositionCount: count('OPEN'),
