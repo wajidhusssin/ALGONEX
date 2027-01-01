@@ -86,7 +86,19 @@ export function assessStrategyReadiness(input: StrategyReadinessInput) {
     }
     const ref = typeof item.sourceEvidenceRef === 'string' ? item.sourceEvidenceRef.trim() : '';
     const matched = ref ? evidenceById.get(ref) : undefined;
-    if (!matched) missing.push('A valid source evidence record for every SOURCE condition');
+    if (!matched) {
+      missing.push('A valid source evidence record for every SOURCE condition');
+    } else {
+      const normalizedRule = matched.rule.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      const normalizedQuote = matched.quote.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      const normalizedLocator = matched.locator.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      const ruleTokens = normalizedRule.split(/\\s+/).filter(token => token.length > 2);
+      const quoteTokens = normalizedQuote.split(/\\s+/).filter(token => token.length > 2);
+      const overlap = ruleTokens.filter(token => quoteTokens.includes(token)).length;
+      if (!normalizedRule || !normalizedQuote || !normalizedLocator || overlap === 0) {
+        unsupported.push('SOURCE evidence rule and quote must contain matching descriptive terms');
+      }
+    }
   }
   const uniqueMissing = [...new Set(missing)];
   const uniqueUnsupported = [...new Set(unsupported)];
