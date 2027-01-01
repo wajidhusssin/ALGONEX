@@ -15,6 +15,13 @@ test('page and section headings are carried forward without being treated as tra
   assert.equal(lines[1].text, 'Move stop to breakeven.');
 });
 
+test('DOCX paragraph headings are carried forward without becoming rule text', () => {
+  const lines = buildSourceEvidenceLines('Paragraph 1\\nUse a bullish close above the prior high.\\nParagraph 2\\nMove the stop below the latest swing low.');
+  assert.deepEqual(lines.map(line => line.locator), ['Paragraph 1', 'Paragraph 2']);
+  assert.equal(lines[0].text, 'Use a bullish close above the prior high.');
+  assert.equal(lines[1].sourceLine, 4);
+});
+
 test('explicit locators on a quote are retained and long lines keep their source line', () => {
   const quote = 'Page 7: ' + 'A setup is valid when price breaks the prior high. '.repeat(30);
   const lines = buildSourceEvidenceLines(quote);

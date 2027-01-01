@@ -4,8 +4,8 @@ export type SourceEvidenceLine = {
   sourceLine: number;
 };
 
-const LOCATOR = /(?:\b\d{1,2}:\d{2}(?::\d{2})?\b|\bpage\s+\d+\b|\bchapter\s+[\w.-]+\b|\bsection\s+[\w.-]+\b)/i;
-const LOCATOR_ONLY = /^(?:(?:page\s+\d+)|(?:chapter\s+[\w.-]+)|(?:section\s+[\w.-]+)|(?:\d{1,2}:\d{2}(?::\d{2})?))\s*[:.-]?$/i;
+const LOCATOR = /(?:\b\d{1,2}:\d{2}(?::\d{2})?\b|\bpage\s+\d+\b|\bchapter\s+[\w.-]+\b|\bsection\s+[\w.-]+\b|\bparagraph\s+\d+\b)/i;
+const LOCATOR_ONLY = /^(?:(?:page\s+\d+)|(?:chapter\s+[\w.-]+)|(?:section\s+[\w.-]+)|(?:paragraph\s+\d+)|(?:\d{1,2}:\d{2}(?::\d{2})?))\s*[:.-]?$/i;
 
 export function buildSourceEvidenceLines(source: string): SourceEvidenceLine[] {
   const result: SourceEvidenceLine[] = [];
