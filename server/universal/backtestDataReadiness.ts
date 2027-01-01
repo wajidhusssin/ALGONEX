@@ -33,6 +33,7 @@ export function prepareConservativeBacktestHistory(input: BacktestHistoryInput) 
   const errors: string[] = [];
   const interval = TIMEFRAME_SECONDS[input.timeframe];
   const asOfMs = input.asOfMs ?? Date.now();
+  if (!Number.isSafeInteger(asOfMs) || asOfMs <= 0) errors.push('A valid fixed simulation clock timestamp is required.');
   if (input.source !== 'cTrader Open API') errors.push('Historical data source is not the supported broker cTrader Open API source.');
   if (input.environment !== 'DEMO' && input.environment !== 'REAL') errors.push('A valid cTrader account environment is required for historical data provenance.');
   if (!/^[A-Z0-9._/-]{2,32}$/.test(input.symbol)) errors.push('A valid broker symbol is required.');
