@@ -73,6 +73,10 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const [dragStart, setDragStart] = useState<{ x: number; offset: number } | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const chartWheelRef = useRef<HTMLDivElement | null>(null);
+  const chartSelectionKey = `${environment}:${accountId}:${symbol}:${timeframe}`;
+  const chartSelectionKeyRef = useRef(chartSelectionKey);
+  chartSelectionKeyRef.current = chartSelectionKey;
+  const historyRequestIdRef = useRef(0);
 
   const request = useCallback(async (path: string, method = 'GET', body?: unknown, signal?: AbortSignal) => {
     let token = await mt5Client.ensureSession(role);
@@ -187,12 +191,16 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
 
   const loadOlderHistory = useCallback(async () => {
     if (!accountId || !symbol || !snapshot?.historyNextToTimestamp || historyLoading) return;
+    const selectionKey = chartSelectionKey;
+    const requestId = ++historyRequestIdRef.current;
     setHistoryLoading(true);
     setError('');
     try {
       const result = await request('/api/ctrader/market/snapshot', 'POST', {
         accountId, environment, symbol, timeframe, beforeTimestamp: snapshot.historyNextToTimestamp
       }) as Snapshot;
+      // Ignore a slow response if the user changed account, instrument, or timeframe.
+      if (chartSelectionKeyRef.current !== selectionKey || historyRequestIdRef.current !== requestId) return;
       setSnapshot((current) => {
         if (!current) return result;
         const merged = new Map<number, Candle>();
@@ -210,11 +218,13 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
       });
       setEndOffset(0);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not load older broker candles.');
+      if (chartSelectionKeyRef.current === selectionKey && historyRequestIdRef.current === requestId) {
+        setError(e instanceof Error ? e.message : 'Could not load older broker candles.');
+      }
     } finally {
-      setHistoryLoading(false);
+      if (historyRequestIdRef.current === requestId) setHistoryLoading(false);
     }
-  }, [accountId, environment, symbol, timeframe, snapshot, historyLoading, request]);
+  }, [accountId, environment, symbol, timeframe, snapshot, historyLoading, request, chartSelectionKey]);
 
   const loadSnapshot = useCallback(async (signal?: AbortSignal) => {
     if (!accountId || !symbol) return;
