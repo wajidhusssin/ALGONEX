@@ -70,3 +70,17 @@ test('blocks sizes below broker minimum, above risk cap or with invalid inputs',
   assert.equal(calculateCTraderForexPositionSize({ ...base, sizingCapital: 1 }).ready, false);
   assert.equal(calculateCTraderForexPositionSize({ ...base, minLots: 2 }).ready, false);
 });
+
+
+test('blocks non-positive derived equity and unsafe numeric position IDs', () => {
+  const base = {
+    balance: '10000', balanceMoneyDigits: 2,
+    positionUnrealizedPnL: [{ positionId: '1', netUnrealizedPnL: '-20000' }],
+    pnlMoneyDigits: 2, accountCurrency: 'USD', capturedAt: 1_800_000_000_000
+  };
+  assert.equal(calculateCTraderSizingCapital(base).ready, false);
+  assert.equal(calculateCTraderSizingCapital({
+    ...base, balance: '1000000',
+    positionUnrealizedPnL: [{ positionId: Number.MAX_SAFE_INTEGER + 1, netUnrealizedPnL: 0 }]
+  }).ready, false);
+});
