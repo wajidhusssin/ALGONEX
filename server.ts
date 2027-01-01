@@ -335,7 +335,7 @@ const persistStrategyBotRecord = async (tx: any, userId: string, strategy: any) 
   if (!tx) throw new Error('Bot registry storage is unavailable.');
   const lifecycle = assessStrategyBotLifecycle(strategy);
   await tx.unsafe(
-    "INSERT INTO algonex_strategy_bots (user_id, strategy_id, bot_id, lifecycle_state, intended_environment, backtesting_enabled, execution_enabled) VALUES ($1, $2, $3, $4, 'DEMO', FALSE, FALSE) ON CONFLICT (user_id, strategy_id) DO UPDATE SET bot_id = EXCLUDED.bot_id, lifecycle_state = EXCLUDED.lifecycle_state, intended_environment = 'DEMO', backtesting_enabled = FALSE, execution_enabled = FALSE, updated_at = NOW()",
+    "INSERT INTO algonex_strategy_bots (user_id, strategy_id, bot_id, lifecycle_state, intended_environment, backtesting_enabled, execution_enabled) VALUES ($1, $2, $3, $4, 'DEMO', FALSE, FALSE) ON CONFLICT (user_id, strategy_id) DO UPDATE SET bot_id = EXCLUDED.bot_id, lifecycle_state = EXCLUDED.lifecycle_state, intended_environment = 'DEMO', backtesting_enabled = FALSE, execution_enabled = FALSE, updated_at = NOW() WHERE algonex_strategy_bots.bot_id IS DISTINCT FROM EXCLUDED.bot_id OR algonex_strategy_bots.lifecycle_state IS DISTINCT FROM EXCLUDED.lifecycle_state",
     [userId, strategy.id, lifecycle.botId, lifecycle.state]
   );
 };
@@ -346,6 +346,17 @@ app.get('/api/bots', async (req, res) => {
   if (!user) return res.status(401).json({ error: 'A valid ALGONEX workspace session is required.' });
   if (!webTerminalDb) return res.status(503).json({ error: 'Bot registry storage is unavailable because DATABASE_URL is not configured.' });
   try {
+    // Lazily register strategies created before the bot registry existed.
+    await webTerminalDb.begin(async (tx) => {
+      const savedStrategies = await tx.unsafe(
+        'SELECT payload FROM algonex_strategies WHERE user_id = $1',
+        [user.userId]
+      );
+      for (const row of savedStrategies) {
+        const strategy = validateSavedStrategy(row.payload);
+        if (strategy) await persistStrategyBotRecord(tx, user.userId, strategy);
+      }
+    });
     const rows = await webTerminalDb.unsafe(
       'SELECT b.bot_id AS "botId", b.strategy_id AS "strategyId", b.lifecycle_state AS "lifecycleState", b.intended_environment AS "intendedEnvironment", b.backtesting_enabled AS "backtestingEnabled", b.execution_enabled AS "executionEnabled", b.created_at AS "createdAt", b.updated_at AS "updatedAt", s.payload AS strategy FROM algonex_strategy_bots b JOIN algonex_strategies s ON s.user_id = b.user_id AND s.strategy_id = b.strategy_id WHERE b.user_id = $1 ORDER BY b.updated_at DESC',
       [user.userId]

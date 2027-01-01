@@ -330,6 +330,27 @@ class MT5Client {
     return result.strategies;
   }
 
+  async getBots(role: 'TRADER' | 'OWNER' = 'TRADER'): Promise<Array<{
+    botId: string;
+    strategyId: string;
+    lifecycleState: 'NEEDS_CONFIGURATION' | 'CONFIGURED_DRAFT' | 'PAUSED' | 'STOPPED' | 'BLOCKED';
+    intendedEnvironment: 'DEMO';
+    backtestingEnabled: false;
+    executionEnabled: false;
+    updatedAt: string;
+  }>> {
+    const result = await this.request<{ bots: Array<{
+      botId: string;
+      strategyId: string;
+      lifecycleState: 'NEEDS_CONFIGURATION' | 'CONFIGURED_DRAFT' | 'PAUSED' | 'STOPPED' | 'BLOCKED';
+      intendedEnvironment: 'DEMO';
+      backtestingEnabled: false;
+      executionEnabled: false;
+      updatedAt: string;
+    }> }>('/api/bots', { method: 'GET' }, role);
+    return result.bots;
+  }
+
   async saveStrategy(strategy: Strategy, role: 'TRADER' | 'OWNER' = 'TRADER'): Promise<Strategy> {
     const result = await this.request<{ strategy: Strategy }>('/api/strategies', {
       method: 'POST', body: JSON.stringify({ strategy })
