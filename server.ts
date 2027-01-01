@@ -17,6 +17,7 @@ import { buildMarketSignal } from './src/lib/marketSignalEngine.ts';
 import { assessStrategyReadiness } from './server/universal/strategyReadiness.ts';
 import { buildSourceEvidenceLines } from './server/universal/sourceEvidence.ts';
 import { groupStrategySourceLines } from './server/universal/strategySourceGrouping.ts';
+import { isOwnerSourceExtractionRole } from './server/universal/strategySourceAccess.ts';
 import { suggestStructuredStrategyRules } from './server/universal/strategySourceRuleSuggestions.ts';
 import { isValidYouTubeVideoUrl } from './src/utils/youtubeSourceUrl.ts';
 import { fetchYouTubeTranscript } from './server/universal/youtubeTranscript.ts';
@@ -1186,6 +1187,12 @@ app.post('/api/ai/generate-strategy', (_req, res) => res.status(410).json({ erro
 
 // Extract strategy rules only from original source material supplied by the owner.
 app.post('/api/ai/extract-source-strategy', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const sourceOwner = getStrategyWorkspaceUser(req);
+  if (!sourceOwner || !isOwnerSourceExtractionRole(sourceOwner.role)) return res.status(403).json({
+    error: 'Verified ALGONEX Owner access is required to extract strategy source material.',
+    code: 'OWNER_REQUIRED'
+  });
   const body = req.body || {};
   const kind = ['youtube', 'document', 'transcript', 'custom'].includes(body.sourceKind) ? body.sourceKind : null;
   let source = typeof body.sourceText === 'string' ? body.sourceText.trim() : '';
