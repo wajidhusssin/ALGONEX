@@ -98,7 +98,7 @@ test('does not invent money amounts when broker precision is absent', () => {
   }
 });
 
-test('rejects invalid closing detail precision and non-finite prices', () => {
+test('rejects invalid close precision and preserves unavailable optional execution prices', () => {
   assert.equal(normalizeCTraderDealHistory({
     accountId: '123456',
     response: response({ ...closeDeal, closePositionDetail: { ...closeDeal.closePositionDetail, moneyDigits: 99 } })
