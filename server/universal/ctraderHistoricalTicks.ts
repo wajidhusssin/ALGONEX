@@ -130,7 +130,16 @@ export function summarizeCTraderTickCadence(ticks: Array<{ timeMs: number }>) {
     }
     previous = tick.timeMs;
   }
-  const intervals = ticks.slice(1).map((tick, index) => tick.timeMs - ticks[index].timeMs).sort((a, b) => a - b);
+  const orderedIntervals = ticks.slice(1).map((tick, index) => ({
+    fromTimestamp: ticks[index].timeMs,
+    toTimestamp: tick.timeMs,
+    durationMs: tick.timeMs - ticks[index].timeMs
+  }));
+  const intervals = orderedIntervals.map(interval => interval.durationMs).sort((a, b) => a - b);
+  const longestGap = orderedIntervals.reduce<typeof orderedIntervals[number] | null>(
+    (longest, interval) => !longest || interval.durationMs > longest.durationMs ? interval : longest,
+    null
+  );
   const percentile = (p: number) => intervals.length ? intervals[Math.max(0, Math.ceil(p * intervals.length) - 1)] : null;
   const sum = intervals.reduce((total, value) => total + value, 0);
   return {
@@ -150,6 +159,11 @@ export function summarizeCTraderTickCadence(ticks: Array<{ timeMs: number }>) {
       over30Seconds: intervals.filter(interval => interval > 30_000).length,
       over60Seconds: intervals.filter(interval => interval > 60_000).length
     },
+    longestGap: longestGap ? {
+      fromTimestamp: longestGap.fromTimestamp,
+      toTimestamp: longestGap.toTimestamp,
+      durationMs: longestGap.durationMs
+    } : null,
     method: 'RAW_SIDE_EVENT_INTERVALS_NOT_TIME_WEIGHTED',
     note: 'Raw one-sided tick intervals describe observed event cadence only. They do not prove continuous quote coverage, expected trading hours, or executable liquidity.'
   };
