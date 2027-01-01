@@ -31,7 +31,7 @@ function parseRule(line: string): { rule: ParsedRule | null; reason: string } {
   const text=line.trim();
   const lower=text.toLowerCase();
 
-  const ema=text.match(/\bema\s*(\d{1,3})\s+cross(?:es|ed|ing)?\s+(above|below)\s+(?:the\s+)?(?:ema\s*)?(\d{1,3})\b/i);
+  const ema=text.match(/\bema\s*\(?\s*(\d{1,3})\s*\)?\s+cross(?:es|ed|ing)?\s+(above|below)\s+(?:the\s+)?(?:ema\s*)?\(?\s*(\d{1,3})\s*\)?\b/i);
   if(ema){
     const fastPeriod=Number(ema[1]), slowPeriod=Number(ema[3]);
     if(fastPeriod<2 || fastPeriod>50 || slowPeriod<3 || slowPeriod>200 || fastPeriod>=slowPeriod)
@@ -42,7 +42,7 @@ function parseRule(line: string): { rule: ParsedRule | null; reason: string } {
     return {rule:{kind:direction==='LONG'?'EMA_CROSS_ABOVE':'EMA_CROSS_BELOW',side,fastPeriod,slowPeriod},reason:''};
   }
 
-  const rsi=text.match(/\brsi\s*(\d{1,3})\s*(?:(cross(?:es|ed|ing)?)\s*)?(above|below)\s*(\d{1,3}(?:\.\d+)?)\b/i);
+  const rsi=text.match(/\brsi\s*\(?\s*(\d{1,3})\s*\)?\s*(?:(cross(?:es|ed|ing)?)\s*)?(above|below)\s*(\d{1,3}(?:\.\d+)?)\b/i);
   if(rsi){
     const indicatorPeriod=Number(rsi[1]), threshold=Number(rsi[4]);
     if(indicatorPeriod<2 || indicatorPeriod>100 || threshold<=0 || threshold>=100)
