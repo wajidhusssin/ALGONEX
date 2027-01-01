@@ -120,8 +120,8 @@ export function aggregateCTraderPositionDeals(
     const comments = uniqueMetadata(entryDeals.map(record => record.comment), 'comment', issues);
     const historyComplete = !hasMore;
     let status: CTraderPositionHistorySummary['status'];
-    if (issues.length > 0) status = 'INVALID';
-    else if (!historyComplete) status = 'INCOMPLETE';
+    if (!historyComplete) status = 'INCOMPLETE';
+    else if (issues.length > 0) status = 'INVALID';
     else if (remainingVolume === 0n) status = 'CLOSED';
     else status = 'OPEN';
     const closeDetails = closeDeals.map(record => record.close!);
