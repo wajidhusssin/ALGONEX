@@ -103,6 +103,9 @@ test('evaluates MACD line crossovers with explicit fast, slow and signal periods
   const result=evaluateStrategyCondition('MACD_CROSS_ABOVE','LONG',candles,5,{fastPeriod:2,slowPeriod:3,signalPeriod:2});
   assert.equal(result.supported,true);
   assert.equal(result.matched,true);
+  const bearish=evaluateStrategyCondition('MACD_CROSS_BELOW','SHORT',candles,4,{fastPeriod:2,slowPeriod:3,signalPeriod:2});
+  assert.equal(bearish.supported,true);
+  assert.equal(bearish.matched,true);
   assert.equal(evaluateStrategyCondition('MACD_CROSS_ABOVE','SHORT',candles,5,{fastPeriod:2,slowPeriod:3,signalPeriod:2}).supported,false);
   assert.equal(evaluateStrategyCondition('MACD_CROSS_ABOVE','LONG',candles,5,{fastPeriod:3,slowPeriod:2,signalPeriod:2}).supported,false);
 });
