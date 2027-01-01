@@ -14,7 +14,7 @@ const strategy = {
 };
 const snapshotResult = createApprovedStrategySnapshot({ strategy, ownerUserId: 'owner-1', approvedByOwner: true, approvedAtUtc: '2027-01-01T10:00:00.000Z', readinessStatus: 'RULES_REVIEW_REQUIRED' });
 const history = {
-  source: 'cTrader Open API', environment: 'DEMO', symbol: 'EURUSD', timeframe: 'M5',
+  source: 'cTrader Open API', environment: 'DEMO', symbol: 'EURUSD', instrumentType: 'FOREX', timeframe: 'M5',
   historyStart: 1_735_689_600_000, historyEnd: 1_735_691_100_000, historyComplete: true,
   requestedStart: 1_735_689_600_000, requestedEnd: 1_735_691_100_000,
   candles: [
