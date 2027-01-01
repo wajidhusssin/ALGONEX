@@ -15,7 +15,7 @@ const stages = [
   { title: 'cTrader DEMO + REAL market data', detail: 'Authenticated broker symbols, historical OHLC candles and account-scoped live bid/ask events. Live feed reliability is being verified; Level II depth is not yet implemented.', state: 'STREAM IMPLEMENTED', icon: Waves },
   { title: 'Independent strategy bots', detail: 'Persistent bot registry and fail-closed worker-health control plane are live; worker processes and heartbeat production remain disabled.', state: 'CONTROL PLANE BUILT', icon: Cpu },
   { title: 'Risk-checked execution', detail: 'Order validation, idempotency, broker confirmations and emergency stop.', state: 'LOCKED', icon: Workflow },
-  { title: 'Bot analytics', detail: 'Broker-confirmed trades, equity, drawdown, win rate and per-bot reports.', state: 'AWAITING DATA', icon: BarChart3 },
+  { title: 'Bot analytics', detail: 'Read-only broker deal history is available; position aggregation, fee reconciliation and exact per-bot attribution remain in development.', state: 'HISTORY AVAILABLE', icon: BarChart3 },
 ];
 
 
@@ -194,7 +194,7 @@ export const CTraderBotSystemView: React.FC = () => {
           <RadioTower className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-300" />
           <div className="space-y-1">
             <h2 className="text-sm font-bold text-amber-900 dark:text-amber-200">Read-only market data is not bot execution</h2>
-            <p className="text-xs leading-5 text-amber-800 dark:text-amber-300">cTrader OAuth, DEMO and REAL account discovery, broker symbol lookup, historical candles and account-scoped live quote streaming are implemented in read-only mode. Feed reliability is being verified. Level II depth, persistent bot workers, order execution and broker-confirmed analytics are not enabled. No bot can place orders from this stage.</p>
+            <p className="text-xs leading-5 text-amber-800 dark:text-amber-300">cTrader OAuth, DEMO and REAL account discovery, broker symbol lookup, historical candles, account-scoped live quote streaming and raw broker deal history are available in read-only mode. Feed reliability is being verified. Level II depth, persistent bot workers, position-level fee reconciliation, exact per-bot analytics and order execution are not enabled. No bot can place orders from this stage.</p>
           </div>
         </div>
       </section>
