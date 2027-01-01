@@ -89,3 +89,29 @@ test('derives pip size only from explicit valid broker pipPosition', () => {
   if (result.ready) assert.equal(result.pipSize, 0.0001);
   assert.equal(deriveCTraderPipSize(extractCTraderSymbolSpecification({})).ready, false);
 });
+
+
+import { resolveCTraderAsset, resolveCTraderSymbolAssets } from './ctraderSymbolSpecification.ts';
+
+test('resolves account currency only from exact broker asset ID mapping', () => {
+  const assets = [{ assetId: '1', name: 'USD' }, { assetId: '2', name: 'EUR' }];
+  assert.equal(resolveCTraderAsset('1', assets).currencyCode, 'USD');
+  assert.equal(resolveCTraderAsset('2', assets).currencyCode, 'EUR');
+  assert.equal(resolveCTraderAsset('3', assets).ready, false);
+  assert.equal(resolveCTraderAsset('01', assets).ready, false);
+});
+
+test('rejects ambiguous, missing and non-currency broker asset mappings', () => {
+  assert.equal(resolveCTraderAsset('1', [{ assetId: '1', name: 'USD' }, { assetId: 1, name: 'EUR' }]).ready, false);
+  assert.equal(resolveCTraderAsset('1', [{ assetId: '1', name: 'Gold' }]).currencyCode, null);
+  assert.equal(resolveCTraderAsset('1', null).ready, false);
+});
+
+test('resolves symbol base and quote currencies from broker asset identifiers', () => {
+  const spec = extractCTraderSymbolSpecification({ baseAssetId: '10', quoteAssetId: '20' });
+  const result = resolveCTraderSymbolAssets(spec, [{ assetId: '10', name: 'EUR' }, { assetId: '20', name: 'USD' }]);
+  assert.equal(result.ready, true);
+  assert.equal(result.base.currencyCode, 'EUR');
+  assert.equal(result.quote.currencyCode, 'USD');
+  assert.equal(result.tradingEnabled, false);
+});

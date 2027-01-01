@@ -104,3 +104,44 @@ export function deriveCTraderPipSize(spec: ReturnType<typeof extractCTraderSymbo
     reason: 'Pip size derived from broker-reported pipPosition.'
   };
 }
+
+
+/**
+ * Resolve cTrader asset IDs only through the exact broker asset-list mapping.
+ * Currency codes are exposed only when the broker asset name is an unambiguous
+ * three-letter code; display names and symbol labels are never guessed.
+ */
+export function resolveCTraderAsset(assetId: unknown, assets: unknown) {
+  const requestedId = assetId == null ? '' : String(assetId);
+  if (!/^\d{1,24}$/.test(requestedId) || !Array.isArray(assets)) {
+    return { ready: false as const, assetId: requestedId || null, assetName: null, currencyCode: null, reason: 'A valid broker asset ID and broker asset list are required.' };
+  }
+  const matches = assets.filter((item) => item && typeof item === 'object'
+    && String((item as Record<string, unknown>).assetId ?? '') === requestedId);
+  if (matches.length !== 1) {
+    return { ready: false as const, assetId: requestedId, assetName: null, currencyCode: null, reason: matches.length ? 'Broker asset ID mapping is ambiguous.' : 'Broker asset ID was not present in the broker asset list.' };
+  }
+  const asset = matches[0] as Record<string, unknown>;
+  const assetName = typeof asset.name === 'string' ? asset.name.trim() : '';
+  const currencyCode = /^[A-Z]{3}$/.test(assetName) ? assetName : null;
+  return {
+    ready: currencyCode !== null,
+    assetId: requestedId,
+    assetName: assetName || null,
+    currencyCode,
+    reason: currencyCode ? 'Resolved from the exact cTrader broker asset ID and asset name.' : 'Broker asset exists but its name is not an unambiguous three-letter currency code.'
+  };
+}
+
+export function resolveCTraderSymbolAssets(spec: ReturnType<typeof extractCTraderSymbolSpecification>, assets: unknown) {
+  const base = resolveCTraderAsset(spec.baseAssetId, assets);
+  const quote = resolveCTraderAsset(spec.quoteAssetId, assets);
+  return {
+    ready: base.ready && quote.ready,
+    base,
+    quote,
+    source: 'cTrader Open API ProtoOAAssetListRes',
+    tradingEnabled: false,
+    backtestingEnabled: false
+  };
+}
