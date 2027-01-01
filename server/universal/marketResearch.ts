@@ -107,14 +107,18 @@ export function analyzeMarketStructure(
   let prevailing: 'BULLISH' | 'BEARISH' | null = null;
   const broken = new Set<string>();
   const structure: StructureEvent[] = [];
-  const swingsByIndex = new Map<number, SwingPoint[]>();
+  // A pivot at index N is only knowable after its right-hand confirmation
+  // window has closed. Keep the original pivot index for reporting, but do not
+  // expose it to BOS/CHoCH evaluation until N + strength.
+  const swingsByConfirmationIndex = new Map<number, SwingPoint[]>();
   for (const swing of swings) {
-    const group = swingsByIndex.get(swing.index) || [];
+    const confirmationIndex = swing.index + strength;
+    const group = swingsByConfirmationIndex.get(confirmationIndex) || [];
     group.push(swing);
-    swingsByIndex.set(swing.index, group);
+    swingsByConfirmationIndex.set(confirmationIndex, group);
   }
   for (let i = 0; i < candles.length; i++) {
-    for (const swing of swingsByIndex.get(i) || []) {
+    for (const swing of swingsByConfirmationIndex.get(i) || []) {
       if (swing.kind === 'HIGH') lastHigh = swing;
       else lastLow = swing;
     }
