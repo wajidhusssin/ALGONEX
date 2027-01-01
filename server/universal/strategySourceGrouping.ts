@@ -39,7 +39,7 @@ export function groupStrategySourceLines(lines: StrategySourceGroupingLine[]): S
       /\b(above|below|cross(?:es|ed|over)?|break(?:s|ing|en)?|broken|reversal|overbought|oversold|divergen(?:ce|t)|confirmation|signal)\b/.test(lower);
     if (directEntry || indicatorCondition) add('entryRules', line, locator);
     if (/\b(exit|close|take profit|target hit|opposite signal|reverse signal|stop out)\b/.test(lower)) add('exitRules', line, locator);
-    if (/\b(stop ?loss|\bsl\b|risk per trade|daily loss|drawdown|maximum risk|risk limit)\b/.test(lower)) {
+    if (/\b(stop ?loss|\bsl\b|risk per trade|risk\s+\d+(?:\.\d+)?\s*%\s*(?:per|of)\s+(?:trade|account)|daily loss|drawdown|maximum risk|risk limit)\b/.test(lower)) {
       add('riskControls', line, locator);
       if (/\b(stop ?loss|\bsl\b)/.test(lower) && !stopLoss) stopLoss = line;
     }
