@@ -338,6 +338,16 @@ class MT5Client {
     backtestingEnabled: false;
     executionEnabled: false;
     updatedAt: string;
+    workerHealth: {
+      state: 'DORMANT' | 'HEALTHY' | 'STALE' | 'PAUSED';
+      heartbeatAgeMs: number | null;
+      workerRuntimeEnabled: false;
+      canRestart: false;
+      canExecuteOrders: false;
+      note: string;
+    };
+    restartCount: 0;
+    heartbeatAt: string | null;
   }>> {
     const result = await this.request<{ bots: Array<{
       botId: string;
@@ -347,6 +357,16 @@ class MT5Client {
       backtestingEnabled: false;
       executionEnabled: false;
       updatedAt: string;
+      workerHealth: {
+        state: 'DORMANT' | 'HEALTHY' | 'STALE' | 'PAUSED';
+        heartbeatAgeMs: number | null;
+        workerRuntimeEnabled: false;
+        canRestart: false;
+        canExecuteOrders: false;
+        note: string;
+      };
+      restartCount: 0;
+      heartbeatAt: string | null;
     }> }>('/api/bots', { method: 'GET' }, role);
     return result.bots;
   }
