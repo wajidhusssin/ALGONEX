@@ -2,7 +2,7 @@ import WebSocket from 'ws';
 import { randomUUID } from 'crypto';
 import { inspectBrokerCandles } from './candleIntegrity.ts';
 import { isCTraderHistoryRangeComplete } from './historyPagination.ts';
-import { assessCTraderSymbolSpecification, deriveCTraderPipSize, extractCTraderSymbolSpecification, normalizeCTraderVolumeLimits } from './ctraderSymbolSpecification.ts';
+import { assessCTraderSymbolSpecification, deriveCTraderPipSize, extractCTraderSymbolSpecification, normalizeCTraderVolumeLimits, resolveCTraderAsset, resolveCTraderSymbolAssets } from './ctraderSymbolSpecification.ts';
 
 type CTraderEnvironment = 'DEMO' | 'REAL';
 function getWsUrl(environment: CTraderEnvironment) {
@@ -135,11 +135,25 @@ export async function discoverCTraderAccountsForEnvironment(accessToken: string,
       if (!/^\d{1,24}$/.test(accountId)) continue;
       try {
         await sendRequest(socket, 2102, { ctidTraderAccountId: Number(accountId), accessToken }, 2103);
+        let accountCurrency = resolveCTraderAsset(null, []);
+        try {
+          const traderResponse = await sendRequest(socket, 2121, { ctidTraderAccountId: Number(accountId) }, 2122);
+          const trader = traderResponse.trader && typeof traderResponse.trader === 'object'
+            ? traderResponse.trader as Record<string, unknown> : {};
+          const depositAssetId = trader.depositAssetId == null ? null : String(trader.depositAssetId);
+          const assetResponse = await sendRequest(socket, 2112, { ctidTraderAccountId: Number(accountId) }, 2113);
+          const assets = Array.isArray(assetResponse.asset) ? assetResponse.asset : [];
+          accountCurrency = resolveCTraderAsset(depositAssetId, assets);
+        } catch (metadataError) {
+          console.warn('[cTrader] account currency metadata unavailable', { environment, accountId, message: metadataError instanceof Error ? metadataError.message : 'unknown' });
+        }
         routedAccounts.push({
           accountId,
           login: account.traderLogin == null ? null : String(account.traderLogin),
           brokerName: typeof account.brokerTitleShort === 'string' ? account.brokerTitleShort : null,
-          environment
+          environment,
+          accountCurrency,
+          metadataSource: 'cTrader Open API ProtoOATraderRes + ProtoOAAssetListRes'
         });
       } catch (error) {
         const message = error instanceof Error ? error.message : '';
@@ -374,6 +388,13 @@ export async function listCTraderSymbols(accessToken: string, accountId: string,
       symbols = Array.isArray(result.symbol) ? result.symbol as Array<Record<string, unknown>> : [];
       saveCachedSymbols(accessToken, accountId, environment, symbols);
     }
+    let assets: Array<Record<string, unknown>> = [];
+    try {
+      const assetResult = await sendRequest(socket, 2112, { ctidTraderAccountId: Number(accountId) }, 2113);
+      assets = Array.isArray(assetResult.asset) ? assetResult.asset as Array<Record<string, unknown>> : [];
+    } catch (error) {
+      console.warn('[cTrader] asset metadata unavailable; currency mapping will remain unresolved', error instanceof Error ? error.message : error);
+    }
     let categories: Array<Record<string, unknown>> = [];
     try {
       const categoryResult = await sendRequest(socket, 2160, { ctidTraderAccountId: Number(accountId) }, 2161);
@@ -396,6 +417,7 @@ export async function listCTraderSymbols(accessToken: string, accountId: string,
         digits: Number(item.digits ?? 5),
         categoryName: item.symbolCategoryId == null ? 'Other' : (categoryNames.get(String(item.symbolCategoryId)) || 'Other'),
         brokerSpecification: extractCTraderSymbolSpecification(item),
+        assetMetadata: resolveCTraderSymbolAssets(extractCTraderSymbolSpecification(item), assets),
         normalizedVolumeLimits: normalizeCTraderVolumeLimits(extractCTraderSymbolSpecification(item)),
         pipSizeAssessment: deriveCTraderPipSize(extractCTraderSymbolSpecification(item)),
         specificationAssessment: assessCTraderSymbolSpecification(extractCTraderSymbolSpecification(item))
