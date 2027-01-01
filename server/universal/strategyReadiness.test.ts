@@ -262,3 +262,18 @@ test('SOURCE evidence requires multiple meaningful matching terms rather than on
   });
   assert.ok(!strongOverlap.unsupportedRules.some(x => x.includes('at least two matching descriptive terms')));
 });
+
+
+test('duplicate source evidence identifiers are rejected as ambiguous', () => {
+  const report = assessStrategyReadiness({
+    ...completeLooking,
+    executionSpec: { entryConditions: [{ kind: 'CLOSE_ABOVE_PREVIOUS_HIGH', side: 'LONG', provenance: 'SOURCE', sourceEvidenceRef: 'ev-1' }], exitConditions: [] },
+    sourceEvidence: [
+      { id: 'ev-1', rule: 'Close above previous high', quote: 'The candle closes above the previous high', locator: 'Page 4' },
+      { id: 'ev-1', rule: 'Unrelated rule', quote: 'Completely unrelated wording', locator: 'Page 9' }
+    ]
+  });
+  assert.ok(report.unsupportedRules.some(x => x.includes('Duplicate source evidence identifiers')));
+  assert.equal(report.eligibleForBacktest, false);
+  assert.equal(report.executionEnabled, false);
+});
