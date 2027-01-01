@@ -3,7 +3,7 @@ export const isValidYouTubeVideoUrl = (value: unknown): value is string => {
   try {
     const url = new URL(value);
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return false;
-    const host = url.hostname.toLowerCase().replace(/^www\\./, '');
+    const host = url.hostname.toLowerCase().replace(/^www\./, '');
     if (!['youtube.com', 'm.youtube.com', 'youtu.be'].includes(host)) return false;
     const parts = url.pathname.split('/').filter(Boolean);
     const id = host === 'youtu.be'
