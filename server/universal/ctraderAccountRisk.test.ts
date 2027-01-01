@@ -246,6 +246,15 @@ test('respects broker opposite stop trigger and short-side ask/bid semantics', (
   assert.equal(short.ready, true);
   if (short.ready) assert.ok(Math.abs(short.riskAtStop - 100) < 1e-8);
 });
+test('blocks missing or invalid cTrader stop trigger metadata instead of assuming TRADE', () => {
+  for (const stopLossTriggerMethod of [undefined, null, 0, '1']) {
+    const result = calculateCTraderOpenForexPositionRisk({
+      ...openPositionRiskInput, stopLossTriggerMethod
+    });
+    assert.equal(result.ready, false);
+  }
+});
+
 test('blocks double-tick stop triggers because a single quote cannot verify two-tick confirmation', () => {
   for (const stopLossTriggerMethod of [3, 4]) {
     const result = calculateCTraderOpenForexPositionRisk({ ...openPositionRiskInput, stopLossTriggerMethod });
