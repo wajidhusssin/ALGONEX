@@ -139,10 +139,21 @@ export function summarizeCTraderHistoricalSpreads(
   }).sort((a, b) => a - b);
   const percentile = (p: number) => spreads[Math.max(0, Math.ceil(p * spreads.length) - 1)];
   const sum = spreads.reduce((total, value) => total + value, 0);
+  const intervals = quotes.slice(1).map((quote, index) => quote.timeMs - quotes[index].timeMs).sort((a, b) => a - b);
+  const intervalSum = intervals.reduce((total, value) => total + value, 0);
+  const intervalPercentile = (p: number) => intervals.length ? intervals[Math.max(0, Math.ceil(p * intervals.length) - 1)] : null;
   return {
     quoteCount: quotes.length,
     firstQuoteTimestamp: quotes[0].timeMs,
     lastQuoteTimestamp: quotes[quotes.length - 1].timeMs,
+    observationSpanMs: quotes[quotes.length - 1].timeMs - quotes[0].timeMs,
+    quoteIntervalMs: {
+      median: intervalPercentile(0.5),
+      p90: intervalPercentile(0.9),
+      maximum: intervals.length ? intervals[intervals.length - 1] : null,
+      mean: intervals.length ? Number((intervalSum / intervals.length).toFixed(2)) : null
+    },
+    samplingMethod: 'EVENT_WEIGHTED_QUOTE_OBSERVATIONS_NOT_TIME_WEIGHTED',
     spreadPriceUnits: {
       minimum: spreads[0],
       mean: Number((sum / spreads.length).toFixed(10)),
@@ -153,7 +164,7 @@ export function summarizeCTraderHistoricalSpreads(
     },
     maxObservedSideSkewMs: quotes.reduce((maximum, quote) => Math.max(maximum, quote.sideSkewMs), 0),
     statisticMethod: 'NEAREST_RANK_PERCENTILES',
-    note: 'Spread values are ask minus bid in broker symbol price units, not pips. Statistics describe synchronized quote observations only; they do not model executable fills, latency, liquidity, market impact, or broker fill rules.'
+    note: 'Spread values are ask minus bid in broker symbol price units, not pips. Statistics are event-weighted synchronized quote observations, not time-weighted spread exposure. Quote frequency and gaps are descriptive diagnostics only; they do not establish continuous market coverage or executable fills, and do not model latency, liquidity, market impact, or broker fill rules.'
   };
 }
 
