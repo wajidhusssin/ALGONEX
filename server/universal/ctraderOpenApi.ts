@@ -210,7 +210,8 @@ export async function getCTraderMarketData(
   symbolName: string,
   timeframe: string,
   environment: CTraderEnvironment,
-  count = 240
+  count = 240,
+  beforeTimestamp?: number
 ) {
   const period = PERIODS[timeframe];
   if (!period) throw new Error('Unsupported cTrader chart timeframe.');
@@ -259,9 +260,9 @@ export async function getCTraderMarketData(
     const historyPageLimits: Record<string, number> = {
       M1: 390, M5: 90, M15: 35, M30: 20, H1: 10, H4: 5, D1: 3, W1: 2
     };
-    const maxHistoryPages = historyPageLimits[timeframe] || 10;
+    const maxHistoryPages = Math.min(12, historyPageLimits[timeframe] || 10);
     const allTrendbars: unknown[] = [];
-    let pageToTimestamp = toTimestamp;
+    let pageToTimestamp = Number.isFinite(beforeTimestamp) && beforeTimestamp! > fromTimestamp && beforeTimestamp! <= toTimestamp ? beforeTimestamp! : toTimestamp;
     let historyComplete = false;
     let historyPages = 0;
     for (let page = 0; page < maxHistoryPages; page += 1) {
@@ -326,7 +327,8 @@ export async function getCTraderMarketData(
       historyLastCandle: candles[candles.length - 1]?.time ?? null,
       historyComplete,
       historyPages,
-      historyPageLimit: maxHistoryPages,
+      historyPageLimit: historyPageLimits[timeframe] || 10,
+      historyNextToTimestamp: !historyComplete && historyPages >= maxHistoryPages ? pageToTimestamp : null,
       candleIntegrity,
       quote: { bid: null, ask: null, timestamp: null },
       receivedAt: new Date().toISOString(),

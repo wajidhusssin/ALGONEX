@@ -6,7 +6,7 @@ type Props = { role: 'TRADER' | 'OWNER' };
 type Environment = 'DEMO' | 'REAL';
 type Account = { accountId: string; login: string | null; brokerName: string | null; environment: Environment };
 type Candle = { time: number; open: number; high: number; low: number; close: number; volume: number };
-type Snapshot = { digits: number; candles: Candle[]; quote: { bid: number | null; ask: number | null; timestamp: number | null }; receivedAt: string; historyStart?: number; historyEnd?: number; historyFirstCandle?: number | null; historyLastCandle?: number | null; historyComplete?: boolean; historyPages?: number; historyPageLimit?: number };
+type Snapshot = { digits: number; candles: Candle[]; quote: { bid: number | null; ask: number | null; timestamp: number | null }; receivedAt: string; historyStart?: number; historyEnd?: number; historyFirstCandle?: number | null; historyLastCandle?: number | null; historyComplete?: boolean; historyPages?: number; historyPageLimit?: number; historyNextToTimestamp?: number | null };
 type LiveQuote = { bid: number; ask: number; timestamp: number | null; receivedAt: string };
 type FeedStatus = 'connecting' | 'connected' | 'live' | 'reconnecting' | 'offline';
 type Tool = 'crosshair' | 'horizontal' | 'trendline' | 'measure';
@@ -58,6 +58,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const [timeframe, setTimeframe] = useState('M15');
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [snapshotLoading, setSnapshotLoading] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
   const [liveQuote, setLiveQuote] = useState<LiveQuote | null>(null);
   const [feedStatus, setFeedStatus] = useState<FeedStatus>('connecting');
   const [error, setError] = useState('');
@@ -183,6 +184,37 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     setDrawings([]);
     void loadSymbols();
   }, [loadSymbols]);
+
+  const loadOlderHistory = useCallback(async () => {
+    if (!accountId || !symbol || !snapshot?.historyNextToTimestamp || historyLoading) return;
+    setHistoryLoading(true);
+    setError('');
+    try {
+      const result = await request('/api/ctrader/market/snapshot', 'POST', {
+        accountId, environment, symbol, timeframe, beforeTimestamp: snapshot.historyNextToTimestamp
+      }) as Snapshot;
+      setSnapshot((current) => {
+        if (!current) return result;
+        const merged = new Map<number, Candle>();
+        for (const candle of [...(result.candles || []), ...(current.candles || [])]) merged.set(candle.time, candle);
+        return {
+          ...current,
+          candles: [...merged.values()].sort((a, b) => a.time - b.time),
+          historyFirstCandle: Math.min(current.historyFirstCandle || Infinity, result.historyFirstCandle || Infinity),
+          historyComplete: Boolean(result.historyComplete),
+          historyPages: (current.historyPages || 0) + (result.historyPages || 0),
+          historyPageLimit: current.historyPageLimit,
+          historyNextToTimestamp: result.historyNextToTimestamp ?? null,
+          candleIntegrity: result.candleIntegrity
+        };
+      });
+      setEndOffset(0);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load older broker candles.');
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [accountId, environment, symbol, timeframe, snapshot, historyLoading, request]);
 
   const loadSnapshot = useCallback(async (signal?: AbortSignal) => {
     if (!accountId || !symbol) return;
@@ -518,6 +550,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
             <div className="flex min-h-[420px] items-center justify-center bg-black text-sm text-zinc-400">{error || (symbolsLoading ? 'Loading broker instruments…' : 'Select a broker account and instrument to load broker candles.')}</div>
           )}
         </div>
+        {snapshot?.historyNextToTimestamp && <div className="flex items-center justify-center border-t border-zinc-800 bg-black px-3 py-2"><button type="button" onClick={() => void loadOlderHistory()} disabled={historyLoading} className="rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-semibold text-zinc-200 hover:bg-zinc-800 disabled:opacity-50">{historyLoading ? 'Loading older broker candles…' : 'Load older history'}</button><span className="ml-3 text-[10px] text-zinc-500">History loads in small broker-safe batches to keep the chart responsive.</span></div>}
         {candles.length > 0 && <div className="flex items-center gap-3 border-t border-zinc-800 bg-black px-3 py-2"><span className="shrink-0 text-[10px] font-semibold text-zinc-400">HISTORY</span><input aria-label="Scroll chart history" type="range" min={0} max={Math.max(0, candles.length - visibleCount)} value={Math.min(endOffset, Math.max(0, candles.length - visibleCount))} onChange={(event) => setEndOffset(Number(event.target.value))} className="h-1.5 min-w-0 flex-1 cursor-pointer accent-sky-600"/><span className="shrink-0 text-[10px] tabular-nums text-zinc-400">{Math.min(endOffset, Math.max(0, candles.length - visibleCount))} / {Math.max(0, candles.length - visibleCount)}</span></div>}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800 bg-black px-3 py-2 text-[10px] text-zinc-400">
           <span>Live source: cTrader Open API · {snapshot ? `${candles.length.toLocaleString()} candles · ${snapshot.historyFirstCandle ? new Date(snapshot.historyFirstCandle * 1000).toLocaleDateString() : '—'} to ${snapshot.historyLastCandle ? new Date(snapshot.historyLastCandle * 1000).toLocaleDateString() : '—'} · ${snapshot.historyComplete ? 'available range complete' : 'more history may be available'}` : snapshotLoading ? `Loading ${timeframe} broker candles…` : 'No candle snapshot yet'}</span>
