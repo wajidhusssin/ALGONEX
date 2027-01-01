@@ -67,7 +67,7 @@ test('rejects unordered trades and negative cost fields', () => {
   }).ready, false);
 });
 
-test('does not invent profit factor when no losses exist', () => {
+test('reports profit factor as undefined when there are no losing trades', () => {
   const result = calculateBacktestPerformance({
     initialCapital: 1000,
     trades: [{ exitTime: 1, grossPnl: 10, spreadCost: 0, commissionCost: 0, slippageCost: 0 }]
@@ -170,4 +170,13 @@ test('blocks a trade ledger that exhausts or makes account equity negative', () 
   });
   assert.equal(negative.ready, false);
   assert.match(negative.reason, /exhausts or makes account equity negative/);
+});
+
+
+test('does not report zero profit factor for a flat no-loss ledger', () => {
+  const result = calculateBacktestPerformance({
+    initialCapital: 1000,
+    trades: [{ exitTime: 1, grossPnl: 0, spreadCost: 0, commissionCost: 0, slippageCost: 0 }]
+  });
+  assert.equal(result.ready && result.profitFactor, null);
 });
