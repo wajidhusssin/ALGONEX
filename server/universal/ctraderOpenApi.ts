@@ -1,6 +1,7 @@
 import WebSocket from 'ws';
 import { randomUUID } from 'crypto';
 import { inspectBrokerCandles } from './candleIntegrity.ts';
+import { isCTraderHistoryRangeComplete } from './historyPagination.ts';
 
 type CTraderEnvironment = 'DEMO' | 'REAL';
 function getWsUrl(environment: CTraderEnvironment) {
@@ -286,14 +287,16 @@ export async function getCTraderMarketData(
       const validPageTimes = pageCandles.map((candle) => candle.time).filter((time) => Number.isInteger(time) && time > 0);
       const oldestTime = validPageTimes.length ? Math.min(...validPageTimes) : null;
       if (!oldestTime) break;
-      if (oldestTime * 1000 <= fromTimestamp || historical.hasMore === false) {
-        historyComplete = true;
-        break;
-      }
-      // Some cTrader gateways return a short page while still reporting more
-      // history. Honour hasMore when supplied; otherwise a short page is the
-      // safest signal that the broker has reached the end of available data.
-      if (historical.hasMore !== true && rows.length < pageSize) {
+      // A short page is not proof that the requested range is complete:
+      // some gateways omit hasMore while still having older broker candles.
+      // Continue paging until the broker returns an empty page, explicitly says
+      // hasMore=false, or the requested range boundary is reached.
+      if (isCTraderHistoryRangeComplete({
+        rowCount: rows.length,
+        oldestCandleTimeSeconds: oldestTime,
+        fromTimestampMs: fromTimestamp,
+        hasMore: typeof historical.hasMore === 'boolean' ? historical.hasMore : undefined
+      })) {
         historyComplete = true;
         break;
       }
