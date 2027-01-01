@@ -10,15 +10,21 @@ export function inspectBrokerCandles(candles: BrokerCandle[], timeframe: string,
   let previousTime = -Infinity;
   for (const candle of candles) {
     const time = candle?.time;
-    if (!Number.isFinite(time) || time <= 0 || !Number.isInteger(time)) { invalidTimestamps++; continue; }
-    if (seen.has(time)) duplicateTimestamps++;
-    seen.add(time);
-    if (time < previousTime) outOfOrder++;
-    previousTime = time;
+    const validTime = Number.isFinite(time) && time > 0 && Number.isInteger(time);
+    if (!validTime) {
+      invalidTimestamps++;
+    } else {
+      if (seen.has(time)) duplicateTimestamps++;
+      seen.add(time);
+      if (time < previousTime) outOfOrder++;
+      previousTime = time;
+      if (time + interval <= Math.floor(nowMs / 1000)) completedCandles++;
+    }
+    // Validate the other fields even when a timestamp is malformed so one
+    // corrupt broker record can report every detected issue.
     const prices = [candle.open, candle.high, candle.low, candle.close];
     if (!prices.every(v => Number.isFinite(v) && v > 0) || candle.low > Math.min(candle.open, candle.close) || candle.high < Math.max(candle.open, candle.close) || candle.low > candle.high) invalidOhlc++;
     if (!Number.isFinite(candle.volume) || candle.volume < 0) invalidVolumes++;
-    if (time + interval <= Math.floor(nowMs / 1000)) completedCandles++;
   }
   const sorted = [...seen].sort((a,b)=>a-b);
   for (let i=1;i<sorted.length;i++) if (sorted[i]-sorted[i-1] > interval*1.5) suspectedGaps++;
