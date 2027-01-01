@@ -38,7 +38,6 @@ export function createApprovedStrategySnapshot(input: ApprovedStrategySnapshotIn
   if (errors.length) return { ready: false as const, errors, snapshot: null };
 
   const strategy = JSON.parse(JSON.stringify(input.strategy));
-  const canonicalStrategy = JSON.stringify(stableValue(strategy));
   const contentHash = hashStrategyDefinition(strategy);
   const approval = {
       approvedByOwner: true as const,
