@@ -733,7 +733,7 @@ export async function getCTraderAccountSizingCapital(
     const granted = Array.isArray(accountList.ctidTraderAccount)
       ? accountList.ctidTraderAccount as Array<Record<string, unknown>> : [];
     if (!granted.some((item) => String(item.ctidTraderAccountId || '') === accountId)) {
-      throw new Error(\`The selected account is not an authorized \${environment} account.\`);
+      throw new Error(`The selected account is not an authorized ${environment} account.`);
     }
     await sendRequest(socket, 2102, { ctidTraderAccountId: Number(accountId), accessToken }, 2103);
     const traderResponse = await sendRequest(socket, 2121, { ctidTraderAccountId: Number(accountId) }, 2122);
