@@ -23,6 +23,12 @@ export function validateStrategyRiskSettings(input: unknown) {
     (value[key] as number) >= min && (value[key] as number) <= max;
 
   if (value.riskMode !== 'MANUAL' && value.riskMode !== 'BOT_MANAGED') errors.push('riskMode');
+  if (value.riskMode === 'MANUAL' && typeof value.manualRiskPerTradePercent === 'number'
+    && Number.isFinite(value.manualRiskPerTradePercent)
+    && typeof value.maxRiskPerTradePercent === 'number' && Number.isFinite(value.maxRiskPerTradePercent)
+    && value.manualRiskPerTradePercent > value.maxRiskPerTradePercent) {
+    errors.push('manualRiskPerTradePercentExceedsMaxRiskPerTradePercent');
+  }
   if (!numberInRange('manualRiskPerTradePercent', 0.1, 2)) errors.push('manualRiskPerTradePercent');
   if (!numberInRange('maxRiskPerTradePercent', 0.1, 2)) errors.push('maxRiskPerTradePercent');
   if (!numberInRange('dailyLossLimitPercent', 0.1, 10)) errors.push('dailyLossLimitPercent');

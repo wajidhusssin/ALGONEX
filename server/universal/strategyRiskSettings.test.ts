@@ -33,3 +33,33 @@ test('rejects missing stop loss, invalid target, unsupported timeframe and exces
   assert.equal(validateStrategyRiskSettings({ ...valid, manualRiskPerTradePercent: 2.1 }).ready, false);
   assert.equal(validateStrategyRiskSettings({ ...valid, maxOpenPositions: 1.5 }).ready, false);
 });
+
+
+test('manual per-trade risk cannot exceed the configured hard maximum', () => {
+  const overCeiling = validateStrategyRiskSettings({
+    ...valid,
+    manualRiskPerTradePercent: 1.01,
+    maxRiskPerTradePercent: 1
+  });
+  assert.equal(overCeiling.ready, false);
+  assert.ok(overCeiling.errors.includes('manualRiskPerTradePercentExceedsMaxRiskPerTradePercent'));
+
+  const atCeiling = validateStrategyRiskSettings({
+    ...valid,
+    manualRiskPerTradePercent: 1,
+    maxRiskPerTradePercent: 1
+  });
+  assert.equal(atCeiling.ready, true);
+  if (atCeiling.ready) assert.equal(atCeiling.riskPercent, 1);
+});
+
+test('BOT_MANAGED mode uses its maximum risk ceiling without comparing the unused manual setting', () => {
+  const result = validateStrategyRiskSettings({
+    ...valid,
+    riskMode: 'BOT_MANAGED',
+    manualRiskPerTradePercent: 2,
+    maxRiskPerTradePercent: 1
+  });
+  assert.equal(result.ready, true);
+  if (result.ready) assert.equal(result.riskPercent, 1);
+});
