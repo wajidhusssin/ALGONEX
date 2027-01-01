@@ -30,7 +30,7 @@ export function calculateConservativeVolume(input: SizingInputs) {
   if (!Number.isFinite(rawSteps) || rawSteps < 0) {
     return { ready: false as const, reason: 'Broker volume-step calculation exceeds safe numeric precision.', volume: null, riskBudget };
   }
-  const steps = Math.floor(rawSteps + 1e-10);
+  const steps = Math.floor(rawSteps);
   const volume = input.minVolume + steps * input.volumeStep;
   if (!Number.isFinite(volume) || volume <= 0 || volume > input.maxVolume) {
     return { ready: false as const, reason: 'Rounded broker volume exceeds safe numeric precision or broker limits.', volume: null, riskBudget };

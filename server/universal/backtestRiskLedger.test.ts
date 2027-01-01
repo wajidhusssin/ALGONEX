@@ -196,3 +196,21 @@ test('labels profit factor as net of modeled transaction costs', () => {
     assert.equal(result.profitFactorBasis, 'NET_OF_SPREAD_COMMISSION_SLIPPAGE');
   }
 });
+
+
+test('never rounds a volume step upward when raw risk size is fractionally below the next step', () => {
+  const result = calculateConservativeVolume({
+    equity: 199.999999995,
+    riskPercent: 0.1,
+    stopDistancePrice: 1,
+    priceValuePerLot: 1,
+    minVolume: 0.1,
+    maxVolume: 10,
+    volumeStep: 0.1
+  });
+  assert.equal(result.ready, true);
+  if (result.ready) {
+    assert.ok(result.volume <= result.rawVolume);
+    assert.ok(result.volume * 1 <= result.riskBudget);
+  }
+});
