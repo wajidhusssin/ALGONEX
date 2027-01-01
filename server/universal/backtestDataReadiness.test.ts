@@ -104,7 +104,7 @@ test('allows a bounded Friday-to-Monday Forex market closure gap', () => {
     { time: monday / 1000, open: 10.5, high: 12, low: 10, close: 11 }
   ];
   const result = prepareConservativeBacktestHistory({
-    source: 'cTrader Open API', environment: 'DEMO', symbol: 'EURUSD', timeframe: 'M5',
+    source: 'cTrader Open API', environment: 'DEMO', symbol: 'EURUSD', instrumentType: 'FOREX', timeframe: 'M5',
     historyStart: friday - 300_000, historyEnd: monday + 300_000, historyComplete: true,
     candles: weekendCandles, requestedStart: friday, requestedEnd: monday,
     asOfMs: Date.UTC(2027, 0, 4, 12, 0, 0)
