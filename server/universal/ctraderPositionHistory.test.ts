@@ -117,3 +117,10 @@ test('keeps unknown monetary precision unavailable without blocking volume recon
   assert.equal(result.positions[0].realizedGrossProfit, null);
   assert.equal(result.positions[0].closeCommission, null);
 });
+
+
+test('classifies a position with missing entry deals as incomplete when the broker reports more history', () => {
+  const result = aggregateCTraderPositionDeals([makeClose()], true);
+  assert.equal(result.positions[0].status, 'INCOMPLETE');
+  assert.ok(result.positions[0].issues.some(issue => issue.includes('entry deals')));
+});
