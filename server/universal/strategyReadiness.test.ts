@@ -201,8 +201,8 @@ test('invalid condition group match modes are rejected', () => {
 });
 
 
-test('only patterns implemented by the deterministic evaluator pass supported-condition validation', () => {
-  for (const kind of ['BOS_UP', 'BOS_DOWN', 'BULLISH_FVG', 'BEARISH_FVG']) {
+test('BOS remains blocked until the deterministic evaluator has explicit swing parameters', () => {
+  for (const kind of ['BOS_UP', 'BOS_DOWN']) {
     const report = assessStrategyReadiness({
       ...completeLooking,
       executionSpec: {
@@ -215,6 +215,22 @@ test('only patterns implemented by the deterministic evaluator pass supported-co
     assert.ok(report.unsupportedRules.some(item => item.includes('Unsupported structured condition: ' + kind)));
     assert.equal(report.eligibleForBacktest, false);
   }
+});
+
+test('three-candle FVG conditions pass supported-condition validation without enabling execution', () => {
+  const report = assessStrategyReadiness({
+    ...completeLooking,
+    executionSpec: {
+      entryConditions: [{ kind: 'BULLISH_FVG', side: 'LONG', provenance: 'MANUAL' }],
+      exitConditions: [{ kind: 'BEARISH_FVG', side: 'SHORT', provenance: 'MANUAL' }],
+      entryMatchMode: 'ALL',
+      exitMatchMode: 'ANY'
+    }
+  });
+  assert.equal(report.status, 'RULES_REVIEW_REQUIRED');
+  assert.ok(!report.unsupportedRules.some(item => item.includes('Unsupported structured condition')));
+  assert.equal(report.eligibleForBacktest, false);
+  assert.equal(report.executionEnabled, false);
 });
 
 test('structured condition groups above the evaluator limit are rejected', () => {
