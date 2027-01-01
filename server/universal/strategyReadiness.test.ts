@@ -85,3 +85,37 @@ test('malformed null structured conditions are reported instead of throwing', ()
   assert.equal(report.executionEnabled, false);
   assert.equal(report.eligibleForBacktest, false);
 });
+
+
+test('SOURCE conditions require a matching non-empty evidence record', () => {
+  const base = {
+    ...completeLooking,
+    executionSpec: { entryConditions: [{ kind: 'BOS_UP', provenance: 'SOURCE', sourceEvidenceRef: 'ev-1' }], exitConditions: [] }
+  };
+  const missing = assessStrategyReadiness(base);
+  assert.equal(missing.status, 'INCOMPLETE');
+  assert.ok(missing.missingRequirements.some(x => x.includes('valid source evidence record')));
+
+  const mismatched = assessStrategyReadiness({
+    ...base,
+    sourceEvidence: [{ id: 'ev-2', rule: 'Break of structure', quote: 'Price breaks prior high', locator: 'Page 4' }]
+  });
+  assert.ok(mismatched.missingRequirements.some(x => x.includes('valid source evidence record')));
+
+  const matched = assessStrategyReadiness({
+    ...base,
+    sourceEvidence: [{ id: 'ev-1', rule: 'Break of structure', quote: 'Price breaks prior high', locator: 'Page 4' }]
+  });
+  assert.ok(!matched.missingRequirements.some(x => x.includes('valid source evidence record')));
+  assert.equal(matched.executionEnabled, false);
+  assert.equal(matched.eligibleForBacktest, false);
+});
+
+test('empty evidence fields cannot satisfy a SOURCE condition', () => {
+  const report = assessStrategyReadiness({
+    ...completeLooking,
+    executionSpec: { entryConditions: [{ kind: 'BOS_UP', provenance: 'SOURCE', sourceEvidenceRef: 'ev-1' }], exitConditions: [] },
+    sourceEvidence: [{ id: 'ev-1', rule: ' ', quote: '', locator: 'Page 1' }]
+  });
+  assert.ok(report.missingRequirements.some(x => x.includes('valid source evidence record')));
+});
