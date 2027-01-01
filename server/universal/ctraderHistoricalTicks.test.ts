@@ -48,6 +48,32 @@ test('rejects invalid tick history ranges', () => {
   assert.throws(() => planCTraderHistoricalTickWindows(1.2, 20));
 });
 
+test('covers exact tick-window boundaries without overlap or millisecond gaps', () => {
+  const from = 1_800_000_000_000;
+  const dayWindow = CTRADER_MAX_HISTORICAL_TICK_WINDOW_MS;
+
+  const singleMillisecond = planCTraderHistoricalTickWindows(from, from + 1);
+  assert.deepEqual(singleMillisecond, [
+    { fromTimestamp: from, toTimestamp: from + 1 }
+  ]);
+
+  const exactMaximum = planCTraderHistoricalTickWindows(from, from + dayWindow);
+  assert.deepEqual(exactMaximum, [
+    { fromTimestamp: from, toTimestamp: from + dayWindow }
+  ]);
+
+  const oneMillisecondBeyond = planCTraderHistoricalTickWindows(from, from + dayWindow + 1);
+  assert.equal(oneMillisecondBeyond.length, 2);
+  assert.equal(oneMillisecondBeyond[0].fromTimestamp, from);
+  assert.equal(oneMillisecondBeyond[0].toTimestamp, from + dayWindow);
+  assert.equal(oneMillisecondBeyond[1].fromTimestamp, from + dayWindow + 1);
+  assert.equal(oneMillisecondBeyond[1].toTimestamp, from + dayWindow + 1);
+
+  for (let index = 1; index < oneMillisecondBeyond.length; index += 1) {
+    assert.equal(oneMillisecondBeyond[index - 1].toTimestamp + 1, oneMillisecondBeyond[index].fromTimestamp);
+  }
+});
+
 test('merges bid and ask updates only while both quote sides are sufficiently fresh', () => {
   const quotes = mergeCTraderBidAskTicks(
     [{ timeMs: 1_000, price: 1.1 }, { timeMs: 2_000, price: 1.1001 }],
