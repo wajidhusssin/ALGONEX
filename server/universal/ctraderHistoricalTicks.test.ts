@@ -78,7 +78,7 @@ test('summarizes observed spreads using nearest-rank percentiles and price units
   const result = summarizeCTraderHistoricalSpreads([
     { timeMs: 1_000, bid: 1.1, ask: 1.1001, spread: 0.0001, sideSkewMs: 10, olderSide: 'BID' },
     { timeMs: 2_000, bid: 1.1, ask: 1.1002, spread: 0.0002, sideSkewMs: 20, olderSide: 'ASK' },
-    { timeMs: 3_000, bid: 1.1, ask: 1.1003, spread: 0.0003, sideSkewMs: 5, olderSide: 'SAME_TIMESTAMP' },
+    { timeMs: 3_000, bid: 1.1, ask: 1.1003, spread: 0.0003, sideSkewMs: 5, olderSide: 'ASK' },
     { timeMs: 4_000, bid: 1.1, ask: 1.1004, spread: 0.0004, sideSkewMs: 15, olderSide: 'BID' }
   ]);
   assert.equal(result.quoteCount, 4);
@@ -88,7 +88,7 @@ test('summarizes observed spreads using nearest-rank percentiles and price units
   assert.equal(result.spreadPriceUnits.p95, 0.0004);
   assert.equal(result.spreadPriceUnits.maximum, 0.0004);
   assert.equal(result.maxObservedSideSkewMs, 20);
-  assert.deepEqual(result.olderSideCounts, { BID: 2, ASK: 1, SAME_TIMESTAMP: 1 });
+  assert.deepEqual(result.olderSideCounts, { BID: 2, ASK: 2, SAME_TIMESTAMP: 0 });
   assert.deepEqual(result.sideSkewMs, { median: 10, p90: 20, maximum: 20, mean: 12.5 });
   assert.equal(result.observationSpanMs, 3_000);
   assert.equal(result.quoteIntervalMs.median, 1_000);
