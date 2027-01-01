@@ -273,15 +273,19 @@ export function indexCTraderSymbolsById(value: unknown) {
   for (const [index, raw] of value.entries()) {
     if (!raw || typeof raw !== 'object') return blocked('Broker symbol ' + (index + 1) + ' is malformed.');
     const symbol = raw as Record<string, unknown>;
-    const id = typeof symbol.symbolId === 'string' && /^\d{1,24}$/.test(symbol.symbolId)
+    const rawId = typeof symbol.symbolId === 'string' && /^\d{1,24}$/.test(symbol.symbolId)
       ? symbol.symbolId
       : (typeof symbol.symbolId === 'number' && Number.isSafeInteger(symbol.symbolId) && symbol.symbolId >= 0 ? String(symbol.symbolId) : '');
+    // cTrader IDs are integer identifiers; decimal strings with leading zeros
+    // must not create a second key for the same broker ID.
+    const id = rawId ? rawId.replace(/^0+(?=\d)/, '') : '';
     const name = typeof symbol.name === 'string' ? symbol.name.trim() : '';
-    if (!id || !name || symbolsById.has(id) || names.has(name)) {
+    const normalizedName = name.toUpperCase();
+    if (!id || !name || symbolsById.has(id) || names.has(normalizedName)) {
       return blocked('Broker symbol catalogue contains a missing or ambiguous symbol ID/name mapping.');
     }
     symbolsById.set(id, symbol);
-    names.add(name);
+    names.add(normalizedName);
   }
   return { ready: true as const, symbolsById, reason: 'Broker symbol IDs and names map one-to-one.' };
 }
