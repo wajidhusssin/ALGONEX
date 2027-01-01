@@ -153,8 +153,8 @@ test('runs a three-candle FVG entry in the offline simulator without lookahead',
     { time: 1735689900, open: 1.0998, high: 1.1008, low: 1.0997, close: 1.1006 },
     { time: 1735690200, open: 1.1006, high: 1.1012, low: 1.1002, close: 1.1010 },
     { time: 1735690500, open: 1.1010, high: 1.1013, low: 1.1009, close: 1.1011 },
-    { time: 1735690800, open: 1.1012, high: 1.1013, low: 1.10082, close: 1.10085 },
-    { time: 1735691100, open: 1.10085, high: 1.1009, low: 1.1007, close: 1.1008 }
+    { time: 1735690800, open: 1.1012, high: 1.1013, low: 1.10088, close: 1.1009 },
+    { time: 1735691100, open: 1.1009, high: 1.10095, low: 1.1008, close: 1.10085 }
   ];
   const result = runOfflineForexBacktest({
     ...input(), snapshot: approved.snapshot, history: { ...history, candles }
