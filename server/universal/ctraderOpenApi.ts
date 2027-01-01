@@ -752,13 +752,13 @@ export async function getCTraderForexPositionSize(
   return {
     symbol: instrument.symbol,
     environment,
-    accountCapital: capital,
+    accountCapital,
     pipValuation: instrument.valuation,
     sizing,
     portfolioRisk,
     tradingEnabled: false,
     backtestingEnabled: false,
-    note: 'Advisory sizing result only. No order has been created or submitted.'
+    note: 'Advisory sizing only. Verified existing Forex stop risk is included; unsupported or unprotected positions and pending orders block the calculation. Closing commission, slippage and gap risk are not included. No order is submitted.'
   };
 }
 
