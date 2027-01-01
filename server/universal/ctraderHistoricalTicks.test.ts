@@ -51,7 +51,8 @@ test('merges bid and ask updates only while both quote sides are sufficiently fr
     1_000
   );
   assert.deepEqual(quotes, [
-    { timeMs: 1_500, bid: 1.1, ask: 1.1002, spread: 0.0002, sideSkewMs: 500 }
+    { timeMs: 1_500, bid: 1.1, ask: 1.1002, spread: 0.0002, sideSkewMs: 500 },
+    { timeMs: 2_000, bid: 1.1001, ask: 1.1002, spread: 0.0001, sideSkewMs: 500 }
   ]);
 });
 
