@@ -311,6 +311,7 @@ export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
       commissionCurrency: costs.commissionCurrency, commissionBasis: costs.commissionBasis,
       slippagePips: costs.slippagePips, costSource: costs.source,
       costObservedAtUtc: costs.observedAtUtc,
+      costProvenance: costs.provenance || 'OWNER_ATTESTED_NOT_INDEPENDENTLY_VERIFIED',
       pipSize, pipValuePerLot, riskSizingDistancePips: settings.stopLossPips + costs.spreadPips + (2 * costs.slippagePips) + ((costs.commissionPerLot * (costs.commissionBasis === 'PER_SIDE' ? 2 : 1)) / pipValuePerLot), volumeUnit: 'STANDARD_LOTS',
       metadataObservedAtUtc: metadata.observedAtUtc,
       entryTiming: 'Next completed candle open after a close-based signal',
