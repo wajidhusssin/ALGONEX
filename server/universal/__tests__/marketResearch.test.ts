@@ -39,4 +39,23 @@ describe('ALGONEX market research engine', () => {
     candles[4].time = candles[3].time;
     assert.throws(() => analyzeMarketStructure(candles), /Invalid or unordered/);
   });
+
+  it('keeps an older confirmed swing active until a newer pivot is confirmed', () => {
+    const highs = [11, 12, 15, 13, 14, 17, 16, 16, 15, 14, 15, 14, 13, 12, 13, 12];
+    const closes = [10, 11, 14, 12, 13, 14.8, 15.5, 15.2, 14.5, 13.8, 14.2, 13.5, 12.8, 11.8, 12.5, 11.5];
+    const candles = highs.map((high, index) => ({
+      time: index + 1,
+      open: closes[index] - 0.1,
+      high,
+      low: closes[index] - 1,
+      close: closes[index],
+      volume: 100
+    }));
+    const report = analyzeMarketStructure(candles, { pivotStrength: 2 });
+    // The pivot at index 5 is not confirmed until index 7. The close at
+    // index 6 therefore still breaks the previous confirmed high at index 2.
+    assert.ok(report.swings.some((swing) => swing.index === 2 && swing.kind === 'HIGH'));
+    assert.ok(report.swings.some((swing) => swing.index === 5 && swing.kind === 'HIGH'));
+    assert.ok(report.structure.some((event) => event.index === 6 && event.type === 'BOS' && event.level === 15));
+  });
 });
