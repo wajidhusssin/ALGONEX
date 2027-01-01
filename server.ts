@@ -286,7 +286,7 @@ const validateSavedStrategy = (input: any) => {
   const allowedConditionKinds = new Set([
     'CLOSE_ABOVE_PREVIOUS_HIGH', 'CLOSE_BELOW_PREVIOUS_LOW',
     'BULLISH_ENGULFING', 'BEARISH_ENGULFING',
-    'BULLISH_FVG', 'BEARISH_FVG', 'BOS_UP', 'BOS_DOWN', 'CHOCH_UP', 'CHOCH_DOWN'
+    'BULLISH_FVG', 'BEARISH_FVG', 'BOS_UP', 'BOS_DOWN', 'CHOCH_UP', 'CHOCH_DOWN', 'EMA_CROSS_ABOVE', 'EMA_CROSS_BELOW', 'RSI_ABOVE', 'RSI_BELOW', 'RSI_CROSS_ABOVE', 'RSI_CROSS_BELOW'
   ]);
   const sourceEvidence = input.sourceEvidence;
   const sourceKind = input.sourceKind;
@@ -310,14 +310,30 @@ const validateSavedStrategy = (input: any) => {
         executionSpec.entryConditions.length > 50 || executionSpec.exitConditions.length > 50 ||
         (executionSpec.entryConditions.length > 0 && !['ALL', 'ANY'].includes(executionSpec.entryMatchMode)) ||
         (executionSpec.exitConditions.length > 0 && !['ALL', 'ANY'].includes(executionSpec.exitMatchMode))) return null;
-    const validCondition = (condition: any) => condition && typeof condition.id === 'string' &&
-      /^[A-Za-z0-9_-]{1,100}$/.test(condition.id) && allowedConditionKinds.has(condition.kind) &&
-      ['LONG', 'SHORT', 'ANY'].includes(condition.side) &&
-      ['SOURCE', 'MANUAL'].includes(condition.provenance) &&
-      (condition.sourceEvidenceRef == null || (typeof condition.sourceEvidenceRef === 'string' && condition.sourceEvidenceRef.length <= 200)) &&
-      ((['BOS_UP','BOS_DOWN','CHOCH_UP','CHOCH_DOWN'].includes(condition.kind))
+    const validCondition = (condition: any) => {
+      if (!condition || typeof condition.id !== 'string' ||
+          !/^[A-Za-z0-9_-]{1,100}$/.test(condition.id) || !allowedConditionKinds.has(condition.kind) ||
+          !['LONG', 'SHORT', 'ANY'].includes(condition.side) ||
+          !['SOURCE', 'MANUAL'].includes(condition.provenance) ||
+          !(condition.sourceEvidenceRef == null || (typeof condition.sourceEvidenceRef === 'string' && condition.sourceEvidenceRef.length <= 200))) return false;
+      const isStructure = ['BOS_UP','BOS_DOWN','CHOCH_UP','CHOCH_DOWN'].includes(condition.kind);
+      const isEma = ['EMA_CROSS_ABOVE','EMA_CROSS_BELOW'].includes(condition.kind);
+      const isRsi = ['RSI_ABOVE','RSI_BELOW','RSI_CROSS_ABOVE','RSI_CROSS_BELOW'].includes(condition.kind);
+      const structureValid = isStructure
         ? Number.isInteger(condition.swingStrength) && condition.swingStrength >= 2 && condition.swingStrength <= 8
-        : condition.swingStrength === undefined);
+        : condition.swingStrength === undefined;
+      const emaValid = isEma
+        ? Number.isInteger(condition.fastPeriod) && condition.fastPeriod >= 2 && condition.fastPeriod <= 50 &&
+          Number.isInteger(condition.slowPeriod) && condition.slowPeriod >= 3 && condition.slowPeriod <= 200 &&
+          condition.fastPeriod < condition.slowPeriod && condition.indicatorPeriod === undefined && condition.threshold === undefined
+        : condition.fastPeriod === undefined && condition.slowPeriod === undefined;
+      const rsiValid = isRsi
+        ? Number.isInteger(condition.indicatorPeriod) && condition.indicatorPeriod >= 2 && condition.indicatorPeriod <= 100 &&
+          Number.isFinite(condition.threshold) && condition.threshold > 0 && condition.threshold < 100 &&
+          condition.side !== 'ANY'
+        : condition.indicatorPeriod === undefined && condition.threshold === undefined;
+      return structureValid && emaValid && rsiValid;
+    };
     if (![...executionSpec.entryConditions, ...executionSpec.exitConditions].every(validCondition)) return null;
   }
   const createdAt = typeof input.createdAt === 'string' && !Number.isNaN(Date.parse(input.createdAt))
