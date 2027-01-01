@@ -32,6 +32,8 @@ export function assessCTraderSymbolSpecification(spec: ReturnType<typeof extract
   for (const field of ['digits', 'pipPosition', 'lotSize', 'minVolume', 'maxVolume', 'stepVolume'] as const) {
     if (spec[field] === null) missing.push(field);
   }
+  if (spec.minVolume !== null && spec.minVolume <= 0) missing.push('validMinVolume');
+  if (spec.maxVolume !== null && spec.maxVolume <= 0) missing.push('validMaxVolume');
   if (spec.minVolume !== null && spec.maxVolume !== null && spec.minVolume > spec.maxVolume) missing.push('validVolumeRange');
   if (spec.stepVolume !== null && spec.stepVolume <= 0) missing.push('validVolumeStep');
   if (spec.lotSize !== null && spec.lotSize <= 0) missing.push('validLotSize');
