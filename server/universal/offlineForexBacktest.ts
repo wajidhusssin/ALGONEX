@@ -80,16 +80,17 @@ export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
   const readiness = assessStrategyReadiness(strategy);
   if (readiness.status !== 'RULES_REVIEW_REQUIRED') errors.push('Approved strategy no longer passes the strategy completeness screen.');
   const settings = validateStrategyRiskSettings(strategy.botSettings);
-  if (!settings.ready) errors.push('Structured strategy risk settings are incomplete.');
+  if (!settings.ready) return blocked(['Structured strategy risk settings are incomplete.']);
+  const riskSettings = settings.settings;
   const spec = strategy.executionSpec;
   if (!spec || !Array.isArray(spec.entryConditions) || !Array.isArray(spec.exitConditions) ||
       !['ALL', 'ANY'].includes(spec.entryMatchMode) || !['ALL', 'ANY'].includes(spec.exitMatchMode)) {
-    errors.push('Executable entry and exit condition groups are required.');
+    return blocked(['Executable entry and exit condition groups are required.']);
   }
-  if (settings.ready && settings.settings.maxOpenPositions !== 1) {
+  if (riskSettings.maxOpenPositions !== 1) {
     errors.push('This deterministic engine currently supports one open position per strategy; set max open positions to 1.');
   }
-  if (settings.ready && typeof strategy.rules?.riskPercent === 'number' && settings.riskPercent > strategy.rules.riskPercent) {
+  if (typeof strategy.rules?.riskPercent === 'number' && settings.riskPercent > strategy.rules.riskPercent) {
     errors.push('Configured bot risk exceeds the strategy risk ceiling.');
   }
 
@@ -109,13 +110,18 @@ export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
       observedAt > input.nowMs || input.nowMs - observedAt > 24 * 60 * 60 * 1000) {
     errors.push('Broker instrument metadata timestamp is invalid, future-dated or older than 24 hours.');
   }
-  if (settings.ready && input.history.timeframe !== settings.settings.executionTimeframe) {
+  if (input.history.timeframe !== riskSettings.executionTimeframe) {
     errors.push('Historical timeframe must exactly match the strategy bot execution timeframe.');
   }
   if (errors.length) return blocked(errors);
 
   const history = prepareConservativeBacktestHistory({ ...input.history, asOfMs: input.nowMs });
   if (!history.ready) return blocked(history.errors);
+  const requestedStartSeconds = Math.floor(input.history.requestedStart / 1000);
+  const requestedEndSeconds = Math.floor(input.history.requestedEnd / 1000);
+  if (history.candles.some(candle => candle.time < requestedStartSeconds || candle.time > requestedEndSeconds)) {
+    return blocked(['Historical candles fall outside the explicitly requested simulation window.']);
+  }
   const costValidation = validateBacktestCostAssumptions(input.costs, {
     nowMs: input.nowMs, accountCurrency: metadata.accountCurrency
   });
@@ -168,8 +174,8 @@ export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
     peakEquity = Math.max(peakEquity, equity);
     const dailyLossPercent = dayStartEquity > 0 ? (dayStartEquity - equity) / dayStartEquity * 100 : 100;
     const drawdownPercent = peakEquity > 0 ? (peakEquity - equity) / peakEquity * 100 : 100;
-    if (dailyLossPercent >= settings.settings.dailyLossLimitPercent) dailyHalt = true;
-    if (drawdownPercent >= settings.settings.maxDrawdownPercent) drawdownHalt = true;
+    if (dailyLossPercent >= riskSettings.dailyLossLimitPercent) dailyHalt = true;
+    if (drawdownPercent >= riskSettings.maxDrawdownPercent) drawdownHalt = true;
     position = null;
   };
 
