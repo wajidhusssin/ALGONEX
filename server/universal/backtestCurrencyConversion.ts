@@ -168,3 +168,56 @@ export function buildCTraderForexConversionQuote(input: {
     reason: 'Fresh cTrader spot quote with broker-resolved Forex currency metadata.'
   };
 }
+
+
+/**
+ * End-to-end offline valuation preflight from one verified cTrader spot event.
+ * This composes broker asset resolution, quote freshness, conservative
+ * direct/inverse conversion and Forex-only pip valuation without network calls.
+ */
+export function calculateCTraderForexPipValueFromSpotEvent(input: {
+  brokerCategoryName: unknown;
+  baseAssetId: unknown;
+  quoteAssetId: unknown;
+  assets: unknown;
+  accountCurrency: string;
+  bid: number;
+  ask: number;
+  observedAt: number;
+  now: number;
+  contractSize: number;
+  pipSize: number;
+  maxAgeMs?: number;
+}) {
+  const quoteResult = buildCTraderForexConversionQuote({
+    brokerCategoryName: input.brokerCategoryName,
+    baseAssetId: input.baseAssetId,
+    quoteAssetId: input.quoteAssetId,
+    assets: input.assets,
+    bid: input.bid,
+    ask: input.ask,
+    observedAt: input.observedAt,
+    now: input.now,
+    maxAgeMs: input.maxAgeMs
+  });
+  if (!quoteResult.ready || !quoteResult.quote) {
+    return { ready: false as const, valuePerLot: null, reason: quoteResult.reason };
+  }
+  const conversion = resolveConservativeCurrencyConversion({
+    fromCurrency: quoteResult.quote.quoteCurrency,
+    toCurrency: input.accountCurrency,
+    quote: quoteResult.quote,
+    now: input.now,
+    maxAgeMs: input.maxAgeMs
+  });
+  if (!conversion.ready) return { ready: false as const, valuePerLot: null, reason: conversion.reason };
+  return calculateConservativeForexPipValuePerLot({
+    instrumentType: 'FOREX',
+    baseCurrency: quoteResult.quote.baseCurrency,
+    quoteCurrency: quoteResult.quote.quoteCurrency,
+    accountCurrency: input.accountCurrency,
+    contractSize: input.contractSize,
+    pipSize: input.pipSize,
+    conversion
+  });
+}
