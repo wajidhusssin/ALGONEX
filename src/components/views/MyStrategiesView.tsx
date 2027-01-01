@@ -195,6 +195,23 @@ export const MyStrategiesView: React.FC = () => {
                   <h3 className="text-base font-semibold text-slate-900 dark:text-white">
                     {s.name}
                   </h3>
+                  {s.sourceEvidence?.length ? (
+                    <details className="rounded-lg border border-slate-200 dark:border-[#263449] p-3">
+                      <summary className="cursor-pointer text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                        Saved source evidence ({s.sourceEvidence.length} excerpts)
+                      </summary>
+                      <div className="mt-3 space-y-3">
+                        {s.sourceEvidence.map((item) => (
+                          <article key={item.id} className="space-y-1 text-xs">
+                            <p className="font-semibold text-slate-700 dark:text-slate-200">{item.id} · {item.locator}</p>
+                            <p className="text-slate-600 dark:text-slate-300">Rule: {item.rule}</p>
+                            <blockquote className="border-l-2 border-emerald-500 pl-2 text-slate-500 dark:text-slate-400">“{item.quote}”</blockquote>
+                          </article>
+                        ))}
+                        <p className="text-[11px] text-amber-600 dark:text-amber-400">Evidence excerpts preserve source traceability; they do not prove that a rule was interpreted correctly.</p>
+                      </div>
+                    </details>
+                  ) : null}
                   <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                     {s.description}
                   </p>
