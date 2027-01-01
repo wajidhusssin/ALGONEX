@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { CTraderDealHistoryRecord } from './ctraderDealHistory.ts';
-import { aggregateCTraderPositionDeals } from './ctraderPositionHistory.ts';
+import { aggregateCTraderPositionDeals, aggregateCTraderBotPositionPerformance } from './ctraderPositionHistory.ts';
 import { buildCTraderBotOrderLabel } from './ctraderPositionAttribution.ts';
 
 const makeDeal = (overrides: Partial<CTraderDealHistoryRecord> = {}): CTraderDealHistoryRecord => ({
@@ -135,4 +135,39 @@ test('attributes a position only when its opening deal label exactly matches a r
   ], false, ['strategy-1', 'strategy-2']);
   assert.equal(result.positions[0].botStrategyId, 'strategy-1');
   assert.equal(result.positions[0].botAttributionStatus, 'MATCHED');
+});
+
+
+test('aggregates only exact-label broker positions into separate per-bot money components', () => {
+  const label = buildCTraderBotOrderLabel('strategy-1')!;
+  const positions = aggregateCTraderPositionDeals([makeDeal({ label }), makeClose({ label })], false, ['strategy-1']).positions;
+  const summary = aggregateCTraderBotPositionPerformance(positions, ['strategy-1', 'strategy-2'])[0];
+  assert.equal(summary.positionCount, 1);
+  assert.equal(summary.closedPositionCount, 1);
+  assert.equal(summary.realizedGrossProfit, 123.45);
+  assert.equal(summary.realizedSwap, -1);
+  assert.equal(summary.closeCommission, -3);
+  assert.equal(summary.pnlConversionFee, 0.25);
+  assert.equal(summary.dealCommission, -4);
+  assert.equal(summary.netPnl, null);
+  assert.equal(summary.winRate, null);
+  assert.equal(summary.profitFactor, null);
+  assert.equal(summary.analyticsReady, false);
+});
+
+test('withholds per-bot totals when position history is incomplete or invalid', () => {
+  const label = buildCTraderBotOrderLabel('strategy-1')!;
+  const incomplete = aggregateCTraderPositionDeals([makeDeal({ label }), makeClose({ label })], true, ['strategy-1']).positions;
+  const summary = aggregateCTraderBotPositionPerformance(incomplete, ['strategy-1'])[0];
+  assert.equal(summary.incompletePositionCount, 1);
+  assert.equal(summary.realizedGrossProfit, null);
+  assert.equal(summary.dealCommission, null);
+});
+
+test('does not create performance totals from unmatched strategy labels', () => {
+  const positions = aggregateCTraderPositionDeals([makeDeal(), makeClose()], false, ['strategy-2']).positions;
+  const summary = aggregateCTraderBotPositionPerformance(positions, ['strategy-2'])[0];
+  assert.equal(summary.positionCount, 0);
+  assert.equal(summary.realizedGrossProfit, null);
+  assert.equal(summary.dealCommission, null);
 });
