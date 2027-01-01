@@ -22,6 +22,7 @@ test('generates a non-executing indicator for EMA, RSI and MACD suggestions',()=
   assert.ok(result.script.includes('ta.rsi(close, 14)'));
   assert.ok(result.script.includes('ta.macd(close, 12, 26, 9)'));
   assert.ok(result.script.includes('plotshape('));
+  assert.ok(result.script.includes('barstate.isconfirmed'));
   assert.ok(result.script.includes('alertcondition('));
   assert.ok(result.script.includes('source-evidence-1'));
   assert.equal(/strategy\.(entry|exit|order)\s*\(/.test(result.script),false);
@@ -39,6 +40,7 @@ test('uses confirmed pivots for BOS and CHoCH without future-bar references',()=
   assert.ok(result.script.includes('bosUp_s3'));
   assert.ok(result.script.includes('chochDown_s3'));
   assert.ok(result.script.includes('structureDirection_s3'));
+  assert.ok(result.script.includes('if barstate.isconfirmed and not na(pivotHigh_s3)'));
   assert.equal(/\[[ -]\d+\]/.test(result.script),false);
   assert.equal(/strategy\.(entry|exit|order)\s*\(/.test(result.script),false);
 });
