@@ -37,6 +37,7 @@ type ExtractedStrategy = {
   suggestedEntryConditions?: StrategyCondition[];
   suggestedExitConditions?: StrategyCondition[];
   structuredRuleAmbiguities?: Array<{ rule: string; locator: string; reason: string }>;
+  riskSettingSuggestions?: Array<{ field: string; value: number; target: 'strategy' | 'bot'; sourceEvidenceRef: string; locator: string; quote: string }>;
   pineScript?: string;
 };
 
@@ -265,6 +266,23 @@ export const StrategyBuilderView: React.FC = () => {
     const evidence = evidenceForSourceRef(condition.sourceEvidenceRef);
     return Boolean(evidence && (draft?.entryRules || []).some(rule => rule.trim() === evidence.rule.trim()));
   });
+  const riskSettingSuggestions = (draft?.riskSettingSuggestions || []).filter(item => Boolean(evidenceForSourceRef(item.sourceEvidenceRef)));
+  const riskPercentSuggestion = riskSettingSuggestions.find(item => item.field === 'riskPercent');
+  const riskSettingLabel = (field:string) => ({
+    riskPercent:'Strategy risk ceiling',
+    manualStopLossPips:'Manual stop loss',
+    manualTakeProfitPips:'Manual take profit',
+    autoRiskRewardRatio:'Automatic take-profit R multiple',
+    dailyLossLimitPercent:'Daily loss limit',
+    maxDrawdownPercent:'Maximum drawdown limit',
+    maxOpenPositions:'Maximum open positions'
+  } as Record<string,string>)[field] || field;
+  const riskSettingValue = (item:{field:string;value:number}) => {
+    if(item.field.endsWith('Pips')) return item.value+' pips';
+    if(item.field==='autoRiskRewardRatio') return item.value+'R';
+    if(item.field==='maxOpenPositions') return String(item.value)+' positions';
+    return item.value+'%';
+  };
   const suggestedExitConditions = (draft?.suggestedExitConditions || []).filter((condition) => {
     const evidence = evidenceForSourceRef(condition.sourceEvidenceRef);
     return Boolean(evidence && (draft?.exitRules || []).some(rule => rule.trim() === evidence.rule.trim()));
@@ -312,6 +330,7 @@ export const StrategyBuilderView: React.FC = () => {
       'POSITION SIZING: ' + (draft.positionSizing || 'Not specified by source'),
       'RISK CONTROLS: ' + (draft.riskControls || []).join('; '),
       'AMBIGUITIES: ' + (draft.ambiguities || []).join('; '),
+      'RISK SETTING SUGGESTIONS: ' + (draft.riskSettingSuggestions || []).map(item => item.field + '=' + item.value + ' (' + item.locator + ')').join('; '),
       'STRUCTURED RULE SUGGESTION AMBIGUITIES: ' + (draft.structuredRuleAmbiguities || []).map(item => item.locator + ' — ' + item.rule + ' — ' + item.reason).join('; '),
       'MISSING INFORMATION: ' + (draft.missingInformation || []).join('; '),
       'PINE SCRIPT v6:\n' + (draft.pineScript || '// Pine Script not generated: source rules are incomplete.')
@@ -431,6 +450,12 @@ export const StrategyBuilderView: React.FC = () => {
             </div>
             <button type="button" className={btnSecondary} onClick={addSourceSuggestions}>Add supported suggestions to structured builder</button>
           </> : <p className="text-xs text-slate-500">No exact, supported structured patterns were found in the current entry/exit lines. Unsupported or ambiguous lines remain available for manual review below.</p>}
+          {riskSettingSuggestions.length > 0 && <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-2">
+            <b className="text-xs">Risk-setting suggestions from the source</b>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">{riskSettingSuggestions.map(item=><div key={item.sourceEvidenceRef+'-'+item.field} className="rounded-lg bg-slate-50 dark:bg-slate-800 p-2 text-xs"><b>{riskSettingLabel(item.field)}: {riskSettingValue(item)}</b><div className="text-slate-500 mt-1">{item.target==='strategy'?'Strategy configuration':'Bot System setting'} · {item.sourceEvidenceRef} · {item.locator}</div><p className="text-slate-500 mt-1">“{item.quote}”</p></div>)}</div>
+            {riskPercentSuggestion && <button type="button" className={btnSecondary} onClick={()=>setRiskPercent(String(riskPercentSuggestion.value))}>Apply source risk ceiling ({riskPercentSuggestion.value}%)</button>}
+            <p className="text-[11px] text-slate-500">Only the strategy risk ceiling can be applied here. Stop loss, take profit, daily loss, drawdown and position limits remain suggestions to enter in Bot System after saving; no bot settings are changed automatically.</p>
+          </div>}
           {(draft.structuredRuleAmbiguities || []).length > 0 && <div className="rounded-lg border border-amber-200 dark:border-amber-900/50 p-3 space-y-2"><b className="text-xs text-amber-700 dark:text-amber-300">Needs manual interpretation</b>{draft.structuredRuleAmbiguities!.map((item,index)=><div key={item.locator+'-'+index} className="text-xs"><p className="font-medium">{item.locator} · {item.rule}</p><p className="text-amber-700 dark:text-amber-300">{item.reason}</p></div>)}</div>}
         </section>
         <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-3">
