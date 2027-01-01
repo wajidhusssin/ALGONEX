@@ -301,7 +301,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       const session = (req as Request & { workspaceUser?: { userId: string } }).workspaceUser!;
       const accountId = typeof req.body?.accountId === 'string' ? req.body.accountId : '';
       const environment = req.body?.environment === 'REAL' ? 'REAL' : req.body?.environment === 'DEMO' ? 'DEMO' : '';
-      if (!/^\\d{1,24}$/.test(accountId) || !environment) return res.status(400).json({ error: 'Select a valid cTrader account and environment.', code: 'CTRADER_POSITIONS_PARAMS_INVALID' });
+      if (!/^\d{1,24}$/.test(accountId) || !environment) return res.status(400).json({ error: 'Select a valid cTrader account and environment.', code: 'CTRADER_POSITIONS_PARAMS_INVALID' });
       const rows = await database().unsafe('SELECT access_token_encrypted FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId]);
       if (rows.length !== 1) return res.status(409).json({ error: 'Connect cTrader before requesting open positions.', code: 'CTRADER_NOT_CONNECTED' });
       const accessToken = decryptSecret(String((rows[0] as { access_token_encrypted: string }).access_token_encrypted));
