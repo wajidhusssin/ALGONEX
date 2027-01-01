@@ -181,6 +181,9 @@ export function calculateCTraderForexPipValueFromSpotEvent(input: {
   quoteAssetId: unknown;
   assets: unknown;
   accountCurrency: string;
+  instrumentType: string;
+  instrumentBaseCurrency: string;
+  instrumentQuoteCurrency: string;
   bid: number;
   ask: number;
   observedAt: number;
@@ -189,6 +192,14 @@ export function calculateCTraderForexPipValueFromSpotEvent(input: {
   pipSize: number;
   maxAgeMs?: number;
 }) {
+  const instrumentBase = input.instrumentBaseCurrency.trim().toUpperCase();
+  const instrumentQuote = input.instrumentQuoteCurrency.trim().toUpperCase();
+  const blocked = (reason: string) => ({ ready: false as const, valuePerLot: null, reason });
+  if (input.instrumentType !== 'FOREX' ||
+      !/^[A-Z]{3}$/.test(instrumentBase) || !/^[A-Z]{3}$/.test(instrumentQuote) ||
+      instrumentBase === instrumentQuote) {
+    return blocked('The valued instrument must have explicit Forex classification and valid base/quote currencies.');
+  }
   const quoteResult = buildCTraderForexConversionQuote({
     brokerCategoryName: input.brokerCategoryName,
     baseAssetId: input.baseAssetId,
@@ -210,11 +221,11 @@ export function calculateCTraderForexPipValueFromSpotEvent(input: {
     now: input.now,
     maxAgeMs: input.maxAgeMs
   });
-  if (!conversion.ready) return { ready: false as const, valuePerLot: null, reason: conversion.reason };
+  if (!conversion.ready) return blocked(conversion.reason);
   return calculateConservativeForexPipValuePerLot({
-    instrumentType: 'FOREX',
-    baseCurrency: quoteResult.quote.baseCurrency,
-    quoteCurrency: quoteResult.quote.quoteCurrency,
+    instrumentType: input.instrumentType,
+    baseCurrency: instrumentBase,
+    quoteCurrency: instrumentQuote,
     accountCurrency: input.accountCurrency,
     contractSize: input.contractSize,
     pipSize: input.pipSize,
