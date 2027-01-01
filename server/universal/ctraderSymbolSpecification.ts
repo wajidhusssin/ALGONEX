@@ -192,12 +192,13 @@ export function assessCTraderForexSizingReadiness(input: {
   const assetMetadata = resolveCTraderSymbolAssets(input.spec, input.assets);
   const volume = normalizeCTraderVolumeLimits(input.spec);
   const pip = deriveCTraderPipSize(input.spec);
+  const contract = deriveCTraderForexContractSize({ instrumentType: input.instrumentType, spec: input.spec });
   const accountCurrency = input.accountCurrency;
   const checks = {
     explicitForexType: input.instrumentType === 'FOREX',
     accountCurrency: !!accountCurrency?.ready && typeof accountCurrency.currencyCode === 'string' && /^[A-Z]{3}$/.test(accountCurrency.currencyCode),
     symbolCurrencies: assetMetadata.ready,
-    contractSize: false,
+    contractSize: contract.ready,
     volumeLimits: volume.ready,
     pipSize: pip.ready
   };
@@ -210,6 +211,7 @@ export function assessCTraderForexSizingReadiness(input: {
     quoteCurrency: assetMetadata.quote.currencyCode,
     volumeLimits: volume,
     pipSize: pip,
+    contractSize: contract,
     checks,
     missing,
     reason: missing.length ? 'Forex sizing is blocked until every broker-proven input is available; no category or contract defaults are inferred.' : 'All required Forex metadata checks passed. A fresh quote-currency to account-currency conversion is still required for pip valuation.',
