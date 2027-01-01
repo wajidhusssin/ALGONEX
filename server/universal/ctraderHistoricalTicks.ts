@@ -10,6 +10,14 @@ export type CTraderQuoteSide = 'BID' | 'ASK';
  * subsequent entries as deltas from the previous entry. Prices are in
  * 1/100000 units. Reject malformed or non-monotonic data rather than guessing.
  */
+export function appendCTraderHistoricalTicks<T>(target: T[], incoming: readonly T[], maxItems: number) {
+  if (!Number.isSafeInteger(maxItems) || maxItems < 0 || target.length > maxItems - incoming.length) {
+    throw new Error('Historical tick volume exceeds the safe per-side processing limit.');
+  }
+  for (const tick of incoming) target.push(tick);
+  return target.length;
+}
+
 export function decodeCTraderHistoricalTicks(rows: unknown, digits: number): CTraderQuoteTick[] {
   if (rows == null) return [];
   if (!Array.isArray(rows)) throw new Error('cTrader historical tick response is malformed.');
