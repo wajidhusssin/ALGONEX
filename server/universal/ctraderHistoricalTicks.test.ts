@@ -32,14 +32,14 @@ test('appends large historical tick batches without spread-argument limits', () 
   assert.throws(() => appendCTraderHistoricalTicks(target, incoming, 300_000), /safe per-side processing limit/);
 });
 
-test('reconstructs cTrader timestamp and price deltas into absolute ticks', () => {
+test('reconstructs newest-first cTrader signed deltas into ascending absolute ticks', () => {
   assert.deepEqual(decodeCTraderHistoricalTicks([
-    { timestamp: 1_800_000_000_000, tick: 1_100_000 },
-    { timestamp: 10, tick: 5 },
-    { timestamp: 20, tick: -2 }
+    { timestamp: 1_800_000_000_030, tick: 1_100_003 },
+    { timestamp: -20, tick: -2 },
+    { timestamp: -10, tick: 5 }
   ], 5), [
-    { timeMs: 1_800_000_000_000, price: 11 },
-    { timeMs: 1_800_000_000_010, price: 11.00005 },
+    { timeMs: 1_800_000_000_000, price: 11.00006 },
+    { timeMs: 1_800_000_000_010, price: 11.00001 },
     { timeMs: 1_800_000_000_030, price: 11.00003 }
   ]);
 });
@@ -47,6 +47,7 @@ test('reconstructs cTrader timestamp and price deltas into absolute ticks', () =
 test('rejects malformed, unsafe, non-monotonic and non-positive reconstructed ticks', () => {
   assert.throws(() => decodeCTraderHistoricalTicks([{ timestamp: 'bad', tick: 1 }], 5));
   assert.throws(() => decodeCTraderHistoricalTicks([{ timestamp: 1_800_000_000_000, tick: 1 }, { timestamp: 0, tick: 1 }], 5));
+  assert.throws(() => decodeCTraderHistoricalTicks([{ timestamp: 1_800_000_000_000, tick: 1 }, { timestamp: 1, tick: 1 }], 5));
   assert.throws(() => decodeCTraderHistoricalTicks([{ timestamp: 1_800_000_000_000, tick: 1 }, { timestamp: 1, tick: -2 }], 5));
   assert.throws(() => decodeCTraderHistoricalTicks([{ timestamp: Number.MAX_SAFE_INTEGER + 1, tick: 1 }], 5));
 });
