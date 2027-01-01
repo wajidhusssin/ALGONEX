@@ -164,3 +164,24 @@ test('rejects unsafe numeric broker asset IDs and rounded asset-list identifiers
   assert.equal(spec.baseAssetId, null);
   assert.equal(resolveCTraderAsset('9007199254740992', [{ assetId: Number.MAX_SAFE_INTEGER + 1, name: 'USD' }]).ready, false);
 });
+
+
+import { deriveCTraderForexContractSize } from './ctraderSymbolSpecification.ts';
+
+test('derives Forex contract size from broker lotSize cents without a fixed lot assumption', () => {
+  const spec = extractCTraderSymbolSpecification({ lotSize: 10_000_000 });
+  const result = deriveCTraderForexContractSize({ instrumentType: 'FOREX', spec });
+  assert.equal(result.ready, true);
+  if (result.ready) {
+    assert.equal(result.contractSize, 100_000);
+    assert.equal(result.rawLotSizeCents, 10_000_000);
+    assert.equal(result.unit, 'BASE_ASSET_UNITS_PER_LOT');
+  }
+});
+
+test('blocks contract size derivation for non-Forex or absent and unsafe lotSize', () => {
+  const spec = extractCTraderSymbolSpecification({ lotSize: 10_000_000 });
+  assert.equal(deriveCTraderForexContractSize({ instrumentType: 'CFD', spec }).ready, false);
+  assert.equal(deriveCTraderForexContractSize({ instrumentType: 'FOREX', spec: extractCTraderSymbolSpecification({}) }).ready, false);
+  assert.equal(deriveCTraderForexContractSize({ instrumentType: 'FOREX', spec: extractCTraderSymbolSpecification({ lotSize: Number.MAX_SAFE_INTEGER + 1 }) }).ready, false);
+});
