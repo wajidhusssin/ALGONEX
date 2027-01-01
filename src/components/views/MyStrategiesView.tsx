@@ -292,7 +292,7 @@ export const MyStrategiesView: React.FC = () => {
                   <div><div className="text-[11px] text-slate-500 dark:text-slate-400">Execution</div><div className="text-sm font-semibold text-slate-600 dark:text-slate-300 mt-0.5">Disabled</div></div>
                 </div>
 
-                {userRole === 'owner' && snapshotsById[s.id] && <p className="text-[11px] text-emerald-700 dark:text-emerald-400">Owner-approved snapshot: {String(snapshotsById[s.id].snapshotId).slice(0, 16)}… · immutable version · backtesting still disabled</p>}
+                {userRole === 'owner' && snapshotsById[s.id] && <p className="text-[11px] text-emerald-700 dark:text-emerald-400">Latest owner-approved snapshot: {String(snapshotsById[s.id].snapshotId).slice(0, 16)}… · immutable version (may predate this draft) · backtesting still disabled</p>}
                 {userRole === 'owner' && readiness?.status === 'RULES_REVIEW_REQUIRED' && <div className="space-y-1">
                   <button type="button" onClick={() => approveSnapshot(s.id)} disabled={approvalLoadingId === s.id} className={btnSecondary}>
                     {approvalLoadingId === s.id ? 'Approving…' : 'Approve current saved version'}
