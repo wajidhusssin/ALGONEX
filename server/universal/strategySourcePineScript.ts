@@ -43,17 +43,17 @@ export function buildSourceSignalIndicator(
       `var float lastConfirmedHigh_${suffix} = na`,
       `var float lastConfirmedLow_${suffix} = na`,
       `var int structureDirection_${suffix} = 0`,
-      `if not na(pivotHigh_${suffix})`,
+      `if barstate.isconfirmed and not na(pivotHigh_${suffix})`,
       `    lastConfirmedHigh_${suffix} := pivotHigh_${suffix}`,
-      `if not na(pivotLow_${suffix})`,
+      `if barstate.isconfirmed and not na(pivotLow_${suffix})`,
       `    lastConfirmedLow_${suffix} := pivotLow_${suffix}`,
-      `bool bosUp_${suffix} = not na(lastConfirmedHigh_${suffix}) and close > lastConfirmedHigh_${suffix} and close[1] <= lastConfirmedHigh_${suffix}`,
-      `bool bosDown_${suffix} = not na(lastConfirmedLow_${suffix}) and close < lastConfirmedLow_${suffix} and close[1] >= lastConfirmedLow_${suffix}`,
+      `bool bosUp_${suffix} = barstate.isconfirmed and not na(lastConfirmedHigh_${suffix}) and close > lastConfirmedHigh_${suffix} and close[1] <= lastConfirmedHigh_${suffix}`,
+      `bool bosDown_${suffix} = barstate.isconfirmed and not na(lastConfirmedLow_${suffix}) and close < lastConfirmedLow_${suffix} and close[1] >= lastConfirmedLow_${suffix}`,
       `bool chochUp_${suffix} = bosUp_${suffix} and structureDirection_${suffix} == -1`,
       `bool chochDown_${suffix} = bosDown_${suffix} and structureDirection_${suffix} == 1`,
-      `if bosUp_${suffix}`,
+      `if barstate.isconfirmed and bosUp_${suffix}`,
       `    structureDirection_${suffix} := 1`,
-      `if bosDown_${suffix}`,
+      `if barstate.isconfirmed and bosDown_${suffix}`,
       `    structureDirection_${suffix} := -1`
     );
   }
@@ -120,7 +120,7 @@ export function buildSourceSignalIndicator(
       unsupportedConditions.push(condition.id+': '+condition.kind+' is missing required parameters or has no safe indicator mapping.');
       continue;
     }
-    declarations.push(`bool ${suffix} = ${expression}`);
+    declarations.push(`bool ${suffix} = barstate.isconfirmed and (${expression})`);
     const shape=group==='entry'?'shape.triangleup':'shape.triangledown';
     const location=group==='entry'?'location.belowbar':'location.abovebar';
     const color=group==='entry'?'color.lime':'color.red';
