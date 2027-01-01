@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useTrading } from '../../context/TradingContext';
 import { BookOpen, Youtube, FileUp, ShieldCheck, AlertTriangle, Save, Trash2, Loader2, Link2, FileText } from 'lucide-react';
 import { Strategy, StrategyCondition, StrategyConditionKind } from '../../types/trading';
+import { mt5Client } from '../../lib/mt5Client';
 import { Card, InlineBanner, PageHeader, btnPrimary, btnSecondary, inputBase, labelBase, selectBase, textareaBase } from '../ui';
 
 type SourceKind = 'youtube' | 'document' | 'transcript' | 'custom';
@@ -24,7 +25,7 @@ type ExtractedStrategy = {
 };
 
 export const StrategyBuilderView: React.FC = () => {
-  const { addStrategy, setActiveTab } = useTrading();
+  const { addStrategy, setActiveTab, userRole } = useTrading();
   const [sourceKind, setSourceKind] = useState<SourceKind>('youtube');
   const [strategyName, setStrategyName] = useState('');
   const [youtubeUrl, setYoutubeUrl] = useState('');
@@ -122,10 +123,11 @@ export const StrategyBuilderView: React.FC = () => {
         performance: { netProfit: 0, winRate: 0, totalTrades: 0, profitFactor: 0, maxDrawdown: 0 },
         createdAt: new Date().toISOString()
       };
+      const role = userRole === 'owner' ? 'OWNER' : 'TRADER';
+      const token = await mt5Client.ensureSession(role);
       const response = await fetch('/api/strategies/validate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ strategy })
       });
       const data = await response.json();
