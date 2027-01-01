@@ -57,7 +57,10 @@ test('runs a deterministic Forex simulation only from approved snapshots and ver
     assert.equal(first.trades[0].entryTime, history.candles[2].time);
     assert.equal(first.trades[0].entryTime, first.trades[0].exitTime);
     assert.equal(first.trades[0].conservativeCollision, true);
+    assert.equal(first.trades[0].volumeLots, 1.85);
+    assert.ok(Math.abs(first.trades[0].slippageCost - 3.7) < 1e-8);
     assert.ok(first.trades[0].slippageCost > 0);
+    assert.ok(Math.abs(first.assumptions.riskSizingDistancePips - 2.7) < 1e-8);
     assert.equal(first.backtestingEnabled, false);
     assert.equal(first.executionEnabled, false);
   }
