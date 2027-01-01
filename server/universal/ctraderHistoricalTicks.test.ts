@@ -217,6 +217,21 @@ test('groups historical spread observations into fixed UTC proxy bands without D
 });
 
 
+test('summarizes large tick cadence series with bounded intermediate allocations', () => {
+  const start = 1_800_000_000_000;
+  const ticks = Array.from({ length: 200_000 }, (_, index) => ({
+    timeMs: start + index * 1_000 + (index >= 100_000 ? 69_000 : 0)
+  }));
+  const summary = summarizeCTraderTickCadence(ticks);
+  assert.equal(summary.tickCount, 200_000);
+  assert.equal(summary.longGapCounts.over60Seconds, 1);
+  assert.deepEqual(summary.longestGap, {
+    fromTimestamp: start + 99_999 * 1_000,
+    toTimestamp: start + 100_000 * 1_000 + 69_000,
+    durationMs: 70_000
+  });
+});
+
 test('summarizes raw one-sided bid and ask tick cadence independently', () => {
   const result = summarizeCTraderTickCadence([
     { timeMs: 1_000 }, { timeMs: 1_100 }, { timeMs: 1_500 }, { timeMs: 3_000 }
