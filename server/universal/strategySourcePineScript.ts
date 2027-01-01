@@ -131,6 +131,8 @@ export function buildSourceSignalIndicator(
     );
   }
 
+  if(plots.length===0) return {mode:'PLACEHOLDER',script:PLACEHOLDER,unsupportedConditions};
+
   const script=[
     '//@version=6',
     'indicator("ALGONEX source-derived signal markers", overlay=true)',
