@@ -25,6 +25,23 @@ export type ConditionEvaluation =
   | { supported: true; matched: boolean; reason: string }
   | { supported: false; matched: false; reason: string };
 
+const structureEventCache = new WeakMap<StrategyConditionCandle[], Map<number, Map<number, { direction:'BULLISH'|'BEARISH'; type:'BOS'|'CHoCH' }>>>();
+
+function confirmedStructureEvent(candles: StrategyConditionCandle[], strength: number, index: number) {
+  let byStrength = structureEventCache.get(candles);
+  if (!byStrength) {
+    byStrength = new Map();
+    structureEventCache.set(candles, byStrength);
+  }
+  let events = byStrength.get(strength);
+  if (!events) {
+    const report = analyzeMarketStructure(candles, { pivotStrength: strength });
+    events = new Map(report.structure.map(event => [event.index, { direction:event.direction, type:event.type }]));
+    byStrength.set(strength, events);
+  }
+  return events.get(index) || null;
+}
+
 function validCandle(candle: StrategyConditionCandle): boolean {
   return Number.isFinite(candle.time) && candle.time > 0 &&
     [candle.open, candle.high, candle.low, candle.close].every(value => Number.isFinite(value) && value > 0) &&
@@ -85,8 +102,8 @@ export function evaluateStrategyCondition(
       return { supported:true, matched:false, reason:'Waiting for at least 12 completed candles to confirm market structure.' };
     }
     try {
-      const report = analyzeMarketStructure(candles.slice(0, index + 1), { pivotStrength: strength as number });
-      const event = report.structure.find(item => item.index === index && item.type === 'BOS');
+      const event = confirmedStructureEvent(candles, strength as number, index);
+      if (event && event.type !== 'BOS') return { supported:true, matched:false, reason:'The latest confirmed structure event is a CHoCH, not a BOS.' };
       const expectedDirection = kind === 'BOS_UP' ? 'BULLISH' : 'BEARISH';
       const matched = event?.direction === expectedDirection;
       return { supported:true, matched, reason: matched
