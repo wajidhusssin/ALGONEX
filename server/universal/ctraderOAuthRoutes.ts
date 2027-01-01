@@ -447,6 +447,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         source: marketData.source,
         environment: marketData.environment,
         symbol: marketData.symbol,
+        instrumentType: instrument.instrumentType,
         timeframe: marketData.timeframe,
         historyStart: marketData.historyStart,
         historyEnd: marketData.historyEnd,
