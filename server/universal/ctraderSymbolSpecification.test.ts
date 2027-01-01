@@ -139,7 +139,7 @@ test('blocks Forex classification for other, missing, or guessed category labels
 
 import { assessCTraderForexSizingReadiness } from './ctraderSymbolSpecification.ts';
 
-test('blocks Forex sizing without broker contract size even when category and currencies resolve', () => {
+test('allows Forex metadata readiness when broker lotSize, currencies and category all resolve', () => {
   const spec = extractCTraderSymbolSpecification({
     baseAssetId: '10', quoteAssetId: '20', pipPosition: 4,
     lotSize: 10_000_000, minVolume: 100_000, maxVolume: 1_000_000_000, stepVolume: 100_000
@@ -150,12 +150,12 @@ test('blocks Forex sizing without broker contract size even when category and cu
     spec,
     assets: [{ assetId: '10', name: 'EUR' }, { assetId: '20', name: 'USD' }]
   });
-  assert.equal(result.ready, false);
+  assert.equal(result.ready, true);
   assert.equal(result.checks.explicitForexType, true);
   assert.equal(result.checks.accountCurrency, true);
   assert.equal(result.checks.symbolCurrencies, true);
-  assert.equal(result.checks.contractSize, false);
-  assert.ok(result.missing.includes('contractSize'));
+  assert.equal(result.checks.contractSize, true);
+  assert.equal(result.contractSize.contractSize, 100_000);
   assert.equal(result.tradingEnabled, false);
 });
 
@@ -184,4 +184,21 @@ test('blocks contract size derivation for non-Forex or absent and unsafe lotSize
   assert.equal(deriveCTraderForexContractSize({ instrumentType: 'CFD', spec }).ready, false);
   assert.equal(deriveCTraderForexContractSize({ instrumentType: 'FOREX', spec: extractCTraderSymbolSpecification({}) }).ready, false);
   assert.equal(deriveCTraderForexContractSize({ instrumentType: 'FOREX', spec: extractCTraderSymbolSpecification({ lotSize: Number.MAX_SAFE_INTEGER + 1 }) }).ready, false);
+});
+
+
+test('keeps Forex sizing blocked when broker lotSize is absent', () => {
+  const spec = extractCTraderSymbolSpecification({
+    baseAssetId: '10', quoteAssetId: '20', pipPosition: 4,
+    minVolume: 100_000, maxVolume: 1_000_000_000, stepVolume: 100_000
+  });
+  const result = assessCTraderForexSizingReadiness({
+    instrumentType: 'FOREX',
+    accountCurrency: { ready: true, currencyCode: 'USD' },
+    spec,
+    assets: [{ assetId: '10', name: 'EUR' }, { assetId: '20', name: 'USD' }]
+  });
+  assert.equal(result.ready, false);
+  assert.equal(result.checks.contractSize, false);
+  assert.ok(result.missing.includes('contractSize'));
 });
