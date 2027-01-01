@@ -75,6 +75,17 @@ test('evaluates EMA and RSI conditions inside deterministic condition groups',()
   assert.equal(result.matched,true);
 });
 
+test('evaluates MACD crossovers inside deterministic condition groups',()=>{
+  const closes=[5,4,3,4,2,8,10];
+  const candles=closes.map((close,index)=>({time:300+index*60,open:close,high:close+0.5,low:close-0.5,close}));
+  const result=evaluateConditionGroup({
+    conditions:[{kind:'MACD_CROSS_ABOVE',side:'LONG',fastPeriod:2,slowPeriod:3,signalPeriod:2}],
+    matchMode:'ALL',candles,index:5
+  });
+  assert.equal(result.supported,true);
+  assert.equal(result.matched,true);
+});
+
 test('rejects empty and oversized groups', () => {
   assert.equal(evaluateConditionGroup({ conditions: [], matchMode: 'ALL', candles, index: 1 }).supported, false);
   const many = Array.from({ length: 51 }, () => ({ kind: 'CLOSE_ABOVE_PREVIOUS_HIGH' as const, side: 'LONG' as const }));
