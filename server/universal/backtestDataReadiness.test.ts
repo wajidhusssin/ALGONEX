@@ -220,3 +220,27 @@ test('does not treat an early Sunday candle as the IC Markets weekly reopening',
   assert.ok(result.errors.some(error => error.includes('unexplained gap')));
   assert.deepEqual(result.candles, []);
 });
+
+
+test('keeps unverified IC Markets daily M1 rollover-sized gaps blocked in both server offsets', () => {
+  const cases = [
+    { before: Date.UTC(2027, 0, 4, 21, 58, 0), after: Date.UTC(2027, 0, 4, 22, 2, 0) },
+    { before: Date.UTC(2027, 6, 5, 20, 58, 0), after: Date.UTC(2027, 6, 5, 21, 2, 0) }
+  ];
+  for (const item of cases) {
+    const result = prepareConservativeBacktestHistory({
+      source: 'cTrader Open API', environment: 'DEMO', brokerName: 'IC Markets Global',
+      symbol: 'EURUSD', instrumentType: 'FOREX', timeframe: 'M1',
+      historyStart: item.before - 60_000, historyEnd: item.after + 120_000, historyComplete: true,
+      candles: [
+        { time: item.before / 1000, open: 10, high: 11, low: 9, close: 10.5 },
+        { time: item.after / 1000, open: 10.5, high: 12, low: 10, close: 11 }
+      ],
+      requestedStart: item.before, requestedEnd: item.after + 60_000,
+      asOfMs: Date.UTC(2027, 6, 6, 12, 0, 0)
+    });
+    assert.equal(result.ready, false);
+    assert.ok(result.errors.some(error => error.includes('unexplained gap')));
+    assert.deepEqual(result.candles, []);
+  }
+});
