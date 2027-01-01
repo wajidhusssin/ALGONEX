@@ -28,7 +28,8 @@ test('releases only completed candles after full range and chronology checks', (
 test('excludes a forming final candle from the simulation input', () => {
   const result = prepareConservativeBacktestHistory({
     ...base,
-    candles: [...candles, { time: asOfMs / 1000 - 60, open: 11.7, high: 12, low: 11.6, close: 11.8 }]
+    candles: [...candles, { time: end / 1000, open: 11.7, high: 12, low: 11.6, close: 11.8 }],
+    asOfMs: end + 60_000
   });
   assert.equal(result.ready, true);
   assert.equal(result.excludedFormingCandleCount, 1);
