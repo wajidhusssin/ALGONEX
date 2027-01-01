@@ -77,17 +77,25 @@ export function planCTraderHistoricalTickWindows(fromTimestampMs: number, toTime
   return windows;
 }
 
-/** Split an inclusive millisecond range into adjacent, non-overlapping halves. */
-export function splitCTraderHistoricalTickWindow(fromTimestampMs: number, toTimestampMs: number) {
-  if (!Number.isSafeInteger(fromTimestampMs) || !Number.isSafeInteger(toTimestampMs)
-    || fromTimestampMs < 0 || toTimestampMs <= fromTimestampMs) {
-    throw new Error('Historical tick split range is invalid.');
-  }
-  const midpoint = fromTimestampMs + Math.floor((toTimestampMs - fromTimestampMs) / 2);
-  return [
-    { fromTimestamp: fromTimestampMs, toTimestamp: midpoint },
-    { fromTimestamp: midpoint + 1, toTimestamp: toTimestampMs }
-  ] as const;
+/** Decode one newest-first broker page and discard an inclusive pagination boundary. */
+export function prepareCTraderHistoricalTickPage(
+  rows: unknown,
+  digits: number,
+  fromTimestamp: number,
+  toTimestamp: number,
+  exclusiveBeforeTimestamp?: number
+) {
+  const decoded = decodeCTraderHistoricalTicks(rows, digits);
+  const ticks = decoded.filter(tick => {
+    if (tick.timeMs < fromTimestamp || tick.timeMs > toTimestamp) {
+      throw new Error('cTrader returned historical ticks outside the requested time window.');
+    }
+    return exclusiveBeforeTimestamp === undefined || tick.timeMs < exclusiveBeforeTimestamp;
+  });
+  return {
+    ticks,
+    oldestTimestamp: ticks[0]?.timeMs ?? null
+  };
 }
 
 /** Turn independently sampled bid and ask updates into observed two-sided quotes. */
