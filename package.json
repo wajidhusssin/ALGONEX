@@ -26,7 +26,8 @@
     "vite": "^8.3.0",
     "ws": "^8.23.4",
     "zod": "^4.6.7",
-    "postgres": "^3.4.9"
+    "postgres": "^3.4.9",
+    "pdfjs-dist": "^4.10.38"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",
