@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useTrading } from '../../context/TradingContext';
-import { ShieldAlert, Lock } from 'lucide-react';
+import { ShieldAlert } from 'lucide-react';
+import { validateWorkspaceRiskForm } from '../../utils/workspaceRiskSettingsInput';
 import {
   Card,
   InlineBanner,
@@ -20,20 +21,23 @@ export const RiskManagementView: React.FC = () => {
   const [dailyLimit, setDailyLimit] = useState(riskSettings.dailyLossLimit);
   const [maxPositions, setMaxPositions] = useState(riskSettings.maxOpenPositions);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
-  const combinedOpenRisk = 1.2;
   const marginUsedPct = account.equity > 0 ? (account.margin / account.equity) * 100 : 0;
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    const clampedRisk = Math.min(2.0, Math.max(0.1, maxRisk));
-    setMaxRisk(clampedRisk);
-    updateRiskSettings({
-      maxRiskPerTrade: clampedRisk,
-      dailyLossLimit: Math.max(50, dailyLimit),
-      maxOpenPositions: Math.max(1, maxPositions),
-    });
-    setSavedMsg('Risk parameters saved and logged to the audit trail.');
+    let validated;
+    try {
+      validated = validateWorkspaceRiskForm({ maxRiskPerTrade: maxRisk, dailyLossLimit: dailyLimit, maxOpenPositions: maxPositions });
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : 'Risk settings are invalid.');
+      setSavedMsg(null);
+      return;
+    }
+    setFormError(null);
+    updateRiskSettings(validated);
+    setSavedMsg('Workspace values updated for this session only; they are not persisted to the broker or enforced for orders.');
     setTimeout(() => setSavedMsg(null), 4000);
   };
 
@@ -57,7 +61,7 @@ export const RiskManagementView: React.FC = () => {
       />
 
       {savedMsg && (
-        <InlineBanner tone="success" title="Settings saved">
+        <InlineBanner tone="success" title="Workspace values updated">
           {savedMsg}
         </InlineBanner>
       )}
@@ -72,9 +76,8 @@ export const RiskManagementView: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiCard
           label="Combined Open Risk"
-          value={`${combinedOpenRisk.toFixed(1)}%`}
-          subtext="Immutable ceiling: 2.0%"
-          trend={combinedOpenRisk > 1.6 ? 'negative' : 'positive'}
+          value="Not verified"
+          subtext="Requires broker positions and validated stop valuations"
         />
         <KpiCard
           label="Max Risk Per Trade"
@@ -101,18 +104,13 @@ export const RiskManagementView: React.FC = () => {
               Exposure Monitors
             </h2>
             <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              <Lock className="w-3 h-3" />
-              Locked
+              Broker risk not verified
             </span>
           </div>
 
-          <ProgressBar
-            label="Combined Open Risk (Immutable 2.0% Ceiling)"
-            valueLabel={`${combinedOpenRisk.toFixed(1)}% / 2.0%`}
-            value={combinedOpenRisk}
-            max={2.0}
-            tone={combinedOpenRisk >= 1.8 ? 'red' : combinedOpenRisk >= 1.4 ? 'amber' : 'emerald'}
-          />
+          <InlineBanner tone="warning" title="Combined open risk is not verified">
+            This screen does not yet calculate aggregate broker stop risk. No percentage is displayed until broker inventory and every position's stop valuation can be validated.
+          </InlineBanner>
           <ProgressBar
             label="Open Positions Capacity"
             valueLabel={`${positions.length} / ${riskSettings.maxOpenPositions}`}
@@ -129,7 +127,7 @@ export const RiskManagementView: React.FC = () => {
           />
 
           <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed pt-2 border-t border-slate-100 dark:border-[#1C293B]">
-            The 2.0% combined open-risk ceiling is enforced across all simultaneous positions and cannot be raised above 2.0%.
+            The 2.0% value is a workspace policy setting only. This screen does not enforce an aggregate limit against broker positions.
           </p>
         </Card>
 
@@ -140,7 +138,7 @@ export const RiskManagementView: React.FC = () => {
               Risk Thresholds
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Changes are validated server-side and recorded in Audit Logs.
+              These values update this workspace session only; they are not persisted to the broker or used to authorize orders.
             </p>
           </div>
 
@@ -157,7 +155,7 @@ export const RiskManagementView: React.FC = () => {
                   min="0.1"
                   max="2.0"
                   value={maxRisk}
-                  onChange={(e) => setMaxRisk(parseFloat(e.target.value) || 0.1)}
+                  onChange={(e) => setMaxRisk(e.target.value === "" ? Number.NaN : Number(e.target.value))}
                   className={`${inputBase} font-mono tabular-nums`}
                 />
               </div>
@@ -170,7 +168,7 @@ export const RiskManagementView: React.FC = () => {
                   type="number"
                   min="50"
                   value={dailyLimit}
-                  onChange={(e) => setDailyLimit(parseFloat(e.target.value) || 50)}
+                  onChange={(e) => setDailyLimit(e.target.value === "" ? Number.NaN : Number(e.target.value))}
                   className={`${inputBase} font-mono tabular-nums`}
                 />
               </div>
@@ -184,11 +182,12 @@ export const RiskManagementView: React.FC = () => {
                   min="1"
                   max="20"
                   value={maxPositions}
-                  onChange={(e) => setMaxPositions(parseInt(e.target.value, 10) || 1)}
+                  onChange={(e) => setMaxPositions(e.target.value === "" ? Number.NaN : Number(e.target.value))}
                   className={`${inputBase} font-mono tabular-nums`}
                 />
               </div>
             </div>
+            {formError && <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{formError}</p>}
 
             <div className="flex justify-end pt-2">
               <button type="submit" className={btnPrimary}>
