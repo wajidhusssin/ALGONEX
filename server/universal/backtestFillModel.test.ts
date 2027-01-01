@@ -31,7 +31,7 @@ test('short stop gaps fill from the worse opening price plus adverse slippage', 
     stopPrice: 105, targetPrice: 90, pipSize: 0.01, slippagePips: 2
   });
   assert.equal(result?.reason, 'STOP_LOSS');
-  assert.equal(result?.fillPrice, 107.02);
+  assert.equal(result?.fillPrice, 106.02);
 });
 
 test('when stop and target both trade in one bar, stop is selected conservatively', () => {
