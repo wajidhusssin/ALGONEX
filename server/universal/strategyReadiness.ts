@@ -4,8 +4,8 @@ export type StrategyReadinessInput = {
   description?: unknown;
   rules?: { entry?: unknown[]; exit?: unknown[]; riskPercent?: unknown };
   executionSpec?: {
-    entryConditions?: Array<{ kind?: unknown; provenance?: unknown; sourceEvidenceRef?: unknown }>;
-    exitConditions?: Array<{ kind?: unknown; provenance?: unknown; sourceEvidenceRef?: unknown }>;
+    entryConditions?: unknown[];
+    exitConditions?: unknown[];
   };
 };
 
@@ -15,26 +15,35 @@ const ALLOWED_CONDITIONS = new Set([
   'BULLISH_ENGULFING', 'BEARISH_ENGULFING',
   'BULLISH_FVG', 'BEARISH_FVG', 'BOS_UP', 'BOS_DOWN'
 ]);
+const PLACEHOLDER = /^(not specified|none|not applicable|unknown|tbd|to be defined|n\/a|na|pending|-)\s*[.! ]*$/i;
 
 function hasDefinedSection(description: string, label: string): boolean {
   const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const match = description.match(new RegExp('(?:^|\\n)\\s*' + escaped + '\\s*:\\s*([^\\n]*)', 'i'));
   if (!match) return false;
   const value = match[1].trim();
-  return Boolean(value) && !/^(not specified|none|not applicable|unknown|tbd|to be defined)[.! ]*$/i.test(value);
+  return Boolean(value) && !PLACEHOLDER.test(value);
+}
+
+function hasExplicitRule(rules: unknown[]): boolean {
+  return rules.some((rule) => {
+    if (!rule || typeof rule !== 'object') return false;
+    const indicator = (rule as { indicator?: unknown }).indicator;
+    return typeof indicator === 'string' && Boolean(indicator.trim()) && !PLACEHOLDER.test(indicator.trim());
+  });
 }
 
 export function assessStrategyReadiness(input: StrategyReadinessInput) {
   const missing: string[] = [];
   const unsupported: string[] = [];
   const instrument = typeof input.instrument === 'string' ? input.instrument.trim() : '';
-  if (!instrument || /^(not specified|unknown|not applicable|tbd)$/i.test(instrument)) missing.push('A specific trading instrument');
+  if (!instrument || PLACEHOLDER.test(instrument)) missing.push('A specific trading instrument');
   const timeframe = typeof input.timeframe === 'string' ? input.timeframe.trim().toUpperCase() : '';
   if (!ALLOWED_TIMEFRAMES.has(timeframe)) missing.push('A supported timeframe (M1–W1)');
   const entries = Array.isArray(input.rules?.entry) ? input.rules!.entry! : [];
   const exits = Array.isArray(input.rules?.exit) ? input.rules!.exit! : [];
-  if (!entries.some(rule => rule && typeof (rule as any).indicator === 'string' && (rule as any).indicator.trim())) missing.push('At least one explicit entry rule');
-  if (!exits.some(rule => rule && typeof (rule as any).indicator === 'string' && (rule as any).indicator.trim())) missing.push('At least one explicit exit rule');
+  if (!hasExplicitRule(entries)) missing.push('At least one explicit entry rule');
+  if (!hasExplicitRule(exits)) missing.push('At least one explicit exit rule');
   const description = typeof input.description === 'string' ? input.description : '';
   if (!hasDefinedSection(description, 'STOP LOSS')) missing.push('A defined stop-loss rule');
   if (!hasDefinedSection(description, 'TAKE PROFIT')) missing.push('A defined take-profit rule');
@@ -44,12 +53,19 @@ export function assessStrategyReadiness(input: StrategyReadinessInput) {
   if (typeof risk !== 'number' || !Number.isFinite(risk) || risk < 0.1 || risk > 2) missing.push('A valid per-trade risk ceiling between 0.1% and 2%');
 
   const spec = input.executionSpec;
-  const conditions = [...(Array.isArray(spec?.entryConditions) ? spec!.entryConditions! : []), ...(Array.isArray(spec?.exitConditions) ? spec!.exitConditions! : [])];
+  const conditions = [
+    ...(Array.isArray(spec?.entryConditions) ? spec.entryConditions : []),
+    ...(Array.isArray(spec?.exitConditions) ? spec.exitConditions : [])
+  ];
   for (const condition of conditions) {
-    if (!ALLOWED_CONDITIONS.has(String(condition.kind))) unsupported.push('Unsupported structured condition: ' + String(condition.kind));
-    if (condition.provenance === 'SOURCE' && (typeof condition.sourceEvidenceRef !== 'string' || !condition.sourceEvidenceRef.trim())) {
+    if (!condition || typeof condition !== 'object') {
+      unsupported.push('Malformed structured condition');
+      continue;
+    }
+    const item = condition as { kind?: unknown; provenance?: unknown; sourceEvidenceRef?: unknown };
+    if (!ALLOWED_CONDITIONS.has(String(item.kind))) unsupported.push('Unsupported structured condition: ' + String(item.kind));
+    if (item.provenance === 'SOURCE' && (typeof item.sourceEvidenceRef !== 'string' || !item.sourceEvidenceRef.trim())) {
       missing.push('Source evidence reference for every SOURCE condition');
-      break;
     }
   }
   const uniqueMissing = [...new Set(missing)];
