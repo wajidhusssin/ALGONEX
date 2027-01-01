@@ -178,6 +178,17 @@ test('accepts an explicitly empty reconcile and PnL inventory with no pending or
 });
 
 
+import { indexCTraderSymbolsById } from './ctraderAccountRisk.ts';
+test('requires unique broker symbol IDs and names before position valuation', () => {
+  const valid = indexCTraderSymbolsById([{ symbolId: '1', name: 'EURUSD' }, { symbolId: '2', name: 'GBPUSD' }]);
+  assert.equal(valid.ready, true);
+  if (valid.ready) assert.equal(valid.symbolsById.size, 2);
+  assert.equal(indexCTraderSymbolsById([{ symbolId: '1', name: 'EURUSD' }, { symbolId: '1', name: 'GBPUSD' }]).ready, false);
+  assert.equal(indexCTraderSymbolsById([{ symbolId: '1', name: 'EURUSD' }, { symbolId: '2', name: 'EURUSD' }]).ready, false);
+  assert.equal(indexCTraderSymbolsById([{ symbolId: '', name: 'EURUSD' }]).ready, false);
+  assert.equal(indexCTraderSymbolsById([{ symbolId: '1', name: ' ' }]).ready, false);
+});
+
 import { normalizeCTraderOpenPositions } from './ctraderAccountRisk.ts';
 
 test('normalizes broker positions without inventing monetary risk', () => {

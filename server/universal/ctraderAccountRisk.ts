@@ -264,6 +264,29 @@ export function verifyCTraderOpenPositionInventory(input: {
 }
 
 
+/** Build a one-to-one broker symbol index; ambiguous IDs or names block risk valuation. */
+export function indexCTraderSymbolsById(value: unknown) {
+  const blocked = (reason: string) => ({ ready: false as const, symbolsById: new Map<string, Record<string, unknown>>(), reason });
+  if (!Array.isArray(value)) return blocked('Broker symbol catalogue is missing or malformed.');
+  const symbolsById = new Map<string, Record<string, unknown>>();
+  const names = new Set<string>();
+  for (const [index, raw] of value.entries()) {
+    if (!raw || typeof raw !== 'object') return blocked('Broker symbol ' + (index + 1) + ' is malformed.');
+    const symbol = raw as Record<string, unknown>;
+    const id = typeof symbol.symbolId === 'string' && /^\d{1,24}$/.test(symbol.symbolId)
+      ? symbol.symbolId
+      : (typeof symbol.symbolId === 'number' && Number.isSafeInteger(symbol.symbolId) && symbol.symbolId >= 0 ? String(symbol.symbolId) : '');
+    const name = typeof symbol.name === 'string' ? symbol.name.trim() : '';
+    if (!id || !name || symbolsById.has(id) || names.has(name)) {
+      return blocked('Broker symbol catalogue contains a missing or ambiguous symbol ID/name mapping.');
+    }
+    symbolsById.set(id, symbol);
+    names.add(name);
+  }
+  return { ready: true as const, symbolsById, reason: 'Broker symbol IDs and names map one-to-one.' };
+}
+
+
 /** Strict read-only extraction; raw broker volume is never assumed to be lots. */
 export function normalizeCTraderOpenPositions(value: unknown) {
   type Position = { positionId: string; symbolId: string; tradeSide: 'BUY' | 'SELL'; brokerVolumeRaw: number; entryPrice: number | null; stopLoss: number | null; takeProfit: number | null; stopLossPresent: boolean; riskAtStop: null; riskAssessmentReady: false };

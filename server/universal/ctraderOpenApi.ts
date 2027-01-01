@@ -7,7 +7,7 @@ import { assessCTraderSymbolSpecification, classifyCTraderInstrument, deriveCTra
 import { calculateCTraderForexPipValue, selectCTraderConversionSymbol } from './ctraderForexValuation.ts';
 import { assessCTraderSpotQuoteFreshness } from './ctraderSpotQuote.ts';
 import { appendCTraderHistoricalTicks, appendCTraderHistoricalTickPages, decodeCTraderHistoricalTicks, normalizeCTraderHistoricalTickRows, planCTraderHistoricalTickWindows, prepareCTraderHistoricalTickPage, mergeCTraderBidAskTicks, assertCTraderTickWindowComplete, summarizeCTraderTickCadence } from './ctraderHistoricalTicks.ts';
-import { assessCTraderPortfolioRiskCapacity, calculateCTraderForexPositionSize, calculateCTraderSizingCapital, calculateCTraderOpenForexPositionRisk, verifyCTraderOpenPositionInventory } from './ctraderAccountRisk.ts';
+import { assessCTraderPortfolioRiskCapacity, calculateCTraderForexPositionSize, calculateCTraderSizingCapital, calculateCTraderOpenForexPositionRisk, verifyCTraderOpenPositionInventory, indexCTraderSymbolsById } from './ctraderAccountRisk.ts';
 
 type CTraderEnvironment = 'DEMO' | 'REAL';
 function getWsUrl(environment: CTraderEnvironment) {
@@ -880,7 +880,9 @@ export async function getCTraderForexPositionSize(
   if (!sizing.ready) throw new Error(sizing.reason);
   const symbols = await listCTraderSymbols(accessToken, accountId, environment);
   if (capital.openPositions.length > 20) throw new Error('More than 20 open positions require a smaller, staged risk review.');
-  const positionSymbolById = new Map(symbols.map((item) => [item.symbolId, item]));
+  const symbolIndex = indexCTraderSymbolsById(symbols);
+  if (!symbolIndex.ready) throw new Error(symbolIndex.reason);
+  const positionSymbolById = symbolIndex.symbolsById;
   const resolvedPositions = capital.openPositions.map((rawPosition) => {
     if (!rawPosition || typeof rawPosition !== 'object') throw new Error('Broker returned a malformed open position.');
     const position = rawPosition as Record<string, any>;
