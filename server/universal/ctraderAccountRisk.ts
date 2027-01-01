@@ -305,13 +305,13 @@ export function calculateCTraderOpenForexPositionRisk(input: {
   const trigger = input.stopLossTriggerMethod == null ? 1 : input.stopLossTriggerMethod;
   if (!id || input.instrumentType !== 'FOREX' || ![1, 2].includes(input.tradeSide as number) ||
       typeof input.stopLoss !== 'number' || !Number.isFinite(input.stopLoss) || input.stopLoss <= 0 ||
-      ![1, 2, 3, 4].includes(trigger as number) ||
+      ![1, 2].includes(trigger as number) ||
       !Number.isFinite(input.bid) || !Number.isFinite(input.ask) || input.bid <= 0 || input.ask < input.bid ||
       volume === null || volume <= 0 || lotSize === null || lotSize <= 0 ||
       !Number.isFinite(input.pipSize) || input.pipSize <= 0 ||
       !Number.isFinite(input.pipValuePerLot) || input.pipValuePerLot <= 0 ||
       !/^[A-Z]{3}$/.test(input.accountCurrency) || input.valuationCurrency !== input.accountCurrency) {
-    return blocked('Open position is missing valid Forex class, side, protective stop, fresh quote, broker volume, pip valuation or account-currency metadata.');
+    return blocked('Open position is missing valid Forex class, side, protective stop, fresh quote, broker volume, pip valuation or account-currency metadata, or uses a double-tick stop trigger that this snapshot cannot verify.');
   }
   const oppositeTrigger = trigger === 2 || trigger === 4;
   const exitPrice = input.tradeSide === 1 ? (oppositeTrigger ? input.ask : input.bid) : (oppositeTrigger ? input.bid : input.ask);
