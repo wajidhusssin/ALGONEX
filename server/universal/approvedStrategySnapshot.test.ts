@@ -99,6 +99,8 @@ test('rejects a self-consistent snapshot whose strategy identity is missing or b
     const hash = hashStrategyDefinition(altered.strategy);
     altered.contentHash = hash;
     altered.snapshotId = hash;
+    altered.strategyId = altered.strategy.id;
+    altered.strategyName = altered.strategy.name;
     assert.equal(verifyApprovedStrategySnapshot(altered).valid, false);
   }
 });
