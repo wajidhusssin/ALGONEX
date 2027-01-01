@@ -312,6 +312,7 @@ export const StrategyBuilderView: React.FC = () => {
       'POSITION SIZING: ' + (draft.positionSizing || 'Not specified by source'),
       'RISK CONTROLS: ' + (draft.riskControls || []).join('; '),
       'AMBIGUITIES: ' + (draft.ambiguities || []).join('; '),
+      'STRUCTURED RULE SUGGESTION AMBIGUITIES: ' + (draft.structuredRuleAmbiguities || []).map(item => item.locator + ' — ' + item.rule + ' — ' + item.reason).join('; '),
       'MISSING INFORMATION: ' + (draft.missingInformation || []).join('; '),
       'PINE SCRIPT v6:\n' + (draft.pineScript || '// Pine Script not generated: source rules are incomplete.')
     ].join('\n');
@@ -483,7 +484,7 @@ export const StrategyBuilderView: React.FC = () => {
           </div>}
         </section>
         {unverifiedRuleCount > 0 && <label className="flex items-start gap-2 text-sm text-amber-700 dark:text-amber-300"><input type="checkbox" checked={unverifiedEvidenceAcknowledged} onChange={e=>setUnverifiedEvidenceAcknowledged(e.target.checked)} className="mt-1" />I acknowledge that {unverifiedRuleCount} rule(s) have no exact source-evidence match and will remain unverified in this draft.</label>}
-        <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)} className="mt-1" />I have reviewed the extracted rules and evidence. I understand unspecified rules remain unspecified.</label>
+        <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)} className="mt-1" />I have reviewed the extracted rules, structured suggestions and evidence. I understand unspecified rules remain unspecified.</label>
         <div className="flex justify-end gap-2"><button type="button" className={btnSecondary} onClick={()=>{setDraft(null);setReviewed(false);setUnverifiedEvidenceAcknowledged(false);}}> <Trash2 className="w-4 h-4" /> Discard draft</button><button type="button" disabled={!reviewed || (unverifiedRuleCount > 0 && !unverifiedEvidenceAcknowledged)} onClick={saveDraft} className={btnPrimary}><Save className="w-4 h-4" /> Save to Strategy Library</button></div>
       </Card>}
     </div>
