@@ -116,3 +116,43 @@ export function assertCTraderTickWindowComplete(hasMore: unknown) {
   if (hasMore !== false) throw new Error('cTrader historical tick window is incomplete; reduce the time range and retry.');
   return true;
 }
+
+
+/** Summarize observed historical quote spreads without returning or persisting raw ticks. */
+export function summarizeCTraderHistoricalSpreads(
+  quotes: Array<{ timeMs: number; bid: number; ask: number; spread: number; sideSkewMs: number }>
+) {
+  if (!Array.isArray(quotes) || quotes.length === 0) {
+    throw new Error('No synchronized historical bid/ask quotes are available for spread analysis.');
+  }
+  let previousTime = 0;
+  const spreads = quotes.map((quote) => {
+    if (!Number.isSafeInteger(quote.timeMs) || quote.timeMs <= previousTime
+      || !Number.isFinite(quote.bid) || !Number.isFinite(quote.ask)
+      || !Number.isFinite(quote.spread) || !Number.isSafeInteger(quote.sideSkewMs) || quote.sideSkewMs < 0
+      || quote.bid <= 0 || quote.ask < quote.bid || quote.spread < 0
+      || Math.abs((quote.ask - quote.bid) - quote.spread) > 1e-8) {
+      throw new Error('Historical quote series is invalid; spread statistics were not calculated.');
+    }
+    previousTime = quote.timeMs;
+    return quote.spread;
+  }).sort((a, b) => a - b);
+  const percentile = (p: number) => spreads[Math.max(0, Math.ceil(p * spreads.length) - 1)];
+  const sum = spreads.reduce((total, value) => total + value, 0);
+  return {
+    quoteCount: quotes.length,
+    firstQuoteTimestamp: quotes[0].timeMs,
+    lastQuoteTimestamp: quotes[quotes.length - 1].timeMs,
+    spreadPriceUnits: {
+      minimum: spreads[0],
+      mean: Number((sum / spreads.length).toFixed(10)),
+      median: percentile(0.5),
+      p90: percentile(0.9),
+      p95: percentile(0.95),
+      maximum: spreads[spreads.length - 1]
+    },
+    maxObservedSideSkewMs: quotes.reduce((maximum, quote) => Math.max(maximum, quote.sideSkewMs), 0),
+    statisticMethod: 'NEAREST_RANK_PERCENTILES',
+    note: 'Spread values are ask minus bid in broker symbol price units, not pips. Statistics describe synchronized quote observations only; they do not model executable fills, latency, liquidity, market impact, or broker fill rules.'
+  };
+}

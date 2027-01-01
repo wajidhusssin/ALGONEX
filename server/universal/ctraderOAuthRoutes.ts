@@ -2,12 +2,13 @@ import express, { type Request, type Response, type NextFunction } from 'express
 import postgres from 'postgres';
 import { createCipheriv, createDecipheriv, randomBytes, createHash } from 'crypto';
 import type { MT5GatewayService } from '../mt5/gateway.ts';
-import { discoverCTraderAccounts, getCTraderCurrencyConversionQuote, getCTraderForexPipValue, getCTraderForexPositionSize, getCTraderOpenPositions, getCTraderMarketData, listCTraderSymbols, streamCTraderSpot } from './ctraderOpenApi.ts';
+import { discoverCTraderAccounts, getCTraderCurrencyConversionQuote, getCTraderForexPipValue, getCTraderForexPositionSize, getCTraderOpenPositions, getCTraderMarketData, getCTraderHistoricalBidAskQuotes, listCTraderSymbols, streamCTraderSpot } from './ctraderOpenApi.ts';
 import { normalizeClientIp } from '../mt5/accessControl.ts';
 import { runOfflineForexBacktest } from './offlineForexBacktest.ts';
 import { prepareConservativeBacktestHistory } from './backtestDataReadiness.ts';
 import { validateApprovedBacktestBinding } from './approvedBacktestBinding.ts';
 import { validateBacktestHistoryRequest } from './backtestHistoryRequest.ts';
+import { summarizeCTraderHistoricalSpreads } from './ctraderHistoricalTicks.ts';
 import { createOwnerApprovedBacktestCostRecord, verifyOwnerApprovedBacktestCostRecord } from './backtestCostRecord.ts';
 
 const DEFAULT_REDIRECT_URI = 'https://algonex-21df.onrender.com/api/ctrader/oauth/callback';
@@ -361,6 +362,52 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
     }
   });
 
+
+  router.post('/market/historical-spread', requireWorkspaceUser, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const session = (req as Request & { workspaceUser?: { userId: string; role?: string } }).workspaceUser!;
+    if (session.role !== 'OWNER') return res.status(403).json({ error: 'Owner access is required to inspect historical broker spreads.' });
+    const body = req.body || {};
+    const accountId = typeof body.accountId === 'string' ? body.accountId : '';
+    const environment = body.environment === 'REAL' ? 'REAL' : body.environment === 'DEMO' ? 'DEMO' : '';
+    const symbol = typeof body.symbol === 'string' ? body.symbol.trim().toUpperCase() : '';
+    const fromTimestamp = Number(body.fromTimestamp);
+    const toTimestamp = Number(body.toTimestamp);
+    if (!/^\d{1,24}$/.test(accountId) || !Number.isSafeInteger(Number(accountId)) || !environment || !/^[A-Z0-9._/-]{2,32}$/.test(symbol)
+      || !Number.isSafeInteger(fromTimestamp) || !Number.isSafeInteger(toTimestamp)
+      || fromTimestamp < 0 || toTimestamp <= fromTimestamp || toTimestamp > Date.now()
+      || toTimestamp - fromTimestamp > 180 * 24 * 60 * 60 * 1000) {
+      return res.status(400).json({ error: 'A valid broker account, environment, symbol and historical range of up to 180 days ending no later than now are required.', code: 'HISTORICAL_SPREAD_PARAMS_INVALID' });
+    }
+    try {
+      await ensureSchema();
+      const tokenRows = await database().unsafe(
+        'SELECT access_token_encrypted FROM ctrader_oauth_connections WHERE user_id = $1',
+        [session.userId]
+      );
+      if (tokenRows.length !== 1) return res.status(409).json({ error: 'Connect cTrader before requesting historical quote data.', code: 'CTRADER_NOT_CONNECTED' });
+      const accessToken = decryptSecret(String((tokenRows[0] as { access_token_encrypted: string }).access_token_encrypted));
+      const history = await getCTraderHistoricalBidAskQuotes(
+        accessToken, accountId, symbol, environment, fromTimestamp, toTimestamp
+      );
+      const summary = summarizeCTraderHistoricalSpreads(history.quotes);
+      return res.json({
+        source: history.source, symbol: history.symbol, environment,
+        requestedStart: fromTimestamp, requestedEnd: toTimestamp,
+        bidTickCount: history.bidTickCount, askTickCount: history.askTickCount,
+        requestCount: history.requestCount, summary,
+        historicalQuoteReplayAvailable: true, rawQuotesReturned: false,
+        backtestingEnabled: false, executionEnabled: false
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Historical broker quote retrieval failed.';
+      const safeMessage = /not authorized|not available|invalid|incomplete|truncated|exceeded|no synchronized|crossed|timed out/i.test(message)
+        || message.startsWith('cTrader Open API error:')
+        ? message
+        : 'Historical broker quote data could not be retrieved or validated.';
+      return res.status(503).json({ error: safeMessage, code: 'HISTORICAL_SPREAD_UNAVAILABLE', backtestingEnabled: false, executionEnabled: false });
+    }
+  });
 
   router.get('/market/backtest-costs', requireWorkspaceUser, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
