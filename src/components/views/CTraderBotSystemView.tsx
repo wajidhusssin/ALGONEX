@@ -12,7 +12,7 @@ const stages = [
   { title: 'DEMO + REAL account discovery', detail: 'Discover both account environments through their separate cTrader connections. Account access and market data remain read-only.', state: 'AVAILABLE', icon: ShieldCheck },
   { title: 'Deterministic market research core', detail: 'OHLC swing structure, BOS/CHoCH, fair value gaps, equal-high/low liquidity pools and candle-volume profile calculations.', state: 'ENGINE BUILT', icon: BrainCircuit },
   { title: 'cTrader DEMO + REAL market data', detail: 'Authenticated broker symbols, historical OHLC candles and account-scoped live bid/ask events. Live feed reliability is being verified; Level II depth is not yet implemented.', state: 'STREAM IMPLEMENTED', icon: Waves },
-  { title: 'Independent strategy bots', detail: 'Stable per-strategy bot identities and fail-closed lifecycle assessment are built; persistent workers remain pending.', state: 'POLICY BUILT', icon: Cpu },
+  { title: 'Independent strategy bots', detail: 'Persistent PostgreSQL bot registry and fail-closed lifecycle policy are live; isolated worker runtime remains pending.', state: 'REGISTRY LIVE', icon: Cpu },
   { title: 'Risk-checked execution', detail: 'Order validation, idempotency, broker confirmations and emergency stop.', state: 'LOCKED', icon: Workflow },
   { title: 'Bot analytics', detail: 'Broker-confirmed trades, equity, drawdown, win rate and per-bot reports.', state: 'AWAITING DATA', icon: BarChart3 },
 ];
