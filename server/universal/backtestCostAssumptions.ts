@@ -26,7 +26,7 @@ export function validateBacktestCostAssumptions(input: unknown) {
   }
   if (typeof value.source !== 'string' || value.source.trim().length < 3) missing.push('source');
   const observedAt = typeof value.observedAtUtc === 'string' ? Date.parse(value.observedAtUtc) : NaN;
-  if (!Number.isFinite(observedAt) || !value.observedAtUtc?.toString().endsWith('Z')) missing.push('observedAtUtc');
+  if (typeof value.observedAtUtc !== 'string' || !Number.isFinite(observedAt) || !value.observedAtUtc.endsWith('Z')) missing.push('observedAtUtc');
   if (value.approvedByOwner !== true) missing.push('approvedByOwner');
 
   return {
