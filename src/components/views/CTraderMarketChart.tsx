@@ -386,7 +386,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
       controller.abort();
       void reader?.cancel();
     };
-  }, [accountId, environment, symbol, role, symbols]);
+  }, [accountId, environment, symbol, timeframe, role, symbols]);
 
   const candles = useMemo(() => {
     const base = snapshot?.candles || [];
