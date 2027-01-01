@@ -12,7 +12,7 @@ const completeLooking = {
     'RISK CONTROLS: 1% max risk per trade; stop after 3% daily loss; 8% max drawdown'
   ].join('\n'),
   rules: { entry: [{ indicator: 'Close above previous high' }], exit: [{ indicator: 'Close below previous low' }], riskPercent: 1 },
-  botSettings: { riskMode: 'MANUAL', manualRiskPerTradePercent: 0.5, maxRiskPerTradePercent: 1, dailyLossLimitPercent: 2, maxDrawdownPercent: 5, maxOpenPositions: 1, executionTimeframe: 'M15', takeProfitMode: 'AUTO', autoRiskRewardRatio: 2, manualStopLossPips: 20, manualTakeProfitPips: null }
+  botSettings: { riskMode: 'MANUAL', manualRiskPerTradePercent: 1, maxRiskPerTradePercent: 1, dailyLossLimitPercent: 2, maxDrawdownPercent: 5, maxOpenPositions: 1, executionTimeframe: 'M15', takeProfitMode: 'AUTO', autoRiskRewardRatio: 2, manualStopLossPips: 20, manualTakeProfitPips: null }
 };
 
 test('incomplete strategy lists missing essential rules and controls', () => {
