@@ -6,6 +6,7 @@ import {
   normalizeCTraderHistoricalTickRows,
   decodeCTraderHistoricalTicks,
   planCTraderHistoricalTickWindows,
+  splitCTraderHistoricalTickWindow,
   mergeCTraderBidAskTicks,
   assertCTraderTickWindowComplete,
   summarizeCTraderHistoricalSpreads,
@@ -93,6 +94,23 @@ test('covers exact tick-window boundaries without overlap or millisecond gaps', 
   for (let index = 1; index < oneMillisecondBeyond.length; index += 1) {
     assert.equal(oneMillisecondBeyond[index - 1].toTimestamp + 1, oneMillisecondBeyond[index].fromTimestamp);
   }
+});
+
+test('splits inclusive recursive tick windows without overlap or omitted milliseconds', () => {
+  assert.deepEqual(splitCTraderHistoricalTickWindow(100, 101), [
+    { fromTimestamp: 100, toTimestamp: 100 },
+    { fromTimestamp: 101, toTimestamp: 101 }
+  ]);
+  assert.deepEqual(splitCTraderHistoricalTickWindow(100, 105), [
+    { fromTimestamp: 100, toTimestamp: 102 },
+    { fromTimestamp: 103, toTimestamp: 105 }
+  ]);
+  const [left, right] = splitCTraderHistoricalTickWindow(1_800_000_000_000, 1_800_000_000_009);
+  assert.equal(left.fromTimestamp, 1_800_000_000_000);
+  assert.equal(left.toTimestamp + 1, right.fromTimestamp);
+  assert.equal(right.toTimestamp, 1_800_000_000_009);
+  assert.throws(() => splitCTraderHistoricalTickWindow(10, 10));
+  assert.throws(() => splitCTraderHistoricalTickWindow(-1, 10));
 });
 
 test('merges large chronological bid and ask histories in linear time', () => {
