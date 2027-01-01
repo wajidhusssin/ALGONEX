@@ -118,7 +118,7 @@ export function suggestStructuredStrategyRules(
       if(!buckets[bucket].some(item=>item.trim()===rule)) continue;
       const evidenceIndex=evidence.indexOf(record);
       const sourceEvidenceRef='source-evidence-'+(evidenceIndex+1);
-      const identity=bucket+'|'+sourceEvidenceRef;
+      const identity=sourceEvidenceRef;
       if(used.has(identity)) continue;
       used.add(identity);
       const inOtherBucket=buckets[bucket==='entryRules'?'exitRules':'entryRules'].some(item=>item.trim()===rule);
