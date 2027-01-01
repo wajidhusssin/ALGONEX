@@ -144,6 +144,19 @@ export const StrategyBuilderView: React.FC = () => {
     }
   };
 
+  const evidenceForRule = (rule: string) =>
+    (draft?.evidence || []).filter((item) => item.rule.trim() === rule.trim());
+
+  const ruleEvidenceGroups = draft ? [
+    { label: 'Entry', rules: draft.entryRules || [] },
+    { label: 'Exit', rules: draft.exitRules || [] },
+    { label: 'Risk control', rules: draft.riskControls || [] },
+    { label: 'Trade management', rules: draft.managementRules || [] },
+    { label: 'Stop loss', rules: draft.stopLoss ? [draft.stopLoss] : [] },
+    { label: 'Take profit', rules: draft.takeProfit ? [draft.takeProfit] : [] },
+    { label: 'Position sizing', rules: draft.positionSizing ? [draft.positionSizing] : [] }
+  ].filter((group) => group.rules.length > 0) : [];
+
   const saveDraft = async () => {
     if (!draft || !reviewed) return;
     const sourceDescription = [
@@ -222,6 +235,21 @@ export const StrategyBuilderView: React.FC = () => {
       {draft && <Card padding="lg" className="space-y-5">
         <div className="flex items-start justify-between gap-3"><div><h2 className="text-lg font-bold">{draft.name || 'Extracted strategy draft'}</h2><p className="text-xs text-slate-500 mt-1">Source-grounded draft · Not approved · Not backtested</p></div><span className="text-xs rounded-full bg-amber-100 px-3 py-1 text-amber-800">Review required</span></div>
         {draft.summary && <p className="text-sm text-slate-600 dark:text-slate-300">{draft.summary}</p>}
+        <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-3">
+          <div><h3 className="font-semibold text-sm">Rule-by-rule source verification</h3><p className="text-xs text-slate-500 mt-1">Each extracted rule is matched to its original quotation and page or timestamp. A missing match is shown explicitly; no source support is assumed.</p></div>
+          {ruleEvidenceGroups.length ? <div className="space-y-3">
+            {ruleEvidenceGroups.flatMap((group) => group.rules.map((rule, index) => {
+              const matches = evidenceForRule(rule);
+              return <article key={group.label + '-' + index} className="rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-2">
+                <div className="flex flex-wrap items-center gap-2"><span className="text-[10px] uppercase tracking-wide rounded bg-slate-100 dark:bg-slate-800 px-2 py-1">{group.label}</span><p className="text-sm font-medium">{rule}</p></div>
+                {matches.length ? matches.map((item, evidenceIndex) => <div key={item.locator + '-' + evidenceIndex} className="text-xs space-y-1">
+                  <p className="font-semibold text-emerald-700 dark:text-emerald-400">{item.locator}</p>
+                  <blockquote className="border-l-2 border-emerald-500 pl-3 text-slate-600 dark:text-slate-300">“{item.quote}”</blockquote>
+                </div>) : <p className="text-xs text-amber-600">No exact source-evidence match for this edited rule. Treat it as unverified until manually traced to the original material.</p>}
+              </article>;
+            }))}
+          </div> : <p className="text-sm text-amber-600">No extracted rules are available for evidence mapping.</p>}
+        </section>
         <section className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden"><div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-200 dark:border-slate-700"><div><h3 className="font-semibold text-sm">TradingView Pine Script v6</h3><p className="text-xs text-slate-500 mt-1">Generated from the extracted, source-supported rules</p></div><button type="button" className={btnSecondary} onClick={() => navigator.clipboard.writeText(draft.pineScript || '// Pine Script not available')} disabled={!draft.pineScript}><Save className="w-4 h-4" /> Copy script</button></div><pre className="max-h-[480px] overflow-auto bg-slate-950 text-emerald-300 p-4 text-xs leading-5 whitespace-pre">{draft.pineScript || '// No complete Pine Script could be generated. Review missing rules before proceeding.'}</pre></section>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-2">
