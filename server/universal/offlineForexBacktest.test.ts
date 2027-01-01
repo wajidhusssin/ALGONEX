@@ -29,7 +29,8 @@ const history = {
 const costs = {
   spreadPips: 0.2, commissionPerLot: 3, commissionCurrency: 'USD',
   commissionBasis: 'ROUND_TURN', slippagePips: 0.1,
-  source: 'Owner-confirmed broker cost schedule', observedAtUtc: '2027-01-01T11:00:00.000Z', approvedByOwner: true
+  source: 'Owner-confirmed broker cost schedule', observedAtUtc: '2027-01-01T11:00:00.000Z', approvedByOwner: true,
+  provenance: 'OWNER_ATTESTED_NOT_INDEPENDENTLY_VERIFIED'
 };
 const metadata = {
   symbol: 'EURUSD', instrumentType: 'FOREX', accountCurrency: 'USD',
@@ -61,6 +62,7 @@ test('runs a deterministic Forex simulation only from approved snapshots and ver
     assert.ok(Math.abs(first.trades[0].slippageCost - 3.7) < 1e-8);
     assert.ok(first.trades[0].slippageCost > 0);
     assert.ok(Math.abs(first.assumptions.riskSizingDistancePips - 2.7) < 1e-8);
+    assert.equal(first.assumptions.costProvenance, 'OWNER_ATTESTED_NOT_INDEPENDENTLY_VERIFIED');
     assert.equal(first.backtestingEnabled, false);
     assert.equal(first.executionEnabled, false);
   }
