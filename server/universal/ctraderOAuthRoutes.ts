@@ -7,6 +7,7 @@ import { normalizeClientIp } from '../mt5/accessControl.ts';
 import { runOfflineForexBacktest } from './offlineForexBacktest.ts';
 import { verifyApprovedStrategySnapshot } from './approvedStrategySnapshot.ts';
 import { validateBacktestHistoryRequest } from './backtestHistoryRequest.ts';
+import { createOwnerApprovedBacktestCostRecord, verifyOwnerApprovedBacktestCostRecord } from './backtestCostRecord.ts';
 
 const DEFAULT_REDIRECT_URI = 'https://algonex-21df.onrender.com/api/ctrader/oauth/callback';
 const AUTHORIZATION_ENDPOINT = 'https://id.ctrader.com/my/settings/openapi/grantingaccess/';
@@ -32,6 +33,7 @@ async function ensureSchema() {
       await sql.unsafe("CREATE TABLE IF NOT EXISTS ctrader_oauth_connections (user_id TEXT PRIMARY KEY, access_token_encrypted TEXT NOT NULL, refresh_token_encrypted TEXT NOT NULL, token_expires_at TIMESTAMPTZ NOT NULL, token_scope TEXT NOT NULL DEFAULT 'trading', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
       await sql.unsafe('CREATE TABLE IF NOT EXISTS algonex_strategies (user_id TEXT NOT NULL, strategy_id TEXT NOT NULL, payload JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (user_id, strategy_id))');
       await sql.unsafe('CREATE TABLE IF NOT EXISTS algonex_strategy_snapshots (user_id TEXT NOT NULL, strategy_id TEXT NOT NULL, snapshot_id TEXT NOT NULL, payload JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (user_id, strategy_id, snapshot_id))');
+      await sql.unsafe('CREATE TABLE IF NOT EXISTS ctrader_backtest_cost_assumptions (user_id TEXT NOT NULL, account_id TEXT NOT NULL, environment TEXT NOT NULL, symbol TEXT NOT NULL, payload JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (user_id, account_id, environment, symbol))');
     })().catch((error) => { schemaReady = null; throw error; });
   }
   return schemaReady;
@@ -359,6 +361,55 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
   });
 
 
+  router.get('/market/backtest-costs', requireWorkspaceUser, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const session = (req as Request & { workspaceUser?: { userId: string; role?: string } }).workspaceUser!;
+    if (session.role !== 'OWNER') return res.status(403).json({ error: 'Owner access is required to view backtest cost assumptions.' });
+    const accountId = typeof req.query.accountId === 'string' ? req.query.accountId : '';
+    const environment = req.query.environment === 'REAL' ? 'REAL' : req.query.environment === 'DEMO' ? 'DEMO' : '';
+    const symbol = typeof req.query.symbol === 'string' ? req.query.symbol.trim().toUpperCase() : '';
+    if (!/^\d{1,24}$/.test(accountId) || !environment || !/^[A-Z0-9._/-]{2,32}$/.test(symbol)) {
+      return res.status(400).json({ error: 'A valid account, environment and broker symbol are required.' });
+    }
+    try {
+      await ensureSchema();
+      const rows = await database().unsafe(
+        'SELECT payload FROM ctrader_backtest_cost_assumptions WHERE user_id = $1 AND account_id = $2 AND environment = $3 AND symbol = $4',
+        [session.userId, accountId, environment, symbol]
+      );
+      return res.json({ assumptions: rows.length ? rows[0].payload : null });
+    } catch (error) {
+      console.error('Backtest cost assumption read failed:', error instanceof Error ? error.message : 'unknown');
+      return res.status(503).json({ error: 'Backtest cost assumptions could not be loaded.' });
+    }
+  });
+
+  router.post('/market/backtest-costs', requireWorkspaceUser, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const session = (req as Request & { workspaceUser?: { userId: string; role?: string } }).workspaceUser!;
+    if (session.role !== 'OWNER') return res.status(403).json({ error: 'Owner access is required to approve backtest cost assumptions.' });
+    const body = req.body || {};
+    const accountId = typeof body.accountId === 'string' ? body.accountId : '';
+    const environment = body.environment === 'REAL' ? 'REAL' : body.environment === 'DEMO' ? 'DEMO' : '';
+    const symbol = typeof body.symbol === 'string' ? body.symbol.trim().toUpperCase() : '';
+    const approval = createOwnerApprovedBacktestCostRecord({
+      ownerUserId: session.userId, accountId, environment, symbol,
+      costs: body.costs, confirmApproval: body.confirmApproval === true, nowMs: Date.now()
+    });
+    if (!approval.ready || !approval.record) return res.status(400).json({ error: 'Cost assumptions are incomplete or not explicitly approved.', details: approval.errors });
+    try {
+      await ensureSchema();
+      await database().unsafe(
+        'INSERT INTO ctrader_backtest_cost_assumptions (user_id, account_id, environment, symbol, payload) VALUES ($1, $2, $3, $4, $5::jsonb) ON CONFLICT (user_id, account_id, environment, symbol) DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()',
+        [session.userId, accountId, environment, symbol, JSON.stringify(approval.record)]
+      );
+      return res.status(201).json({ assumptions: approval.record, approvedByOwner: true, backtestingEnabled: false, executionEnabled: false });
+    } catch (error) {
+      console.error('Backtest cost assumption save failed:', error instanceof Error ? error.message : 'unknown');
+      return res.status(503).json({ error: 'Owner-approved cost assumptions could not be saved.' });
+    }
+  });
+
   router.post('/market/backtest', requireWorkspaceUser, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const session = (req as Request & { workspaceUser?: { userId: string; role?: string } }).workspaceUser!;
@@ -392,14 +443,11 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
           details: historyValidation.errors
         });
       }
-      const costInput = body.costs && typeof body.costs === 'object' && !Array.isArray(body.costs)
-        ? body.costs as Record<string, unknown> : {};
-      if (typeof costInput.source !== 'string' || costInput.source.trim().length < 3 ||
-          typeof costInput.observedAtUtc !== 'string' || typeof costInput.spreadPips !== 'number' ||
-          typeof costInput.commissionPerLot !== 'number' || typeof costInput.slippagePips !== 'number' ||
-          typeof costInput.commissionCurrency !== 'string' || typeof costInput.commissionBasis !== 'string') {
-        return res.status(400).json({ error: 'Complete all cost assumptions and provide their source and observation time.', code: 'BACKTEST_COSTS_REQUIRED' });
-      }
+      const costRows = await database().unsafe(
+        'SELECT payload FROM ctrader_backtest_cost_assumptions WHERE user_id = $1 AND account_id = $2 AND environment = $3 AND symbol = $4',
+        [session.userId, accountId, environment, symbol]
+      );
+      if (costRows.length !== 1) return res.status(409).json({ error: 'Save and approve fresh cost assumptions for this account, environment and symbol before backtesting.', code: 'BACKTEST_COSTS_NOT_APPROVED' });
       const snapshotRows = await database().unsafe(
         'SELECT payload FROM algonex_strategy_snapshots WHERE user_id = $1 AND strategy_id = $2 AND snapshot_id = $3',
         [session.userId, strategyId, snapshotId]
@@ -423,7 +471,11 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         return res.status(422).json({ error: instrument.volumeLimits?.reason || 'Broker standard-lot limits are unresolved.', code: 'BACKTEST_VOLUME_METADATA_UNAVAILABLE', backtestingEnabled: false, executionEnabled: false });
       }
       const accountCurrency = instrument.valuation.accountCurrency;
-      const costs = { ...costInput, approvedByOwner: true };
+      const costVerification = verifyOwnerApprovedBacktestCostRecord(costRows[0].payload, {
+        ownerUserId: session.userId, accountId, environment, symbol, accountCurrency, nowMs
+      });
+      if (!costVerification.valid) return res.status(422).json({ error: 'Saved cost assumptions failed owner, freshness or account-currency verification.', code: 'BACKTEST_COSTS_INVALID', details: costVerification.reason });
+      const costs = { ...costVerification.assumptions, approvedByOwner: true };
       const result = runOfflineForexBacktest({
         snapshot, ownerUserId: session.userId,
         history: {
