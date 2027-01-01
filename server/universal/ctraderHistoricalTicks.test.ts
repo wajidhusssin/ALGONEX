@@ -140,6 +140,18 @@ test('rejects empty, crossed, inconsistent and unordered quote series for spread
   ]), /invalid/);
 });
 
+test('aggregates large UTC bands without spreading broker-sized arrays into function arguments', () => {
+  const count = 200_000;
+  const quotes = Array.from({ length: count }, (_, index) => ({
+    timeMs: Date.UTC(2027, 0, 1, 1, 0) + index,
+    spread: 0.0001
+  }));
+  const result = summarizeCTraderSpreadsByUtcBand(quotes);
+  assert.equal(result.bands[0].quoteCount, count);
+  assert.equal(result.bands[0].firstQuoteTimestamp, quotes[0].timeMs);
+  assert.equal(result.bands[0].lastQuoteTimestamp, quotes[count - 1].timeMs);
+});
+
 test('converts observed spread price units to pips only with valid broker pip size', () => {
   const result = convertCTraderSpreadPriceUnitsToPips({
     minimum: 0.0001, mean: 0.0002, median: 0.0002, p90: 0.0004, p95: 0.0005, maximum: 0.0006
