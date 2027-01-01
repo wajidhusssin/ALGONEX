@@ -360,7 +360,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
             }
           }
         } catch (e) {
-          if (!active || controller.signal.aborted) break;
+          if (!active || controller.signal.aborted || chartSelectionKeyRef.current !== selectionKey) break;
           const message = e instanceof Error ? e.message : 'Live feed disconnected.';
           setError(message);
           const permanent = Boolean((e as Error & { permanent?: boolean }).permanent);
