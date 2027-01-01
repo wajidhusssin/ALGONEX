@@ -126,3 +126,32 @@ test('rounds Forex size down to broker lot step and caps at broker maximum', () 
   assert.equal(capped.ready && capped.cappedByBrokerMaximum, true);
   if (capped.ready) assert.ok(capped.modeledStopRisk <= capped.riskBudget);
 });
+
+
+test('blocks non-finite intermediate sizing arithmetic instead of capping overflow', () => {
+  const overflow = calculateConservativeVolume({
+    equity: 1e300, riskPercent: 2, stopDistancePrice: 1e-308, priceValuePerLot: 1,
+    minVolume: 0.01, maxVolume: 10, volumeStep: 0.01
+  });
+  assert.equal(overflow.ready, false);
+});
+
+test('blocks Forex sizing when modeled stop risk overflows after lot calculation', () => {
+  const result = calculateForexVolumeFromPipRisk({
+    equity: 1e300, accountCurrency: 'USD', pipValueCurrency: 'USD',
+    riskPercent: 2, stopDistancePips: 1e200, pipValuePerLot: 1e-100,
+    minLots: 1e198, maxLots: 1e199, lotStep: 1e198
+  });
+  assert.equal(result.ready, false);
+});
+
+test('rejects performance ledgers whose cumulative equity or metrics overflow', () => {
+  const result = calculateBacktestPerformance({
+    initialCapital: 1000,
+    trades: [
+      { exitTime: 1, grossPnl: Number.MAX_VALUE, spreadCost: 0, commissionCost: 0, slippageCost: 0 },
+      { exitTime: 2, grossPnl: Number.MAX_VALUE, spreadCost: 0, commissionCost: 0, slippageCost: 0 }
+    ]
+  });
+  assert.equal(result.ready, false);
+});
