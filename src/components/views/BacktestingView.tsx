@@ -1,329 +1,363 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { CheckCircle2, Clock3, Database, LockKeyhole, RefreshCw, Save, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import { useTrading } from '../../context/TradingContext';
-import { SlidersHorizontal, RefreshCw } from 'lucide-react';
-import {
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-} from 'recharts';
-import {
-  Card,
-  EmptyState,
-  InlineBanner,
-  KpiCard,
-  PageHeader,
-  btnPrimary,
-  inputBase,
-  labelBase,
-  selectBase,
-  tableCell,
-  tableHeaderCell,
-} from '../ui';
+import { mt5Client } from '../../lib/mt5Client';
+import { Card, InlineBanner, PageHeader, inputBase, labelBase, selectBase, btnPrimary } from '../ui';
+
+type CTraderAccount = {
+  accountId: string;
+  login: string | null;
+  brokerName: string | null;
+  environment: 'DEMO' | 'REAL';
+  accountCurrency?: { ready: boolean; currencyCode: string | null; assetName: string | null; reason: string };
+};
+
+type CostForm = {
+  spreadPips: string;
+  commissionPerLot: string;
+  commissionBasis: 'PER_SIDE' | 'ROUND_TURN';
+  slippagePips: string;
+  source: string;
+  observedAtLocal: string;
+};
+
+const localDateValue = (date: Date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+const dateTimeLocalValue = (date: Date) => {
+  const datePart = localDateValue(date);
+  const timePart = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+  return `${datePart}T${timePart}`;
+};
+const initialCostForm: CostForm = {
+  spreadPips: '0',
+  commissionPerLot: '0',
+  commissionBasis: 'ROUND_TURN',
+  slippagePips: '0',
+  source: '',
+  observedAtLocal: ''
+};
 
 export const BacktestingView: React.FC = () => {
-  const { strategies, theme } = useTrading();
-  const [selectedStratId, setSelectedStratId] = useState(strategies[0]?.id || '');
-  const [instrument, setInstrument] = useState('EURUSD');
-  const [timeframe, setTimeframe] = useState('M15');
-  const [initialBalance, setInitialBalance] = useState(0);
+  const { strategies, userRole } = useTrading();
+  const role: 'OWNER' | 'TRADER' = userRole === 'owner' ? 'OWNER' : 'TRADER';
+  const [accounts, setAccounts] = useState<CTraderAccount[]>([]);
+  const [selectedAccountId, setSelectedAccountId] = useState('');
+  const [selectedStrategyId, setSelectedStrategyId] = useState(strategies[0]?.id || '');
+  const [snapshotsByStrategy, setSnapshotsByStrategy] = useState<Record<string, any>>({});
+  const [symbol, setSymbol] = useState(strategies[0]?.instrument || 'EURUSD');
+  const [timeframe, setTimeframe] = useState(strategies[0]?.botSettings?.executionTimeframe || 'M5');
+  const [startDate, setStartDate] = useState(() => {
+    const date = new Date();
+    date.setDate(date.getDate() - 30);
+    return localDateValue(date);
+  });
+  const [endDate, setEndDate] = useState(() => localDateValue(new Date()));
+  const [initialCapital, setInitialCapital] = useState('');
+  const [costForm, setCostForm] = useState<CostForm>(initialCostForm);
+  const [savedCosts, setSavedCosts] = useState<any>(null);
+  const [confirmCosts, setConfirmCosts] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [backtestResult, setBacktestResult] = useState<any>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [savingCosts, setSavingCosts] = useState(false);
+  const [message, setMessage] = useState<{ tone: 'success' | 'error' | 'info'; text: string } | null>(null);
 
-  const isDark = theme === 'dark';
+  const selectedStrategy = strategies.find(strategy => strategy.id === selectedStrategyId);
+  const selectedAccount = accounts.find(account => account.accountId === selectedAccountId);
+  const accountCurrency = selectedAccount?.accountCurrency?.ready ? selectedAccount.accountCurrency.currencyCode : null;
+  const approvedSnapshot = snapshotsByStrategy[selectedStrategyId] || null;
+  const savedCostIsFresh = Boolean(savedCosts?.observedAtUtc && Date.now() - Date.parse(savedCosts.observedAtUtc) <= 24 * 60 * 60 * 1000);
+  const strategyIds = useMemo(() => strategies.map(strategy => strategy.id).join('|'), [strategies]);
 
-  const handleRunBacktest = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    setErrorMessage(null);
-    setBacktestResult(null);
-    try {
-      const strat = strategies.find((s) => s.id === selectedStratId);
-      const res = await fetch('/api/strategies/backtest', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          strategy: strat,
-          instrument,
-          timeframe,
-          initialBalance,
-        }),
+  const request = useCallback(async (path: string, method = 'GET', body?: Record<string, unknown>) => {
+    let token = await mt5Client.ensureSession(role);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const response = await fetch(path, {
+        method,
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined,
+        cache: 'no-store'
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || `Backtest request failed (HTTP ${res.status})`);
-      setBacktestResult(data);
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Backtest could not be completed.');
+      const data = await response.json().catch(() => ({}));
+      if (attempt === 0 && response.status === 401) {
+        mt5Client.clearSession();
+        token = await mt5Client.ensureSession(role);
+        continue;
+      }
+      if (!response.ok) throw new Error(data.error || `Request failed (HTTP ${response.status})`);
+      return data;
+    }
+    throw new Error('Workspace session could not be renewed. Sign in again.');
+  }, [role]);
+
+  const refreshSetup = useCallback(async () => {
+    if (role !== 'OWNER') {
+      setMessage({ tone: 'error', text: 'Owner access is required to prepare approved backtest inputs.' });
+      return;
+    }
+    setLoading(true);
+    setMessage(null);
+    try {
+      const result = await request('/api/ctrader/oauth/accounts/discover', 'POST');
+      const discovered = Array.isArray(result.accounts) ? result.accounts as CTraderAccount[] : [];
+      setAccounts(discovered);
+      setSelectedAccountId(previous => previous && discovered.some(account => account.accountId === previous)
+        ? previous : discovered.find(account => account.environment === 'DEMO')?.accountId || discovered[0]?.accountId || '');
+      const snapshots = await Promise.all(strategies.map(async strategy => {
+        try {
+          const data = await mt5Client.getStrategySnapshots(strategy.id);
+          return { id: strategy.id, snapshot: data.snapshots?.[0] || null };
+        } catch { return { id: strategy.id, snapshot: null }; }
+      }));
+      setSnapshotsByStrategy(Object.fromEntries(snapshots.filter(item => item.snapshot).map(item => [item.id, item.snapshot])));
+      setMessage({ tone: 'success', text: `Loaded ${discovered.length} cTrader account(s) and approved strategy snapshots. Account data remains read-only.` });
+    } catch (error) {
+      setMessage({ tone: 'error', text: error instanceof Error ? error.message : 'Could not load backtest preparation data.' });
     } finally {
       setLoading(false);
     }
+  }, [role, request, strategyIds]);
+
+  useEffect(() => { void refreshSetup(); }, [refreshSetup]);
+
+  useEffect(() => {
+    if (!selectedStrategy) return;
+    setSymbol(selectedStrategy.instrument || '');
+    setTimeframe(selectedStrategy.botSettings?.executionTimeframe || selectedStrategy.timeframe || 'M5');
+  }, [selectedStrategyId, strategyIds]);
+
+  useEffect(() => {
+    if (!selectedAccount || !symbol || role !== 'OWNER') {
+      setSavedCosts(null);
+      return;
+    }
+    let cancelled = false;
+    const loadCosts = async () => {
+      try {
+        const query = new URLSearchParams({
+          accountId: selectedAccount.accountId,
+          environment: selectedAccount.environment,
+          symbol: symbol.trim().toUpperCase()
+        });
+        const data = await request(`/api/ctrader/oauth/market/backtest-costs?${query.toString()}`);
+        if (cancelled) return;
+        const record = data.assumptions;
+        setSavedCosts(record);
+        if (record) {
+          setCostForm({
+            spreadPips: String(record.spreadPips),
+            commissionPerLot: String(record.commissionPerLot),
+            commissionBasis: record.commissionBasis,
+            slippagePips: String(record.slippagePips),
+            source: record.source,
+            observedAtLocal: dateTimeLocalValue(new Date(record.observedAtUtc))
+          });
+        } else {
+          setCostForm(initialCostForm);
+        }
+        setConfirmCosts(false);
+      } catch (error) {
+        if (!cancelled) setMessage({ tone: 'error', text: error instanceof Error ? error.message : 'Could not load saved cost assumptions.' });
+      }
+    };
+    void loadCosts();
+    return () => { cancelled = true; };
+  }, [selectedAccountId, symbol, role, request]);
+
+  const saveCosts = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedAccount || !accountCurrency) {
+      setMessage({ tone: 'error', text: 'Select an account with a broker-resolved currency first.' });
+      return;
+    }
+    if (!confirmCosts) {
+      setMessage({ tone: 'error', text: 'Confirm that these are the cost assumptions you approve for this account and symbol.' });
+      return;
+    }
+    const observedAt = new Date(costForm.observedAtLocal);
+    if (!Number.isFinite(observedAt.getTime())) {
+      setMessage({ tone: 'error', text: 'Enter when these cost assumptions were observed.' });
+      return;
+    }
+    setSavingCosts(true);
+    setMessage(null);
+    try {
+      const data = await request('/api/ctrader/oauth/market/backtest-costs', 'POST', {
+        accountId: selectedAccount.accountId,
+        environment: selectedAccount.environment,
+        symbol: symbol.trim().toUpperCase(),
+        confirmApproval: true,
+        costs: {
+          spreadPips: Number(costForm.spreadPips),
+          commissionPerLot: Number(costForm.commissionPerLot),
+          commissionCurrency: accountCurrency,
+          commissionBasis: costForm.commissionBasis,
+          slippagePips: Number(costForm.slippagePips),
+          source: costForm.source,
+          observedAtUtc: observedAt.toISOString()
+        }
+      });
+      setSavedCosts(data.assumptions);
+      setConfirmCosts(false);
+      setMessage({ tone: 'success', text: 'Cost assumptions saved and Owner-approved for this account, environment and symbol.' });
+    } catch (error) {
+      setMessage({ tone: 'error', text: error instanceof Error ? error.message : 'Cost assumptions could not be saved.' });
+    } finally {
+      setSavingCosts(false);
+    }
   };
+
+  const validRange = Boolean(startDate && endDate && new Date(`${endDate}T23:59:59.999`).getTime() > new Date(`${startDate}T00:00:00`).getTime());
+  const canPrepare = Boolean(role === 'OWNER' && selectedAccount && accountCurrency && selectedStrategy && approvedSnapshot && savedCosts && savedCostIsFresh && validRange && Number(initialCapital) > 0);
+  const currencyWarning = selectedAccount && !accountCurrency ? selectedAccount.accountCurrency?.reason || 'Broker account currency is unresolved.' : null;
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Backtesting"
-        description="Backtesting is locked until broker-verified historical candles and a deterministic rules engine are connected."
+        description="Prepare approved strategy, broker history and owner-confirmed costs. Simulation remains locked until final integration review."
       />
 
-      <InlineBanner tone="warning" title="Backtesting is not ready">
-        No backtest results will be generated yet. The server is intentionally blocking simulations until it can verify broker-sourced historical data, executable strategy rules, and realistic execution costs. This prevents fabricated P/L and win-rate figures.
+      <InlineBanner tone="warning" title="Offline backtest execution is still locked">
+        The deterministic Forex simulator and broker-data route are deployed, but the execution feature flag remains off. This screen lets the Owner prepare and save verified inputs; it does not run simulations or place orders.
       </InlineBanner>
-      {errorMessage && <InlineBanner tone="warning" title="Backtest unavailable">{errorMessage}</InlineBanner>}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-        {/* Parameters */}
-        <Card padding="lg">
-          <h2 className="text-base font-semibold text-slate-900 dark:text-white mb-4">
-            Backtest configuration (locked)
-          </h2>
-          <form onSubmit={handleRunBacktest} className="space-y-4">
+      {message && <InlineBanner tone={message.tone === 'success' ? 'success' : message.tone === 'error' ? 'warning' : 'info'} title={message.tone === 'success' ? 'Saved' : message.tone === 'error' ? 'Action needed' : 'Information'}>{message.text}</InlineBanner>}
+
+      <div className="flex justify-end">
+        <button type="button" onClick={() => void refreshSetup()} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-[#33465F] dark:text-slate-200 dark:hover:bg-[#1A2A40]">
+          {loading ? <RefreshCw className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Refresh broker accounts and snapshots
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+        <Card padding="lg" className="space-y-4">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="h-5 w-5 text-sky-600" />
+            <h2 className="text-base font-semibold text-slate-900 dark:text-white">Approved strategy and data range</h2>
+          </div>
+          {role !== 'OWNER' && <p className="text-sm text-amber-700 dark:text-amber-300">Sign in with the Owner role to prepare backtest inputs.</p>}
+          <div>
+            <label className={labelBase} htmlFor="bt-strategy">Saved strategy</label>
+            <select id="bt-strategy" value={selectedStrategyId} onChange={event => setSelectedStrategyId(event.target.value)} className={selectBase}>
+              <option value="">Select strategy</option>
+              {strategies.map(strategy => <option key={strategy.id} value={strategy.id}>{strategy.name}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className={labelBase} htmlFor="bt-account">cTrader account</label>
+            <select id="bt-account" value={selectedAccountId} onChange={event => setSelectedAccountId(event.target.value)} className={selectBase}>
+              <option value="">Select discovered account</option>
+              {accounts.map(account => <option key={account.accountId} value={account.accountId}>{account.brokerName || 'cTrader'} · {account.environment} · {account.login || account.accountId}</option>)}
+            </select>
+            {accountCurrency && <p className="mt-1 text-xs text-slate-500">Broker-resolved account currency: <strong>{accountCurrency}</strong></p>}
+            {currencyWarning && <p className="mt-1 text-xs text-amber-600 dark:text-amber-300">{currencyWarning}</p>}
+          </div>
+          <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelBase} htmlFor="bt-strat">
-                Strategy
-              </label>
-              <select
-                id="bt-strat"
-                value={selectedStratId}
-                onChange={(e) => setSelectedStratId(e.target.value)}
-                className={selectBase}
-              >
-                {strategies.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
+              <label className={labelBase} htmlFor="bt-symbol">Broker symbol</label>
+              <input id="bt-symbol" value={symbol} onChange={event => setSymbol(event.target.value.toUpperCase())} className={inputBase} />
             </div>
-
             <div>
-              <label className={labelBase} htmlFor="bt-symbol">
-                Instrument
-              </label>
-              <select
-                id="bt-symbol"
-                value={instrument}
-                onChange={(e) => setInstrument(e.target.value)}
-                className={selectBase}
-              >
-                <option value="EURUSD">EURUSD</option>
-                <option value="GBPUSD">GBPUSD</option>
-                <option value="XAUUSD">XAUUSD (Gold)</option>
-                <option value="BTCUSD">BTCUSD</option>
-                <option value="US30">US30</option>
-              </select>
+              <label className={labelBase} htmlFor="bt-timeframe">Execution timeframe</label>
+              <input id="bt-timeframe" value={timeframe} readOnly className={inputBase} />
             </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className={labelBase} htmlFor="bt-tf">
-                  Timeframe
-                </label>
-                <select
-                  id="bt-tf"
-                  value={timeframe}
-                  onChange={(e) => setTimeframe(e.target.value)}
-                  className={selectBase}
-                >
-                  <option value="M5">M5</option>
-                  <option value="M15">M15</option>
-                  <option value="H1">H1</option>
-                  <option value="H4">H4</option>
-                </select>
-              </div>
-              <div>
-                <label className={labelBase} htmlFor="bt-bal">
-                  Initial Balance ($)
-                </label>
-                <input
-                  id="bt-bal"
-                  type="number"
-                  min="100"
-                  required
-                  placeholder="Enter starting balance"
-                  value={initialBalance || ''}
-                  onChange={(e) => setInitialBalance(parseInt(e.target.value, 10) || 0)}
-                  className={`${inputBase} font-mono tabular-nums`}
-                />
-              </div>
+          </div>
+          <div>
+            <label className={labelBase} htmlFor="bt-snapshot">Immutable approved snapshot</label>
+            <input id="bt-snapshot" value={approvedSnapshot?.snapshotId || ''} readOnly placeholder="Approve a strategy version in My Strategies first" className={inputBase} />
+            {approvedSnapshot ? <p className="mt-1 text-xs text-emerald-600 dark:text-emerald-400">Owner-approved on {new Date(approvedSnapshot.approval.approvedAtUtc).toLocaleString()} · immutable content fingerprint.</p> : <p className="mt-1 text-xs text-amber-600 dark:text-amber-300">No approved snapshot found. Open My Strategies and approve a complete saved version.</p>}
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={labelBase} htmlFor="bt-start">History start</label>
+              <input id="bt-start" type="date" value={startDate} onChange={event => setStartDate(event.target.value)} className={inputBase} />
             </div>
-
-            <button type="submit" disabled={true} className={`${btnPrimary} w-full h-10`}>
-              {loading ? (
-                <RefreshCw className="w-4 h-4 animate-spin" />
-              ) : (
-                <SlidersHorizontal className="w-4 h-4" />
-              )}
-              <span>Backtesting not available yet</span>
-            </button>
-
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-              {strategies.length === 0
-                ? 'Create a strategy before running a backtest. No sample strategies are preloaded.'
-                : 'Backtest output is simulated from historical data and is not a live broker execution record.'}
-            </p>
-          </form>
+            <div>
+              <label className={labelBase} htmlFor="bt-end">History end</label>
+              <input id="bt-end" type="date" value={endDate} onChange={event => setEndDate(event.target.value)} className={inputBase} />
+            </div>
+          </div>
+          <div>
+            <label className={labelBase} htmlFor="bt-capital">Initial capital ({accountCurrency || 'account currency'})</label>
+            <input id="bt-capital" type="number" min="1" step="0.01" value={initialCapital} onChange={event => setInitialCapital(event.target.value)} placeholder="Enter the capital to simulate" className={inputBase} />
+          </div>
+          <p className="text-xs text-slate-500">Maximum range: 180 days. The broker must confirm full candle coverage; missing or forming candles block a run.</p>
+          <div className="rounded-xl border border-slate-200 p-3 dark:border-[#26364B]">
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100"><LockKeyhole className="h-4 w-4" /> Run remains disabled</div>
+            <p className="mt-1 text-xs text-slate-500">Strategy approval, data readiness, account metadata and costs must all pass. Even when ready, no DEMO or REAL orders are submitted.</p>
+            <button type="button" disabled className={`${btnPrimary} mt-3 w-full opacity-50`}>Backtest locked pending final review</button>
+          </div>
         </Card>
 
-        {/* Report */}
-        <div className="lg:col-span-2 space-y-6">
-          {backtestResult ? (
-            <>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                <KpiCard
-                  label="Net Profit"
-                  value={`${backtestResult.metrics.netProfit >= 0 ? '+' : '-'}$${Math.abs(backtestResult.metrics.netProfit).toLocaleString()}`}
-                  trend={backtestResult.metrics.netProfit >= 0 ? 'positive' : 'negative'}
-                  valueClassName={
-                    backtestResult.metrics.netProfit >= 0
-                      ? 'text-emerald-600 dark:text-emerald-400 text-xl'
-                      : 'text-red-600 dark:text-red-400 text-xl'
-                  }
-                />
-                <KpiCard
-                  label="Win Rate"
-                  value={`${backtestResult.metrics.winRate}%`}
-                  subtext={`${backtestResult.metrics.totalTrades} trades`}
-                  valueClassName="text-xl"
-                />
-                <KpiCard
-                  label="Profit Factor"
-                  value={`${backtestResult.metrics.profitFactor}`}
-                  valueClassName="text-xl"
-                />
-                <KpiCard
-                  label="Max Drawdown"
-                  value={`${backtestResult.metrics.maxDrawdown}%`}
-                  trend="negative"
-                  valueClassName="text-red-600 dark:text-red-400 text-xl"
-                />
+        <Card padding="lg" className="space-y-4">
+          <div className="flex items-center gap-2">
+            <Database className="h-5 w-5 text-sky-600" />
+            <h2 className="text-base font-semibold text-slate-900 dark:text-white">Owner-approved execution costs</h2>
+          </div>
+          <p className="text-xs leading-5 text-slate-500">Enter the fixed assumptions you observed from your broker. ALGONEX does not guess spread, commission or slippage. Costs are saved separately for each account, environment and symbol and become stale after 24 hours.</p>
+          <form onSubmit={saveCosts} className="space-y-3">
+            <div>
+              <label className={labelBase} htmlFor="bt-spread">Spread (pips)</label>
+              <input id="bt-spread" type="number" min="0" step="0.01" value={costForm.spreadPips} onChange={event => setCostForm(previous => ({ ...previous, spreadPips: event.target.value }))} className={inputBase} />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className={labelBase} htmlFor="bt-commission">Commission per lot</label>
+                <input id="bt-commission" type="number" min="0" step="0.01" value={costForm.commissionPerLot} onChange={event => setCostForm(previous => ({ ...previous, commissionPerLot: event.target.value }))} className={inputBase} />
               </div>
-
-              <Card padding="lg" className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-base font-semibold text-slate-900 dark:text-white">
-                    Simulated Equity Curve
-                  </h3>
-                  <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                    Final balance: ${backtestResult.metrics.finalBalance.toLocaleString()}
-                  </span>
-                </div>
-                <div className="h-64 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={backtestResult.equityCurve} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                      <defs>
-                        <linearGradient id="btEquityFill" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#059669" stopOpacity={isDark ? 0.25 : 0.12} />
-                          <stop offset="95%" stopColor="#059669" stopOpacity={0} />
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid
-                        strokeDasharray="3 3"
-                        vertical={false}
-                        stroke={isDark ? '#1C293B' : '#E2E8F0'}
-                      />
-                      <XAxis dataKey="date" hide />
-                      <YAxis
-                        stroke={isDark ? '#64748B' : '#94A3B8'}
-                        fontSize={11}
-                        tickLine={false}
-                        axisLine={false}
-                        domain={['auto', 'auto']}
-                        width={64}
-                      />
-                      <Tooltip
-                        contentStyle={{
-                          backgroundColor: isDark ? '#151F30' : '#FFFFFF',
-                          borderColor: isDark ? '#2A3B52' : '#E2E8F0',
-                          borderRadius: '10px',
-                          fontSize: '12px',
-                        }}
-                      />
-                      <Area
-                        type="monotone"
-                        dataKey="equity"
-                        stroke={isDark ? '#10B981' : '#059669'}
-                        strokeWidth={2}
-                        fill="url(#btEquityFill)"
-                      />
-                    </AreaChart>
-                  </ResponsiveContainer>
-                </div>
-              </Card>
-
-              <InlineBanner tone="info" title="Simulation assumptions">
-                Executed as SIMULATED backtest for {instrument} ({timeframe}). Actual broker spreads, slippage, and swaps vary by market regime.
-              </InlineBanner>
-
-              <Card padding="none" className="overflow-hidden">
-                <div className="px-5 py-3.5 border-b border-slate-200 dark:border-[#1C293B]">
-                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                    Backtest Trades (Latest 10)
-                  </h3>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="border-b border-slate-200 dark:border-[#1C293B]">
-                        <th className={tableHeaderCell}>ID</th>
-                        <th className={tableHeaderCell}>Side</th>
-                        <th className={`${tableHeaderCell} text-right`}>Entry</th>
-                        <th className={`${tableHeaderCell} text-right`}>Exit</th>
-                        <th className={`${tableHeaderCell} text-right`}>P/L</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-[#1C293B]">
-                      {backtestResult.trades.slice(-10).reverse().map((t: any) => (
-                        <tr key={t.id} className="hover:bg-slate-50 dark:hover:bg-[#1C293B]/35">
-                          <td className={`${tableCell} font-mono text-slate-500`}>{t.id}</td>
-                          <td className={tableCell}>
-                            <span
-                              className={`text-xs font-semibold ${
-                                t.type === 'BUY'
-                                  ? 'text-emerald-600 dark:text-emerald-400'
-                                  : 'text-red-600 dark:text-red-400'
-                              }`}
-                            >
-                              {t.type}
-                            </span>
-                          </td>
-                          <td className={`${tableCell} text-right font-mono tabular-nums`}>
-                            {t.entryPrice}
-                          </td>
-                          <td className={`${tableCell} text-right font-mono tabular-nums`}>
-                            {t.exitPrice}
-                          </td>
-                          <td
-                            className={`${tableCell} text-right font-mono tabular-nums font-semibold ${
-                              t.pnl >= 0
-                                ? 'text-emerald-600 dark:text-emerald-400'
-                                : 'text-red-600 dark:text-red-400'
-                            }`}
-                          >
-                            {t.pnl >= 0 ? '+' : '-'}${Math.abs(t.pnl).toFixed(2)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </Card>
-            </>
-          ) : (
-            <Card>
-              <EmptyState
-                icon={<SlidersHorizontal className="w-5 h-5" />}
-                title="No verified backtest engine yet"
-                description="Your strategies are saved, but backtesting stays disabled until the historical data and rule execution engine pass verification."
-              />
-            </Card>
-          )}
-        </div>
+              <div>
+                <label className={labelBase} htmlFor="bt-commission-basis">Commission basis</label>
+                <select id="bt-commission-basis" value={costForm.commissionBasis} onChange={event => setCostForm(previous => ({ ...previous, commissionBasis: event.target.value as CostForm['commissionBasis'] }))} className={selectBase}>
+                  <option value="ROUND_TURN">Round turn</option>
+                  <option value="PER_SIDE">Per side</option>
+                </select>
+              </div>
+            </div>
+            <p className="text-xs text-slate-500">Commission currency is fixed to the broker-resolved account currency: <strong>{accountCurrency || 'unresolved'}</strong>.</p>
+            <div>
+              <label className={labelBase} htmlFor="bt-slippage">Slippage per side (pips)</label>
+              <input id="bt-slippage" type="number" min="0" step="0.01" value={costForm.slippagePips} onChange={event => setCostForm(previous => ({ ...previous, slippagePips: event.target.value }))} className={inputBase} />
+            </div>
+            <div>
+              <label className={labelBase} htmlFor="bt-cost-source">Source / evidence</label>
+              <input id="bt-cost-source" value={costForm.source} onChange={event => setCostForm(previous => ({ ...previous, source: event.target.value }))} placeholder="Broker tariff, commission schedule or observed quote" className={inputBase} />
+            </div>
+            <div>
+              <label className={labelBase} htmlFor="bt-cost-observed">When were these costs observed?</label>
+              <input id="bt-cost-observed" type="datetime-local" value={costForm.observedAtLocal} onChange={event => setCostForm(previous => ({ ...previous, observedAtLocal: event.target.value }))} className={inputBase} />
+            </div>
+            {savedCosts && <div className={`rounded-lg border p-3 text-xs ${savedCostIsFresh ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/20 dark:text-emerald-300' : 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-300'}`}>
+              <div className="flex items-center gap-2 font-semibold">{savedCostIsFresh ? <CheckCircle2 className="h-4 w-4" /> : <Clock3 className="h-4 w-4" />}{savedCostIsFresh ? 'Saved Owner-approved costs are fresh' : 'Saved cost assumptions are stale'}</div>
+              <p className="mt-1">Observed: {new Date(savedCosts.observedAtUtc).toLocaleString()} · Approved: {new Date(savedCosts.approvedAtUtc).toLocaleString()}</p>
+            </div>}
+            <label className="flex items-start gap-2 text-xs text-slate-600 dark:text-slate-300">
+              <input type="checkbox" checked={confirmCosts} onChange={event => setConfirmCosts(event.target.checked)} className="mt-0.5" />
+              I confirm these costs and their source for this exact cTrader account, environment and symbol.
+            </label>
+            <button type="submit" disabled={savingCosts || !selectedAccount || !accountCurrency || !confirmCosts} className={`${btnPrimary} w-full`}>
+              {savingCosts ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              Save and approve cost assumptions
+            </button>
+          </form>
+          <InlineBanner tone="info" title="Execution remains disabled">
+            These saved assumptions are only preparation data. The simulation feature flag is off; no backtest is run and no order is sent to cTrader.
+          </InlineBanner>
+        </Card>
       </div>
+
+      <Card padding="lg" className="space-y-3">
+        <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Preparation checklist</h3>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <div className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300"><CheckCircle2 className={`h-4 w-4 ${approvedSnapshot ? 'text-emerald-600' : 'text-slate-400'}`} /> Immutable Owner-approved strategy snapshot</div>
+          <div className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300"><CheckCircle2 className={`h-4 w-4 ${selectedAccount && accountCurrency ? 'text-emerald-600' : 'text-slate-400'}`} /> cTrader account and broker currency</div>
+          <div className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300"><CheckCircle2 className={`h-4 w-4 ${savedCosts && savedCostIsFresh ? 'text-emerald-600' : 'text-slate-400'}`} /> Fresh Owner-approved execution costs</div>
+          <div className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300"><CheckCircle2 className={`h-4 w-4 ${validRange && Number(initialCapital) > 0 ? 'text-emerald-600' : 'text-slate-400'}`} /> Explicit capital and historical date range</div>
+        </div>
+        <p className="text-[11px] text-slate-500">Preparation complete: {canPrepare ? 'inputs are present; broker candle completeness and final review still required' : 'complete the items above first'}.</p>
+      </Card>
     </div>
   );
 };
