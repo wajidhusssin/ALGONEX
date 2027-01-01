@@ -58,3 +58,20 @@ test('direct condition evaluator rejects invalid kind and side values', async ()
   assert.equal(evaluateStrategyCondition('MAGIC_SIGNAL' as any, 'LONG', candles, 1).supported, false);
   assert.equal(evaluateStrategyCondition('CLOSE_ABOVE_PREVIOUS_HIGH', 'BOTH' as any, candles, 1).supported, false);
 });
+
+
+test('supports completed three-candle fair value gap conditions inside explicit groups', () => {
+  const fvgCandles = [
+    { time: 100, open: 9.5, high: 10, low: 9, close: 9.8 },
+    { time: 200, open: 10, high: 11, low: 9.8, close: 10.8 },
+    { time: 300, open: 10.6, high: 11.2, low: 10.5, close: 10.9 }
+  ];
+  const result = evaluateConditionGroup({
+    conditions: [{ kind: 'BULLISH_FVG', side: 'LONG' }],
+    matchMode: 'ALL',
+    candles: fvgCandles,
+    index: 2
+  });
+  assert.equal(result.supported, true);
+  assert.equal(result.matched, true);
+});
