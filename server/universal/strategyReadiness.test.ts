@@ -142,6 +142,17 @@ test('invalid provenance, manual evidence claims and invalid directions are reje
   assert.equal(manualWithEvidence.eligibleForBacktest, false);
 });
 
+test('SOURCE evidence matching recognizes shared words inside longer quotes', () => {
+  const report = assessStrategyReadiness({
+    ...completeLooking,
+    executionSpec: { entryConditions: [{ kind: 'BOS_UP', side: 'LONG', provenance: 'SOURCE', sourceEvidenceRef: 'ev-1' }], exitConditions: [] },
+    sourceEvidence: [{ id: 'ev-1', rule: 'Break of structure', quote: 'A candle closes beyond the prior swing high after structure breaks', locator: 'Page 6' }]
+  });
+  assert.ok(!report.unsupportedRules.some(x => x.includes('matching descriptive terms')));
+  assert.equal(report.executionEnabled, false);
+  assert.equal(report.eligibleForBacktest, false);
+});
+
 test('SOURCE evidence rule and quote must share descriptive terms', () => {
   const report = assessStrategyReadiness({
     ...completeLooking,
