@@ -470,6 +470,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
           completedCandleCount: historyReadiness.completedCandleCount,
           excludedFormingCandleCount: historyReadiness.excludedFormingCandleCount,
           pagesUsed: marketData.historyPages, pageLimit: marketData.historyPageLimit,
+          estimatedRequiredPages: marketData.historyEstimatedRequiredPages,
           firstCandleTime: marketData.historyFirstCandle, lastCandleTime: marketData.historyLastCandle
         },
         instrument: {
