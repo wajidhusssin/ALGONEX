@@ -254,6 +254,24 @@ test('blocks a short trade when adverse intrabar excursion breaches daily risk b
   assert.ok(result.errors.some(error => error.includes('adverse excursion breaches')));
 });
 
+
+test('blocks ambiguous intrabar risk breach even when the same OHLC candle hits a bracket', () => {
+  const adjustedStrategy = {
+    ...strategy,
+    botSettings: { ...strategy.botSettings, dailyLossLimitPercent: 0.1, maxDrawdownPercent: 5 }
+  };
+  const approved = createApprovedStrategySnapshot({
+    strategy: adjustedStrategy, ownerUserId: 'owner-1', approvedByOwner: true,
+    approvedAtUtc: '2027-01-01T10:00:00.000Z', readinessStatus: 'RULES_REVIEW_REQUIRED'
+  });
+  assert.equal(approved.ready, true);
+  if (!approved.ready) return;
+  const result = runOfflineForexBacktest({ ...input(), snapshot: approved.snapshot });
+  assert.equal(result.ready, false);
+  assert.ok(result.errors.some(error => error.includes('adverse excursion breaches')));
+});
+
+
 test('charges spread once and applies entry plus exit slippage exactly once', () => {
   const result = runOfflineForexBacktest(input());
   assert.equal(result.ready, true, JSON.stringify(result.errors));

@@ -234,17 +234,6 @@ export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
         pendingExit = false;
       }
       if (position) {
-        if (dayKey(position.entryTime) !== thisDay) return blocked(['A position crossed a UTC day boundary; swap/financing costs are not modeled.']);
-        const bracket = resolveBracketExit({
-          candle, direction: position.direction, stopPrice: position.stopPrice,
-          targetPrice: position.targetPrice, pipSize, slippagePips: costs.slippagePips
-        });
-        if (bracket) {
-          const baseExitPrice = bracket.gapThroughStop ? candle.open : bracket.triggerPrice;
-          closePosition(candle.time, baseExitPrice, bracket.fillPrice, bracket.reason, bracket.conservativeCollision, bracket.gapThroughStop);
-        }
-      }
-      if (position) {
         const adversePrice = position.direction === 'LONG' ? candle.low : candle.high;
         const directionSign = position.direction === 'LONG' ? 1 : -1;
         const adverseGrossPnl = (adversePrice - position.entryPrice) * directionSign * position.volume * priceValuePerLot;
@@ -260,6 +249,17 @@ export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
         if (adverseDailyLossPercent >= riskSettings.dailyLossLimitPercent ||
             adverseDrawdownPercent >= riskSettings.maxDrawdownPercent) {
           return blocked(['The candle adverse excursion breaches the configured daily-loss or maximum-drawdown limit after estimated round-turn costs. OHLC data cannot establish a safe liquidation sequence, so this simulation is blocked rather than assuming an execution.']);
+        }
+      }
+      if (position) {
+        if (dayKey(position.entryTime) !== thisDay) return blocked(['A position crossed a UTC day boundary; swap/financing costs are not modeled.']);
+        const bracket = resolveBracketExit({
+          candle, direction: position.direction, stopPrice: position.stopPrice,
+          targetPrice: position.targetPrice, pipSize, slippagePips: costs.slippagePips
+        });
+        if (bracket) {
+          const baseExitPrice = bracket.gapThroughStop ? candle.open : bracket.triggerPrice;
+          closePosition(candle.time, baseExitPrice, bracket.fillPrice, bracket.reason, bracket.conservativeCollision, bracket.gapThroughStop);
         }
       }
       if (position) {
