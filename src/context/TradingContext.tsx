@@ -13,6 +13,7 @@ import {
   TradingEnvironment,
   ActiveTab
 } from '../types/trading';
+import { prepareStrategyBotSettingsForSave } from '../utils/strategyBotSettingsInput';
 import {
   mt5Client,
   type MT5UiSnapshot,
@@ -403,17 +404,7 @@ export const TradingProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const updateStrategyBotSettings = async (id: string, settings: NonNullable<Strategy['botSettings']>) => {
-    const safeSettings = {
-      ...settings,
-      manualRiskPerTradePercent: Math.min(2, Math.max(0.1, settings.manualRiskPerTradePercent)),
-      maxRiskPerTradePercent: Math.min(2, Math.max(0.1, settings.maxRiskPerTradePercent)),
-      dailyLossLimitPercent: Math.min(10, Math.max(0.1, settings.dailyLossLimitPercent)),
-      maxDrawdownPercent: Math.min(20, Math.max(0.5, settings.maxDrawdownPercent)),
-      maxOpenPositions: Math.min(10, Math.max(1, Math.floor(settings.maxOpenPositions))),
-      autoRiskRewardRatio: Math.min(10, Math.max(0.5, settings.autoRiskRewardRatio)),
-      manualStopLossPips: settings.manualStopLossPips === null ? null : Math.max(0.1, settings.manualStopLossPips),
-      manualTakeProfitPips: settings.manualTakeProfitPips === null ? null : Math.max(0.1, settings.manualTakeProfitPips)
-    };
+    const safeSettings = prepareStrategyBotSettingsForSave(settings);
     const current = strategies.find((strategy) => strategy.id === id);
     if (!current) throw new Error('Saved strategy was not found.');
     const saved = await mt5Client.updateStrategy({ ...current, botSettings: safeSettings }, roleKey);
