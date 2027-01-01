@@ -106,3 +106,74 @@ test('rejects broker candles outside the explicitly requested backtest range', (
   const extra = { ...history, candles: [...history.candles, { time: 1735691400, open: 1.0994, high: 1.1000, low: 1.0990, close: 1.0995 }] };
   assert.equal(runOfflineForexBacktest({ ...base, history: extra }).ready, false);
 });
+
+
+test('executes close-based exit signals at the following candle open, never at the signal close', () => {
+  const base = input();
+  const candles = [
+    { time: 1735689600, open: 1.1000, high: 1.1005, low: 1.0995, close: 1.1001 },
+    { time: 1735689900, open: 1.1001, high: 1.1008, low: 1.1000, close: 1.1007 },
+    { time: 1735690200, open: 1.1007, high: 1.10095, low: 1.10065, close: 1.1008 },
+    { time: 1735690500, open: 1.1008, high: 1.10085, low: 1.10055, close: 1.1006 },
+    { time: 1735690800, open: 1.1006, high: 1.1007, low: 1.1005, close: 1.10055 },
+    { time: 1735691100, open: 1.10055, high: 1.10065, low: 1.1005, close: 1.1006 }
+  ];
+  const result = runOfflineForexBacktest({
+    ...base, history: { ...history, candles }
+  });
+  assert.equal(result.ready, true, JSON.stringify(result.errors));
+  if (result.ready) {
+    assert.equal(result.trades.length, 1);
+    assert.equal(result.trades[0].entryTime, candles[2].time);
+    assert.equal(result.trades[0].exitTime, candles[4].time);
+    assert.equal(result.trades[0].exitReason, 'CONDITION_NEXT_OPEN');
+  }
+});
+
+test('halts new entries after the daily realized-loss limit is breached by a stop gap', () => {
+  const base = input();
+  const candles = [
+    { time: 1735689600, open: 1.1000, high: 1.1005, low: 1.0995, close: 1.1001 },
+    { time: 1735689900, open: 1.1001, high: 1.1008, low: 1.1000, close: 1.1007 },
+    { time: 1735690200, open: 1.1007, high: 1.1009, low: 1.1006, close: 1.1008 },
+    { time: 1735690500, open: 1.0996, high: 1.0999, low: 1.0994, close: 1.0998 },
+    { time: 1735690800, open: 1.0998, high: 1.1002, low: 1.0997, close: 1.1001 },
+    { time: 1735691100, open: 1.1001, high: 1.1002, low: 1.1000, close: 1.10015 }
+  ];
+  const result = runOfflineForexBacktest({ ...base, history: { ...history, candles } });
+  assert.equal(result.ready, true, JSON.stringify(result.errors));
+  if (result.ready) {
+    assert.equal(result.trades.length, 1);
+    assert.equal(result.trades[0].gapThroughStop, true);
+    assert.ok(result.metrics.netProfit < 0);
+    assert.ok(result.trades[0].grossPnl - result.trades[0].spreadCost - result.trades[0].commissionCost - result.trades[0].slippageCost
+      <= -200);
+  }
+});
+
+test('halts new entries after the peak-to-equity drawdown limit is breached', () => {
+  const base = input();
+  const adjustedStrategy = {
+    ...strategy,
+    botSettings: { ...strategy.botSettings, dailyLossLimitPercent: 10, maxDrawdownPercent: 2 }
+  };
+  const approved = createApprovedStrategySnapshot({
+    strategy: adjustedStrategy, ownerUserId: 'owner-1', approvedByOwner: true,
+    approvedAtUtc: '2027-01-01T10:00:00.000Z', readinessStatus: 'RULES_REVIEW_REQUIRED'
+  });
+  assert.equal(approved.ready, true);
+  if (!approved.ready) return;
+  const candles = [
+    { time: 1735689600, open: 1.1000, high: 1.1005, low: 1.0995, close: 1.1001 },
+    { time: 1735689900, open: 1.1001, high: 1.1008, low: 1.1000, close: 1.1007 },
+    { time: 1735690200, open: 1.1007, high: 1.1009, low: 1.1006, close: 1.1008 },
+    { time: 1735690500, open: 1.0996, high: 1.0999, low: 1.0994, close: 1.0998 },
+    { time: 1735690800, open: 1.0998, high: 1.1002, low: 1.0997, close: 1.1001 },
+    { time: 1735691100, open: 1.1001, high: 1.1002, low: 1.1000, close: 1.10015 }
+  ];
+  const result = runOfflineForexBacktest({
+    ...base, snapshot: approved.snapshot, history: { ...history, candles }
+  });
+  assert.equal(result.ready, true, JSON.stringify(result.errors));
+  if (result.ready) assert.equal(result.trades.length, 1);
+});
