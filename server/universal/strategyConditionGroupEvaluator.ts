@@ -1,0 +1,35 @@
+import { evaluateStrategyCondition, type StrategyConditionCandle, type StrategyConditionKind, type StrategyConditionSide } from './strategyConditionEvaluator.ts';
+
+export interface StrategyConditionInput {
+  kind: StrategyConditionKind;
+  side: StrategyConditionSide;
+}
+
+export type ConditionGroupResult =
+  | { supported: true; matched: boolean; evaluated: number; reason: string }
+  | { supported: false; matched: false; evaluated: number; reason: string };
+
+/** ALL/ANY must be supplied explicitly; no default grouping is inferred. */
+export function evaluateConditionGroup(input: {
+  conditions: StrategyConditionInput[];
+  matchMode: 'ALL' | 'ANY' | null | undefined;
+  candles: StrategyConditionCandle[];
+  index: number;
+}): ConditionGroupResult {
+  const { conditions, matchMode, candles, index } = input;
+  if (matchMode !== 'ALL' && matchMode !== 'ANY') {
+    return { supported: false, matched: false, evaluated: 0, reason: 'Condition groups must explicitly specify ALL or ANY matching semantics.' };
+  }
+  if (!Array.isArray(conditions) || conditions.length === 0 || conditions.length > 50) {
+    return { supported: false, matched: false, evaluated: 0, reason: 'A condition group must contain between 1 and 50 conditions.' };
+  }
+  const results = conditions.map(condition => evaluateStrategyCondition(condition.kind, condition.side, candles, index));
+  const unsupported = results.find(result => !result.supported);
+  if (unsupported) return { supported: false, matched: false, evaluated: results.length, reason: unsupported.reason };
+  const matched = matchMode === 'ALL'
+    ? results.every(result => result.supported && result.matched)
+    : results.some(result => result.supported && result.matched);
+  return { supported: true, matched, evaluated: results.length, reason: matched
+    ? `Condition group matched using explicit ${matchMode} semantics.`
+    : `Condition group did not match using explicit ${matchMode} semantics.` };
+}
