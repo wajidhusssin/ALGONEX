@@ -86,7 +86,7 @@ test('evaluates confirmed BOS entry rules in the offline simulator without enabl
     time:1735689600+index*300,
     open:index===12?1.1059:high-0.0005,
     high,
-    low:index===12?1.1040:high-0.0010,
+    low:index===12?1.1056:high-0.0010,
     close:index===11?1.1058:high-0.0002
   }));
   const startMs=candles[0].time*1000;
