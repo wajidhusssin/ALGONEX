@@ -416,19 +416,31 @@ export async function listCTraderSymbols(accessToken: string, accountId: string,
       .map((category) => [String(category.id), String(category.name).trim()]));
     return symbols
       .filter((item) => typeof item.symbolName === 'string' && item.symbolId != null && item.enabled !== false)
-      .map((item) => ({
-        name: String(item.symbolName).trim(),
-        symbolId: String(item.symbolId),
-        digits: Number(item.digits ?? 5),
-        categoryName: item.symbolCategoryId == null ? 'Other' : (categoryNames.get(String(item.symbolCategoryId)) || 'Other'),
-        instrumentClassification: classifyCTraderInstrument(item.symbolCategoryId == null ? null : categoryNames.get(String(item.symbolCategoryId)) || null),
-        brokerSpecification: extractCTraderSymbolSpecification(item),
-        assetMetadata: resolveCTraderSymbolAssets(extractCTraderSymbolSpecification(item), assets),
-        forexSizingReadiness: assessCTraderForexSizingReadiness({ instrumentType: item.instrumentClassification?.instrumentType, accountCurrency, spec: extractCTraderSymbolSpecification(item), assets }),
-        normalizedVolumeLimits: normalizeCTraderVolumeLimits(extractCTraderSymbolSpecification(item)),
-        pipSizeAssessment: deriveCTraderPipSize(extractCTraderSymbolSpecification(item)),
-        specificationAssessment: assessCTraderSymbolSpecification(extractCTraderSymbolSpecification(item))
-      }))
+      .map((item) => {
+        const brokerCategoryName = item.symbolCategoryId == null
+          ? null
+          : categoryNames.get(String(item.symbolCategoryId)) || null;
+        const instrumentClassification = classifyCTraderInstrument(brokerCategoryName);
+        const brokerSpecification = extractCTraderSymbolSpecification(item);
+        return {
+          name: String(item.symbolName).trim(),
+          symbolId: String(item.symbolId),
+          digits: Number(item.digits ?? 5),
+          categoryName: brokerCategoryName || 'Other',
+          instrumentClassification,
+          brokerSpecification,
+          assetMetadata: resolveCTraderSymbolAssets(brokerSpecification, assets),
+          forexSizingReadiness: assessCTraderForexSizingReadiness({
+            instrumentType: instrumentClassification.instrumentType,
+            accountCurrency,
+            spec: brokerSpecification,
+            assets
+          }),
+          normalizedVolumeLimits: normalizeCTraderVolumeLimits(brokerSpecification),
+          pipSizeAssessment: deriveCTraderPipSize(brokerSpecification),
+          specificationAssessment: assessCTraderSymbolSpecification(brokerSpecification)
+        };
+      })
       .filter((item) => item.name.length > 0)
       .sort((a, b) => a.name.localeCompare(b.name));
   } finally {
