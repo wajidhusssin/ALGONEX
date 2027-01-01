@@ -16,6 +16,8 @@ test('accepts bounded history and sizes the page budget by timeframe and range',
   const longM5 = validateBacktestHistoryRequest({ ...valid, startMs: now - 180 * 86400000 }, now);
   assert.equal(longM5.ready, true);
   if (longM5.ready) assert.ok(longM5.request.maxPages > BACKTEST_HISTORY_DEFAULT_PAGES);
+  const weeklyEstimate = estimateBacktestHistoryPages(now - 180 * 86400000, now, 'W1');
+  assert.equal(weeklyEstimate, 3);
 });
 
 test('rejects M1 ranges whose estimated complete history exceeds the broker page ceiling', () => {
