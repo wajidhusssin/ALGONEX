@@ -15,17 +15,42 @@ export interface BacktestHistoryInput {
   historyEnd: number;
   historyComplete: boolean;
   candles: BacktestCandle[];
+  brokerName?: string | null;
   requestedStart: number;
   requestedEnd: number;
   asOfMs?: number;
 }
 
-function isKnownForexWeekendClosureGap(previousTime: number, nextTime: number, timeframe: string) {
+function isICMarketsBroker(brokerName: string | null | undefined) {
+  const normalized = typeof brokerName === 'string'
+    ? brokerName.toLowerCase().replace(/[^a-z0-9]/g, '')
+    : '';
+  return normalized === 'icmarkets' || normalized === 'icmarketsglobal';
+}
+
+function isKnownForexWeekendClosureGap(
+  previousTime: number,
+  nextTime: number,
+  timeframe: string,
+  brokerName?: string | null
+) {
   const previous = new Date(previousTime * 1000);
   const next = new Date(nextTime * 1000);
   const gapSeconds = nextTime - previousTime;
-  if (previous.getUTCDay() !== 5 || next.getUTCDay() !== 1 || gapSeconds > 4 * 24 * 60 * 60) return false;
-  if (timeframe === 'D1') return true;
+  if (previous.getUTCDay() !== 5 || gapSeconds > 4 * 24 * 60 * 60) return false;
+  if (timeframe === 'D1') return next.getUTCDay() === 1;
+  // IC Markets opens Forex at 00:01 Monday broker-server time (GMT+2/+3),
+  // equivalent to Sunday 22:01 or 21:01 UTC. Allow only this bounded window
+  // when broker identity is supplied by the cTrader account response.
+  if (next.getUTCDay() === 0 && isICMarketsBroker(brokerName)) {
+    const previousHour = previous.getUTCHours();
+    const nextHour = next.getUTCHours();
+    return gapSeconds >= 46 * 60 * 60 &&
+      gapSeconds <= 52 * 60 * 60 &&
+      previousHour >= 20 && previousHour <= 21 &&
+      nextHour >= 21 && nextHour <= 22;
+  }
+  if (next.getUTCDay() !== 1) return false;
   return previous.getUTCHours() >= 20 && next.getUTCHours() <= 2;
 }
 
@@ -53,7 +78,7 @@ export function prepareConservativeBacktestHistory(input: BacktestHistoryInput) 
     for (let index = 1; index < candles.length; index += 1) {
       const previous = candles[index - 1].time;
       const next = candles[index].time;
-      if (next - previous > interval * 1.5 && !(input.instrumentType === 'FOREX' && isKnownForexWeekendClosureGap(previous, next, input.timeframe))) {
+      if (next - previous > interval * 1.5 && !(input.instrumentType === 'FOREX' && isKnownForexWeekendClosureGap(previous, next, input.timeframe, input.brokerName))) {
         errors.push(`Broker candle history contains an unexplained gap between candles ${index} and ${index + 1}.`);
       }
     }

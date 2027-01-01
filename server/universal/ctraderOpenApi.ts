@@ -263,6 +263,7 @@ export async function getCTraderMarketData(
       : [];
     const account = granted.find((item) => String(item.ctidTraderAccountId || '') === accountId && accountMatchesEnvironment(item, environment));
     if (!account) throw new Error(`The selected account is not an authorized ${environment} account.`);
+    const brokerName = typeof account.brokerTitleShort === 'string' ? account.brokerTitleShort : null;
     await sendRequest(socket, 2102, { ctidTraderAccountId: Number(accountId), accessToken }, 2103);
     let symbols = getCachedSymbols(accessToken, accountId, environment);
     if (!symbols) {
@@ -349,6 +350,7 @@ export async function getCTraderMarketData(
     // stall for illiquid/closed markets and duplicated the spot subscription.
     return {
       environment,
+      brokerName,
       source: 'cTrader Open API',
       symbol: safeSymbol,
       symbolId,
