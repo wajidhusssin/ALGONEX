@@ -217,3 +217,44 @@ export function assessCTraderForexSizingReadiness(input: {
     tradingEnabled: false
   };
 }
+
+
+/**
+ * ProtoOASymbol.lotSize is expressed in cents. cTrader defines the resulting
+ * lot size as units of the base asset, so convert cents to base-asset units
+ * using the protocol's fixed 100-cent scale. This is not a Forex default:
+ * the exact broker lotSize is required and the caller must prove FOREX class.
+ */
+export function deriveCTraderForexContractSize(input: {
+  instrumentType: unknown;
+  spec: ReturnType<typeof extractCTraderSymbolSpecification>;
+}) {
+  const rawLotSizeCents = input.spec.lotSize;
+  if (input.instrumentType !== 'FOREX' || rawLotSizeCents === null ||
+      !Number.isSafeInteger(rawLotSizeCents) || rawLotSizeCents <= 0) {
+    return {
+      ready: false as const,
+      contractSize: null,
+      rawLotSizeCents,
+      reason: 'An explicitly classified Forex symbol and valid broker lotSize in cents are required.'
+    };
+  }
+  const contractSize = rawLotSizeCents / 100;
+  if (!Number.isFinite(contractSize) || contractSize <= 0) {
+    return {
+      ready: false as const,
+      contractSize: null,
+      rawLotSizeCents,
+      reason: 'Broker lotSize cannot be converted into a valid base-asset contract size.'
+    };
+  }
+  return {
+    ready: true as const,
+    contractSize,
+    rawLotSizeCents,
+    unit: 'BASE_ASSET_UNITS_PER_LOT' as const,
+    conversion: 'CTRADER_CENTS_TO_BASE_UNITS_DIVIDE_BY_100' as const,
+    source: 'cTrader ProtoOASymbol.lotSize (cents); cTrader Symbol.LotSize (base asset units)',
+    reason: 'Contract size derived from the exact broker lotSize using cTrader cent-to-unit scaling.'
+  };
+}
