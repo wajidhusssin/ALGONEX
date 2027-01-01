@@ -1,8 +1,9 @@
-import { evaluateStrategyCondition, type StrategyConditionCandle, type StrategyConditionKind, type StrategyConditionSide } from './strategyConditionEvaluator.ts';
+import { evaluateStrategyCondition, type StrategyConditionCandle, type StrategyConditionKind, type StrategyConditionSide, type StrategyStructureEventIndexes } from './strategyConditionEvaluator.ts';
 
 export interface StrategyConditionInput {
   kind: StrategyConditionKind;
   side: StrategyConditionSide;
+  pivotStrength?: number;
 }
 
 export type ConditionGroupResult =
@@ -15,6 +16,7 @@ export function evaluateConditionGroup(input: {
   matchMode: 'ALL' | 'ANY' | null | undefined;
   candles: StrategyConditionCandle[];
   index: number;
+  structureEventsByStrength?: Map<number, StrategyStructureEventIndexes>;
 }): ConditionGroupResult {
   const { conditions, matchMode, candles, index } = input;
   if (matchMode !== 'ALL' && matchMode !== 'ANY') {
@@ -29,7 +31,7 @@ export function evaluateConditionGroup(input: {
       !['LONG', 'SHORT', 'ANY'].includes(String(condition.side)))) {
     return { supported: false, matched: false, evaluated: 0, reason: 'Condition group contains a malformed or invalid condition.' };
   }
-  const results = conditions.map(condition => evaluateStrategyCondition(condition.kind, condition.side, candles, index));
+  const results = conditions.map(condition => evaluateStrategyCondition(condition.kind, condition.side, candles, index, { pivotStrength: condition.pivotStrength, structureEvents: condition.pivotStrength ? input.structureEventsByStrength?.get(condition.pivotStrength) : undefined }));
   const unsupported = results.find(result => !result.supported);
   if (unsupported) return { supported: false, matched: false, evaluated: results.length, reason: unsupported.reason };
   const matched = matchMode === 'ALL'
