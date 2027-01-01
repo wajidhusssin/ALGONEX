@@ -94,6 +94,17 @@ test('covers exact tick-window boundaries without overlap or millisecond gaps', 
   }
 });
 
+test('merges large chronological bid and ask histories in linear time', () => {
+  const start = 1_800_000_000_000;
+  const bid = Array.from({ length: 100_000 }, (_, index) => ({ timeMs: start + index * 2, price: 1.1 }));
+  const ask = Array.from({ length: 100_000 }, (_, index) => ({ timeMs: start + index * 2 + 1, price: 1.1002 }));
+  const quotes = mergeCTraderBidAskTicks(bid, ask, 2);
+  assert.equal(quotes.length, 100_000);
+  assert.equal(quotes[0].timeMs, start + 1);
+  assert.equal(quotes[quotes.length - 1].timeMs, start + 199_999);
+  assert.equal(quotes[0].olderSide, 'BID');
+});
+
 test('merges bid and ask updates only while both quote sides are sufficiently fresh', () => {
   const quotes = mergeCTraderBidAskTicks(
     [{ timeMs: 1_000, price: 1.1 }, { timeMs: 2_000, price: 1.1001 }],
