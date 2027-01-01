@@ -43,6 +43,8 @@ export const StrategyBuilderView: React.FC = () => {
   const [structuredSide, setStructuredSide] = useState<'LONG' | 'SHORT' | 'ANY'>('LONG');
   const [structuredEntry, setStructuredEntry] = useState<StrategyCondition[]>([]);
   const [structuredExit, setStructuredExit] = useState<StrategyCondition[]>([]);
+  const [readiness, setReadiness] = useState<{ status: string; missingRequirements: string[]; unsupportedRules: string[]; eligibleForBacktest: boolean; executionEnabled: boolean; note: string } | null>(null);
+  const [readinessLoading, setReadinessLoading] = useState(false);
 
   const sourceReady = useMemo(() => sourceKind === 'youtube'
     ? /^https?:\/\/(www\.)?(youtube\.com|youtu\.be)\//i.test(youtubeUrl) && sourceText.trim().length >= 80
@@ -92,6 +94,51 @@ export const StrategyBuilderView: React.FC = () => {
     }
   };
 
+  const checkReadiness = async () => {
+    if (!draft) return;
+    setReadinessLoading(true);
+    setError('');
+    try {
+      const description = [
+        draft.summary || 'Strategy extracted from owner-provided source.',
+        'SOURCE: ' + (sourceTitle || (sourceKind === 'youtube' ? youtubeUrl : fileName || 'Provided source')),
+        'EVIDENCE: ' + (draft.evidence || []).map((e) => e.locator + ' — ' + e.rule + ' — "' + e.quote + '"').join(' | '),
+        'ENTRY RULES: ' + (draft.entryRules || []).join('; '),
+        'EXIT RULES: ' + (draft.exitRules || []).join('; '),
+        'STOP LOSS: ' + (draft.stopLoss || 'Not specified by source'),
+        'TAKE PROFIT: ' + (draft.takeProfit || 'Not specified by source'),
+        'POSITION SIZING: ' + (draft.positionSizing || 'Not specified by source'),
+        'RISK CONTROLS: ' + (draft.riskControls || []).join('; ')
+      ].join('\n');
+      const strategy: Strategy = {
+        id: 'readiness-check-' + Date.now(),
+        name: strategyName.trim() || draft.name || 'Source-derived strategy',
+        description,
+        instrument: instrument || draft.instrument || 'Not specified',
+        timeframe: timeframe || draft.timeframe || 'Not specified',
+        state: 'Draft',
+        rules: { entry: (draft.entryRules || []).map((rule) => ({ indicator: rule })), exit: (draft.exitRules || []).map((rule) => ({ indicator: rule })), riskPercent: Math.min(2, Math.max(0.1, Number(riskPercent) || 1)) },
+        executionSpec: { version: 1, status: 'INCOMPLETE', entryConditions: structuredEntry, exitConditions: structuredExit },
+        performance: { netProfit: 0, winRate: 0, totalTrades: 0, profitFactor: 0, maxDrawdown: 0 },
+        createdAt: new Date().toISOString()
+      };
+      const response = await fetch('/api/strategies/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ strategy })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Strategy readiness check failed.');
+      setReadiness(data.readiness);
+    } catch (e: any) {
+      setError(e?.message || 'Strategy readiness could not be checked.');
+      setReadiness(null);
+    } finally {
+      setReadinessLoading(false);
+    }
+  };
+
   const saveDraft = async () => {
     if (!draft || !reviewed) return;
     const sourceDescription = [
@@ -102,6 +149,7 @@ export const StrategyBuilderView: React.FC = () => {
       'EXIT RULES: ' + (draft.exitRules || []).join('; '),
       'STOP LOSS: ' + (draft.stopLoss || 'Not specified by source'),
       'TAKE PROFIT: ' + (draft.takeProfit || 'Not specified by source'),
+      'POSITION SIZING: ' + (draft.positionSizing || 'Not specified by source'),
       'RISK CONTROLS: ' + (draft.riskControls || []).join('; '),
       'AMBIGUITIES: ' + (draft.ambiguities || []).join('; '),
       'MISSING INFORMATION: ' + (draft.missingInformation || []).join('; '),
@@ -210,6 +258,23 @@ export const StrategyBuilderView: React.FC = () => {
             <div><b>Exit conditions ({structuredExit.length})</b>{structuredExit.map(item=><div key={item.id} className="flex justify-between gap-2 mt-1 rounded bg-slate-100 dark:bg-slate-800 p-2"><span>{item.kind.replaceAll('_',' ')} · {item.side} · MANUAL</span><button type="button" className="text-red-500" onClick={()=>setStructuredExit(prev=>prev.filter(x=>x.id!==item.id))}>Remove</button></div>)}</div>
           </div>
           <p className="text-xs text-amber-600">Manual conditions are clearly labelled. A later validation stage must define exact candle/swing semantics and link source-backed rules before backtesting.</p>
+        </section>
+        <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div><h3 className="font-semibold text-sm">Strategy readiness check</h3><p className="text-xs text-slate-500 mt-1">Checks completeness only. A passing result still requires human rule review.</p></div>
+            <button type="button" className={btnSecondary} onClick={checkReadiness} disabled={readinessLoading}>
+              {readinessLoading ? <><Loader2 className="w-4 h-4 animate-spin" /> Checking…</> : <><ShieldCheck className="w-4 h-4" /> Check strategy readiness</>}
+            </button>
+          </div>
+          {readiness && <div className="space-y-2 text-sm">
+            <div className={readiness.status === 'INCOMPLETE' ? 'rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900 dark:bg-amber-950/20 dark:text-amber-200' : 'rounded-lg border border-sky-300 bg-sky-50 p-3 text-sky-900 dark:bg-sky-950/20 dark:text-sky-200'}>
+              <b>{readiness.status === 'INCOMPLETE' ? 'Incomplete — requirements remain' : 'Completeness screen passed — human review required'}</b>
+              {readiness.missingRequirements.length > 0 && <ul className="mt-2 list-disc pl-5">{readiness.missingRequirements.map((item, index) => <li key={'missing-'+index}>{item}</li>)}</ul>}
+              {readiness.unsupportedRules.length > 0 && <ul className="mt-2 list-disc pl-5">{readiness.unsupportedRules.map((item, index) => <li key={'unsupported-'+index}>{item}</li>)}</ul>}
+            </div>
+            <p className="text-xs text-slate-500">{readiness.note}</p>
+            <p className="text-xs font-semibold text-amber-600">Backtesting: disabled · Bot execution: disabled</p>
+          </div>}
         </section>
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)} className="mt-1" />I have reviewed the extracted rules and evidence. I understand unspecified rules remain unspecified.</label>
         <div className="flex justify-end gap-2"><button type="button" className={btnSecondary} onClick={()=>{setDraft(null);setReviewed(false);}}> <Trash2 className="w-4 h-4" /> Discard draft</button><button type="button" disabled={!reviewed} onClick={saveDraft} className={btnPrimary}><Save className="w-4 h-4" /> Save to Strategy Library</button></div>
