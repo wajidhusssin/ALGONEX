@@ -14,6 +14,7 @@ export function extractCTraderSymbolSpecification(symbol: Record<string, unknown
     digits: numericField(symbol, 'digits'),
     pipPosition: numericField(symbol, 'pipPosition'),
     lotSize: numericField(symbol, 'lotSize'),
+    contractSize: numericField(symbol, 'contractSize'),
     minVolume: numericField(symbol, 'minVolume'),
     maxVolume: numericField(symbol, 'maxVolume'),
     stepVolume: numericField(symbol, 'stepVolume'),
@@ -163,6 +164,51 @@ export function classifyCTraderInstrument(categoryName: unknown) {
     reason: isForex
       ? 'Instrument classified as Forex from the exact broker-provided category name.'
       : 'Instrument category is missing or is not the exact broker category "Forex"; Forex valuation is blocked.',
+    tradingEnabled: false,
+    backtestingEnabled: false
+  };
+}
+
+
+/**
+ * Single fail-closed gate for Forex pip valuation inputs. Contract size must
+ * be an explicit broker field; cTrader's volume lotSize is not substituted.
+ */
+export function assessCTraderForexValuationReadiness(input: {
+  brokerCategoryName: unknown;
+  symbol: Record<string, unknown>;
+  accountDepositAssetId: unknown;
+  assets: unknown;
+}) {
+  const spec = extractCTraderSymbolSpecification(input.symbol);
+  const classification = classifyCTraderInstrument(input.brokerCategoryName);
+  const symbolAssets = resolveCTraderSymbolAssets(spec, input.assets);
+  const accountCurrency = resolveCTraderAsset(input.accountDepositAssetId, input.assets);
+  const pip = deriveCTraderPipSize(spec);
+  const missing: string[] = [];
+  if (!classification.ready) missing.push('verifiedForexCategory');
+  if (!symbolAssets.ready) missing.push('verifiedBaseAndQuoteAssets');
+  if (!accountCurrency.ready) missing.push('verifiedAccountCurrency');
+  if (spec.contractSize === null || spec.contractSize <= 0) missing.push('explicitBrokerContractSize');
+  if (!pip.ready) missing.push('verifiedPipSize');
+  return {
+    ready: missing.length === 0,
+    missing,
+    instrumentType: classification.instrumentType,
+    baseCurrency: symbolAssets.base.currencyCode,
+    quoteCurrency: symbolAssets.quote.currencyCode,
+    accountCurrency: accountCurrency.currencyCode,
+    contractSize: spec.contractSize,
+    pipSize: pip.pipSize,
+    provenance: {
+      classification: classification.source,
+      assets: symbolAssets.source,
+      contractSize: spec.source,
+      pipSize: 'cTrader Open API pipPosition'
+    },
+    reason: missing.length
+      ? `Forex valuation blocked; unresolved requirements: ${missing.join(', ')}.`
+      : 'Broker-provided Forex category, asset mappings, contract size and pip size are verified.',
     tradingEnabled: false,
     backtestingEnabled: false
   };
