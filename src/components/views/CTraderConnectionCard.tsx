@@ -143,6 +143,9 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
       await request('/api/ctrader/oauth/connection', 'DELETE');
       setStatus({ connected: false, environment: 'DEMO_FIRST', tokenExpiresAt: null, tradingEnabled: false });
       setAccounts([]);
+      setSizingAccountId('');
+      setSizingResult(null);
+      setSizingError(null);
       setMessage({ tone: 'success', text: 'cTrader authorization disconnected.' });
     } catch (error) {
       setMessage({ tone: 'error', text: error instanceof Error ? error.message : 'Could not disconnect cTrader.' });
@@ -273,7 +276,7 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
                 <span className="rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">ADVISORY ONLY</span>
               </div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                <div><div className="text-[10px] uppercase tracking-wide text-slate-500">Suggested volume</div><div className="mt-1 text-lg font-bold tabular-nums text-slate-900 dark:text-white">{Number(sizingResult.sizing.volumeLots).toFixed(2)} lots</div></div>
+                <div><div className="text-[10px] uppercase tracking-wide text-slate-500">Suggested volume</div><div className="mt-1 text-lg font-bold tabular-nums text-slate-900 dark:text-white">{Number(sizingResult.sizing.volumeLots).toLocaleString(undefined, { maximumFractionDigits: 8 })} lots</div></div>
                 <div><div className="text-[10px] uppercase tracking-wide text-slate-500">Estimated risk</div><div className="mt-1 text-lg font-bold tabular-nums text-slate-900 dark:text-white">{sizingResult.sizing.estimatedRisk.toFixed(2)} {sizingResult.sizing.accountCurrency}</div></div>
                 <div><div className="text-[10px] uppercase tracking-wide text-slate-500">Risk budget</div><div className="mt-1 text-lg font-bold tabular-nums text-slate-900 dark:text-white">{sizingResult.sizing.riskBudget.toFixed(2)} {sizingResult.sizing.accountCurrency}</div></div>
                 <div><div className="text-[10px] uppercase tracking-wide text-slate-500">Sizing capital</div><div className="mt-1 text-sm font-semibold tabular-nums text-slate-900 dark:text-white">{sizingResult.accountCapital.sizingCapital.toFixed(2)} {sizingResult.accountCapital.accountCurrency}</div></div>
