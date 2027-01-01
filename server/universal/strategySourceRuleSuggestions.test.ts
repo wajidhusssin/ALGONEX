@@ -37,6 +37,21 @@ test('maps only exact supported source patterns into structured, cited condition
   assert.ok(result.ambiguities.some(item=>item.reason.includes('periods are not all explicit')));
 });
 
+test('recognizes common parenthesized indicator-period notation',()=>{
+  const lines=['Buy when EMA(9) crosses above EMA(21).','Sell when RSI(14) crosses below 30.'];
+  const result=suggestStructuredStrategyRules({
+    entryRules:[lines[0]],
+    exitRules:[lines[1]]
+  },lines.map((line,index)=>({rule:line,quote:line,locator:'page '+(index+1)})));
+  assert.equal(result.entryConditions[0].kind,'EMA_CROSS_ABOVE');
+  assert.equal(result.entryConditions[0].fastPeriod,9);
+  assert.equal(result.entryConditions[0].slowPeriod,21);
+  assert.equal(result.exitConditions[0].kind,'RSI_CROSS_BELOW');
+  assert.equal(result.exitConditions[0].indicatorPeriod,14);
+  assert.equal(result.exitConditions[0].threshold,30);
+  assert.equal(result.ambiguities.length,0);
+});
+
 test('keeps conflicting or entry-and-exit source statements for manual review',()=>{
   const lines=['EMA 9 crosses above EMA 21 for a short entry.','Exit when RSI 14 crosses below 40 and enter long on the same rule.'];
   const result=suggestStructuredStrategyRules({
