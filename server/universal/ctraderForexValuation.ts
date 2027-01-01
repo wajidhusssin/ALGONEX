@@ -79,3 +79,39 @@ export function calculateCTraderForexPipValue(input: {
     backtestingEnabled: false
   };
 }
+
+
+/** Select one exact broker-listed Forex conversion pair; ambiguity fails closed. */
+export function selectCTraderConversionSymbol(symbols: unknown, fromCurrency: string, toCurrency: string) {
+  const from = typeof fromCurrency === 'string' ? fromCurrency.trim().toUpperCase() : '';
+  const to = typeof toCurrency === 'string' ? toCurrency.trim().toUpperCase() : '';
+  const blocked = (reason: string) => ({
+    ready: false as const, symbolName: null, baseCurrency: null, quoteCurrency: null,
+    direction: null, reason
+  });
+  if (!/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to) || from === to || !Array.isArray(symbols)) {
+    return blocked('Two distinct valid currencies and a broker symbol catalogue are required.');
+  }
+  const matches = symbols.filter((item) => {
+    if (!item || typeof item !== 'object') return false;
+    const symbol = item as Record<string, any>;
+    if (symbol.instrumentClassification?.instrumentType !== 'FOREX' || symbol.assetMetadata?.ready !== true) return false;
+    const base = symbol.assetMetadata.base?.currencyCode;
+    const quote = symbol.assetMetadata.quote?.currencyCode;
+    return (base === from && quote === to) || (base === to && quote === from);
+  });
+  if (matches.length !== 1) {
+    return blocked(matches.length ? 'Multiple broker Forex symbols match this currency pair; selection is ambiguous.' : 'No exact broker-listed Forex conversion pair is available.');
+  }
+  const selected = matches[0] as Record<string, any>;
+  const baseCurrency = selected.assetMetadata.base.currencyCode as string;
+  const quoteCurrency = selected.assetMetadata.quote.currencyCode as string;
+  return {
+    ready: true as const,
+    symbolName: typeof selected.name === 'string' ? selected.name : null,
+    baseCurrency,
+    quoteCurrency,
+    direction: baseCurrency === from ? 'DIRECT' as const : 'INVERSE' as const,
+    reason: 'Selected one exact broker-classified Forex symbol using broker asset IDs.'
+  };
+}
