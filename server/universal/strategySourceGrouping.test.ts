@@ -46,3 +46,16 @@ test('deduplicates repeated quotes per locator without inventing missing trading
   assert.equal(result.takeProfit,null);
   assert.equal(result.positionSizing,null);
 });
+
+test('recognizes explicit percentage risk controls without inferring position sizing',()=>{
+  const lines=[
+    {text:'Risk 1% per trade.',locator:'page 4'},
+    {text:'Risk 0.5% of account equity.',locator:'page 5'}
+  ];
+  const result=groupStrategySourceLines(lines);
+  assert.deepEqual(result.buckets.riskControls,lines.map(line=>line.text));
+  assert.equal(result.positionSizing,null);
+  assert.equal(result.stopLoss,null);
+  assert.equal(result.takeProfit,null);
+});
+
