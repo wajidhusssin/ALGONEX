@@ -417,7 +417,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         source: history.source, symbol: history.symbol, environment,
         requestedStart: fromTimestamp, requestedEnd: toTimestamp,
         bidTickCount: history.bidTickCount, askTickCount: history.askTickCount,
-        requestCount: history.requestCount, summary, spreadPips,
+        requestCount: history.requestCount, summary, spreadPips: spreadInPips,
         pipSize, accountCurrency: valuation.valuation.accountCurrency,
         approvedSpreadComparison: approvedSpreadPips == null ? { available: false, reason: costRows.length ? 'Saved owner-approved cost assumptions are stale or invalid.' : 'No saved owner-approved cost assumptions exist for this account, environment and symbol.' } : {
           available: true, ownerApprovedSpreadPips: approvedSpreadPips,
