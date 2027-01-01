@@ -212,7 +212,7 @@ test('BOS requires explicit swing confirmation strength and passes completeness 
         exitMatchMode: 'ALL'
       }
     });
-    assert.ok(report.unsupportedRules.some(item => item.includes('BOS conditions require an explicit confirmed swing strength')));
+    assert.ok(report.unsupportedRules.some(item => item.includes('BOS/CHoCH conditions require an explicit confirmed swing strength')));
     assert.equal(report.eligibleForBacktest, false);
   }
 });
