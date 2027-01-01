@@ -17,6 +17,7 @@ type LiveQuote = { bid: number; ask: number; timestamp: number | null; receivedA
 type FeedStatus = 'connecting' | 'connected' | 'live' | 'reconnecting' | 'offline';
 type Tool = 'crosshair' | 'horizontal' | 'trendline' | 'measure';
 type Drawing = { id: number; kind: 'horizontal' | 'trendline'; x1: number; y1: number; x2: number; y2: number };
+type BrokerResearchResponse = { report: { candleCount: number; dataQuality: { hasVolume: boolean; volumeType: string; orderFlowDelta: string; depthOfMarket: string }; swings: Array<{ index: number; time: number; price: number; kind: 'HIGH' | 'LOW' }>; structure: Array<{ index: number; time: number; direction: 'BULLISH' | 'BEARISH'; type: 'BOS' | 'CHoCH'; level: number }>; fairValueGaps: Array<{ startIndex: number; endIndex: number; direction: 'BULLISH' | 'BEARISH'; low: number; high: number }>; liquidityPools: Array<{ kind: 'EQUAL_HIGHS' | 'EQUAL_LOWS'; level: number; touches: number; indices: number[] }>; volumeProfile: { pointOfControl: number | null; valueAreaHigh: number | null; valueAreaLow: number | null }; limitations: string[] }; source: { provider: string; symbol: string; timeframe: string; environment: Environment; brokerName: string | null; receivedAt: string; candleCount: number; historyComplete: boolean; volumeMeaning: string }; readOnly: true; backtestingEnabled: false; executionEnabled: false };
 
 const timeframes = ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 'W1'];
 const timeframeSeconds: Record<string, number> = { M1: 60, M5: 300, M15: 900, M30: 1800, H1: 3600, H4: 14400, D1: 86400, W1: 604800 };
@@ -65,6 +66,9 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [snapshotLoading, setSnapshotLoading] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [researchReport, setResearchReport] = useState<BrokerResearchResponse | null>(null);
+  const [researchLoading, setResearchLoading] = useState(false);
+  const [researchError, setResearchError] = useState('');
   const [liveQuote, setLiveQuote] = useState<LiveQuote | null>(null);
   const [feedStatus, setFeedStatus] = useState<FeedStatus>('connecting');
   const [error, setError] = useState('');
@@ -102,6 +106,27 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     }
     throw new Error('Workspace session could not be renewed. Sign in again.');
   }, [role]);
+
+  const runMarketResearch = useCallback(async () => {
+    if (!accountId || !symbol) { setResearchError('Select an authorized broker account and instrument first.'); return; }
+    const selectionKey = chartSelectionKey;
+    setResearchLoading(true);
+    setResearchError('');
+    try {
+      const result = await request('/api/ctrader/research/market-structure', 'POST', { accountId, environment, symbol, timeframe }) as BrokerResearchResponse;
+      if (chartSelectionKeyRef.current === selectionKey) setResearchReport(result);
+    } catch (failure) {
+      if (chartSelectionKeyRef.current === selectionKey) {
+        setResearchReport(null);
+        setResearchError(failure instanceof Error ? failure.message : 'Broker-backed market research is unavailable.');
+      }
+    } finally {
+      if (chartSelectionKeyRef.current === selectionKey) setResearchLoading(false);
+    }
+  }, [accountId, environment, symbol, timeframe, request, chartSelectionKey]);
+
+  useEffect(() => { setResearchReport(null); setResearchError(''); }, [chartSelectionKey]);
+
 
   const [accountsLoading, setAccountsLoading] = useState(false);
 
@@ -538,6 +563,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
         <label className="text-[11px] font-semibold text-slate-500">TIMEFRAME<select value={timeframe} onChange={(e) => { setTimeframe(e.target.value); setEndOffset(0); }} className="mt-1 block min-w-20 rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white">{timeframes.map((t) => <option key={t} value={t}>{periodLabels[t]}</option>)}</select></label>
         <button onClick={() => void loadSymbols()} disabled={symbolsLoading || !accountId} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">{symbolsLoading ? 'Loading instruments…' : 'Refresh instruments'}</button>
         <button onClick={() => void loadSnapshot()} disabled={!symbol || !symbols.includes(symbol)} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">Refresh chart</button>
+        <button type="button" onClick={() => void runMarketResearch()} disabled={researchLoading || !accountId || !symbol || !symbols.includes(symbol)} className="rounded-md bg-sky-600 px-3 py-2 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-50">{researchLoading ? "Analyzing broker data…" : "Analyze market structure"}</button>
       </div>
 
       {integrity && (
@@ -558,6 +584,34 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
           <p className="mt-2 text-[10px] leading-4 text-slate-500">History range: {integrity.historyComplete ? 'complete for the requested range' : 'partial or more broker history may be available'}. Structural checks only; suspected gaps may reflect market closures. These checks do not make data backtest-ready.</p>
         </div>
       )}
+
+      {researchError && <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-200">{researchError}</div>}
+      {researchReport && <section className="space-y-3 rounded-xl border border-sky-200 bg-sky-50/60 p-4 dark:border-sky-900/50 dark:bg-sky-950/20">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div><h3 className="text-sm font-bold text-slate-900 dark:text-white">Broker-backed market structure research</h3><p className="text-[10px] text-slate-500">{researchReport.source.provider} · {researchReport.source.brokerName || 'Selected broker'} · {researchReport.source.environment} · {researchReport.source.symbol} {researchReport.source.timeframe}</p></div>
+          <span className="rounded-md bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">READ ONLY</span>
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="rounded-lg bg-white p-2 dark:bg-slate-900"><p className="text-[10px] text-slate-500">Candles analyzed</p><b className="text-lg">{researchReport.report.candleCount}</b></div>
+          <div className="rounded-lg bg-white p-2 dark:bg-slate-900"><p className="text-[10px] text-slate-500">Confirmed swings</p><b className="text-lg">{researchReport.report.swings.length}</b></div>
+          <div className="rounded-lg bg-white p-2 dark:bg-slate-900"><p className="text-[10px] text-slate-500">BOS / CHoCH</p><b className="text-lg">{researchReport.report.structure.length}</b></div>
+          <div className="rounded-lg bg-white p-2 dark:bg-slate-900"><p className="text-[10px] text-slate-500">Fair value gaps</p><b className="text-lg">{researchReport.report.fairValueGaps.length}</b></div>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="rounded-lg bg-white p-3 text-xs dark:bg-slate-900">
+            <h4 className="mb-2 font-bold">Recent structure events</h4>
+            {researchReport.report.structure.length ? <ul className="space-y-1">{researchReport.report.structure.slice(-5).reverse().map((event) => <li key={event.index + '-' + event.type} className="flex justify-between gap-2"><span>{event.direction} {event.type}</span><span className="font-mono">{event.level}</span></li>)}</ul> : <p className="text-slate-500">No confirmed BOS/CHoCH events in this sample.</p>}
+          </div>
+          <div className="rounded-lg bg-white p-3 text-xs dark:bg-slate-900">
+            <h4 className="mb-2 font-bold">Volume profile · candle allocation</h4>
+            <p>POC: <b>{researchReport.report.volumeProfile.pointOfControl?.toFixed(5) ?? 'Unavailable'}</b></p>
+            <p>Value area: <b>{researchReport.report.volumeProfile.valueAreaLow?.toFixed(5) ?? '—'} – {researchReport.report.volumeProfile.valueAreaHigh?.toFixed(5) ?? '—'}</b></p>
+            <p className="mt-1 text-[10px] text-slate-500">{researchReport.report.dataQuality.volumeType === 'UNAVAILABLE' ? 'Broker volume unavailable.' : 'Broker candle/tick volume proxy; not exchange-wide traded volume.'}</p>
+          </div>
+        </div>
+        <p className="text-[10px] text-slate-500">History {researchReport.source.historyComplete ? 'complete for the returned range' : 'partial; additional broker history may exist'} · Received {new Date(researchReport.source.receivedAt).toLocaleString()} · No signals or orders were generated.</p>
+        <ul className="list-disc space-y-1 pl-4 text-[10px] text-slate-500">{researchReport.report.limitations.map((limitation) => <li key={limitation}>{limitation}</li>)}</ul>
+      </section>}
 
       <div className="overflow-hidden rounded-xl border border-black bg-black shadow-xl">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 bg-black px-3 py-2.5">
