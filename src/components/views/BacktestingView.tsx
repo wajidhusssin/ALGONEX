@@ -507,6 +507,8 @@ export const BacktestingView: React.FC = () => {
             </div>)}
           </div>
           <p className="mt-3 text-xs text-slate-500">Bid ticks: {spreadAnalysis.bidTickCount.toLocaleString()} · Ask ticks: {spreadAnalysis.askTickCount.toLocaleString()} · API requests: {spreadAnalysis.requestCount} · Maximum bid/ask timestamp skew: {spreadAnalysis.summary.maxObservedSideSkewMs} ms.</p>
+          <p className="mt-2 text-xs text-slate-500">Observation span: {(spreadAnalysis.summary.observationSpanMs / 3_600_000).toFixed(2)} hours · Quote interval median / P90 / maximum: {spreadAnalysis.summary.quoteIntervalMs?.median ?? 'N/A'} / {spreadAnalysis.summary.quoteIntervalMs?.p90 ?? 'N/A'} / {spreadAnalysis.summary.quoteIntervalMs?.maximum ?? 'N/A'} ms.</p>
+          <p className="mt-1 text-xs font-semibold text-amber-700 dark:text-amber-300">Sampling is event-weighted, not time-weighted. Quote counts and percentiles do not prove continuous market coverage or represent time-at-spread.</p>
           {spreadAnalysis.spreadPips && <div className="mt-3 rounded-lg border border-slate-200 p-3 dark:border-[#26364B]">
             <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">Observed spread in broker pips</p>
             <p className="mt-1 text-xs text-slate-500">Median: {spreadAnalysis.spreadPips.median} · P90: {spreadAnalysis.spreadPips.p90} · P95: {spreadAnalysis.spreadPips.p95} · Pip size: {spreadAnalysis.pipSize}</p>
