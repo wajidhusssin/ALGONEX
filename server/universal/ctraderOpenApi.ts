@@ -390,7 +390,7 @@ export async function getCTraderHistoricalBidAskQuotes(
   toTimestampMs: number,
   maxSideSkewMs = 2_000
 ) {
-  if (!/^\d{1,24}$/.test(accountId)) throw new Error('Invalid cTrader account selection.');
+  if (!/^\d{1,24}$/.test(accountId) || !Number.isSafeInteger(Number(accountId))) throw new Error('Invalid cTrader account selection.');
   const safeSymbol = symbolName.trim().toUpperCase();
   if (!/^[A-Z0-9._/-]{2,32}$/.test(safeSymbol)) throw new Error('Invalid historical quote symbol.');
   if (!Number.isSafeInteger(maxSideSkewMs) || maxSideSkewMs < 0
