@@ -272,8 +272,8 @@ test('groups historical spread observations into fixed UTC proxy bands without D
   const result = summarizeCTraderSpreadsByUtcBand([
     { timeMs: Date.UTC(2027, 0, 1, 6, 59), spread: 0.0001 },
     { timeMs: Date.UTC(2027, 0, 1, 7, 0), spread: 0.0002 },
-    { timeMs: Date.UTC(2027, 0, 2, 7, 0), spread: 0.0002 },
     { timeMs: Date.UTC(2027, 0, 1, 13, 0), spread: 0.0003 },
+    { timeMs: Date.UTC(2027, 0, 2, 7, 0), spread: 0.0002 },
     { timeMs: Date.UTC(2027, 0, 1, 21, 0), spread: 0.0004 }
   ]);
   assert.equal(result.timezone, 'UTC');
