@@ -65,6 +65,9 @@ export const BacktestingView: React.FC = () => {
   const [savingCosts, setSavingCosts] = useState(false);
   const [checkingHistory, setCheckingHistory] = useState(false);
   const [historyCheck, setHistoryCheck] = useState<any>(null);
+  const [checkingSpread, setCheckingSpread] = useState(false);
+  const [spreadAnalysis, setSpreadAnalysis] = useState<any>(null);
+  const [spreadError, setSpreadError] = useState('');
   const [snapshotBindingCheck, setSnapshotBindingCheck] = useState<any>(null);
   const [checkingSnapshotBinding, setCheckingSnapshotBinding] = useState(false);
   const [message, setMessage] = useState<{ tone: 'success' | 'error' | 'info'; text: string } | null>(null);
@@ -130,7 +133,7 @@ export const BacktestingView: React.FC = () => {
 
   useEffect(() => { void refreshSetup(); }, [refreshSetup]);
 
-  useEffect(() => { setHistoryCheck(null); }, [selectedAccountId, symbol, timeframe, startDate, endDate]);
+  useEffect(() => { setHistoryCheck(null); setSpreadAnalysis(null); setSpreadError(''); }, [selectedAccountId, symbol, timeframe, startDate, endDate]);
   useEffect(() => { setSnapshotBindingCheck(null); }, [selectedStrategyId, approvedSnapshot?.snapshotId]);
 
   useEffect(() => {
@@ -220,6 +223,33 @@ export const BacktestingView: React.FC = () => {
       setMessage({ tone: 'error', text: error instanceof Error ? error.message : 'Broker history preflight failed.' });
     } finally {
       setCheckingHistory(false);
+    }
+  };
+
+  const inspectHistoricalSpread = async () => {
+    if (role !== 'OWNER' || !selectedAccount || !symbol || !validRange) {
+      setSpreadError('Select an owner account, broker symbol and valid date range first.');
+      return;
+    }
+    setCheckingSpread(true);
+    setSpreadAnalysis(null);
+    setSpreadError('');
+    try {
+      const data = await request('/api/ctrader/oauth/market/historical-spread', 'POST', {
+        accountId: selectedAccount.accountId,
+        environment: selectedAccount.environment,
+        symbol: symbol.trim().toUpperCase(),
+        fromTimestamp: requestedStartMs,
+        toTimestamp: requestedEndMs
+      });
+      if (data.backtestingEnabled !== false || data.executionEnabled !== false || data.rawQuotesReturned !== false) {
+        throw new Error('The broker response did not satisfy the read-only spread-analysis contract.');
+      }
+      setSpreadAnalysis(data);
+    } catch (error) {
+      setSpreadError(error instanceof Error ? error.message : 'Historical spread analysis failed.');
+    } finally {
+      setCheckingSpread(false);
     }
   };
 
@@ -446,6 +476,41 @@ export const BacktestingView: React.FC = () => {
           </InlineBanner>
         </Card>
       </div>
+
+      <Card padding="lg" className="space-y-4">
+        <div className="flex items-center gap-2">
+          <Database className="h-5 w-5 text-sky-600" />
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Historical bid/ask spread analysis</h3>
+        </div>
+        <p className="text-xs leading-5 text-slate-500">Inspect synchronized historical broker bid and ask updates for the selected account, symbol and date range. This is a read-only diagnostic; it does not run a backtest or establish executable fills.</p>
+        <button type="button" onClick={() => void inspectHistoricalSpread()} disabled={checkingSpread || role !== 'OWNER' || !selectedAccount || !validRange || !symbol} className={`${btnPrimary} w-full sm:w-auto disabled:opacity-50`}>
+          {checkingSpread ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Database className="h-4 w-4" />}
+          Analyze historical bid/ask spreads
+        </button>
+        {spreadError && <InlineBanner tone="warning" title="Spread analysis unavailable">{spreadError}</InlineBanner>}
+        {spreadAnalysis?.summary && <div className="rounded-xl border border-slate-200 p-4 dark:border-[#26364B]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-semibold text-slate-900 dark:text-white">{spreadAnalysis.symbol} · {spreadAnalysis.environment}</p>
+            <span className="text-xs text-slate-500">{spreadAnalysis.summary.quoteCount.toLocaleString()} synchronized quotes</span>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            {[
+              ['Minimum', spreadAnalysis.summary.spreadPriceUnits.minimum],
+              ['Mean', spreadAnalysis.summary.spreadPriceUnits.mean],
+              ['Median', spreadAnalysis.summary.spreadPriceUnits.median],
+              ['P90', spreadAnalysis.summary.spreadPriceUnits.p90],
+              ['P95', spreadAnalysis.summary.spreadPriceUnits.p95],
+              ['Maximum', spreadAnalysis.summary.spreadPriceUnits.maximum]
+            ].map(([label, value]) => <div key={label} className="rounded-lg bg-slate-50 p-2 dark:bg-[#142238]">
+              <p className="text-[11px] text-slate-500">{label}</p>
+              <p className="mt-1 break-all text-sm font-semibold tabular-nums text-slate-900 dark:text-white">{Number(value).toFixed(8)}</p>
+            </div>)}
+          </div>
+          <p className="mt-3 text-xs text-slate-500">Values are broker symbol price units, not pips. Bid ticks: {spreadAnalysis.bidTickCount.toLocaleString()} · Ask ticks: {spreadAnalysis.askTickCount.toLocaleString()} · API requests: {spreadAnalysis.requestCount} · Maximum bid/ask timestamp skew: {spreadAnalysis.summary.maxObservedSideSkewMs} ms.</p>
+          <p className="mt-2 text-xs text-slate-500">{spreadAnalysis.summary.note}</p>
+          <p className="mt-2 text-xs font-semibold text-amber-700 dark:text-amber-300">Historical spread diagnostics only. Backtesting and execution remain disabled.</p>
+        </div>}
+      </Card>
 
       <Card padding="lg" className="space-y-3">
         <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Preparation checklist</h3>
