@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   CTRADER_MAX_HISTORICAL_TICK_WINDOW_MS,
   appendCTraderHistoricalTicks,
+  appendCTraderHistoricalTickPages,
   normalizeCTraderHistoricalTickRows,
   decodeCTraderHistoricalTicks,
   planCTraderHistoricalTickWindows,
@@ -56,6 +57,29 @@ test('appends large historical tick batches without spread-argument limits', () 
   assert.equal(appendCTraderHistoricalTicks(target, incoming, 300_000), 200_000);
   assert.equal(target[199_999], 199_999);
   assert.throws(() => appendCTraderHistoricalTicks(target, incoming, 300_000), /safe per-side processing limit/);
+});
+
+test('appends newest-first pages chronologically and releases page buffers', () => {
+  const pages = [
+    [{ timeMs: 5, price: 1.5 }, { timeMs: 6, price: 1.6 }],
+    [{ timeMs: 2, price: 1.2 }, { timeMs: 3, price: 1.3 }, { timeMs: 4, price: 1.4 }],
+    [{ timeMs: 1, price: 1.1 }]
+  ];
+  const target = [{ timeMs: 0, price: 1.0 }];
+  assert.equal(appendCTraderHistoricalTickPages(target, pages, 10), 7);
+  assert.deepEqual(target.map(tick => tick.timeMs), [0, 1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(pages.map(page => page.length), [0, 0, 0]);
+
+  const invalidPages = [
+    [{ timeMs: 4, price: 1.4 }],
+    [{ timeMs: 3, price: 1.3 }, { timeMs: 5, price: 1.5 }]
+  ];
+  const unchanged = [{ timeMs: 0, price: 1.0 }];
+  assert.throws(() => appendCTraderHistoricalTickPages(unchanged, invalidPages, 10), /strictly chronological/);
+  assert.deepEqual(unchanged.map(tick => tick.timeMs), [0]);
+  assert.equal(invalidPages[0].length, 1);
+  assert.throws(() => appendCTraderHistoricalTickPages(unchanged, [[{ timeMs: 1, price: 1.1 }]], 1), /safe per-side processing limit/);
+  assert.deepEqual(unchanged.map(tick => tick.timeMs), [0]);
 });
 
 test('reconstructs newest-first cTrader signed deltas into ascending absolute ticks', () => {

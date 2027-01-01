@@ -25,6 +25,44 @@ export function appendCTraderHistoricalTicks<T>(target: T[], incoming: readonly 
   return target.length;
 }
 
+/**
+ * Append newest-first response pages in chronological order. Validate the
+ * complete sequence before mutation, then release each page's references as
+ * soon as it has been copied into the destination buffer.
+ */
+export function appendCTraderHistoricalTickPages(
+  target: CTraderQuoteTick[],
+  newestFirstPages: CTraderQuoteTick[][],
+  maxItems: number
+) {
+  if (!Array.isArray(newestFirstPages)) throw new Error('Historical tick pages are invalid.');
+  const pageItemCount = newestFirstPages.reduce((total, page) => {
+    if (!Array.isArray(page)) throw new Error('Historical tick page is invalid.');
+    return total + page.length;
+  }, 0);
+  if (!Number.isSafeInteger(pageItemCount) || !Number.isSafeInteger(maxItems)
+    || maxItems < 0 || target.length > maxItems - pageItemCount) {
+    throw new Error('Historical tick volume exceeds the safe per-side processing limit.');
+  }
+
+  let previousTimestamp = target[target.length - 1]?.timeMs ?? 0;
+  for (let pageIndex = newestFirstPages.length - 1; pageIndex >= 0; pageIndex -= 1) {
+    for (const tick of newestFirstPages[pageIndex]) {
+      if (!Number.isSafeInteger(tick.timeMs) || tick.timeMs <= previousTimestamp
+        || !Number.isFinite(tick.price) || tick.price <= 0) {
+        throw new Error('Historical tick pages are not strictly chronological.');
+      }
+      previousTimestamp = tick.timeMs;
+    }
+  }
+
+  for (let pageIndex = newestFirstPages.length - 1; pageIndex >= 0; pageIndex -= 1) {
+    appendCTraderHistoricalTicks(target, newestFirstPages[pageIndex], maxItems);
+    newestFirstPages[pageIndex].length = 0;
+  }
+  return target.length;
+}
+
 export function decodeCTraderHistoricalTicks(rows: unknown, digits: number): CTraderQuoteTick[] {
   if (rows == null) return [];
   if (!Array.isArray(rows)) throw new Error('cTrader historical tick response is malformed.');
