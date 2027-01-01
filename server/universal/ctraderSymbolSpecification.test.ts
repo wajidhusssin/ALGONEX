@@ -135,3 +135,52 @@ test('blocks Forex classification for other, missing, or guessed category labels
     assert.equal(result.instrumentType, 'UNSUPPORTED');
   }
 });
+
+
+import { assessCTraderForexValuationReadiness } from './ctraderSymbolSpecification.ts';
+
+test('Forex valuation readiness requires exact broker category, asset mappings, account currency, contract size and pip size', () => {
+  const assets = [
+    { assetId: '1', name: 'EUR' },
+    { assetId: '2', name: 'USD' }
+  ];
+  const ready = assessCTraderForexValuationReadiness({
+    brokerCategoryName: 'Forex',
+    symbol: { baseAssetId: '1', quoteAssetId: '2', contractSize: 100000, pipPosition: 4 },
+    accountDepositAssetId: '2',
+    assets
+  });
+  assert.equal(ready.ready, true);
+  assert.equal(ready.baseCurrency, 'EUR');
+  assert.equal(ready.quoteCurrency, 'USD');
+  assert.equal(ready.accountCurrency, 'USD');
+  assert.equal(ready.contractSize, 100000);
+  assert.equal(ready.pipSize, 0.0001);
+  assert.equal(ready.tradingEnabled, false);
+  assert.equal(ready.backtestingEnabled, false);
+});
+
+test('Forex valuation readiness blocks volume lotSize as a substitute for explicit contract size', () => {
+  const blocked = assessCTraderForexValuationReadiness({
+    brokerCategoryName: 'Forex',
+    symbol: { baseAssetId: '1', quoteAssetId: '2', lotSize: 10000000, pipPosition: 4 },
+    accountDepositAssetId: '2',
+    assets: [{ assetId: '1', name: 'EUR' }, { assetId: '2', name: 'USD' }]
+  });
+  assert.equal(blocked.ready, false);
+  assert.ok(blocked.missing.includes('explicitBrokerContractSize'));
+  assert.equal(blocked.contractSize, null);
+});
+
+test('Forex valuation readiness blocks CFDs and unresolved broker currency mappings', () => {
+  const blocked = assessCTraderForexValuationReadiness({
+    brokerCategoryName: 'CFD',
+    symbol: { baseAssetId: '1', quoteAssetId: 'missing', contractSize: 100000, pipPosition: 4 },
+    accountDepositAssetId: 'missing',
+    assets: [{ assetId: '1', name: 'EUR' }]
+  });
+  assert.equal(blocked.ready, false);
+  assert.ok(blocked.missing.includes('verifiedForexCategory'));
+  assert.ok(blocked.missing.includes('verifiedBaseAndQuoteAssets'));
+  assert.ok(blocked.missing.includes('verifiedAccountCurrency'));
+});
