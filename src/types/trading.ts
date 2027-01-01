@@ -169,6 +169,8 @@ export interface TradeRecord {
   swap: number;
   result: 'WIN' | 'LOSS';
   strategyName: string;
+  /** Persisted strategy identity; name-only matches must never be used for bot attribution. */
+  strategyId?: string;
 }
 
 export interface RiskSettings {
