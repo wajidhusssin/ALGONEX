@@ -423,8 +423,11 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       const validation = validateBacktestHistoryRequest({
         startMs: body.requestedStart, endMs: body.requestedEnd, timeframe, maxPages: body.maxPages
       }, Date.now());
-      if (!/^\d{1,24}$/.test(accountId) || !environment || !/^[A-Z0-9._/-]{2,32}$/.test(symbol) || !validation.ready) {
-        return res.status(400).json({ error: 'Provide a valid account, environment, broker symbol and bounded history range.', code: 'BACKTEST_PREFLIGHT_PARAMS_INVALID', details: validation.errors });
+      if (!/^\d{1,24}$/.test(accountId) || !environment || !/^[A-Z0-9._/-]{2,32}$/.test(symbol)) {
+        return res.status(400).json({ error: 'Provide a valid cTrader account, environment and broker symbol.', code: 'BACKTEST_PREFLIGHT_PARAMS_INVALID' });
+      }
+      if (!validation.ready) {
+        return res.status(400).json({ error: validation.errors.join(' '), code: 'BACKTEST_PREFLIGHT_RANGE_INVALID', details: validation.errors });
       }
       await ensureSchema();
       const rows = await database().unsafe('SELECT access_token_encrypted FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId]);
@@ -496,10 +499,16 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       if (!/^\d{1,24}$/.test(accountId) || !environment || !/^[A-Z0-9._/-]{2,32}$/.test(symbol) ||
           !/^[A-Za-z0-9_-]{1,100}$/.test(strategyId) || !/^[a-f0-9]{64}$/.test(snapshotId) ||
           typeof initialCapital !== 'number' || !Number.isFinite(initialCapital) || initialCapital <= 0 ||
-          body.confirmCostAssumptions !== true || !historyValidation.ready) {
+          body.confirmCostAssumptions !== true) {
         return res.status(400).json({
-          error: 'Provide an account, exact symbol, approved snapshot, bounded history range, positive initial capital and explicit owner confirmation of cost assumptions.',
-          code: 'BACKTEST_PARAMS_INVALID',
+          error: 'Provide a valid account, exact symbol, approved snapshot, positive initial capital and explicit owner confirmation of cost assumptions.',
+          code: 'BACKTEST_PARAMS_INVALID'
+        });
+      }
+      if (!historyValidation.ready) {
+        return res.status(400).json({
+          error: historyValidation.errors.join(' '),
+          code: 'BACKTEST_HISTORY_RANGE_INVALID',
           details: historyValidation.errors
         });
       }
