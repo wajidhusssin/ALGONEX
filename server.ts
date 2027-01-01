@@ -16,6 +16,7 @@ import { buildMarketSignal } from './src/lib/marketSignalEngine.ts';
 import { assessStrategyReadiness } from './server/universal/strategyReadiness.ts';
 import { buildSourceEvidenceLines } from './server/universal/sourceEvidence.ts';
 import { isValidYouTubeVideoUrl } from './src/utils/youtubeSourceUrl.ts';
+import { assessStrategyBotLifecycle } from './server/universal/strategyBotLifecycle.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -92,6 +93,9 @@ if (webTerminalDb) {
   );
   await webTerminalDb.unsafe(
     'CREATE TABLE IF NOT EXISTS algonex_strategies (user_id TEXT NOT NULL, strategy_id TEXT NOT NULL, payload JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (user_id, strategy_id))'
+  );
+  await webTerminalDb.unsafe(
+    "CREATE TABLE IF NOT EXISTS algonex_strategy_bots (user_id TEXT NOT NULL, strategy_id TEXT NOT NULL, bot_id TEXT NOT NULL, lifecycle_state TEXT NOT NULL CHECK (lifecycle_state IN ('NEEDS_CONFIGURATION','CONFIGURED_DRAFT','PAUSED','STOPPED','BLOCKED')), intended_environment TEXT NOT NULL DEFAULT 'DEMO' CHECK (intended_environment = 'DEMO'), backtesting_enabled BOOLEAN NOT NULL DEFAULT FALSE CHECK (backtesting_enabled = FALSE), execution_enabled BOOLEAN NOT NULL DEFAULT FALSE CHECK (execution_enabled = FALSE), created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (user_id, strategy_id), UNIQUE (user_id, bot_id), FOREIGN KEY (user_id, strategy_id) REFERENCES algonex_strategies(user_id, strategy_id) ON DELETE CASCADE)"
   );
   await webTerminalDb.unsafe(
     'CREATE TABLE IF NOT EXISTS algonex_strategy_snapshots (user_id TEXT NOT NULL, strategy_id TEXT NOT NULL, snapshot_id TEXT NOT NULL, payload JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (user_id, strategy_id, snapshot_id))'
@@ -327,6 +331,32 @@ app.post('/api/strategies/validate', (req, res) => {
   return res.json({ readiness, tradingEnabled: false, backtestingEnabled: false });
 });
 
+const persistStrategyBotRecord = async (tx: typeof webTerminalDb, userId: string, strategy: any) => {
+  if (!tx) throw new Error('Bot registry storage is unavailable.');
+  const lifecycle = assessStrategyBotLifecycle(strategy);
+  await tx.unsafe(
+    "INSERT INTO algonex_strategy_bots (user_id, strategy_id, bot_id, lifecycle_state, intended_environment, backtesting_enabled, execution_enabled) VALUES ($1, $2, $3, $4, 'DEMO', FALSE, FALSE) ON CONFLICT (user_id, strategy_id) DO UPDATE SET bot_id = EXCLUDED.bot_id, lifecycle_state = EXCLUDED.lifecycle_state, intended_environment = 'DEMO', backtesting_enabled = FALSE, execution_enabled = FALSE, updated_at = NOW()",
+    [userId, strategy.id, lifecycle.botId, lifecycle.state]
+  );
+};
+
+app.get('/api/bots', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const user = getStrategyWorkspaceUser(req);
+  if (!user) return res.status(401).json({ error: 'A valid ALGONEX workspace session is required.' });
+  if (!webTerminalDb) return res.status(503).json({ error: 'Bot registry storage is unavailable because DATABASE_URL is not configured.' });
+  try {
+    const rows = await webTerminalDb.unsafe(
+      'SELECT b.bot_id AS "botId", b.strategy_id AS "strategyId", b.lifecycle_state AS "lifecycleState", b.intended_environment AS "intendedEnvironment", b.backtesting_enabled AS "backtestingEnabled", b.execution_enabled AS "executionEnabled", b.created_at AS "createdAt", b.updated_at AS "updatedAt", s.payload AS strategy FROM algonex_strategy_bots b JOIN algonex_strategies s ON s.user_id = b.user_id AND s.strategy_id = b.strategy_id WHERE b.user_id = $1 ORDER BY b.updated_at DESC',
+      [user.userId]
+    );
+    return res.json({ bots: rows, count: rows.length, backtestingEnabled: false, executionEnabled: false });
+  } catch (error) {
+    console.error('Bot registry list failed:', error instanceof Error ? error.message : 'unknown');
+    return res.status(503).json({ error: 'Independent bot records could not be loaded.' });
+  }
+});
+
 app.get('/api/strategies', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const user = getStrategyWorkspaceUser(req);
@@ -352,10 +382,13 @@ app.post('/api/strategies', async (req, res) => {
   const strategy = validateSavedStrategy(req.body?.strategy);
   if (!strategy || strategy.state !== 'Draft') return res.status(400).json({ error: 'Only a valid strategy draft can be saved. Bot execution states are not accepted.' });
   try {
-    await webTerminalDb.unsafe(
-      'INSERT INTO algonex_strategies (user_id, strategy_id, payload) VALUES ($1, $2, $3::jsonb) ON CONFLICT (user_id, strategy_id) DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()',
-      [user.userId, strategy.id, JSON.stringify(strategy)]
-    );
+    await webTerminalDb.begin(async (tx) => {
+      await tx.unsafe(
+        'INSERT INTO algonex_strategies (user_id, strategy_id, payload) VALUES ($1, $2, $3::jsonb) ON CONFLICT (user_id, strategy_id) DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()',
+        [user.userId, strategy.id, JSON.stringify(strategy)]
+      );
+      await persistStrategyBotRecord(tx as typeof webTerminalDb, user.userId, strategy);
+    });
     mt5Gateway.audit('INFO', 'STRATEGY_SAVED', 'Strategy draft saved to persistent workspace storage.', { userId: user.userId, meta: { strategyId: strategy.id } });
     return res.status(201).json({ strategy });
   } catch (error) {
@@ -372,10 +405,14 @@ app.put('/api/strategies/:id', async (req, res) => {
   const strategy = validateSavedStrategy(req.body?.strategy);
   if (!strategy || strategy.id !== req.params.id) return res.status(400).json({ error: 'Strategy update is invalid or its ID does not match.' });
   try {
-    const rows = await webTerminalDb.unsafe(
-      'UPDATE algonex_strategies SET payload = $3::jsonb, updated_at = NOW() WHERE user_id = $1 AND strategy_id = $2 RETURNING payload',
-      [user.userId, strategy.id, JSON.stringify(strategy)]
-    );
+    const rows = await webTerminalDb.begin(async (tx) => {
+      const updated = await tx.unsafe(
+        'UPDATE algonex_strategies SET payload = $3::jsonb, updated_at = NOW() WHERE user_id = $1 AND strategy_id = $2 RETURNING payload',
+        [user.userId, strategy.id, JSON.stringify(strategy)]
+      );
+      if (updated.length) await persistStrategyBotRecord(tx as typeof webTerminalDb, user.userId, strategy);
+      return updated;
+    });
     if (!rows.length) return res.status(404).json({ error: 'Saved strategy was not found in this workspace.' });
     mt5Gateway.audit('INFO', 'STRATEGY_UPDATED', 'Saved strategy draft updated.', { userId: user.userId, meta: { strategyId: strategy.id } });
     return res.json({ strategy: rows[0].payload });
