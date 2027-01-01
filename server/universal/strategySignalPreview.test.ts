@@ -111,6 +111,24 @@ test('returns a broker-backed EMA crossover signal using the approved indicator 
   assert.equal(result.signal,'ENTRY_LONG');
 });
 
+test('returns a broker-backed MACD crossover signal from fully closed candles only',()=>{
+  const macdStrategy={...strategy,executionSpec:{
+    entryConditions:[{id:'macd-entry',kind:'MACD_CROSS_ABOVE',side:'LONG',provenance:'MANUAL',fastPeriod:2,slowPeriod:3,signalPeriod:2}],
+    exitConditions:[{id:'rsi-exit',kind:'RSI_BELOW',side:'SHORT',provenance:'MANUAL',indicatorPeriod:2,threshold:20}],
+    entryMatchMode:'ALL',exitMatchMode:'ALL'
+  }};
+  const snap=createApprovedStrategySnapshot({strategy:macdStrategy,ownerUserId,approvedByOwner:true,approvedAtUtc:'2027-01-01T10:00:00.000Z',readinessStatus:'RULES_REVIEW_REQUIRED'});
+  assert.equal(snap.ready,true);
+  if (!snap.ready) return;
+  const closes=[5,4,3,4,2,8,10];
+  const start=Date.parse('2027-01-01T12:00:00Z')/1000;
+  const brokerCandles=closes.map((close,index)=>({time:start+index*300,open:close,high:close+0.5,low:close-0.5,close}));
+  const result=previewApprovedStrategySignal({ownerUserId,strategyId:macdStrategy.id,snapshotId:snap.snapshot.snapshotId,snapshot:snap.snapshot,currentStrategy:macdStrategy,candles:brokerCandles,timeframe:'M5',nowMs:Date.parse('2027-01-01T12:30:00Z')});
+  assert.equal(result.ready,true);
+  assert.equal(result.signal,'ENTRY_LONG');
+  assert.equal(result.candleTime,brokerCandles[5].time);
+});
+
 test('blocks malformed and out-of-order candles instead of silently reordering them',()=>{
   assert.equal(run({candles:[...candles,{...candles[2],time:candles[1].time}]}).ready,false);
   assert.equal(run({candles:[...candles,{...candles[2],low:2}]}).ready,false);
