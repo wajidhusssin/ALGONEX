@@ -2,7 +2,7 @@ import express, { type Request, type Response, type NextFunction } from 'express
 import postgres from 'postgres';
 import { createCipheriv, createDecipheriv, randomBytes, createHash } from 'crypto';
 import type { MT5GatewayService } from '../mt5/gateway.ts';
-import { discoverCTraderAccounts, getCTraderMarketData, listCTraderSymbols, streamCTraderSpot } from './ctraderOpenApi.ts';
+import { discoverCTraderAccounts, getCTraderCurrencyConversionQuote, getCTraderMarketData, listCTraderSymbols, streamCTraderSpot } from './ctraderOpenApi.ts';
 import { normalizeClientIp } from '../mt5/accessControl.ts';
 
 const DEFAULT_REDIRECT_URI = 'https://algonex-21df.onrender.com/api/ctrader/oauth/callback';
@@ -207,6 +207,34 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
             ? 'cTrader did not respond to the instrument request before the timeout. Retry in a moment.'
             : 'Could not load instruments from cTrader. Check the selected account authorization and retry.';
       return res.status(503).json({ error: safeMessage, code: 'CTRADER_SYMBOLS_UNAVAILABLE' });
+    }
+  });
+
+  router.post('/market/conversion-quote', requireWorkspaceUser, async (req, res) => {
+    try {
+      await ensureSchema();
+      const session = (req as Request & { workspaceUser?: { userId: string } }).workspaceUser!;
+      const accountId = typeof req.body?.accountId === 'string' ? req.body.accountId : '';
+      const environment = req.body?.environment === 'REAL' ? 'REAL' : req.body?.environment === 'DEMO' ? 'DEMO' : '';
+      const fromCurrency = typeof req.body?.fromCurrency === 'string' ? req.body.fromCurrency.trim().toUpperCase() : '';
+      const toCurrency = typeof req.body?.toCurrency === 'string' ? req.body.toCurrency.trim().toUpperCase() : '';
+      if (!/^\d{1,24}$/.test(accountId) || !environment || !/^[A-Z]{3}$/.test(fromCurrency) || !/^[A-Z]{3}$/.test(toCurrency) || fromCurrency === toCurrency) {
+        return res.status(400).json({ error: 'Select an account and two distinct valid currencies.', code: 'CONVERSION_PARAMS_REQUIRED' });
+      }
+      const rows = await database().unsafe('SELECT access_token_encrypted FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId]);
+      if (rows.length !== 1) return res.status(409).json({ error: 'Connect cTrader before requesting a conversion quote.', code: 'CTRADER_NOT_CONNECTED' });
+      const accessToken = decryptSecret(String((rows[0] as { access_token_encrypted: string }).access_token_encrypted));
+      const quote = await getCTraderCurrencyConversionQuote(accessToken, accountId, environment, fromCurrency, toCurrency);
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({ quote, tradingEnabled: false, backtestingEnabled: false });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not retrieve a conversion quote.';
+      const safeMessage = message.includes('timed out') || message.includes('ambiguous') || message.includes('No exact broker-listed')
+        ? message
+        : message.startsWith('cTrader Open API error:')
+          ? message
+          : 'Could not retrieve a fresh broker conversion quote. Verify the account and available Forex symbols.';
+      return res.status(503).json({ error: safeMessage, code: 'CTRADER_CONVERSION_QUOTE_UNAVAILABLE' });
     }
   });
 
