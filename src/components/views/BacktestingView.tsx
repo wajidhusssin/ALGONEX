@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Clock3, Database, LockKeyhole, RefreshCw, Save, ShieldCheck, SlidersHorizontal } from 'lucide-react';
+import { CheckCircle2, Clock3, Database, LockKeyhole, RefreshCw, Save, ShieldCheck } from 'lucide-react';
 import { useTrading } from '../../context/TradingContext';
 import { mt5Client } from '../../lib/mt5Client';
 import { Card, InlineBanner, PageHeader, inputBase, labelBase, selectBase, btnPrimary } from '../ui';
@@ -271,7 +271,7 @@ export const BacktestingView: React.FC = () => {
           <div>
             <label className={labelBase} htmlFor="bt-snapshot">Immutable approved snapshot</label>
             <input id="bt-snapshot" value={approvedSnapshot?.snapshotId || ''} readOnly placeholder="Approve a strategy version in My Strategies first" className={inputBase} />
-            {approvedSnapshot ? <p className="mt-1 text-xs text-emerald-600 dark:text-emerald-400">Owner-approved on {new Date(approvedSnapshot.approval.approvedAtUtc).toLocaleString()} · immutable content fingerprint.</p> : <p className="mt-1 text-xs text-amber-600 dark:text-amber-300">No approved snapshot found. Open My Strategies and approve a complete saved version.</p>}
+            {approvedSnapshot ? <p className="mt-1 text-xs text-emerald-600 dark:text-emerald-400">Owner-approved on {new Date(approvedSnapshot.approval.approvedAtUtc).toLocaleString()} · immutable version (may predate the current draft).</p> : <p className="mt-1 text-xs text-amber-600 dark:text-amber-300">No approved snapshot found. Open My Strategies and approve a complete saved version.</p>}
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
