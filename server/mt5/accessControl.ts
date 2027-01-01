@@ -56,11 +56,18 @@ export function normalizeClientIp(value: string | null | undefined): string {
   return isIP(ip) ? ip : 'unknown';
 }
 
+const MAX_ACTIVE_SESSION_RECORDS = 10_000;
+
 export class AccessControlStore {
   private readonly filePath: string;
   private data: AccessControlData;
+  private readonly maxActiveSessions: number;
 
-  constructor(baseDir?: string) {
+  constructor(baseDir?: string, maxActiveSessions = MAX_ACTIVE_SESSION_RECORDS) {
+    if (!Number.isInteger(maxActiveSessions) || maxActiveSessions < 1) {
+      throw new Error('Access session capacity must be a positive integer.');
+    }
+    this.maxActiveSessions = maxActiveSessions;
     const dir = path.resolve(baseDir || process.env.MT5_GATEWAY_DATA_DIR || path.join(process.cwd(), 'data', 'mt5-gateway'));
     fs.mkdirSync(dir, { recursive: true });
     this.filePath = path.join(dir, 'access-control.json');
@@ -109,7 +116,16 @@ export class AccessControlStore {
   }
 
   registerSession(record: AccessSessionRecord) {
+    const nowMs = Date.now();
+    // Revoked and expired session metadata is not needed to validate tokens:
+    // a missing record is also rejected by verifyWorkspaceToken.
+    this.data.sessions = this.data.sessions.filter((item) =>
+      !item.revokedAtUtc && Date.parse(item.expiresAtUtc) > nowMs
+    );
     this.data.sessions = this.data.sessions.filter((item) => item.sessionId !== record.sessionId);
+    if (this.data.sessions.length >= this.maxActiveSessions) {
+      throw new AccessControlError(429, 'SESSION_CAPACITY_REACHED', 'The workspace has reached its active session limit. Try again after an existing session expires.');
+    }
     this.data.sessions.push(record);
     this.save();
   }
