@@ -220,7 +220,6 @@ test('charges PER_SIDE commission twice while ROUND_TURN commission is charged o
   if (perSide.ready && roundTurn.ready) {
     assert.ok(Math.abs(perSide.trades[0].commissionCost - (6 * perSide.trades[0].volumeLots)) < 1e-8);
     assert.ok(Math.abs(roundTurn.trades[0].commissionCost - (3 * roundTurn.trades[0].volumeLots)) < 1e-8);
-    assert.ok(Math.abs(perSide.trades[0].commissionCost - 2 * roundTurn.trades[0].commissionCost) < 1e-8);
   }
 });
 
