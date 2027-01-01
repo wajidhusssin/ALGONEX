@@ -15,6 +15,7 @@ export interface CTraderPositionHistorySummary {
   averageEntryPrice: number | null;
   averageExitPrice: number | null;
   realizedGrossProfit: number | null;
+  realizedNetProfitBeforeConversionFee: number | null;
   realizedSwap: number | null;
   closeCommission: number | null;
   pnlConversionFee: number | null;
@@ -35,6 +36,7 @@ export interface CTraderBotPositionPerformance {
   incompletePositionCount: number;
   invalidPositionCount: number;
   realizedGrossProfit: number | null;
+  netProfitBeforeConversionFee: number | null;
   realizedSwap: number | null;
   closeCommission: number | null;
   pnlConversionFee: number | null;
@@ -128,6 +130,9 @@ export function aggregateCTraderBotPositionPerformance(
       incompletePositionCount: count('INCOMPLETE'),
       invalidPositionCount: count('INVALID'),
       realizedGrossProfit: sumPositionMoney(attributed, 'realizedGrossProfit'),
+      netProfitBeforeConversionFee: !complete || attributed.length === 0 || attributed.some(position => position.status === 'CLOSED' && position.realizedNetProfitBeforeConversionFee === null)
+        ? null
+        : attributed.filter(position => position.status === 'CLOSED').reduce((sum, position) => sum + (position.realizedNetProfitBeforeConversionFee ?? 0), 0),
       realizedSwap: sumPositionMoney(attributed, 'realizedSwap'),
       closeCommission: sumPositionMoney(attributed, 'closeCommission'),
       pnlConversionFee: sumPositionMoney(attributed, 'pnlConversionFee'),
@@ -209,6 +214,10 @@ export function aggregateCTraderPositionDeals(
       averageEntryPrice: weightedExecutionPrice(entryDeals, record => record.filledVolumeProtocolCents),
       averageExitPrice: weightedExecutionPrice(closeDeals, record => record.close?.closedVolumeProtocolCents || record.filledVolumeProtocolCents),
       realizedGrossProfit: sumKnownMoney(closeDetails.map(detail => detail.grossProfit)),
+      realizedNetProfitBeforeConversionFee: closeDetails.length === 0 ? 0 : sumKnownMoney(closeDetails.map(detail =>
+        detail.grossProfit === null || detail.swap === null || detail.commission === null
+          ? null : detail.grossProfit + detail.swap + detail.commission
+      )),
       realizedSwap: sumKnownMoney(closeDetails.map(detail => detail.swap)),
       closeCommission: sumKnownMoney(closeDetails.map(detail => detail.commission)),
       pnlConversionFee: sumKnownMoney(closeDetails.map(detail => detail.pnlConversionFee)),
@@ -232,6 +241,6 @@ export function aggregateCTraderPositionDeals(
     incompletePositionCount: count('INCOMPLETE'),
     invalidPositionCount: count('INVALID'),
     analyticsReady: false,
-    note: 'Position volume is reconciled by broker position ID, including partial closes. Gross profit, swap, close commission, conversion fee and deal commission remain separate; net P/L and per-bot performance are withheld until fee semantics and complete history are independently verified.'
+    note: 'Position volume is reconciled by broker position ID, including partial closes. cTrader net profit before conversion fee is gross profit plus swap plus close commission; conversion fee and deal-level commission remain separately reported. Full after-fee P/L and win-rate analytics remain withheld.'
   };
 }
