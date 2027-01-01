@@ -157,3 +157,66 @@ test('blocks invalid fixed simulation clock timestamps', () => {
     assert.deepEqual(result.candles, []);
   }
 });
+
+
+test('allows IC Markets Sunday Forex reopening in both published server-time offsets', () => {
+  const cases = [
+    { friday: Date.UTC(2027, 0, 1, 20, 55, 0), sunday: Date.UTC(2027, 0, 3, 21, 0, 0), brokerName: 'IC Markets Global' },
+    { friday: Date.UTC(2027, 0, 1, 21, 55, 0), sunday: Date.UTC(2027, 0, 3, 22, 0, 0), brokerName: 'IC Markets' }
+  ];
+  for (const item of cases) {
+    const result = prepareConservativeBacktestHistory({
+      source: 'cTrader Open API', environment: 'DEMO', brokerName: item.brokerName,
+      symbol: 'EURUSD', instrumentType: 'FOREX', timeframe: 'M5',
+      historyStart: item.friday - 300_000, historyEnd: item.sunday + 600_000, historyComplete: true,
+      candles: [
+        { time: item.friday / 1000, open: 10, high: 11, low: 9, close: 10.5 },
+        { time: item.sunday / 1000, open: 10.5, high: 12, low: 10, close: 11 }
+      ],
+      requestedStart: item.friday, requestedEnd: item.sunday + 300_000,
+      asOfMs: Date.UTC(2027, 0, 4, 12, 0, 0)
+    });
+    assert.equal(result.ready, true, result.errors.join('; '));
+    assert.equal(result.candles.length, 2);
+  }
+});
+
+test('does not apply IC Markets Sunday reopening to unknown or other brokers', () => {
+  const friday = Date.UTC(2027, 0, 1, 20, 55, 0);
+  const sunday = Date.UTC(2027, 0, 3, 21, 0, 0);
+  for (const brokerName of [null, 'Other Broker']) {
+    const result = prepareConservativeBacktestHistory({
+      source: 'cTrader Open API', environment: 'DEMO', brokerName,
+      symbol: 'EURUSD', instrumentType: 'FOREX', timeframe: 'M5',
+      historyStart: friday - 300_000, historyEnd: sunday + 600_000, historyComplete: true,
+      candles: [
+        { time: friday / 1000, open: 10, high: 11, low: 9, close: 10.5 },
+        { time: sunday / 1000, open: 10.5, high: 12, low: 10, close: 11 }
+      ],
+      requestedStart: friday, requestedEnd: sunday + 300_000,
+      asOfMs: Date.UTC(2027, 0, 4, 12, 0, 0)
+    });
+    assert.equal(result.ready, false);
+    assert.ok(result.errors.some(error => error.includes('unexplained gap')));
+    assert.deepEqual(result.candles, []);
+  }
+});
+
+test('does not treat an early Sunday candle as the IC Markets weekly reopening', () => {
+  const friday = Date.UTC(2027, 0, 1, 20, 55, 0);
+  const earlySunday = Date.UTC(2027, 0, 3, 19, 0, 0);
+  const result = prepareConservativeBacktestHistory({
+    source: 'cTrader Open API', environment: 'DEMO', brokerName: 'IC Markets Global',
+    symbol: 'EURUSD', instrumentType: 'FOREX', timeframe: 'M5',
+    historyStart: friday - 300_000, historyEnd: earlySunday + 600_000, historyComplete: true,
+    candles: [
+      { time: friday / 1000, open: 10, high: 11, low: 9, close: 10.5 },
+      { time: earlySunday / 1000, open: 10.5, high: 12, low: 10, close: 11 }
+    ],
+    requestedStart: friday, requestedEnd: earlySunday + 300_000,
+    asOfMs: Date.UTC(2027, 0, 4, 12, 0, 0)
+  });
+  assert.equal(result.ready, false);
+  assert.ok(result.errors.some(error => error.includes('unexplained gap')));
+  assert.deepEqual(result.candles, []);
+});
