@@ -39,6 +39,7 @@ export const StrategyBuilderView: React.FC = () => {
   const [error, setError] = useState('');
   const [draft, setDraft] = useState<ExtractedStrategy | null>(null);
   const [reviewed, setReviewed] = useState(false);
+  const [unverifiedEvidenceAcknowledged, setUnverifiedEvidenceAcknowledged] = useState(false);
   const [structuredEntryKind, setStructuredEntryKind] = useState<StrategyConditionKind>('BOS_UP');
   const [structuredExitKind, setStructuredExitKind] = useState<StrategyConditionKind>('BOS_DOWN');
   const [structuredSide, setStructuredSide] = useState<'LONG' | 'SHORT' | 'ANY'>('LONG');
@@ -90,6 +91,7 @@ export const StrategyBuilderView: React.FC = () => {
       if (!response.ok) throw new Error(data.error || 'Source analysis failed.');
       setDraft(data.strategy);
       setReviewed(false);
+      setUnverifiedEvidenceAcknowledged(false);
     } catch (e: any) {
       setError(e?.message || 'Could not analyse the source.');
     } finally {
@@ -156,6 +158,11 @@ export const StrategyBuilderView: React.FC = () => {
     { label: 'Take profit', rules: draft.takeProfit ? [draft.takeProfit] : [] },
     { label: 'Position sizing', rules: draft.positionSizing ? [draft.positionSizing] : [] }
   ].filter((group) => group.rules.length > 0) : [];
+
+  const unverifiedRuleCount = ruleEvidenceGroups.reduce(
+    (count, group) => count + group.rules.filter((rule) => evidenceForRule(rule).length === 0).length,
+    0
+  );
 
   const saveDraft = async () => {
     if (!draft || !reviewed) return;
@@ -312,8 +319,9 @@ export const StrategyBuilderView: React.FC = () => {
             <p className="text-xs font-semibold text-amber-600">Backtesting: disabled · Bot execution: disabled</p>
           </div>}
         </section>
+        {unverifiedRuleCount > 0 && <label className="flex items-start gap-2 text-sm text-amber-700 dark:text-amber-300"><input type="checkbox" checked={unverifiedEvidenceAcknowledged} onChange={e=>setUnverifiedEvidenceAcknowledged(e.target.checked)} className="mt-1" />I acknowledge that {unverifiedRuleCount} rule(s) have no exact source-evidence match and will remain unverified in this draft.</label>}
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)} className="mt-1" />I have reviewed the extracted rules and evidence. I understand unspecified rules remain unspecified.</label>
-        <div className="flex justify-end gap-2"><button type="button" className={btnSecondary} onClick={()=>{setDraft(null);setReviewed(false);}}> <Trash2 className="w-4 h-4" /> Discard draft</button><button type="button" disabled={!reviewed} onClick={saveDraft} className={btnPrimary}><Save className="w-4 h-4" /> Save to Strategy Library</button></div>
+        <div className="flex justify-end gap-2"><button type="button" className={btnSecondary} onClick={()=>{setDraft(null);setReviewed(false);setUnverifiedEvidenceAcknowledged(false);}}> <Trash2 className="w-4 h-4" /> Discard draft</button><button type="button" disabled={!reviewed || (unverifiedRuleCount > 0 && !unverifiedEvidenceAcknowledged)} onClick={saveDraft} className={btnPrimary}><Save className="w-4 h-4" /> Save to Strategy Library</button></div>
       </Card>}
     </div>
   );
