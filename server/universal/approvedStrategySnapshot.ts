@@ -32,9 +32,19 @@ export function createApprovedStrategySnapshot(input: ApprovedStrategySnapshotIn
   if (input.approvedByOwner !== true) errors.push('Explicit owner approval is required.');
   if (typeof input.ownerUserId !== 'string' || !input.ownerUserId.trim()) errors.push('A verified owner identity is required.');
   if (input.readinessStatus !== 'RULES_REVIEW_REQUIRED') errors.push('Strategy must pass the completeness screen before owner approval.');
-  const approvedAt = Date.parse(input.approvedAtUtc);
-  if (!Number.isFinite(approvedAt) || !input.approvedAtUtc.endsWith('Z')) errors.push('A valid UTC approval timestamp is required.');
+  const approvedAt = typeof input.approvedAtUtc === 'string' &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(input.approvedAtUtc)
+    ? Date.parse(input.approvedAtUtc)
+    : Number.NaN;
+  if (!Number.isFinite(approvedAt) || new Date(approvedAt).toISOString() !== input.approvedAtUtc) errors.push('A canonical UTC approval timestamp is required.');
   if (!input.strategy || typeof input.strategy !== 'object' || Array.isArray(input.strategy)) errors.push('A valid strategy definition is required.');
+  else {
+    const definition = input.strategy as Record<string, unknown>;
+    if (typeof definition.id !== 'string' || !definition.id.trim() ||
+        typeof definition.name !== 'string' || !definition.name.trim()) {
+      errors.push('A persisted strategy ID and non-empty name are required.');
+    }
+  }
   if (errors.length) return { ready: false as const, errors, snapshot: null };
 
   const strategy = JSON.parse(JSON.stringify(input.strategy));
@@ -80,11 +90,13 @@ export function verifyApprovedStrategySnapshot(input: unknown, expectedOwnerUser
     return { valid: false as const, reason: 'Snapshot identity does not match its strategy definition.' };
   }
   const approval = snapshot.approval;
+  const approvalTimestampValid = typeof approval?.approvedAtUtc === 'string' &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(approval.approvedAtUtc) &&
+    Number.isFinite(Date.parse(approval.approvedAtUtc)) &&
+    new Date(Date.parse(approval.approvedAtUtc)).toISOString() === approval.approvedAtUtc;
   if (!approval || approval.approvedByOwner !== true ||
       typeof approval.ownerUserId !== 'string' || !approval.ownerUserId.trim() ||
-      approval.readinessStatus !== 'RULES_REVIEW_REQUIRED' ||
-      typeof approval.approvedAtUtc !== 'string' || !Number.isFinite(Date.parse(approval.approvedAtUtc)) ||
-      !approval.approvedAtUtc.endsWith('Z')) {
+      approval.readinessStatus !== 'RULES_REVIEW_REQUIRED' || !approvalTimestampValid) {
     return { valid: false as const, reason: 'Snapshot owner approval metadata is invalid.' };
   }
   const approvalHash = createHash('sha256').update(JSON.stringify(stableValue(approval))).digest('hex');
