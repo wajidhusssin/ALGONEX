@@ -57,3 +57,24 @@ test('refuses missing or invalid contract metadata and blocked conversion', () =
   const good = resolveConservativeCurrencyConversion({ fromCurrency: 'EUR', toCurrency: 'USD', quote, now });
   assert.equal(good.ready && calculateConservativePriceValuePerLot({ contractSize: 0, pipSize: 0.0001, conversion: good }).ready, false);
 });
+
+import { calculateConservativeForexPipValuePerLot } from './backtestCurrencyConversion.ts';
+
+test('Forex pip valuation requires explicit Forex type and matching quote-to-account conversion', () => {
+  const conversion = resolveConservativeCurrencyConversion({ fromCurrency: 'EUR', toCurrency: 'USD', quote, now });
+  assert.equal(conversion.ready, true);
+  if (conversion.ready) {
+    assert.equal(calculateConservativeForexPipValuePerLot({
+      instrumentType: 'FOREX', baseCurrency: 'EUR', quoteCurrency: 'USD',
+      accountCurrency: 'USD', contractSize: 100_000, pipSize: 0.0001, conversion
+    }).ready, true);
+    assert.equal(calculateConservativeForexPipValuePerLot({
+      instrumentType: 'CFD', baseCurrency: 'EUR', quoteCurrency: 'USD',
+      accountCurrency: 'USD', contractSize: 100_000, pipSize: 0.0001, conversion
+    }).ready, false);
+    assert.equal(calculateConservativeForexPipValuePerLot({
+      instrumentType: 'FOREX', baseCurrency: 'EUR', quoteCurrency: 'GBP',
+      accountCurrency: 'USD', contractSize: 100_000, pipSize: 0.0001, conversion
+    }).ready, false);
+  }
+});

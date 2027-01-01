@@ -81,3 +81,37 @@ export function calculateConservativePriceValuePerLot(input: {
     reason: 'Account-currency pip value calculated from explicit broker contract and conservative FX conversion metadata.'
   };
 }
+
+/**
+ * Forex-only valuation. The broker must explicitly identify the instrument as
+ * FOREX and provide its base/quote currencies and contract size. This helper
+ * deliberately does not apply the FX contract formula to CFDs, metals,
+ * indices, crypto, futures, or other instrument classes.
+ */
+export function calculateConservativeForexPipValuePerLot(input: {
+  instrumentType: string;
+  baseCurrency: string;
+  quoteCurrency: string;
+  accountCurrency: string;
+  contractSize: number;
+  pipSize: number;
+  conversion: CurrencyConversionResult;
+}) {
+  const base = input.baseCurrency.trim().toUpperCase();
+  const quote = input.quoteCurrency.trim().toUpperCase();
+  const account = input.accountCurrency.trim().toUpperCase();
+  if (input.instrumentType !== 'FOREX' ||
+      !/^[A-Z]{3}$/.test(base) || !/^[A-Z]{3}$/.test(quote) ||
+      !/^[A-Z]{3}$/.test(account) || base === quote) {
+    return { ready: false as const, valuePerLot: null, reason: 'Explicit FOREX instrument type and valid base, quote and account currencies are required.' };
+  }
+  if (!input.conversion.ready || input.conversion.fromCurrency !== quote ||
+      input.conversion.toCurrency !== account) {
+    return { ready: false as const, valuePerLot: null, reason: 'Verified conversion must run from the instrument quote currency into the account currency.' };
+  }
+  return calculateConservativePriceValuePerLot({
+    contractSize: input.contractSize,
+    pipSize: input.pipSize,
+    conversion: input.conversion
+  });
+}
