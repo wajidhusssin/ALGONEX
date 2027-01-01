@@ -347,7 +347,7 @@ class MT5Client {
   }
 
   async getStrategySnapshots(strategyId: string) {
-    return this.request<{ snapshots: any[]; count: number }>(
+    return this.request<{ snapshots: any[]; count: number; currentStrategyHash: string; latestSnapshotMatchesCurrent: boolean }>(
       `/api/strategies/${encodeURIComponent(strategyId)}/snapshots`,
       { method: 'GET' },
       'OWNER'
