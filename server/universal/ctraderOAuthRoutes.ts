@@ -257,7 +257,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       const accountId = typeof req.body?.accountId === 'string' ? req.body.accountId : '';
       const environment = req.body?.environment === 'REAL' ? 'REAL' : req.body?.environment === 'DEMO' ? 'DEMO' : '';
       const symbol = typeof req.body?.symbol === 'string' ? req.body.symbol.trim() : '';
-      if (!/^\d{1,24}$/.test(accountId) || !environment || !/^[A-Za-z0-9._/-]{2,32}$/.test(symbol)) {
+      if (!/^\d{1,24}$/.test(accountId) || !Number.isSafeInteger(Number(accountId)) || !environment || !/^[A-Za-z0-9._/-]{2,32}$/.test(symbol)) {
         return res.status(400).json({ error: 'Select a cTrader account, environment and valid symbol.', code: 'FOREX_VALUATION_PARAMS_REQUIRED' });
       }
       const rows = await database().unsafe('SELECT access_token_encrypted FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId]);
@@ -373,7 +373,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
     const symbol = typeof body.symbol === 'string' ? body.symbol.trim().toUpperCase() : '';
     const fromTimestamp = Number(body.fromTimestamp);
     const toTimestamp = Number(body.toTimestamp);
-    if (!/^\\d{1,24}$/.test(accountId) || !environment || !/^[A-Z0-9._/-]{2,32}$/.test(symbol)
+    if (!/^\d{1,24}$/.test(accountId) || !environment || !/^[A-Z0-9._/-]{2,32}$/.test(symbol)
       || !Number.isSafeInteger(fromTimestamp) || !Number.isSafeInteger(toTimestamp)
       || fromTimestamp < 0 || toTimestamp <= fromTimestamp || toTimestamp > Date.now()
       || toTimestamp - fromTimestamp > 180 * 24 * 60 * 60 * 1000) {
