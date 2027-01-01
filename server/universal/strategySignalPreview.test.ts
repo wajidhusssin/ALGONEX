@@ -57,6 +57,22 @@ test('blocks a signal when the latest completed broker candles are not consecuti
   assert.equal(run({candles:gap,nowMs:nowMs+600000}).signal,'BLOCKED');
 });
 
+test('returns a broker-candle BOS entry only after the selected swing has been confirmed',()=>{
+  const bosStrategy={...strategy,executionSpec:{
+    entryConditions:[{id:'bos-entry',kind:'BOS_UP',side:'LONG',provenance:'MANUAL',swingStrength:2}],
+    exitConditions:[{id:'exit',kind:'CLOSE_BELOW_PREVIOUS_LOW',side:'SHORT',provenance:'MANUAL'}],
+    entryMatchMode:'ALL',exitMatchMode:'ALL'
+  }};
+  const snap=createApprovedStrategySnapshot({strategy:bosStrategy,ownerUserId,approvedByOwner:true,approvedAtUtc:'2027-01-01T10:00:00.000Z',readinessStatus:'RULES_REVIEW_REQUIRED'});
+  assert.equal(snap.ready,true);
+  if (!snap.ready) return;
+  const highs=[11,12,13,14,15,13,12.5,13,14,14.5,14.2,16];
+  const bosCandles=highs.map((high,index)=>({time:Date.parse('2027-01-01T12:00:00Z')/1000+index*300,open:high-0.5,high,low:high-1,close:index===11?15.8:high-0.2}));
+  const result=previewApprovedStrategySignal({ownerUserId,strategyId:bosStrategy.id,snapshotId:snap.snapshot.snapshotId,snapshot:snap.snapshot,currentStrategy:bosStrategy,candles:bosCandles,timeframe:'M5',nowMs:Date.parse('2027-01-01T13:00:00Z')});
+  assert.equal(result.ready,true);
+  assert.equal(result.signal,'ENTRY_LONG');
+});
+
 test('blocks malformed and out-of-order candles instead of silently reordering them',()=>{
   assert.equal(run({candles:[...candles,{...candles[2],time:candles[1].time}]}).ready,false);
   assert.equal(run({candles:[...candles,{...candles[2],low:2}]}).ready,false);
