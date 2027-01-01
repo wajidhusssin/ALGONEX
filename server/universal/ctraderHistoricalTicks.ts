@@ -182,6 +182,49 @@ export function summarizeCTraderHistoricalSpreads(
   };
 }
 
+/** Fixed UTC clock bands are broad session proxies, not DST-aware exchange sessions. */
+export function summarizeCTraderSpreadsByUtcBand(
+  quotes: Array<{ timeMs: number; spread: number }>
+) {
+  if (!Array.isArray(quotes) || quotes.length === 0) {
+    throw new Error('Historical quotes are required for UTC band analysis.');
+  }
+  const bands = [
+    { id: 'ASIA_PROXY', label: '00:00–06:59 UTC · Asia proxy', startHour: 0, endHour: 7 },
+    { id: 'EUROPE_PROXY', label: '07:00–12:59 UTC · Europe proxy', startHour: 7, endHour: 13 },
+    { id: 'US_PROXY', label: '13:00–20:59 UTC · US proxy', startHour: 13, endHour: 21 },
+    { id: 'LATE_UTC', label: '21:00–23:59 UTC · late UTC', startHour: 21, endHour: 24 }
+  ];
+  const groups = bands.map(band => {
+    const values = quotes.filter(quote => {
+      if (!Number.isSafeInteger(quote.timeMs) || !Number.isFinite(quote.spread) || quote.spread < 0) {
+        throw new Error('Historical quote data is invalid for UTC band analysis.');
+      }
+      const hour = new Date(quote.timeMs).getUTCHours();
+      return hour >= band.startHour && hour < band.endHour;
+    }).map(quote => quote.spread).sort((a, b) => a - b);
+    const percentile = (p: number) => values.length ? values[Math.max(0, Math.ceil(p * values.length) - 1)] : null;
+    return {
+      id: band.id,
+      label: band.label,
+      quoteCount: values.length,
+      spreadPriceUnits: values.length ? {
+        minimum: values[0],
+        median: percentile(0.5),
+        p90: percentile(0.9),
+        p95: percentile(0.95),
+        maximum: values[values.length - 1]
+      } : null
+    };
+  });
+  return {
+    timezone: 'UTC',
+    method: 'FIXED_UTC_CLOCK_BANDS_EVENT_WEIGHTED_NOT_TIME_WEIGHTED',
+    bands: groups,
+    note: 'Bands are fixed UTC clock windows and rough session proxies only. They do not adjust for daylight-saving changes, holidays, broker session schedules or liquidity. Counts and percentiles are event-weighted observations, not time-weighted spread exposure or executable fills.'
+  };
+}
+
 /** Convert observed price-unit spreads into broker pip units using resolved pip size. */
 export function convertCTraderSpreadPriceUnitsToPips(
   spreadPriceUnits: { minimum: number; mean: number; median: number; p90: number; p95: number; maximum: number },
