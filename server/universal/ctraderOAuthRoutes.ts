@@ -504,7 +504,12 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         return res.status(409).json({ error: 'Connect cTrader before requesting broker deal history.', code: 'CTRADER_NOT_CONNECTED' });
       }
       const accessToken = decryptSecret(String((tokenRows[0] as { access_token_encrypted: string }).access_token_encrypted));
-      const history = await getCTraderDealHistory(accessToken, accountId, environment, maxRows);
+      const strategyRows = await database().unsafe(
+        'SELECT strategy_id FROM algonex_strategies WHERE user_id = $1',
+        [session.userId]
+      );
+      const strategyIds = strategyRows.map((row: { strategy_id: string }) => String(row.strategy_id));
+      const history = await getCTraderDealHistory(accessToken, accountId, environment, maxRows, strategyIds);
       return res.json(history);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'cTrader deal history is unavailable.';
