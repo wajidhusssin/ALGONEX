@@ -214,3 +214,44 @@ test('never rounds a volume step upward when raw risk size is fractionally below
     assert.ok(result.volume * 1 <= result.riskBudget);
   }
 });
+
+
+test('reports net average and largest wins/losses plus consecutive outcome streaks', () => {
+  const result = calculateBacktestPerformance({
+    initialCapital: 1000,
+    trades: [
+      { exitTime: 1, grossPnl: 10, spreadCost: 0, commissionCost: 0, slippageCost: 0 },
+      { exitTime: 2, grossPnl: 20, spreadCost: 0, commissionCost: 0, slippageCost: 0 },
+      { exitTime: 3, grossPnl: -5, spreadCost: 0, commissionCost: 0, slippageCost: 0 },
+      { exitTime: 4, grossPnl: -6, spreadCost: 0, commissionCost: 0, slippageCost: 0 },
+      { exitTime: 5, grossPnl: -2, spreadCost: 0, commissionCost: 0, slippageCost: 0 },
+      { exitTime: 6, grossPnl: 7, spreadCost: 0, commissionCost: 0, slippageCost: 0 },
+      { exitTime: 7, grossPnl: 0, spreadCost: 0, commissionCost: 0, slippageCost: 0 }
+    ]
+  });
+  assert.equal(result.ready, true);
+  if (result.ready) {
+    assert.equal(result.averageWin, 37 / 3);
+    assert.equal(result.averageLoss, 13 / 3);
+    assert.equal(result.largestWin, 20);
+    assert.equal(result.largestLoss, 6);
+    assert.equal(result.maxConsecutiveWins, 2);
+    assert.equal(result.maxConsecutiveLosses, 3);
+  }
+});
+
+test('returns null averages and largest outcomes when no winning or losing trades exist', () => {
+  const result = calculateBacktestPerformance({
+    initialCapital: 1000,
+    trades: [{ exitTime: 1, grossPnl: 0, spreadCost: 0, commissionCost: 0, slippageCost: 0 }]
+  });
+  assert.equal(result.ready, true);
+  if (result.ready) {
+    assert.equal(result.averageWin, null);
+    assert.equal(result.averageLoss, null);
+    assert.equal(result.largestWin, null);
+    assert.equal(result.largestLoss, null);
+    assert.equal(result.maxConsecutiveWins, 0);
+    assert.equal(result.maxConsecutiveLosses, 0);
+  }
+});
