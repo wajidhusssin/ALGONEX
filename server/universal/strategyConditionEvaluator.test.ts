@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateStrategyCondition, type StrategyConditionCandle } from './strategyConditionEvaluator.ts';
+import { evaluateStrategyCondition, buildStrategyStructureEventIndexes, type StrategyConditionCandle } from './strategyConditionEvaluator.ts';
 
 const candles: StrategyConditionCandle[] = [
   { time: 100, open: 10, high: 11, low: 9, close: 9.5 },
