@@ -327,12 +327,13 @@ const validateSavedStrategy = (input: any) => {
           Number.isInteger(condition.slowPeriod) && condition.slowPeriod >= 3 && condition.slowPeriod <= 200 &&
           condition.fastPeriod < condition.slowPeriod && condition.indicatorPeriod === undefined && condition.threshold === undefined
         : condition.fastPeriod === undefined && condition.slowPeriod === undefined;
+      const emaSideValid = !isEma || condition.side === 'ANY' || (condition.kind === 'EMA_CROSS_ABOVE' ? condition.side === 'LONG' : condition.side === 'SHORT');
       const rsiValid = isRsi
         ? Number.isInteger(condition.indicatorPeriod) && condition.indicatorPeriod >= 2 && condition.indicatorPeriod <= 100 &&
           Number.isFinite(condition.threshold) && condition.threshold > 0 && condition.threshold < 100 &&
           condition.side !== 'ANY'
         : condition.indicatorPeriod === undefined && condition.threshold === undefined;
-      return structureValid && emaValid && rsiValid;
+      return structureValid && emaValid && emaSideValid && rsiValid;
     };
     if (![...executionSpec.entryConditions, ...executionSpec.exitConditions].every(validCondition)) return null;
   }
