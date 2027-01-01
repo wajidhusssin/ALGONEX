@@ -129,7 +129,7 @@ export function summarizeCTraderHistoricalSpreads(
   const spreads = quotes.map((quote) => {
     if (!Number.isSafeInteger(quote.timeMs) || quote.timeMs <= previousTime
       || !Number.isFinite(quote.bid) || !Number.isFinite(quote.ask)
-      || !Number.isFinite(quote.spread) || !Number.isSafeInteger(quote.sideSkewMs)
+      || !Number.isFinite(quote.spread) || !Number.isSafeInteger(quote.sideSkewMs) || quote.sideSkewMs < 0
       || quote.bid <= 0 || quote.ask < quote.bid || quote.spread < 0
       || Math.abs((quote.ask - quote.bid) - quote.spread) > 1e-8) {
       throw new Error('Historical quote series is invalid; spread statistics were not calculated.');
@@ -151,7 +151,7 @@ export function summarizeCTraderHistoricalSpreads(
       p95: percentile(0.95),
       maximum: spreads[spreads.length - 1]
     },
-    maxObservedSideSkewMs: Math.max(...quotes.map(quote => quote.sideSkewMs)),
+    maxObservedSideSkewMs: quotes.reduce((maximum, quote) => Math.max(maximum, quote.sideSkewMs), 0),
     statisticMethod: 'NEAREST_RANK_PERCENTILES',
     note: 'Spread values are ask minus bid in broker symbol price units, not pips. Statistics describe synchronized quote observations only; they do not model executable fills, latency, liquidity, market impact, or broker fill rules.'
   };
