@@ -148,8 +148,9 @@ export function aggregateCTraderBotPositionPerformance(
 
 /**
  * Reconciles deal volume by cTrader position ID, including partial closes.
- * It deliberately keeps broker money fields separate and never derives net
- * P/L or win-rate statistics from potentially overlapping commission fields.
+ * It computes cTrader net profit before conversion fee from close-detail gross
+ * profit + swap + close commission. Deal-level commission and conversion fee
+ * remain separate; after-conversion net P/L and win-rate are not inferred.
  */
 export function aggregateCTraderPositionDeals(
   records: CTraderDealHistoryRecord[],
