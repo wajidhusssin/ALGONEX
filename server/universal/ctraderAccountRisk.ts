@@ -283,9 +283,9 @@ export function normalizeCTraderOpenPositions(value: unknown) {
     const item = raw as Record<string, unknown>;
     const positionId = normalizeId(item.positionId, 24);
     const td = item.tradeData && typeof item.tradeData === 'object' ? item.tradeData as Record<string, unknown> : {};
-    const symbolId = normalizeId(td.symbolId, 12), side = td.tradeSide, volume = td.volume;
+    const symbolId = normalizeId(td.symbolId, 12), side = td.tradeSide, volume = safeInt64(td.volume);
     if (!positionId || seen.has(positionId) || !symbolId ||
-      (side !== 'BUY' && side !== 'SELL') || typeof volume !== 'number' || !Number.isSafeInteger(volume) || volume <= 0)
+      (side !== 'BUY' && side !== 'SELL') || volume === null || volume <= 0)
       return blocked('Broker position ' + (index + 1) + ' has invalid ID, symbol, side or raw volume metadata.');
     seen.add(positionId);
     const price = (v: unknown) => v == null ? null : (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : NaN);
