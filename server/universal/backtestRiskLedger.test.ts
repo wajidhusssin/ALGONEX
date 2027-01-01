@@ -28,6 +28,11 @@ test('refuses missing metadata and below-minimum size; caps excessive size trans
     minVolume: 0.01, maxVolume: 5, volumeStep: 0.01
   });
   assert.equal(capped.ready && capped.cappedByBrokerMaximum, true);
+  assert.equal(capped.ready && capped.reason, 'Size capped at the broker maximum; actual modeled risk is below the requested risk budget. Review the reduced exposure.');
+  if (capped.ready) {
+    const modeledRisk = capped.volume * 0.01 * 1;
+    assert.ok(modeledRisk <= 2000);
+  }
 });
 
 test('computes net performance after explicit transaction costs and drawdown', () => {

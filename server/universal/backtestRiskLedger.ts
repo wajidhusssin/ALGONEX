@@ -26,7 +26,7 @@ export function calculateConservativeVolume(input: SizingInputs) {
   }
   return {
     ready: true as const,
-    reason: rawVolume > input.maxVolume ? 'Size capped at broker maximum; actual risk may exceed the requested risk budget. Review required.' : 'Volume rounded down to the broker step.',
+    reason: rawVolume > input.maxVolume ? 'Size capped at the broker maximum; actual modeled risk is below the requested risk budget. Review the reduced exposure.' : 'Volume rounded down to the broker step.',
     volume: Number(volume.toFixed(10)),
     rawVolume,
     riskBudget,
