@@ -63,7 +63,7 @@ test('placeholder rules and sections do not count as explicit requirements', () 
       'TAKE PROFIT: N/A',
       'POSITION SIZING: Pending',
       'RISK CONTROLS: -'
-    ].join('\\n')
+    ].join('\n')
   });
   assert.equal(report.status, 'INCOMPLETE');
   assert.ok(report.missingRequirements.some(x => x.includes('entry rule')));
