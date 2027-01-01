@@ -787,3 +787,34 @@ export async function getCTraderAccountSizingCapital(
     else if (socket.readyState === WebSocket.CONNECTING) socket.terminate();
   }
 }
+
+
+/** Read-only cTrader reconciliation snapshot; monetary stop risk remains unassessed. */
+export async function getCTraderOpenPositions(accessToken: string, accountId: string, environment: CTraderEnvironment) {
+  if (!/^\d{1,24}$/.test(accountId) || !Number.isSafeInteger(Number(accountId))) throw new Error('The selected cTrader account ID is outside safe numeric precision.');
+  const socket = new WebSocket(getWsUrl(environment), { handshakeTimeout: REQUEST_TIMEOUT_MS });
+  socket.on('error', () => undefined);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('cTrader connection timed out.')), REQUEST_TIMEOUT_MS);
+      socket.once('open', () => { clearTimeout(timer); resolve(); });
+      socket.once('error', () => { clearTimeout(timer); reject(new Error('Could not connect to the selected cTrader environment.')); });
+    });
+    await sendRequest(socket, 2100, { clientId: process.env.CTRADER_CLIENT_ID || '', clientSecret: process.env.CTRADER_CLIENT_SECRET || '' }, 2101);
+    const accountList = await sendRequest(socket, 2149, { accessToken }, 2150);
+    const granted = Array.isArray(accountList.ctidTraderAccount) ? accountList.ctidTraderAccount as Array<Record<string, unknown>> : [];
+    if (!granted.some((item) => String(item.ctidTraderAccountId || '') === accountId)) throw new Error('The selected account is not an authorized ' + environment + ' account.');
+    await sendRequest(socket, 2102, { ctidTraderAccountId: Number(accountId), accessToken }, 2103);
+    const response = await sendRequest(socket, 2124, { ctidTraderAccountId: Number(accountId) }, 2125);
+    if (response.ctidTraderAccountId != null && String(response.ctidTraderAccountId) !== accountId) throw new Error('cTrader returned positions for a different account.');
+    const normalized = normalizeCTraderOpenPositions(response.position);
+    if (!normalized.ready) throw new Error(normalized.reason);
+    return { accountId, environment, capturedAt: Date.now(), positions: normalized.positions, positionCount: normalized.positions.length,
+      source: 'cTrader Open API ProtoOAReconcileRes', readOnly: true, riskAssessmentReady: false,
+      note: 'Broker position volume units and full instrument valuation must be verified before calculating stop risk.',
+      tradingEnabled: false, backtestingEnabled: false };
+  } finally {
+    if (socket.readyState === WebSocket.OPEN) socket.close();
+    else if (socket.readyState === WebSocket.CONNECTING) socket.terminate();
+  }
+}
