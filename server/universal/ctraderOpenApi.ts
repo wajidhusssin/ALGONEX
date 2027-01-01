@@ -5,6 +5,7 @@ import { validateBacktestHistoryRequest } from './backtestHistoryRequest.ts';
 import { isCTraderHistoryRangeComplete } from './historyPagination.ts';
 import { assessCTraderSymbolSpecification, classifyCTraderInstrument, deriveCTraderPipSize, extractCTraderSymbolSpecification, normalizeCTraderVolumeLimits, resolveCTraderAsset, resolveCTraderSymbolAssets, assessCTraderForexSizingReadiness } from './ctraderSymbolSpecification.ts';
 import { calculateCTraderForexPipValue, selectCTraderConversionSymbol } from './ctraderForexValuation.ts';
+import { decodeCTraderHistoricalTicks, planCTraderHistoricalTickWindows, mergeCTraderBidAskTicks, assertCTraderTickWindowComplete } from './ctraderHistoricalTicks.ts';
 import { assessCTraderPortfolioRiskCapacity, calculateCTraderForexPositionSize, calculateCTraderSizingCapital, calculateCTraderOpenForexPositionRisk, verifyCTraderOpenPositionInventory } from './ctraderAccountRisk.ts';
 
 type CTraderEnvironment = 'DEMO' | 'REAL';
@@ -239,7 +240,7 @@ export async function getCTraderMarketData(
     ? validateBacktestHistoryRequest({ ...historyRange, timeframe }, Date.now())
     : null;
   if (rangeValidation && !rangeValidation.ready) throw new Error(rangeValidation.errors.join(' '));
-  if (!/^\d{1,24}$/.test(accountId)) throw new Error('Invalid cTrader account selection.');
+  if (!/^\d{1,24}$/.test(accountId) || !Number.isSafeInteger(Number(accountId))) throw new Error('Invalid cTrader account selection.');
   const safeSymbol = symbolName.trim().toUpperCase();
   if (!/^[A-Z0-9._/-]{2,32}$/.test(safeSymbol)) throw new Error('Invalid chart symbol.');
   const safeCount = Math.max(50, Math.min(500, Math.floor(count)));
@@ -367,6 +368,136 @@ export async function getCTraderMarketData(
       receivedAt: new Date().toISOString(),
       dataType: 'BROKER_MARKET_DATA',
       tradingEnabled: false
+    };
+  } finally {
+    if (socket.readyState === WebSocket.OPEN) socket.close();
+    else if (socket.readyState === WebSocket.CONNECTING) socket.terminate();
+  }
+}
+
+
+/**
+ * Read-only historical bid/ask quote reconstruction. This deliberately does
+ * not make a backtest eligible: the data is a quote-history input, not proof
+ * of executable fills, latency, liquidity, or market impact.
+ */
+export async function getCTraderHistoricalBidAskQuotes(
+  accessToken: string,
+  accountId: string,
+  symbolName: string,
+  environment: CTraderEnvironment,
+  fromTimestampMs: number,
+  toTimestampMs: number,
+  maxSideSkewMs = 2_000
+) {
+  if (!/^\d{1,24}$/.test(accountId) || !Number.isSafeInteger(Number(accountId))) throw new Error('Invalid cTrader account selection.');
+  const safeSymbol = symbolName.trim().toUpperCase();
+  if (!/^[A-Z0-9._/-]{2,32}$/.test(safeSymbol)) throw new Error('Invalid historical quote symbol.');
+  if (!Number.isSafeInteger(maxSideSkewMs) || maxSideSkewMs < 0
+    || !Number.isSafeInteger(fromTimestampMs) || !Number.isSafeInteger(toTimestampMs)
+    || fromTimestampMs < 0 || toTimestampMs <= fromTimestampMs || toTimestampMs > Date.now()
+    || toTimestampMs > 2_147_483_646_000 || toTimestampMs - fromTimestampMs > 180 * 24 * 60 * 60 * 1000) {
+    throw new Error('Historical bid/ask retrieval is limited to a valid range of up to 180 days ending no later than now.');
+  }
+  const windows = planCTraderHistoricalTickWindows(fromTimestampMs, toTimestampMs);
+  const socket = new WebSocket(getWsUrl(environment), { handshakeTimeout: REQUEST_TIMEOUT_MS });
+  socket.on('error', () => undefined);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('cTrader connection timed out.')), REQUEST_TIMEOUT_MS);
+      socket.once('open', () => { clearTimeout(timer); resolve(); });
+      socket.once('error', () => { clearTimeout(timer); reject(new Error('Could not connect to the selected cTrader environment.')); });
+    });
+    await sendRequest(socket, 2100, {
+      clientId: process.env.CTRADER_CLIENT_ID || '',
+      clientSecret: process.env.CTRADER_CLIENT_SECRET || ''
+    }, 2101);
+    const accountList = await sendRequest(socket, 2149, { accessToken }, 2150);
+    const granted = Array.isArray(accountList.ctidTraderAccount)
+      ? accountList.ctidTraderAccount as Array<Record<string, unknown>> : [];
+    const account = granted.find(item => String(item.ctidTraderAccountId || '') === accountId
+      && accountMatchesEnvironment(item, environment));
+    if (!account) throw new Error(`The selected account is not an authorized ${environment} account.`);
+    await sendRequest(socket, 2102, { ctidTraderAccountId: Number(accountId), accessToken }, 2103);
+    const symbolsResponse = await sendRequest(socket, 2114, {
+      ctidTraderAccountId: Number(accountId), includeArchivedSymbols: false
+    }, 2115);
+    const symbols = Array.isArray(symbolsResponse.symbol)
+      ? symbolsResponse.symbol as Array<Record<string, unknown>> : [];
+    const symbol = symbols.find(item => String(item.symbolName || '').toUpperCase() === safeSymbol && item.enabled !== false);
+    if (!symbol?.symbolId) throw new Error('This instrument is not available on the selected cTrader account.');
+    const symbolId = Number(symbol.symbolId);
+    const digits = Number(symbol.digits);
+    if (!Number.isSafeInteger(symbolId) || symbolId <= 0 || !Number.isInteger(digits) || digits < 0 || digits > 8) {
+      throw new Error('cTrader returned invalid symbol metadata for historical quote retrieval.');
+    }
+    let requestCount = 0;
+    let lastHistoricalRequestAt = 0;
+    const maxRequests = 512;
+    const maxTicksPerSide = 300_000;
+
+    const fetchSideWindow = async (
+      side: 'BID' | 'ASK',
+      from: number,
+      to: number,
+      depth = 0
+    ): Promise<Array<{ timeMs: number; price: number }>> => {
+      requestCount += 1;
+      if (requestCount > maxRequests) throw new Error('Historical tick retrieval exceeded its safe request budget.');
+      if (depth > 20) throw new Error('Historical tick response remains truncated after bounded range splitting.');
+      const waitMs = Math.max(0, 210 - (Date.now() - lastHistoricalRequestAt));
+      if (waitMs) await new Promise(resolve => setTimeout(resolve, waitMs));
+      const response = await sendRequest(socket, 2145, {
+        ctidTraderAccountId: Number(accountId),
+        symbolId,
+        type: side === 'BID' ? 1 : 2,
+        fromTimestamp: from,
+        toTimestamp: to
+      }, 2146);
+      lastHistoricalRequestAt = Date.now();
+      if (response.hasMore === true) {
+        if (to - from <= 1) throw new Error('cTrader returned more ticks than fit in the smallest supported time window.');
+        const midpoint = from + Math.floor((to - from) / 2);
+        const left = await fetchSideWindow(side, from, midpoint, depth + 1);
+        const right = await fetchSideWindow(side, midpoint + 1, to, depth + 1);
+        if (left.length + right.length > maxTicksPerSide) throw new Error('Historical tick volume exceeds the safe per-side processing limit.');
+        return left.concat(right);
+      }
+      assertCTraderTickWindowComplete(response.hasMore);
+      const ticks = decodeCTraderHistoricalTicks(response.tickData, digits);
+      if (ticks.some(tick => tick.timeMs < from || tick.timeMs > to)) {
+        throw new Error('cTrader returned historical ticks outside the requested time window.');
+      }
+      if (ticks.length > maxTicksPerSide) throw new Error('Historical tick volume exceeds the safe per-side processing limit.');
+      return ticks;
+    };
+
+    const bidTicks: Array<{ timeMs: number; price: number }> = [];
+    const askTicks: Array<{ timeMs: number; price: number }> = [];
+    for (const window of windows) {
+      const bid = await fetchSideWindow('BID', window.fromTimestamp, window.toTimestamp);
+      const ask = await fetchSideWindow('ASK', window.fromTimestamp, window.toTimestamp);
+      bidTicks.push(...bid);
+      askTicks.push(...ask);
+      if (bidTicks.length > maxTicksPerSide || askTicks.length > maxTicksPerSide) {
+        throw new Error('Historical tick volume exceeds the safe per-side processing limit.');
+      }
+    }
+    const quotes = mergeCTraderBidAskTicks(bidTicks, askTicks, maxSideSkewMs);
+    return {
+      environment, symbol: safeSymbol, symbolId, fromTimestamp: fromTimestampMs, toTimestamp: toTimestampMs,
+      source: 'CTRADER_OPEN_API_HISTORICAL_BID_ASK_TICKS',
+      priceScale: 100_000,
+      bidTickCount: bidTicks.length, askTickCount: askTicks.length,
+      quoteCount: quotes.length, requestCount,
+      firstQuoteTimestamp: quotes[0]?.timeMs ?? null,
+      lastQuoteTimestamp: quotes[quotes.length - 1]?.timeMs ?? null,
+      maxSideSkewMs, quotes,
+      complete: true,
+      historicalQuoteReplayAvailable: true,
+      backtestingEnabled: false,
+      executionEnabled: false,
+      note: 'Historical bid and ask quote updates are reconstructed from separate cTrader streams. This does not model executable fills, latency, liquidity, market impact, or broker-specific fill rules.'
     };
   } finally {
     if (socket.readyState === WebSocket.OPEN) socket.close();
