@@ -10,7 +10,7 @@ const completeLooking = {
     'TAKE PROFIT: 40 pips from entry',
     'POSITION SIZING: Fixed fractional risk, size calculated from stop distance',
     'RISK CONTROLS: 1% max risk per trade; stop after 3% daily loss; 8% max drawdown'
-  ].join('\\n'),
+  ].join('\n'),
   rules: { entry: [{ indicator: 'Close above previous high' }], exit: [{ indicator: 'Close below previous low' }], riskPercent: 1 }
 };
 
