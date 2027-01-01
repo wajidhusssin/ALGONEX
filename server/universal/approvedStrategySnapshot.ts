@@ -35,18 +35,21 @@ export function createApprovedStrategySnapshot(input: ApprovedStrategySnapshotIn
   const strategy = JSON.parse(JSON.stringify(input.strategy));
   const canonicalStrategy = JSON.stringify(stableValue(strategy));
   const contentHash = createHash('sha256').update(canonicalStrategy).digest('hex');
+  const approval = {
+      approvedByOwner: true as const,
+      ownerUserId: input.ownerUserId.trim(),
+      approvedAtUtc: new Date(approvedAt).toISOString(),
+      readinessStatus: input.readinessStatus
+    };
+  const approvalHash = createHash('sha256').update(JSON.stringify(stableValue(approval))).digest('hex');
   const snapshot = {
     snapshotId: contentHash,
     strategyId: (strategy as Record<string, unknown>).id,
     strategyName: (strategy as Record<string, unknown>).name,
     strategy,
     contentHash,
-    approval: {
-      approvedByOwner: true as const,
-      ownerUserId: input.ownerUserId.trim(),
-      approvedAtUtc: new Date(approvedAt).toISOString(),
-      readinessStatus: input.readinessStatus
-    },
+    approval,
+    approvalHash,
     eligibleForBacktest: false as const,
     backtestingEnabled: false as const,
     executionEnabled: false as const,
@@ -57,7 +60,7 @@ export function createApprovedStrategySnapshot(input: ApprovedStrategySnapshotIn
 
 
 /** Recomputes the strategy content hash before a persisted snapshot is trusted. */
-export function verifyApprovedStrategySnapshot(input: unknown) {
+export function verifyApprovedStrategySnapshot(input: unknown, expectedOwnerUserId?: string) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     return { valid: false as const, reason: 'Snapshot payload is malformed.' };
   }
@@ -79,6 +82,10 @@ export function verifyApprovedStrategySnapshot(input: unknown) {
       typeof approval.approvedAtUtc !== 'string' || !Number.isFinite(Date.parse(approval.approvedAtUtc)) ||
       !approval.approvedAtUtc.endsWith('Z')) {
     return { valid: false as const, reason: 'Snapshot owner approval metadata is invalid.' };
+  }
+  const approvalHash = createHash('sha256').update(JSON.stringify(stableValue(approval))).digest('hex');
+  if (snapshot.approvalHash !== approvalHash || (expectedOwnerUserId !== undefined && approval.ownerUserId !== expectedOwnerUserId)) {
+    return { valid: false as const, reason: 'Snapshot approval fingerprint or owner binding is invalid.' };
   }
   if (snapshot.eligibleForBacktest !== false || snapshot.backtestingEnabled !== false || snapshot.executionEnabled !== false) {
     return { valid: false as const, reason: 'Snapshot contains unsafe capability flags.' };
