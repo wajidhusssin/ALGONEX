@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   CTRADER_MAX_HISTORICAL_TICK_WINDOW_MS,
   appendCTraderHistoricalTicks,
+  normalizeCTraderHistoricalTickRows,
   decodeCTraderHistoricalTicks,
   planCTraderHistoricalTickWindows,
   mergeCTraderBidAskTicks,
@@ -12,6 +13,15 @@ import {
   summarizeCTraderTickCadence,
   convertCTraderSpreadPriceUnitsToPips
 } from './ctraderHistoricalTicks.ts';
+
+test('accepts empty tick payloads but rejects malformed non-array payloads', () => {
+  assert.deepEqual(normalizeCTraderHistoricalTickRows(undefined), []);
+  assert.deepEqual(normalizeCTraderHistoricalTickRows(null), []);
+  const rows = [{ timestamp: 1_800_000_000_000, tick: 1 }];
+  assert.equal(normalizeCTraderHistoricalTickRows(rows), rows);
+  assert.throws(() => normalizeCTraderHistoricalTickRows({ tick: 1 }), /response is malformed/);
+  assert.throws(() => normalizeCTraderHistoricalTickRows('[]'), /response is malformed/);
+});
 
 test('appends large historical tick batches without spread-argument limits', () => {
   const target: number[] = [];
