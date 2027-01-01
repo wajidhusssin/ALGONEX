@@ -123,7 +123,7 @@ test('composes cTrader broker metadata and direct spot conversion into Forex pip
   const result = calculateCTraderForexPipValueFromSpotEvent({
     brokerCategoryName: 'Forex', baseAssetId: '10', quoteAssetId: '20',
     assets: [{ assetId: '10', name: 'EUR' }, { assetId: '20', name: 'USD' }],
-    accountCurrency: 'USD', bid: 1.1, ask: 1.1002, observedAt: now - 1000, now,
+    accountCurrency: 'USD', instrumentType: 'FOREX', instrumentBaseCurrency: 'EUR', instrumentQuoteCurrency: 'USD', bid: 1.1, ask: 1.1002, observedAt: now - 1000, now,
     contractSize: 100000, pipSize: 0.0001
   });
   assert.equal(result.ready, true);
@@ -134,7 +134,7 @@ test('composes inverse spot conversion conservatively and blocks unsupported cur
   const inverse = calculateCTraderForexPipValueFromSpotEvent({
     brokerCategoryName: 'Forex', baseAssetId: '10', quoteAssetId: '20',
     assets: [{ assetId: '10', name: 'EUR' }, { assetId: '20', name: 'USD' }],
-    accountCurrency: 'EUR', bid: 1.1, ask: 1.1002, observedAt: now - 1000, now,
+    accountCurrency: 'EUR', instrumentType: 'FOREX', instrumentBaseCurrency: 'EUR', instrumentQuoteCurrency: 'USD', bid: 1.1, ask: 1.1002, observedAt: now - 1000, now,
     contractSize: 100000, pipSize: 0.0001
   });
   assert.equal(inverse.ready, true);
@@ -142,8 +142,31 @@ test('composes inverse spot conversion conservatively and blocks unsupported cur
   const blocked = calculateCTraderForexPipValueFromSpotEvent({
     brokerCategoryName: 'Forex', baseAssetId: '10', quoteAssetId: '20',
     assets: [{ assetId: '10', name: 'EUR' }, { assetId: '20', name: 'USD' }],
-    accountCurrency: 'GBP', bid: 1.1, ask: 1.1002, observedAt: now - 1000, now,
+    accountCurrency: 'GBP', instrumentType: 'FOREX', instrumentBaseCurrency: 'EUR', instrumentQuoteCurrency: 'USD', bid: 1.1, ask: 1.1002, observedAt: now - 1000, now,
     contractSize: 100000, pipSize: 0.0001
   });
   assert.equal(blocked.ready, false);
+});
+
+
+test('does not confuse conversion-pair currencies with the valued instrument currencies', () => {
+  const result = calculateCTraderForexPipValueFromSpotEvent({
+    brokerCategoryName: 'Forex', baseAssetId: '30', quoteAssetId: '40',
+    assets: [{ assetId: '30', name: 'USD' }, { assetId: '40', name: 'EUR' }],
+    accountCurrency: 'EUR', instrumentType: 'FOREX',
+    instrumentBaseCurrency: 'GBP', instrumentQuoteCurrency: 'USD',
+    bid: 0.92, ask: 0.9202, observedAt: now - 1000, now,
+    contractSize: 100000, pipSize: 0.0001
+  });
+  assert.equal(result.ready, true);
+  if (result.ready) assert.equal(result.valuePerLot, 10 / 0.9202);
+  const mismatched = calculateCTraderForexPipValueFromSpotEvent({
+    brokerCategoryName: 'Forex', baseAssetId: '30', quoteAssetId: '40',
+    assets: [{ assetId: '30', name: 'USD' }, { assetId: '40', name: 'EUR' }],
+    accountCurrency: 'EUR', instrumentType: 'FOREX',
+    instrumentBaseCurrency: 'GBP', instrumentQuoteCurrency: 'GBP',
+    bid: 0.92, ask: 0.9202, observedAt: now - 1000, now,
+    contractSize: 100000, pipSize: 0.0001
+  });
+  assert.equal(mismatched.ready, false);
 });
