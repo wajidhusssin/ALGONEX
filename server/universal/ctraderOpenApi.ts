@@ -2,6 +2,7 @@ import WebSocket from 'ws';
 import { randomUUID } from 'crypto';
 import { inspectBrokerCandles } from './candleIntegrity.ts';
 import { isCTraderHistoryRangeComplete } from './historyPagination.ts';
+import { assessCTraderSymbolSpecification, extractCTraderSymbolSpecification } from './ctraderSymbolSpecification.ts';
 
 type CTraderEnvironment = 'DEMO' | 'REAL';
 function getWsUrl(environment: CTraderEnvironment) {
@@ -393,7 +394,9 @@ export async function listCTraderSymbols(accessToken: string, accountId: string,
         name: String(item.symbolName).trim(),
         symbolId: String(item.symbolId),
         digits: Number(item.digits ?? 5),
-        categoryName: item.symbolCategoryId == null ? 'Other' : (categoryNames.get(String(item.symbolCategoryId)) || 'Other')
+        categoryName: item.symbolCategoryId == null ? 'Other' : (categoryNames.get(String(item.symbolCategoryId)) || 'Other'),
+        brokerSpecification: extractCTraderSymbolSpecification(item),
+        specificationAssessment: assessCTraderSymbolSpecification(extractCTraderSymbolSpecification(item))
       }))
       .filter((item) => item.name.length > 0)
       .sort((a, b) => a.name.localeCompare(b.name));
