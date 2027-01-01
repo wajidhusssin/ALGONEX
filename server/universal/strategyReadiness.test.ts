@@ -201,20 +201,37 @@ test('invalid condition group match modes are rejected', () => {
 });
 
 
-test('BOS remains blocked until the deterministic evaluator has explicit swing parameters', () => {
+test('BOS conditions without an explicit pivot strength remain blocked', () => {
   for (const kind of ['BOS_UP', 'BOS_DOWN']) {
     const report = assessStrategyReadiness({
       ...completeLooking,
       executionSpec: {
-        entryConditions: [{ kind, side: 'LONG', provenance: 'MANUAL' }],
+        entryConditions: [{ kind, side: kind === 'BOS_UP' ? 'LONG' : 'SHORT', provenance: 'MANUAL' }],
         exitConditions: [{ kind: 'CLOSE_BELOW_PREVIOUS_LOW', side: 'SHORT', provenance: 'MANUAL' }],
         entryMatchMode: 'ALL',
         exitMatchMode: 'ALL'
       }
     });
-    assert.ok(report.unsupportedRules.some(item => item.includes('Unsupported structured condition: ' + kind)));
+    assert.ok(report.unsupportedRules.some(item => item.includes('pivot strength from 2 to 8')));
     assert.equal(report.eligibleForBacktest, false);
   }
+});
+
+test('BOS with an explicit pivot strength passes supported-condition validation but remains execution-disabled', () => {
+  const report = assessStrategyReadiness({
+    ...completeLooking,
+    executionSpec: {
+      entryConditions: [{ kind: 'BOS_UP', side: 'LONG', pivotStrength: 2, provenance: 'MANUAL' }],
+      exitConditions: [{ kind: 'CLOSE_BELOW_PREVIOUS_LOW', side: 'SHORT', provenance: 'MANUAL' }],
+      entryMatchMode: 'ALL',
+      exitMatchMode: 'ANY'
+    }
+  });
+  assert.equal(report.status, 'RULES_REVIEW_REQUIRED');
+  assert.ok(!report.unsupportedRules.some(item => item.includes('Unsupported structured condition')));
+  assert.ok(!report.unsupportedRules.some(item => item.includes('pivot strength')));
+  assert.equal(report.eligibleForBacktest, false);
+  assert.equal(report.executionEnabled, false);
 });
 
 test('three-candle FVG conditions pass supported-condition validation without enabling execution', () => {
