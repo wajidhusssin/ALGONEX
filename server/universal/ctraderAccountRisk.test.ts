@@ -89,6 +89,10 @@ test('blocks non-positive derived equity and unsafe numeric position IDs', () =>
     ...base, balance: '1000000',
     positionUnrealizedPnL: [{ positionId: Number.MAX_SAFE_INTEGER + 1, netUnrealizedPnL: 0 }]
   }).ready, false);
+  assert.equal(calculateCTraderSizingCapital({
+    ...base, balance: '1000000',
+    positionUnrealizedPnL: [{ positionId: '01', netUnrealizedPnL: 0 }, { positionId: '1', netUnrealizedPnL: 0 }]
+  }).ready, false);
 });
 
 
@@ -131,6 +135,10 @@ test('blocks portfolio risk over budget, duplicate IDs and invalid risk values',
   };
   assert.equal(assessCTraderPortfolioRiskCapacity(base).ready, false);
   assert.equal(assessCTraderPortfolioRiskCapacity({ ...base, existingPositions: [base.existingPositions[0], base.existingPositions[0]] }).ready, false);
+  assert.equal(assessCTraderPortfolioRiskCapacity({ ...base, existingPositions: [
+    { ...base.existingPositions[0], positionId: '01' },
+    { ...base.existingPositions[0], positionId: '1' }
+  ] }).ready, false);
   assert.equal(assessCTraderPortfolioRiskCapacity({ ...base, proposedPositionRisk: -1 }).ready, false);
   assert.equal(assessCTraderPortfolioRiskCapacity({ ...base, existingPositions: [{ ...base.existingPositions[0], riskAtStop: 0 }] }).ready, false);
   assert.equal(assessCTraderPortfolioRiskCapacity({ ...base, existingPositions: [{ ...base.existingPositions[0], riskAtStop: -0.01 }] }).ready, false);
@@ -163,6 +171,11 @@ test('blocks mismatched or malformed inventory and any pending orders', () => {
   assert.equal(verifyCTraderOpenPositionInventory({
     reconcilePositions: [{ positionId: Number.MAX_SAFE_INTEGER + 1 }],
     pnlPositions: [{ positionId: '9007199254740992' }],
+    pendingOrders: []
+  }).ready, false);
+  assert.equal(verifyCTraderOpenPositionInventory({
+    reconcilePositions: [{ positionId: '01' }, { positionId: '1' }],
+    pnlPositions: [{ positionId: '01' }, { positionId: '1' }],
     pendingOrders: []
   }).ready, false);
 });
