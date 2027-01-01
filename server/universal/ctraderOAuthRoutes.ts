@@ -393,7 +393,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
     const accountId = typeof body.accountId === 'string' ? body.accountId : '';
     const environment = body.environment === 'REAL' ? 'REAL' : body.environment === 'DEMO' ? 'DEMO' : '';
     const symbol = typeof body.symbol === 'string' ? body.symbol.trim().toUpperCase() : '';
-    if (!/^\\d{1,24}$/.test(accountId) || !environment || !/^[A-Z0-9._/-]{2,32}$/.test(symbol)) {
+    if (!/^\d{1,24}$/.test(accountId) || !environment || !/^[A-Z0-9._/-]{2,32}$/.test(symbol)) {
       return res.status(400).json({ error: 'A valid cTrader account, environment and broker symbol are required.', code: 'BACKTEST_COST_PARAMS_INVALID' });
     }
     try {
