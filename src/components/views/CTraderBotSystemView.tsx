@@ -100,6 +100,15 @@ export const CTraderBotSystemView: React.FC = () => {
   const role: 'TRADER' | 'OWNER' = userRole === 'owner' ? 'OWNER' : 'TRADER';
   const [botRecords, setBotRecords] = useState<Record<string, { botId: string; lifecycleState: StrategyBotLifecycleState; workerHealth: { state: 'DORMANT' | 'HEALTHY' | 'STALE' | 'PAUSED'; heartbeatAgeMs: number | null; workerRuntimeEnabled: false }; restartCount: 0; heartbeatAt: string | null }>>({});
   const [botRegistryError, setBotRegistryError] = useState('');
+  const [schedulerReadiness, setSchedulerReadiness] = useState<Awaited<ReturnType<typeof mt5Client.getBotSchedulerReadiness>> | null>(null);
+  const [schedulerReadinessError, setSchedulerReadinessError] = useState('');
+  const [schedulerReadinessLoading, setSchedulerReadinessLoading] = useState(false);
+  const refreshSchedulerReadiness = async () => {
+    setSchedulerReadinessLoading(true); setSchedulerReadinessError('');
+    try { setSchedulerReadiness(await mt5Client.getBotSchedulerReadiness(role)); }
+    catch (error) { setSchedulerReadinessError(error instanceof Error ? error.message : 'Scheduler readiness could not be loaded.'); }
+    finally { setSchedulerReadinessLoading(false); }
+  };
   const [jobDiagnostics, setJobDiagnostics] = useState<Awaited<ReturnType<typeof mt5Client.getBotJobDiagnostics>> | null>(null);
   const [jobDiagnosticsError, setJobDiagnosticsError] = useState('');
   const [jobDiagnosticsLoading, setJobDiagnosticsLoading] = useState(false);
@@ -128,7 +137,7 @@ export const CTraderBotSystemView: React.FC = () => {
     return () => { active = false; };
   }, [role, strategies]);
 
-  useEffect(() => { void refreshJobDiagnostics(); }, [role]);
+  useEffect(() => { void refreshJobDiagnostics(); void refreshSchedulerReadiness(); }, [role]);
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6">
@@ -152,6 +161,28 @@ export const CTraderBotSystemView: React.FC = () => {
         </div><p className="text-[10px] text-slate-500">Read-only diagnostics · Worker runtime disabled · Trade execution disabled{jobDiagnostics.truncated ? " · Latest 100 records shown" : ""}</p>
         {jobDiagnostics.jobs.slice(0, 8).map((job, index) => <div key={job.jobId ?? index} className="flex flex-wrap justify-between gap-2 rounded-lg border border-slate-200 p-2 text-xs dark:border-slate-700"><span className="font-mono">{job.jobId ?? "Unknown job ID"}</span><span>{job.state.replaceAll("_", " ")}</span>{job.reason && <span className="w-full text-[10px] text-slate-500">{job.reason}</span>}</div>)}
         {jobDiagnostics.jobs.length === 0 && <p className="text-xs text-slate-500">No durable job records are currently stored.</p>}</>}
+      </section>
+      <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-[#26364B] dark:bg-[#111C2D] space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div><h2 className="text-sm font-bold text-slate-900 dark:text-white">Bot scheduler readiness</h2><p className="text-xs text-slate-500 dark:text-slate-400">Per-bot safety gates only. No schedules or jobs are started.</p></div>
+          <button type="button" onClick={() => void refreshSchedulerReadiness()} disabled={schedulerReadinessLoading} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-50 dark:border-slate-600">{schedulerReadinessLoading ? "Checking…" : "Refresh readiness"}</button>
+        </div>
+        {schedulerReadinessError && <p role="status" className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">{schedulerReadinessError}</p>}
+        {schedulerReadiness && <>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800"><p className="text-[10px] text-slate-500">Bots assessed</p><b className="text-lg">{schedulerReadiness.count}</b></div>
+            <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800"><p className="text-[10px] text-slate-500">Eligible</p><b className="text-lg">{schedulerReadiness.eligibleCount}</b></div>
+            <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800"><p className="text-[10px] text-slate-500">Runtime</p><b className="text-sm">Disabled</b></div>
+            <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800"><p className="text-[10px] text-slate-500">Execution</p><b className="text-sm">Disabled</b></div>
+          </div>
+          {schedulerReadiness.bots.map((bot) => <div key={bot.botId} className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+            <div className="flex flex-wrap items-center justify-between gap-2"><span className="font-mono text-xs">{bot.botId}</span><span className="rounded-md bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">{bot.status}</span></div>
+            <p className="text-[10px] text-slate-500">Worker {bot.workerHealth.toLowerCase()} · {bot.pendingStagedJobs} pending staged · {bot.expiredStagedJobs} expired staged</p>
+            <ul className="list-disc space-y-1 pl-4 text-xs text-slate-600 dark:text-slate-300">{bot.blockers.map((blocker) => <li key={blocker}>{blocker}</li>)}</ul>
+          </div>)}
+          {schedulerReadiness.bots.length === 0 && <p className="text-xs text-slate-500">No registered bots are available for assessment yet.</p>}
+          <p className="text-[10px] text-slate-500">Read-only assessment · Scheduler disabled · Worker runtime disabled · DEMO/REAL order execution disabled</p>
+        </>}
       </section>
       <CTraderConnectionCard role={role} />
 
