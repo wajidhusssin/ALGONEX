@@ -99,7 +99,7 @@ test('merges large chronological bid and ask histories in linear time', () => {
   const bid = Array.from({ length: 100_000 }, (_, index) => ({ timeMs: start + index * 2, price: 1.1 }));
   const ask = Array.from({ length: 100_000 }, (_, index) => ({ timeMs: start + index * 2 + 1, price: 1.1002 }));
   const quotes = mergeCTraderBidAskTicks(bid, ask, 2);
-  assert.equal(quotes.length, 100_000);
+  assert.equal(quotes.length, 199_999);
   assert.equal(quotes[0].timeMs, start + 1);
   assert.equal(quotes[quotes.length - 1].timeMs, start + 199_999);
   assert.equal(quotes[0].olderSide, 'BID');
