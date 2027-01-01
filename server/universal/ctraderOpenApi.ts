@@ -7,6 +7,7 @@ import { assessCTraderSymbolSpecification, classifyCTraderInstrument, deriveCTra
 import { calculateCTraderForexPipValue, selectCTraderConversionSymbol, assessCTraderForexValuationQuoteCoherence, assessCTraderPortfolioQuoteFreshness } from './ctraderForexValuation.ts';
 import { assessCTraderSpotQuoteFreshness, normalizeCTraderSpotPrice } from './ctraderSpotQuote.ts';
 import { normalizeCTraderDealHistory } from './ctraderDealHistory.ts';
+import { aggregateCTraderPositionDeals } from './ctraderPositionHistory.ts';
 import { appendCTraderHistoricalTicks, appendCTraderHistoricalTickPages, decodeCTraderHistoricalTicks, normalizeCTraderHistoricalTickRows, planCTraderHistoricalTickWindows, prepareCTraderHistoricalTickPage, mergeCTraderBidAskTicks, assertCTraderTickWindowComplete, summarizeCTraderTickCadence } from './ctraderHistoricalTicks.ts';
 import { assessCTraderPortfolioRiskCapacity, assessCTraderAccountSnapshotFreshness, calculateCTraderForexPositionSize, calculateCTraderSizingCapital, calculateCTraderOpenForexPositionRisk, verifyCTraderOpenPositionInventory, indexCTraderSymbolsById } from './ctraderAccountRisk.ts';
 
@@ -1138,6 +1139,7 @@ export async function getCTraderDealHistory(
     if (!normalized.ready) throw new Error(normalized.error || 'cTrader deal history failed validation.');
     return {
       ...normalized,
+      positionHistory: aggregateCTraderPositionDeals(normalized.records, normalized.hasMore),
       environment,
       capturedAt: Date.now(),
       rowLimit: maxRows,
