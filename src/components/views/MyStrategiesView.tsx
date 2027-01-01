@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTrading } from '../../context/TradingContext';
 import { Layers, Trash2, Plus, Search, RefreshCw, ShieldCheck, AlertTriangle, Loader2 } from 'lucide-react';
 import { Strategy } from '../../types/trading';
+import { mt5Client } from '../../lib/mt5Client';
 import {
   Card,
   EmptyState,
@@ -28,18 +29,17 @@ type ReadinessState = {
 };
 
 export const MyStrategiesView: React.FC = () => {
-  const { strategies, deleteStrategy, setActiveTab } = useTrading();
+  const { strategies, deleteStrategy, setActiveTab, userRole } = useTrading();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'draft'>('all');
   const [readinessById, setReadinessById] = useState<Record<string, ReadinessState>>({});
   const [refreshVersion, setRefreshVersion] = useState(0);
 
-  const checkReadiness = useCallback(async (strategy: Strategy): Promise<ReadinessState> => {
+  const checkReadiness = useCallback(async (strategy: Strategy, token: string): Promise<ReadinessState> => {
     try {
       const response = await fetch('/api/strategies/validate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ strategy })
       });
       const data = await response.json();
@@ -72,21 +72,33 @@ export const MyStrategiesView: React.FC = () => {
     });
 
     const validateAll = async () => {
-      const results = await Promise.all(strategies.map(async (strategy) => ({
-        id: strategy.id,
-        state: await checkReadiness(strategy)
-      })));
-      if (cancelled) return;
-      setReadinessById((previous) => {
+      try {
+        const role = userRole === 'owner' ? 'OWNER' : 'TRADER';
+        const token = await mt5Client.ensureSession(role);
+        const results = await Promise.all(strategies.map(async (strategy) => ({
+          id: strategy.id,
+          state: await checkReadiness(strategy, token)
+        })));
+        if (cancelled) return;
+        setReadinessById((previous) => {
         const next = { ...previous };
         results.forEach(({ id, state }) => { next[id] = state; });
-        return next;
-      });
+          return next;
+        });
+      } catch (error) {
+        if (cancelled) return;
+        const message = error instanceof Error ? error.message : 'Workspace authentication failed.';
+        setReadinessById((previous) => {
+          const next = { ...previous };
+          strategies.forEach((strategy) => { next[strategy.id] = { loading: false, error: message }; });
+          return next;
+        });
+      }
     };
 
     void validateAll();
     return () => { cancelled = true; };
-  }, [strategies, checkReadiness, refreshVersion]);
+  }, [strategies, checkReadiness, refreshVersion, userRole]);
 
   const filtered = useMemo(() => strategies.filter((s) => {
     const matchesSearch =
