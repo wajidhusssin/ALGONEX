@@ -78,3 +78,40 @@ test('Forex pip valuation requires explicit Forex type and matching quote-to-acc
     }).ready, false);
   }
 });
+
+
+import { buildCTraderForexConversionQuote } from './backtestCurrencyConversion.ts';
+
+test('builds a conversion quote from a fresh cTrader Forex spot event and broker asset IDs', () => {
+  const result = buildCTraderForexConversionQuote({
+    brokerCategoryName: 'Forex',
+    baseAssetId: '10',
+    quoteAssetId: '20',
+    assets: [{ assetId: '10', name: 'EUR' }, { assetId: '20', name: 'USD' }],
+    bid: 1.1,
+    ask: 1.1002,
+    observedAt: now - 1000,
+    now
+  });
+  assert.equal(result.ready, true);
+  if (result.ready) {
+    assert.deepEqual(result.quote, {
+      baseCurrency: 'EUR', quoteCurrency: 'USD', bid: 1.1, ask: 1.1002,
+      observedAt: now - 1000, source: 'cTrader Open API ProtoOASpotEvent'
+    });
+  }
+});
+
+test('blocks cTrader conversion quotes for CFDs, unresolved assets, invalid and stale timestamps or prices', () => {
+  const base = {
+    brokerCategoryName: 'Forex', baseAssetId: '10', quoteAssetId: '20',
+    assets: [{ assetId: '10', name: 'EUR' }, { assetId: '20', name: 'USD' }],
+    bid: 1.1, ask: 1.1002, observedAt: now - 1000, now
+  };
+  assert.equal(buildCTraderForexConversionQuote({ ...base, brokerCategoryName: 'CFD' }).ready, false);
+  assert.equal(buildCTraderForexConversionQuote({ ...base, quoteAssetId: '99' }).ready, false);
+  assert.equal(buildCTraderForexConversionQuote({ ...base, observedAt: now + 1 }).ready, false);
+  assert.equal(buildCTraderForexConversionQuote({ ...base, observedAt: now - 60_001 }).ready, false);
+  assert.equal(buildCTraderForexConversionQuote({ ...base, bid: 1.2, ask: 1.1 }).ready, false);
+  assert.equal(buildCTraderForexConversionQuote({ ...base, observedAt: 0 }).ready, false);
+});
