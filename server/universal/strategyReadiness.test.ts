@@ -234,6 +234,29 @@ test('BOS conditions with swing strength from 2 to 8 pass supported-condition va
   }
 });
 
+test('CHOCH conditions require explicit swing strength and remain non-executable',()=>{
+  const missing=assessStrategyReadiness({
+    ...completeLooking,
+    executionSpec:{
+      entryConditions:[{kind:'CHOCH_UP',side:'LONG',provenance:'MANUAL'}],
+      exitConditions:[{kind:'CHOCH_DOWN',side:'SHORT',provenance:'MANUAL'}],
+      entryMatchMode:'ALL',exitMatchMode:'ALL'
+    }
+  });
+  assert.ok(missing.unsupportedRules.some(item=>item.includes('BOS/CHoCH conditions require')));
+  const valid=assessStrategyReadiness({
+    ...completeLooking,
+    executionSpec:{
+      entryConditions:[{kind:'CHOCH_UP',side:'LONG',provenance:'MANUAL',swingStrength:2}],
+      exitConditions:[{kind:'CHOCH_DOWN',side:'SHORT',provenance:'MANUAL',swingStrength:3}],
+      entryMatchMode:'ALL',exitMatchMode:'ALL'
+    }
+  });
+  assert.equal(valid.status,'RULES_REVIEW_REQUIRED');
+  assert.equal(valid.eligibleForBacktest,false);
+  assert.equal(valid.executionEnabled,false);
+});
+
 test('three-candle FVG conditions pass supported-condition validation without enabling execution', () => {
   const report = assessStrategyReadiness({
     ...completeLooking,
