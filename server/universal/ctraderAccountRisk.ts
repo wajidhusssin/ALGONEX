@@ -211,3 +211,54 @@ export function assessCTraderPortfolioRiskCapacity(input: {
     tradingEnabled: false, backtestingEnabled: false
   };
 }
+
+
+/** Cross-check the PnL position list against cTrader's authoritative reconcile inventory. */
+export function verifyCTraderOpenPositionInventory(input: {
+  reconcilePositions: unknown;
+  pnlPositions: unknown;
+  pendingOrders: unknown;
+}) {
+  const blocked = (reason: string) => ({
+    ready: false as const,
+    positionIds: [] as string[],
+    pendingOrderCount: null,
+    reason
+  });
+  if (!Array.isArray(input.reconcilePositions) || !Array.isArray(input.pnlPositions) || !Array.isArray(input.pendingOrders)) {
+    return blocked('cTrader reconcile positions, unrealized PnL positions and pending orders must all be explicit arrays.');
+  }
+  const readIds = (rows: unknown[]) => {
+    const ids: string[] = [];
+    for (const row of rows) {
+      if (!row || typeof row !== 'object') return null;
+      const raw = (row as Record<string, unknown>).positionId;
+      const id = typeof raw === 'string' && /^\d{1,24}$/.test(raw)
+        ? raw
+        : (typeof raw === 'number' && Number.isSafeInteger(raw) && raw >= 0 ? String(raw) : '');
+      if (!id || ids.includes(id)) return null;
+      ids.push(id);
+    }
+    return ids;
+  };
+  const reconcileIds = readIds(input.reconcilePositions);
+  const pnlIds = readIds(input.pnlPositions);
+  if (!reconcileIds || !pnlIds) return blocked('cTrader position inventory contains malformed or duplicate broker position IDs.');
+  if (reconcileIds.length !== pnlIds.length || reconcileIds.some((id) => !pnlIds.includes(id))) {
+    return blocked('cTrader reconcile positions and unrealized PnL inventory do not match exactly.');
+  }
+  if (input.pendingOrders.length > 0) {
+    return {
+      ready: false as const,
+      positionIds: reconcileIds,
+      pendingOrderCount: input.pendingOrders.length,
+      reason: 'Pending orders exist; their contingent risk is not yet included in the portfolio risk calculation.'
+    };
+  }
+  return {
+    ready: true as const,
+    positionIds: reconcileIds,
+    pendingOrderCount: 0,
+    reason: 'cTrader reconcile position inventory exactly matches the unrealized PnL inventory and no pending orders exist.'
+  };
+}
