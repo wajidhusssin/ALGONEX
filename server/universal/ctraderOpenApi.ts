@@ -440,8 +440,9 @@ export async function getCTraderHistoricalBidAskQuotes(
       side: 'BID' | 'ASK',
       from: number,
       to: number,
+      target: Array<{ timeMs: number; price: number }>,
       depth = 0
-    ): Promise<Array<{ timeMs: number; price: number }>> => {
+    ): Promise<void> => {
       requestCount += 1;
       if (requestCount > maxRequests) throw new Error('Historical tick retrieval exceeded its safe request budget.');
       if (depth > 20) throw new Error('Historical tick response remains truncated after bounded range splitting.');
@@ -461,10 +462,9 @@ export async function getCTraderHistoricalBidAskQuotes(
       if (response.hasMore === true) {
         if (to - from <= 1) throw new Error('cTrader returned more ticks than fit in the smallest supported time window.');
         const midpoint = from + Math.floor((to - from) / 2);
-        const left = await fetchSideWindow(side, from, midpoint, depth + 1);
-        const right = await fetchSideWindow(side, midpoint + 1, to, depth + 1);
-        if (left.length > maxTicksPerSide - right.length) throw new Error('Historical tick volume exceeds the safe per-side processing limit.');
-        return left.concat(right);
+        await fetchSideWindow(side, from, midpoint, target, depth + 1);
+        await fetchSideWindow(side, midpoint + 1, to, target, depth + 1);
+        return;
       }
       assertCTraderTickWindowComplete(response.hasMore);
       const rawTicks = normalizeCTraderHistoricalTickRows(response.tickData);
@@ -475,16 +475,14 @@ export async function getCTraderHistoricalBidAskQuotes(
         throw new Error('cTrader returned historical ticks outside the requested time window.');
       }
       if (ticks.length > maxTicksPerSide) throw new Error('Historical tick volume exceeds the safe per-side processing limit.');
-      return ticks;
+      appendCTraderHistoricalTicks(target, ticks, maxTicksPerSide);
     };
 
     const bidTicks: Array<{ timeMs: number; price: number }> = [];
     const askTicks: Array<{ timeMs: number; price: number }> = [];
     for (const window of windows) {
-      const bid = await fetchSideWindow('BID', window.fromTimestamp, window.toTimestamp);
-      const ask = await fetchSideWindow('ASK', window.fromTimestamp, window.toTimestamp);
-      appendCTraderHistoricalTicks(bidTicks, bid, maxTicksPerSide);
-      appendCTraderHistoricalTicks(askTicks, ask, maxTicksPerSide);
+      await fetchSideWindow('BID', window.fromTimestamp, window.toTimestamp, bidTicks);
+      await fetchSideWindow('ASK', window.fromTimestamp, window.toTimestamp, askTicks);
     }
     const quotes = mergeCTraderBidAskTicks(bidTicks, askTicks, maxSideSkewMs);
     return {
