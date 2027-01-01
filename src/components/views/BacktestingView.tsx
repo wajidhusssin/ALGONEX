@@ -424,6 +424,9 @@ export const BacktestingView: React.FC = () => {
           <InlineBanner tone="info" title="Execution remains disabled">
             These saved assumptions are only preparation data. The simulation feature flag is off; no backtest is run and no order is sent to cTrader.
           </InlineBanner>
+          <InlineBanner tone="warning" title="Overnight financing is not modeled">
+            The current offline Forex engine blocks any position carried across a UTC day boundary. Swap rates, triple-rollover rules and broker holiday calendars are not modeled, so overnight strategies cannot produce an eligible result.
+          </InlineBanner>
         </Card>
       </div>
 
