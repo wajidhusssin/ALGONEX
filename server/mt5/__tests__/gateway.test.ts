@@ -81,7 +81,8 @@ describe('CABNEXA Proprietary MT5 Broker Gateway', () => {
       now: () => fakeNowMs,
       commandTimeoutMs: 10_000,
       accessTokenTtlSec: 60,
-      enableSweepTimer: false
+      enableSweepTimer: false,
+      testOnlyEnableBrokerCommandExecution: true
     });
   });
 
