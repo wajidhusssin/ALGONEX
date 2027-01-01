@@ -162,26 +162,42 @@ export async function discoverCTraderAccountsForEnvironment(accessToken: string,
 
 const PERIODS: Record<string, number> = { M1: 1, M5: 5, M15: 7, M30: 8, H1: 9, H4: 10, D1: 12, W1: 13 };
 
-function decodeTrendbars(rows: unknown, digits: number) {
+export function decodeTrendbars(rows: unknown, digits: number) {
   if (!Array.isArray(rows)) return [];
   const round = (value: number) => Number(value.toFixed(Math.min(8, Math.max(0, digits))));
+  // Preserve raw ordering and invalid numeric values for integrity diagnostics.
+  // Do not sort, drop malformed bars, or clamp broker volume at this stage.
   return rows.map((raw) => {
-    const bar = raw as Record<string, unknown>;
+    const bar = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
     const low = Number(bar.low);
     const openDelta = Number(bar.deltaOpen);
     const closeDelta = Number(bar.deltaClose);
     const highDelta = Number(bar.deltaHigh);
     const minute = Number(bar.utcTimestampInMinutes);
-    if (![low, openDelta, closeDelta, highDelta, minute].every(Number.isFinite)) return null;
     return {
       time: minute * 60,
       open: round((low + openDelta) / 100000),
       high: round((low + highDelta) / 100000),
       low: round(low / 100000),
       close: round((low + closeDelta) / 100000),
-      volume: Number.isFinite(Number(bar.volume)) ? Math.max(0, Number(bar.volume)) : 0,
+      volume: Number(bar.volume),
     };
-  }).filter((bar): bar is NonNullable<typeof bar> => bar !== null).sort((a, b) => a.time - b.time);
+  });
+}
+
+function toChartCandles(rawCandles: ReturnType<typeof decodeTrendbars>) {
+  return rawCandles
+    .filter((candle) => Number.isInteger(candle.time) && candle.time > 0
+      && [candle.open, candle.high, candle.low, candle.close].every((value) => Number.isFinite(value) && value > 0)
+      && candle.low <= Math.min(candle.open, candle.close)
+      && candle.high >= Math.max(candle.open, candle.close)
+      && candle.low <= candle.high)
+    .sort((a, b) => a.time - b.time)
+    .map((candle) => ({
+      ...candle,
+      // Keep the chart payload safe while diagnostics retain the original value.
+      volume: Number.isFinite(candle.volume) && candle.volume >= 0 ? candle.volume : 0,
+    }));
 }
 
 /**
@@ -266,7 +282,8 @@ export async function getCTraderMarketData(
       }
       allTrendbars.push(...rows);
       const pageCandles = decodeTrendbars(rows, digits);
-      const oldestTime = pageCandles[0]?.time;
+      const validPageTimes = pageCandles.map((candle) => candle.time).filter((time) => Number.isInteger(time) && time > 0);
+      const oldestTime = validPageTimes.length ? Math.min(...validPageTimes) : null;
       if (!oldestTime) break;
       if (oldestTime * 1000 <= fromTimestamp || historical.hasMore === false) {
         historyComplete = true;
@@ -288,9 +305,10 @@ export async function getCTraderMarketData(
       // cTrader allows at most five historical requests per second per connection.
       await new Promise((resolve) => setTimeout(resolve, 210));
     }
-    const candles = decodeTrendbars(allTrendbars, digits);
-    if (!candles.length) throw new Error('cTrader returned no historical candles for this instrument and timeframe.');
-    const candleIntegrity = inspectBrokerCandles(candles, timeframe, historyComplete, Date.now());
+    const rawCandles = decodeTrendbars(allTrendbars, digits);
+    const candleIntegrity = inspectBrokerCandles(rawCandles, timeframe, historyComplete, Date.now());
+    const candles = toChartCandles(rawCandles);
+    if (!candles.length) throw new Error('cTrader returned no valid chart candles for this instrument and timeframe.');
     // Historical candles are returned immediately. Live quotes arrive through
     // the dedicated SSE stream; waiting for a first tick here made chart loading
     // stall for illiquid/closed markets and duplicated the spot subscription.
