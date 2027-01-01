@@ -315,7 +315,7 @@ export const CTraderBotSystemView: React.FC = () => {
 
 
       <section className="space-y-3">
-        <div><h2 className="text-base font-bold text-slate-900 dark:text-white">Strategy-specific bot settings & performance</h2><p className="text-xs text-slate-500 dark:text-slate-400">Configure risk, launch timeframe and TP/SL separately for each strategy.</p></div>
+        <div><h2 className="text-base font-bold text-slate-900 dark:text-white">Strategy-specific bot settings</h2><p className="text-xs text-slate-500 dark:text-slate-400">Configure risk, launch timeframe and TP/SL separately for each strategy. Broker-confirmed performance is shown in the cTrader connection panel above.</p></div>
         {botRegistryError && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-200">Persistent bot registry unavailable: {botRegistryError}. Displayed identities are local estimates until the server registry reconnects.</p>}
         {strategies.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500">Create a strategy first; its individual bot controls will appear here.</p> : <div className="space-y-4">{strategies.map((strategy) => <StrategyBotConfigCard key={strategy.id} strategy={strategy} role={role} botRecord={botRecords[strategy.id]} onSave={updateStrategyBotSettings}/>)}</div>}
       </section>
