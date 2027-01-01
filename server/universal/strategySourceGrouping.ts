@@ -33,12 +33,15 @@ export function groupStrategySourceLines(lines: StrategySourceGroupingLine[]): S
 
   for (const { text: line, locator } of lines) {
     const lower = line.toLowerCase();
-    const directEntry = /\b(entry|enter|buy|sell|long|short|breakout|break down|breakdown|crosses? above|crosses? below|trigger|signal)\b/.test(lower);
+    const directEntry = /\b(entry|enter|buy|sell|breakout|break down|breakdown|trigger)\b/.test(lower);
+    const directExit = /\b(exit|take profit|target hit|opposite signal|reverse signal|stop out)\b|\bclose\s+(?:when|if|on|the\s+position|the\s+trade|position|trade)\b/.test(lower);
     const indicatorCondition =
       /\b(ema|sma|macd|rsi|stochastic|bollinger|atr|adx|cci|vwap|bos|choch|break of structure|change of character)\b/.test(lower) &&
-      /\b(above|below|cross(?:es|ed|over)?|break(?:s|ing|en)?|broken|reversal|overbought|oversold|divergen(?:ce|t)|confirmation|signal)\b/.test(lower);
-    if (directEntry || indicatorCondition) add('entryRules', line, locator);
-    if (/\b(exit|close|take profit|target hit|opposite signal|reverse signal|stop out)\b/.test(lower)) add('exitRules', line, locator);
+      /\b(above|below|cross(?:es|ed|over)?|break(?:s|ing|en)?|broken|reversal|overbought|oversold|divergen(?:ce|t)|confirmation|signal|up|down|bullish|bearish)\b/.test(lower);
+    const priceActionCondition = /\bclose(?:s)?\s+(?:above\s+(?:the\s+)?previous\s+high|below\s+(?:the\s+)?previous\s+low)\b/.test(lower);
+    const candlePatternCondition = /\b(bullish|bearish)\s+(engulfing|fair value gap)\b/.test(lower);
+    if (directEntry || (!directExit && (indicatorCondition || priceActionCondition || candlePatternCondition))) add('entryRules', line, locator);
+    if (directExit) add('exitRules', line, locator);
     if (/\b(stop ?loss|\bsl\b|risk per trade|risk\s+\d+(?:\.\d+)?\s*%\s*(?:per|of)\s+(?:trade|account)|daily loss|drawdown|maximum risk|risk limit)\b/.test(lower)) {
       add('riskControls', line, locator);
       if (/\b(stop ?loss|\bsl\b)/.test(lower) && !stopLoss) stopLoss = line;

@@ -34,6 +34,9 @@ type ExtractedStrategy = {
   ambiguities?: string[];
   missingInformation?: string[];
   evidence?: Array<{ rule: string; quote: string; locator: string }>;
+  suggestedEntryConditions?: StrategyCondition[];
+  suggestedExitConditions?: StrategyCondition[];
+  structuredRuleAmbiguities?: Array<{ rule: string; locator: string; reason: string }>;
   pineScript?: string;
 };
 
@@ -253,6 +256,28 @@ export const StrategyBuilderView: React.FC = () => {
   const evidenceForRule = (rule: string) =>
     (draft?.evidence || []).filter((item) => item.rule.trim() === rule.trim());
 
+  const evidenceForSourceRef = (sourceEvidenceRef?: string) => {
+    if (!sourceEvidenceRef) return undefined;
+    const index = Number(sourceEvidenceRef.replace('source-evidence-', '')) - 1;
+    return Number.isInteger(index) && index >= 0 ? draft?.evidence?.[index] : undefined;
+  };
+  const suggestedEntryConditions = (draft?.suggestedEntryConditions || []).filter((condition) => {
+    const evidence = evidenceForSourceRef(condition.sourceEvidenceRef);
+    return Boolean(evidence && (draft?.entryRules || []).some(rule => rule.trim() === evidence.rule.trim()));
+  });
+  const suggestedExitConditions = (draft?.suggestedExitConditions || []).filter((condition) => {
+    const evidence = evidenceForSourceRef(condition.sourceEvidenceRef);
+    return Boolean(evidence && (draft?.exitRules || []).some(rule => rule.trim() === evidence.rule.trim()));
+  });
+  const addSourceSuggestions = () => {
+    const merge = (current: StrategyCondition[], suggestions: StrategyCondition[]) => {
+      const existing = new Set(current.map(item => item.sourceEvidenceRef + '|' + item.kind));
+      return [...current, ...suggestions.filter(item => !existing.has(item.sourceEvidenceRef + '|' + item.kind))];
+    };
+    setStructuredEntry(current => merge(current, suggestedEntryConditions));
+    setStructuredExit(current => merge(current, suggestedExitConditions));
+  };
+
   const ruleEvidenceGroups = draft ? [
     { label: 'Entry', rules: draft.entryRules || [] },
     { label: 'Exit', rules: draft.exitRules || [] },
@@ -287,6 +312,7 @@ export const StrategyBuilderView: React.FC = () => {
       'POSITION SIZING: ' + (draft.positionSizing || 'Not specified by source'),
       'RISK CONTROLS: ' + (draft.riskControls || []).join('; '),
       'AMBIGUITIES: ' + (draft.ambiguities || []).join('; '),
+      'STRUCTURED RULE SUGGESTION AMBIGUITIES: ' + (draft.structuredRuleAmbiguities || []).map(item => item.locator + ' — ' + item.rule + ' — ' + item.reason).join('; '),
       'MISSING INFORMATION: ' + (draft.missingInformation || []).join('; '),
       'PINE SCRIPT v6:\n' + (draft.pineScript || '// Pine Script not generated: source rules are incomplete.')
     ].join('\n');
@@ -370,7 +396,7 @@ export const StrategyBuilderView: React.FC = () => {
             }))}
           </div> : <p className="text-sm text-amber-600">No extracted rules are available for evidence mapping.</p>}
         </section>
-        <section className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden"><div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-200 dark:border-slate-700"><div><h3 className="font-semibold text-sm">TradingView Pine Script v6</h3><p className="text-xs text-slate-500 mt-1">Generated from the extracted, source-supported rules</p></div><button type="button" className={btnSecondary} onClick={() => navigator.clipboard.writeText(draft.pineScript || '// Pine Script not available')} disabled={!draft.pineScript}><Save className="w-4 h-4" /> Copy script</button></div><pre className="max-h-[480px] overflow-auto bg-slate-950 text-emerald-300 p-4 text-xs leading-5 whitespace-pre">{draft.pineScript || '// No complete Pine Script could be generated. Review missing rules before proceeding.'}</pre></section>
+        <section className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden"><div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-200 dark:border-slate-700"><div><h3 className="font-semibold text-sm">TradingView Pine Script v6 status</h3><p className="text-xs text-slate-500 mt-1">A complete executable script is not generated from grouped source text. This placeholder contains no entry or exit orders</p></div><button type="button" className={btnSecondary} onClick={() => navigator.clipboard.writeText(draft.pineScript || '// Pine Script not available')} disabled={!draft.pineScript}><Save className="w-4 h-4" /> Copy placeholder</button></div><pre className="max-h-[480px] overflow-auto bg-slate-950 text-emerald-300 p-4 text-xs leading-5 whitespace-pre">{draft.pineScript || '// No complete Pine Script could be generated. Review missing rules before proceeding.'}</pre></section>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-2">
             <h3 className="font-semibold text-sm">Entry rules — edit and review</h3>
@@ -396,6 +422,17 @@ export const StrategyBuilderView: React.FC = () => {
           </section>
         </div>
         {((draft.ambiguities || []).length > 0 || (draft.missingInformation || []).length > 0) && <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950 dark:bg-amber-950/20 dark:text-amber-100"><h3 className="font-semibold text-sm mb-2"><AlertTriangle className="inline w-4 h-4 mr-1" />Ambiguities and missing rules</h3><ul className="list-disc pl-5 text-sm space-y-1">{[...(draft.ambiguities || []).map(x=>'Ambiguous: '+x), ...(draft.missingInformation || []).map(x=>'Missing: '+x)].map((x,i)=><li key={i}>{x}</li>)}</ul></div>}
+        <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-3">
+          <div><h3 className="font-semibold text-sm">Source-matched structured rule suggestions</h3><p className="text-xs text-slate-500 mt-1">Only exact supported wording is mapped to structured conditions. Each suggestion keeps its original evidence ID and locator. Review first, then choose whether to add it to the builder; nothing is auto-approved.</p></div>
+          {(suggestedEntryConditions.length + suggestedExitConditions.length) > 0 ? <>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="space-y-2"><b className="text-xs">Suggested entries ({suggestedEntryConditions.length})</b>{suggestedEntryConditions.map(item=>{const evidence=evidenceForSourceRef(item.sourceEvidenceRef);return <div key={item.id} className="rounded-lg bg-slate-50 dark:bg-slate-800 p-3 text-xs"><b>{item.kind.replaceAll('_',' ')} · {item.side}</b><div className="text-slate-500 mt-1">{item.fastPeriod ? 'Fast/slow '+item.fastPeriod+'/'+item.slowPeriod : ''}{item.signalPeriod ? ' · Signal '+item.signalPeriod : ''}{item.indicatorPeriod ? 'Period '+item.indicatorPeriod+' · ' : ''}{item.threshold !== undefined ? 'Threshold '+item.threshold : ''}{item.swingStrength ? 'Swing '+item.swingStrength : ''}</div><div className="text-emerald-700 dark:text-emerald-400 mt-1">{item.sourceEvidenceRef} · {evidence?.locator}</div><p className="text-slate-500 mt-1">“{evidence?.quote}”</p></div>;})}</div>
+              <div className="space-y-2"><b className="text-xs">Suggested exits ({suggestedExitConditions.length})</b>{suggestedExitConditions.map(item=>{const evidence=evidenceForSourceRef(item.sourceEvidenceRef);return <div key={item.id} className="rounded-lg bg-slate-50 dark:bg-slate-800 p-3 text-xs"><b>{item.kind.replaceAll('_',' ')} · {item.side}</b><div className="text-slate-500 mt-1">{item.fastPeriod ? 'Fast/slow '+item.fastPeriod+'/'+item.slowPeriod : ''}{item.signalPeriod ? ' · Signal '+item.signalPeriod : ''}{item.indicatorPeriod ? 'Period '+item.indicatorPeriod+' · ' : ''}{item.threshold !== undefined ? 'Threshold '+item.threshold : ''}{item.swingStrength ? 'Swing '+item.swingStrength : ''}</div><div className="text-emerald-700 dark:text-emerald-400 mt-1">{item.sourceEvidenceRef} · {evidence?.locator}</div><p className="text-slate-500 mt-1">“{evidence?.quote}”</p></div>;})}</div>
+            </div>
+            <button type="button" className={btnSecondary} onClick={addSourceSuggestions}>Add supported suggestions to structured builder</button>
+          </> : <p className="text-xs text-slate-500">No exact, supported structured patterns were found in the current entry/exit lines. Unsupported or ambiguous lines remain available for manual review below.</p>}
+          {(draft.structuredRuleAmbiguities || []).length > 0 && <div className="rounded-lg border border-amber-200 dark:border-amber-900/50 p-3 space-y-2"><b className="text-xs text-amber-700 dark:text-amber-300">Needs manual interpretation</b>{draft.structuredRuleAmbiguities!.map((item,index)=><div key={item.locator+'-'+index} className="text-xs"><p className="font-medium">{item.locator} · {item.rule}</p><p className="text-amber-700 dark:text-amber-300">{item.reason}</p></div>)}</div>}
+        </section>
         <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-3">
           <div><h3 className="font-semibold text-sm">Structured rule composer (draft only)</h3><p className="text-xs text-slate-500 mt-1">Add explicit candle, market-structure and indicator conditions. These are stored as unapproved, incomplete rules; they do not generate signals or place orders. Backtesting and bot execution remain disabled.</p><p className="text-xs text-amber-600 mt-1">Supported by the deterministic rule evaluator (not active trading): previous-candle high/low breakouts, bullish/bearish engulfing, and completed three-candle FVG formation. FVG retests/mitigation are not inferred; BOS/CHoCH require confirmed swing strength (2–8 candles); EMA crossovers use close-based, SMA-seeded EMA values with explicit fast/slow periods; RSI uses Wilder smoothing with an explicit period and threshold; MACD crossovers use explicit fast, slow and signal periods.</p></div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -447,7 +484,7 @@ export const StrategyBuilderView: React.FC = () => {
           </div>}
         </section>
         {unverifiedRuleCount > 0 && <label className="flex items-start gap-2 text-sm text-amber-700 dark:text-amber-300"><input type="checkbox" checked={unverifiedEvidenceAcknowledged} onChange={e=>setUnverifiedEvidenceAcknowledged(e.target.checked)} className="mt-1" />I acknowledge that {unverifiedRuleCount} rule(s) have no exact source-evidence match and will remain unverified in this draft.</label>}
-        <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)} className="mt-1" />I have reviewed the extracted rules and evidence. I understand unspecified rules remain unspecified.</label>
+        <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)} className="mt-1" />I have reviewed the extracted rules, structured suggestions and evidence. I understand unspecified rules remain unspecified.</label>
         <div className="flex justify-end gap-2"><button type="button" className={btnSecondary} onClick={()=>{setDraft(null);setReviewed(false);setUnverifiedEvidenceAcknowledged(false);}}> <Trash2 className="w-4 h-4" /> Discard draft</button><button type="button" disabled={!reviewed || (unverifiedRuleCount > 0 && !unverifiedEvidenceAcknowledged)} onClick={saveDraft} className={btnPrimary}><Save className="w-4 h-4" /> Save to Strategy Library</button></div>
       </Card>}
     </div>
