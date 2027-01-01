@@ -32,6 +32,24 @@ test('future and invalid heartbeats are stale', () => {
   assert.equal(assessBotWorkerHealth({ workerEnabled: true, heartbeatAt: '1970-01-01T00:00:02Z', nowMs: 1000 }).state, 'STALE');
 });
 
+test('heartbeat strings must be canonical UTC instants, not date-only or offset-local values', () => {
+  for (const heartbeatAt of [
+    '2027-01-01',
+    '2027-01-01T00:00:09Z',
+    '2027-01-01T00:00:09.000+00:00',
+    '2027-01-01T01:00:09.000+01:00',
+    '2027-02-30T00:00:09.000Z'
+  ]) {
+    assert.equal(assessBotWorkerHealth({
+      workerEnabled: true, heartbeatAt, nowMs: Date.parse('2027-01-01T00:00:10.000Z')
+    }).state, 'STALE');
+  }
+  assert.equal(assessBotWorkerHealth({
+    workerEnabled: true, heartbeatAt: '2027-01-01T00:00:09.000Z',
+    nowMs: Date.parse('2027-01-01T00:00:10.000Z')
+  }).state, 'HEALTHY');
+});
+
 test('invalid stale timeout falls back to the safe default', () => {
   const result = assessBotWorkerHealth({ workerEnabled: true, heartbeatAt: '2027-01-01T00:00:00Z', nowMs: Date.parse('2027-01-01T00:01:00Z'), staleAfterMs: -1 });
   assert.equal(result.state, 'HEALTHY');
