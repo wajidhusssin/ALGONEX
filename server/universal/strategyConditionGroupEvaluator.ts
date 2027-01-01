@@ -26,7 +26,7 @@ export function evaluateConditionGroup(input: {
   }
   if (conditions.some(condition => !condition || typeof condition !== 'object' ||
       !['CLOSE_ABOVE_PREVIOUS_HIGH', 'CLOSE_BELOW_PREVIOUS_LOW', 'BULLISH_ENGULFING', 'BEARISH_ENGULFING',
-        'BULLISH_FVG', 'BEARISH_FVG', 'BOS_UP', 'BOS_DOWN'].includes(String(condition.kind)) ||
+        'BULLISH_FVG', 'BEARISH_FVG', 'BOS_UP', 'BOS_DOWN', 'CHOCH_UP', 'CHOCH_DOWN'].includes(String(condition.kind)) ||
       !['LONG', 'SHORT', 'ANY'].includes(String(condition.side)))) {
     return { supported: false, matched: false, evaluated: 0, reason: 'Condition group contains a malformed or invalid condition.' };
   }
