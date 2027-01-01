@@ -169,6 +169,7 @@ export function summarizeCTraderHistoricalSpreads(
       p95: percentile(0.95),
       maximum: spreads[spreads.length - 1]
     },
+    utcBandSpread: summarizeCTraderSpreadsByUtcBand(quotes),
     olderSideCounts: quotes.reduce((counts, quote) => { counts[quote.olderSide] += 1; return counts; }, { BID: 0, ASK: 0, SAME_TIMESTAMP: 0 }),
     sideSkewMs: {
       median: sideSkewPercentile(0.5),
