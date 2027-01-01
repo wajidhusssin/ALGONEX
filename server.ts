@@ -286,7 +286,7 @@ const validateSavedStrategy = (input: any) => {
   const allowedConditionKinds = new Set([
     'CLOSE_ABOVE_PREVIOUS_HIGH', 'CLOSE_BELOW_PREVIOUS_LOW',
     'BULLISH_ENGULFING', 'BEARISH_ENGULFING',
-    'BULLISH_FVG', 'BEARISH_FVG', 'BOS_UP', 'BOS_DOWN'
+    'BULLISH_FVG', 'BEARISH_FVG', 'BOS_UP', 'BOS_DOWN', 'CHOCH_UP', 'CHOCH_DOWN'
   ]);
   const sourceEvidence = input.sourceEvidence;
   const sourceKind = input.sourceKind;
@@ -315,7 +315,7 @@ const validateSavedStrategy = (input: any) => {
       ['LONG', 'SHORT', 'ANY'].includes(condition.side) &&
       ['SOURCE', 'MANUAL'].includes(condition.provenance) &&
       (condition.sourceEvidenceRef == null || (typeof condition.sourceEvidenceRef === 'string' && condition.sourceEvidenceRef.length <= 200)) &&
-      ((condition.kind === 'BOS_UP' || condition.kind === 'BOS_DOWN')
+      ((['BOS_UP','BOS_DOWN','CHOCH_UP','CHOCH_DOWN'].includes(condition.kind))
         ? Number.isInteger(condition.swingStrength) && condition.swingStrength >= 2 && condition.swingStrength <= 8
         : condition.swingStrength === undefined);
     if (![...executionSpec.entryConditions, ...executionSpec.exitConditions].every(validCondition)) return null;
