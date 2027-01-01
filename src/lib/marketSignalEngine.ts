@@ -97,17 +97,18 @@ export function buildMarketSignal(input: {
 }): MarketSignal {
   const { symbol, timeframe } = input;
   const warnings: string[] = [];
-  const candles = (input.candles || []).filter(c =>
-    Number.isFinite(Date.parse(c.timeUtc)) &&
+  const sourceCandles = Array.isArray(input.candles) ? input.candles : [];
+  const candles = sourceCandles.filter(c =>
+    c && Number.isFinite(Date.parse(c.timeUtc)) &&
     [c.open, c.high, c.low, c.close].every(Number.isFinite) &&
     c.open > 0 && c.high > 0 && c.low > 0 && c.close > 0 &&
     c.high >= Math.max(c.open, c.close, c.low) &&
     c.low <= Math.min(c.open, c.close, c.high)
-  ).sort((a, b) => Date.parse(a.timeUtc) - Date.parse(b.timeUtc));
+  );
   const latest = candles[candles.length - 1];
   const updated = input.updatedAtUtc ? Date.parse(input.updatedAtUtc) : NaN;
   const now = input.now ?? Date.now();
-  const interval = timeframeMs[timeframe] || timeframeMs.M15;
+  const interval = timeframeMs[timeframe] || 0;
   const quoteAge = Number.isFinite(updated) ? now - updated : Infinity;
   const candleAge = latest ? now - Date.parse(latest.timeUtc) : Infinity;
   const newsTokens = currencyTokens(symbol);
@@ -128,6 +129,16 @@ export function buildMarketSignal(input: {
   });
 
   if (input.source !== 'MT5_AUTHENTICATED') return empty('No authenticated MT5 price-history source is available for this instrument.');
+  if (!interval) return empty('The selected timeframe is unsupported; choose a timeframe with an explicit freshness interval.');
+  if (sourceCandles.length !== candles.length) {
+    warnings.push('One or more source candles contain invalid timestamps or OHLC values.');
+    return empty('Broker candle history contains invalid bars. Waiting for a clean chronological data set.');
+  }
+  if (candles.some((candle, index) => index > 0 &&
+      Date.parse(candle.timeUtc) <= Date.parse(candles[index - 1].timeUtc))) {
+    warnings.push('Source candle timestamps are duplicated or out of order; input order was preserved.');
+    return empty('Candle sequence is not strictly chronological. Data was not reordered.');
+  }
   if (input.calendarFresh === false) {
     warnings.push('The economic calendar is unavailable or stale; scheduled-event risk cannot be checked reliably.');
     return empty('Waiting for a fresh economic calendar before publishing a new signal.');
@@ -141,9 +152,7 @@ export function buildMarketSignal(input: {
     warnings.push('The latest candle timestamp is stale or invalid for the selected timeframe.');
     return empty('The latest candle is stale. Waiting for a fresh MT5 candle.');
   }
-  if (candles.length < 60 || candles.slice(-60).some((c, i, list) => i > 0 && Date.parse(c.timeUtc) <= Date.parse(list[i - 1].timeUtc))) {
-    return empty('Candle sequence failed chronological validation.');
-  }
+  if (candles.length < 60) return empty('Insufficient candles remain after chronological validation.');
 
   const closes = candles.map(c => c.close);
   const ema20 = ema(closes.slice(-Math.max(60, 20 * 3)), 20);
