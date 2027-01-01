@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto';
 import { inspectBrokerCandles } from './candleIntegrity.ts';
 import { isCTraderHistoryRangeComplete } from './historyPagination.ts';
 import { assessCTraderSymbolSpecification, classifyCTraderInstrument, deriveCTraderPipSize, extractCTraderSymbolSpecification, normalizeCTraderVolumeLimits, resolveCTraderAsset, resolveCTraderSymbolAssets, assessCTraderForexSizingReadiness } from './ctraderSymbolSpecification.ts';
+import { selectCTraderConversionSymbol } from './ctraderForexValuation.ts';
 
 type CTraderEnvironment = 'DEMO' | 'REAL';
 function getWsUrl(environment: CTraderEnvironment) {
@@ -560,4 +561,54 @@ export async function streamCTraderSpot(
     signal.removeEventListener('abort', close);
     close();
   }
+}
+
+
+/** Fetch one fresh conversion quote from a uniquely matched broker Forex symbol. */
+export async function getCTraderCurrencyConversionQuote(
+  accessToken: string,
+  accountId: string,
+  environment: CTraderEnvironment,
+  fromCurrency: string,
+  toCurrency: string
+) {
+  const symbols = await listCTraderSymbols(accessToken, accountId, environment);
+  const selection = selectCTraderConversionSymbol(symbols, fromCurrency, toCurrency);
+  if (!selection.ready || !selection.symbolName) throw new Error(selection.reason);
+  const controller = new AbortController();
+  return new Promise<{
+    baseCurrency: string;
+    quoteCurrency: string;
+    bid: number;
+    ask: number;
+    observedAt: number;
+    source: string;
+  }>((resolve, reject) => {
+    let settled = false;
+    const finish = (error?: Error, quote?: { bid: number; ask: number; timestamp: number }) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      controller.abort();
+      if (error) reject(error);
+      else if (quote) resolve({
+        baseCurrency: selection.baseCurrency!,
+        quoteCurrency: selection.quoteCurrency!,
+        bid: quote.bid,
+        ask: quote.ask,
+        observedAt: quote.timestamp,
+        source: 'cTrader Open API live spot ' + selection.symbolName
+      });
+      else reject(new Error('No complete broker conversion quote was received.'));
+    };
+    const timeout = setTimeout(() => finish(new Error('Timed out waiting for a fresh cTrader conversion quote.')), 20_000);
+    streamCTraderSpot(accessToken, accountId, selection.symbolName!, environment, (quote) => {
+      const now = Date.now();
+      if (!Number.isSafeInteger(quote.timestamp) || quote.timestamp! <= 0 ||
+          quote.timestamp! > now || now - quote.timestamp! > 60_000 ||
+          !Number.isFinite(quote.bid) || !Number.isFinite(quote.ask) ||
+          quote.bid! <= 0 || quote.ask! < quote.bid!) return;
+      finish(undefined, { bid: quote.bid!, ask: quote.ask!, timestamp: quote.timestamp! });
+    }, controller.signal).catch((error) => finish(error instanceof Error ? error : new Error('cTrader conversion quote request failed.')));
+  });
 }
