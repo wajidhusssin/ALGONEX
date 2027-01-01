@@ -37,7 +37,7 @@ export function groupStrategySourceLines(lines: StrategySourceGroupingLine[]): S
     const directExit = /\b(exit|take profit|target hit|opposite signal|reverse signal|stop out)\b|\bclose\s+(?:when|if|on|the\s+position|the\s+trade|position|trade)\b/.test(lower);
     const indicatorCondition =
       /\b(ema|sma|macd|rsi|stochastic|bollinger|atr|adx|cci|vwap|bos|choch|break of structure|change of character)\b/.test(lower) &&
-      /\b(above|below|cross(?:es|ed|over)?|break(?:s|ing|en)?|broken|reversal|overbought|oversold|divergen(?:ce|t)|confirmation|signal)\b/.test(lower);
+      /\b(above|below|cross(?:es|ed|over)?|break(?:s|ing|en)?|broken|reversal|overbought|oversold|divergen(?:ce|t)|confirmation|signal|up|down|bullish|bearish)\b/.test(lower);
     const priceActionCondition = /\bclose(?:s)?\s+(?:above\s+(?:the\s+)?previous\s+high|below\s+(?:the\s+)?previous\s+low)\b/.test(lower);
     const candlePatternCondition = /\b(bullish|bearish)\s+(engulfing|fair value gap)\b/.test(lower);
     if (directEntry || (!directExit && (indicatorCondition || priceActionCondition || candlePatternCondition))) add('entryRules', line, locator);
