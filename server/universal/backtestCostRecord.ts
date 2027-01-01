@@ -63,3 +63,25 @@ export function verifyOwnerApprovedBacktestCostRecord(
   }
   return { valid: true as const, assumptions: validation.assumptions };
 }
+
+
+/** Compare descriptive historical spread percentiles with a validated fixed assumption. */
+export function compareObservedSpreadWithApprovedAssumption(
+  observed: { median: number; p90: number },
+  approvedSpreadPips: number
+) {
+  if (!observed || !Number.isFinite(observed.median) || observed.median < 0
+    || !Number.isFinite(observed.p90) || observed.p90 < observed.median
+    || !Number.isFinite(approvedSpreadPips) || approvedSpreadPips < 0) {
+    throw new Error('Observed or approved spread values are invalid; comparison is unavailable.');
+  }
+  return {
+    ownerApprovedSpreadPips: approvedSpreadPips,
+    observedMedianSpreadPips: observed.median,
+    observedP90SpreadPips: observed.p90,
+    medianExceedsApproved: observed.median > approvedSpreadPips,
+    p90ExceedsApproved: observed.p90 > approvedSpreadPips,
+    comparisonBasis: 'HISTORICAL_OBSERVED_QUOTES_VS_OWNER_ATTESTED_FIXED_ASSUMPTION',
+    note: 'Descriptive comparison only. Historical quote samples are not guaranteed execution fills and do not independently verify owner-attested costs.'
+  } as const;
+}

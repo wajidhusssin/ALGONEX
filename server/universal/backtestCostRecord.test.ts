@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createOwnerApprovedBacktestCostRecord, verifyOwnerApprovedBacktestCostRecord } from './backtestCostRecord.ts';
+import { createOwnerApprovedBacktestCostRecord, verifyOwnerApprovedBacktestCostRecord, compareObservedSpreadWithApprovedAssumption } from './backtestCostRecord.ts';
 
 const nowMs = Date.parse('2027-01-01T12:00:00.000Z');
 const input = {
@@ -36,4 +36,19 @@ test('rejects owner, account, symbol, environment and account-currency mismatche
   assert.equal(verifyOwnerApprovedBacktestCostRecord(result.record, { ...expected, symbol: 'GBPUSD' }).valid, false);
   assert.equal(verifyOwnerApprovedBacktestCostRecord(result.record, { ...expected, environment: 'REAL' }).valid, false);
   assert.equal(verifyOwnerApprovedBacktestCostRecord(result.record, { ...expected, accountCurrency: 'EUR' }).valid, false);
+});
+
+
+test('compares observed median and P90 spread against the owner-approved fixed assumption', () => {
+  const result = compareObservedSpreadWithApprovedAssumption({ median: 0.8, p90: 1.4 }, 1);
+  assert.equal(result.medianExceedsApproved, false);
+  assert.equal(result.p90ExceedsApproved, true);
+  assert.equal(result.ownerApprovedSpreadPips, 1);
+  assert.equal(result.comparisonBasis, 'HISTORICAL_OBSERVED_QUOTES_VS_OWNER_ATTESTED_FIXED_ASSUMPTION');
+});
+
+test('rejects malformed spread comparison values', () => {
+  assert.throws(() => compareObservedSpreadWithApprovedAssumption({ median: -1, p90: 1 }, 1), /values are invalid/);
+  assert.throws(() => compareObservedSpreadWithApprovedAssumption({ median: 1, p90: 0.5 }, 1), /values are invalid/);
+  assert.throws(() => compareObservedSpreadWithApprovedAssumption({ median: 1, p90: 2 }, -1), /values are invalid/);
 });
