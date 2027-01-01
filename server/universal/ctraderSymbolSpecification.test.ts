@@ -115,3 +115,46 @@ test('resolves symbol base and quote currencies from broker asset identifiers', 
   assert.equal(result.quote.currencyCode, 'USD');
   assert.equal(result.tradingEnabled, false);
 });
+
+
+import { assessCTraderForexSizingReadiness } from './ctraderSymbolSpecification.ts';
+
+test('blocks Forex sizing without explicit instrument type and contract size', () => {
+  const spec = extractCTraderSymbolSpecification({
+    baseAssetId: '10', quoteAssetId: '20', pipPosition: 4,
+    lotSize: 10_000_000, minVolume: 100_000, maxVolume: 1_000_000_000, stepVolume: 100_000
+  });
+  const result = assessCTraderForexSizingReadiness({
+    instrumentType: null,
+    accountCurrency: { ready: true, currencyCode: 'USD' },
+    spec,
+    assets: [{ assetId: '10', name: 'EUR' }, { assetId: '20', name: 'USD' }]
+  });
+  assert.equal(result.ready, false);
+  assert.equal(result.checks.explicitForexType, false);
+  assert.equal(result.checks.contractSize, false);
+  assert.ok(result.missing.includes('explicitForexType'));
+  assert.equal(result.tradingEnabled, false);
+});
+
+test('requires exact broker-proven account and symbol currencies for Forex readiness', () => {
+  const spec = extractCTraderSymbolSpecification({
+    baseAssetId: '10', quoteAssetId: '20', pipPosition: 4,
+    lotSize: 10_000_000, minVolume: 100_000, maxVolume: 1_000_000_000, stepVolume: 100_000
+  });
+  const result = assessCTraderForexSizingReadiness({
+    instrumentType: 'FOREX',
+    accountCurrency: { ready: false, currencyCode: null },
+    spec,
+    assets: [{ assetId: '10', name: 'EUR' }]
+  });
+  assert.equal(result.ready, false);
+  assert.equal(result.accountCurrency, null);
+  assert.equal(result.baseCurrency, 'EUR');
+  assert.equal(result.quoteCurrency, null);
+});
+
+test('rejects unsafe numeric asset IDs rather than accepting rounded identity', () => {
+  const spec = extractCTraderSymbolSpecification({ baseAssetId: Number.MAX_SAFE_INTEGER + 1, quoteAssetId: '20' });
+  assert.equal(spec.baseAssetId, null);
+});
