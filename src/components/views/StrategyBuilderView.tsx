@@ -10,6 +10,7 @@ import { parseStrategyRiskPercent } from '../../utils/strategyRiskPercent';
 import { useTrading } from '../../context/TradingContext';
 import { BookOpen, Youtube, FileUp, ShieldCheck, AlertTriangle, Save, Trash2, Loader2, Link2, FileText } from 'lucide-react';
 import { Strategy, StrategyCondition, StrategyConditionKind } from '../../types/trading';
+import { buildSourceSignalIndicator } from '../../utils/strategySourcePineScript';
 import { mt5Client } from '../../lib/mt5Client';
 import { Card, InlineBanner, PageHeader, btnPrimary, btnSecondary, inputBase, labelBase, selectBase, textareaBase } from '../ui';
 
@@ -76,6 +77,7 @@ export const StrategyBuilderView: React.FC = () => {
   const [exitMatchMode, setExitMatchMode] = useState<'ALL' | 'ANY'>('ALL');
   const [readiness, setReadiness] = useState<{ status: string; missingRequirements: string[]; unsupportedRules: string[]; eligibleForBacktest: boolean; executionEnabled: boolean; note: string } | null>(null);
   const [readinessLoading, setReadinessLoading] = useState(false);
+  const currentPineScript = buildSourceSignalIndicator(structuredEntry, structuredExit);
 
   useEffect(() => {
     setReadiness(null);
@@ -346,7 +348,9 @@ export const StrategyBuilderView: React.FC = () => {
       'RISK SETTING SUGGESTIONS: ' + (draft.riskSettingSuggestions || []).map(item => item.field + '=' + item.value + ' (' + item.locator + ')').join('; '),
       'SOURCE SUGGESTION AMBIGUITIES: ' + (draft.structuredRuleAmbiguities || []).map(item => item.locator + ' — ' + item.rule + ' — ' + item.reason).join('; '),
       'MISSING INFORMATION: ' + (draft.missingInformation || []).join('; '),
-      'PINE SCRIPT v6:\n' + (draft.pineScript || '// Pine Script not generated: source rules are incomplete.')
+      'PINE SCRIPT MODE: ' + currentPineScript.mode,
+      'PINE SCRIPT UNSUPPORTED CONDITIONS: ' + currentPineScript.unsupportedConditions.join('; '),
+      'PINE SCRIPT v6:\n' + currentPineScript.script
     ].join('\n');
     const newStrategy: Strategy = {
       id: 'source-strategy-' + Date.now(),
@@ -428,7 +432,7 @@ export const StrategyBuilderView: React.FC = () => {
             }))}
           </div> : <p className="text-sm text-amber-600">No extracted rules are available for evidence mapping.</p>}
         </section>
-        <section className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden"><div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-200 dark:border-slate-700"><div><h3 className="font-semibold text-sm">{draft.pineScriptMode === 'SIGNAL_INDICATOR' ? 'TradingView Pine Script v6 signal indicator' : 'TradingView Pine Script v6 status'}</h3><p className="text-xs text-slate-500 mt-1">{draft.pineScriptMode === 'SIGNAL_INDICATOR' ? 'Non-executing indicator: each exact source-matched condition is plotted separately. It does not combine conditions into a trade signal or submit orders.' : 'No exact supported structured conditions were available; this non-executable placeholder contains no entry, exit or order commands.'}</p></div><button type="button" className={btnSecondary} onClick={() => navigator.clipboard.writeText(draft.pineScript || '// Pine Script not available')} disabled={!draft.pineScript}><Save className="w-4 h-4" /> {draft.pineScriptMode === 'SIGNAL_INDICATOR' ? 'Copy signal indicator' : 'Copy placeholder'}</button></div>{(draft.pineScriptUnsupportedConditions || []).length > 0 && <div className="px-4 py-2 text-xs text-amber-700 dark:text-amber-300">{draft.pineScriptUnsupportedConditions!.join(' ')}</div>}<pre className="max-h-[480px] overflow-auto bg-slate-950 text-emerald-300 p-4 text-xs leading-5 whitespace-pre">{draft.pineScript || '// No complete Pine Script could be generated. Review missing rules before proceeding.'}</pre></section>
+        <section className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden"><div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-200 dark:border-slate-700"><div><h3 className="font-semibold text-sm">{currentPineScript.mode === 'SIGNAL_INDICATOR' ? 'TradingView Pine Script v6 signal indicator' : 'TradingView Pine Script v6 status'}</h3><p className="text-xs text-slate-500 mt-1">{currentPineScript.mode === 'SIGNAL_INDICATOR' ? 'Live preview from the current structured conditions: each entry/exit condition is plotted separately on confirmed candles. It does not combine conditions or submit orders.' : 'Add supported source suggestions or manual structured conditions to generate a non-executing signal indicator. No entry, exit or order commands are generated.'}</p></div><button type="button" className={btnSecondary} onClick={() => navigator.clipboard.writeText(currentPineScript.script)} disabled={!currentPineScript.script}><Save className="w-4 h-4" /> {currentPineScript.mode === 'SIGNAL_INDICATOR' ? 'Copy signal indicator' : 'Copy placeholder'}</button></div>{(currentPineScript.unsupportedConditions).length > 0 && <div className="px-4 py-2 text-xs text-amber-700 dark:text-amber-300">{currentPineScript.unsupportedConditions.join(' ')}</div>}<pre className="max-h-[480px] overflow-auto bg-slate-950 text-emerald-300 p-4 text-xs leading-5 whitespace-pre">{currentPineScript.script}</pre></section>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-2">
             <h3 className="font-semibold text-sm">Entry rules — edit and review</h3>
