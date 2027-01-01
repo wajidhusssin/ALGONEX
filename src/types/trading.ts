@@ -83,6 +83,8 @@ export interface StrategyCondition {
   side: 'LONG' | 'SHORT' | 'ANY';
   provenance: 'SOURCE' | 'MANUAL';
   sourceEvidenceRef?: string | null;
+  /** Required only for BOS_UP/BOS_DOWN; confirms the swing using right-side candles. */
+  swingStrength?: number;
 }
 
 export interface StrategyExecutionSpec {
