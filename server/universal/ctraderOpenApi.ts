@@ -1,5 +1,6 @@
 import WebSocket from 'ws';
 import { randomUUID } from 'crypto';
+import { inspectBrokerCandles } from './candleIntegrity.ts';
 
 type CTraderEnvironment = 'DEMO' | 'REAL';
 function getWsUrl(environment: CTraderEnvironment) {
@@ -289,6 +290,7 @@ export async function getCTraderMarketData(
     }
     const candles = decodeTrendbars(allTrendbars, digits);
     if (!candles.length) throw new Error('cTrader returned no historical candles for this instrument and timeframe.');
+    const candleIntegrity = inspectBrokerCandles(candles, timeframe, historyComplete, Date.now());
     // Historical candles are returned immediately. Live quotes arrive through
     // the dedicated SSE stream; waiting for a first tick here made chart loading
     // stall for illiquid/closed markets and duplicated the spot subscription.
@@ -307,6 +309,7 @@ export async function getCTraderMarketData(
       historyComplete,
       historyPages,
       historyPageLimit: maxHistoryPages,
+      candleIntegrity,
       quote: { bid: null, ask: null, timestamp: null },
       receivedAt: new Date().toISOString(),
       dataType: 'BROKER_MARKET_DATA',
