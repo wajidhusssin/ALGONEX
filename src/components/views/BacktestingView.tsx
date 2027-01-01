@@ -387,7 +387,7 @@ export const BacktestingView: React.FC = () => {
             <Database className="h-5 w-5 text-sky-600" />
             <h2 className="text-base font-semibold text-slate-900 dark:text-white">Owner-approved execution costs</h2>
           </div>
-          <p className="text-xs leading-5 text-slate-500">Enter the fixed assumptions you observed from your broker. Cost fields start blank: ALGONEX will not treat an empty field as zero. Enter 0 only when broker evidence confirms that cost is zero. Costs are saved separately for each account, environment and symbol and become stale after 24 hours.</p>
+          <p className="text-xs leading-5 text-slate-500">Enter the fixed assumptions you observed from your broker. Your approval and evidence description are owner-attested; ALGONEX does not independently verify the broker document or quote. Cost fields start blank: an empty field is never treated as zero. Enter 0 only when your evidence confirms zero. Costs are saved separately for each account, environment and symbol and become stale after 24 hours.</p>
           <form onSubmit={saveCosts} className="space-y-3">
             <div>
               <label className={labelBase} htmlFor="bt-spread">Spread (pips)</label>
