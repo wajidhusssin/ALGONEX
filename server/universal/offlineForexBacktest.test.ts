@@ -297,3 +297,13 @@ test('PER_SIDE commission is doubled while ROUND_TURN commission is charged once
     assert.ok(Math.abs(perSide.trades[0].commissionCost - 2 * roundTurn.trades[0].commissionCost) < 1e-8);
   }
 });
+
+test('reports adverse intrabar drawdown separately from closed-trade equity drawdown', () => {
+  const result = runOfflineForexBacktest(input());
+  assert.equal(result.ready, true, JSON.stringify(result.errors));
+  if (result.ready) {
+    assert.ok(Number.isFinite(result.maxObservedAdverseIntrabarDrawdownPercent));
+    assert.ok(result.maxObservedAdverseIntrabarDrawdownPercent >= 0);
+    assert.match(result.drawdownMeasurement, /realized-equity only/);
+  }
+});
