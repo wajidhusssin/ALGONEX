@@ -84,3 +84,46 @@ test('blocks non-positive derived equity and unsafe numeric position IDs', () =>
     positionUnrealizedPnL: [{ positionId: Number.MAX_SAFE_INTEGER + 1, netUnrealizedPnL: 0 }]
   }).ready, false);
 });
+
+
+import { assessCTraderPortfolioRiskCapacity } from './ctraderAccountRisk.ts';
+
+test('reserves existing verified stop risk before approving proposed portfolio risk', () => {
+  const result = assessCTraderPortfolioRiskCapacity({
+    sizingCapital: 10000, accountCurrency: 'USD', maxPortfolioRiskPercent: 3,
+    proposedPositionRisk: 100,
+    existingPositions: [
+      { positionId: '1', riskAtStop: 100, accountCurrency: 'USD', stopLossVerified: true, metadataVerified: true },
+      { positionId: '2', riskAtStop: 50, accountCurrency: 'USD', stopLossVerified: true, metadataVerified: true }
+    ]
+  });
+  assert.equal(result.ready, true);
+  if (result.ready) {
+    assert.equal(result.totalExistingRisk, 150);
+    assert.equal(result.totalAfterProposal, 250);
+    assert.equal(result.portfolioRiskBudget, 300);
+    assert.equal(result.remainingRiskCapacity, 150);
+  }
+});
+
+test('blocks new risk when an open position has no verified stop or valuation', () => {
+  const base = {
+    sizingCapital: 10000, accountCurrency: 'USD', maxPortfolioRiskPercent: 3,
+    proposedPositionRisk: 100,
+    existingPositions: [{ positionId: '1', riskAtStop: 50, accountCurrency: 'USD', stopLossVerified: false, metadataVerified: true }]
+  };
+  assert.equal(assessCTraderPortfolioRiskCapacity(base).ready, false);
+  assert.equal(assessCTraderPortfolioRiskCapacity({ ...base, existingPositions: [{ ...base.existingPositions[0], stopLossVerified: true, metadataVerified: false }] }).ready, false);
+  assert.equal(assessCTraderPortfolioRiskCapacity({ ...base, existingPositions: [{ ...base.existingPositions[0], stopLossVerified: true, accountCurrency: 'EUR' }] }).ready, false);
+});
+
+test('blocks portfolio risk over budget, duplicate IDs and invalid risk values', () => {
+  const base = {
+    sizingCapital: 10000, accountCurrency: 'USD', maxPortfolioRiskPercent: 2,
+    proposedPositionRisk: 150,
+    existingPositions: [{ positionId: '1', riskAtStop: 100, accountCurrency: 'USD', stopLossVerified: true, metadataVerified: true }]
+  };
+  assert.equal(assessCTraderPortfolioRiskCapacity(base).ready, false);
+  assert.equal(assessCTraderPortfolioRiskCapacity({ ...base, existingPositions: [base.existingPositions[0], base.existingPositions[0]] }).ready, false);
+  assert.equal(assessCTraderPortfolioRiskCapacity({ ...base, proposedPositionRisk: -1 }).ready, false);
+});
