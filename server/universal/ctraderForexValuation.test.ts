@@ -70,3 +70,24 @@ test('blocks stale conversion quotes, non-Forex instruments and unresolved asset
     instrumentType: 'FOREX', accountCurrency: 'USD', spec: spec('10', '999', 4), assets, now
   }).ready, false);
 });
+
+
+import { selectCTraderConversionSymbol } from './ctraderForexValuation.ts';
+
+test('selects exact direct or inverse broker Forex conversion symbols by asset IDs', () => {
+  const symbols = [
+    { name: 'GBPUSD', instrumentClassification: { instrumentType: 'FOREX' }, assetMetadata: { ready: true, base: { currencyCode: 'GBP' }, quote: { currencyCode: 'USD' } } },
+    { name: 'XAUUSD', instrumentClassification: { instrumentType: 'UNSUPPORTED' }, assetMetadata: { ready: true, base: { currencyCode: 'XAU' }, quote: { currencyCode: 'USD' } } }
+  ];
+  assert.equal(selectCTraderConversionSymbol(symbols, 'GBP', 'USD').symbolName, 'GBPUSD');
+  const inverse = selectCTraderConversionSymbol(symbols, 'USD', 'GBP');
+  assert.equal(inverse.ready, true);
+  if (inverse.ready) assert.equal(inverse.direction, 'INVERSE');
+});
+
+test('blocks missing, unsupported and ambiguous broker conversion symbols', () => {
+  const forex = { name: 'EURUSD', instrumentClassification: { instrumentType: 'FOREX' }, assetMetadata: { ready: true, base: { currencyCode: 'EUR' }, quote: { currencyCode: 'USD' } } };
+  assert.equal(selectCTraderConversionSymbol([], 'EUR', 'USD').ready, false);
+  assert.equal(selectCTraderConversionSymbol([{ ...forex, instrumentClassification: { instrumentType: 'UNSUPPORTED' } }], 'EUR', 'USD').ready, false);
+  assert.equal(selectCTraderConversionSymbol([forex, { ...forex, name: 'EURUSD.raw' }], 'EUR', 'USD').ready, false);
+});
