@@ -5,6 +5,7 @@ export interface OwnerApprovedCostRecordInput {
   accountId: string;
   environment: 'DEMO' | 'REAL';
   symbol: string;
+  accountCurrency: string;
   costs: unknown;
   confirmApproval: boolean;
   nowMs: number;
@@ -18,7 +19,8 @@ export function createOwnerApprovedBacktestCostRecord(input: OwnerApprovedCostRe
   if (typeof input.symbol !== 'string' || !/^[A-Z0-9._/-]{2,32}$/.test(input.symbol)) errors.push('A valid broker symbol is required.');
   if (input.confirmApproval !== true) errors.push('Explicit Owner approval of these cost assumptions is required.');
   if (!Number.isSafeInteger(input.nowMs) || input.nowMs <= 0) errors.push('A valid server approval timestamp is required.');
-  const validation = validateBacktestCostAssumptions({ ...(input.costs as object || {}), approvedByOwner: true }, { nowMs: input.nowMs });
+  if (typeof input.accountCurrency !== 'string' || !/^[A-Z]{3}$/.test(input.accountCurrency)) errors.push('Broker-resolved account currency is required.');
+  const validation = validateBacktestCostAssumptions({ ...(input.costs as object || {}), approvedByOwner: true }, { nowMs: input.nowMs, accountCurrency: input.accountCurrency });
   if (!validation.ready || !validation.assumptions) errors.push(...validation.missing);
   if (errors.length || !validation.assumptions) return { ready: false as const, errors, record: null };
   return {

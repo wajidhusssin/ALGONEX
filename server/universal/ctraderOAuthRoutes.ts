@@ -393,21 +393,38 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
     const accountId = typeof body.accountId === 'string' ? body.accountId : '';
     const environment = body.environment === 'REAL' ? 'REAL' : body.environment === 'DEMO' ? 'DEMO' : '';
     const symbol = typeof body.symbol === 'string' ? body.symbol.trim().toUpperCase() : '';
-    const approval = createOwnerApprovedBacktestCostRecord({
-      ownerUserId: session.userId, accountId, environment, symbol,
-      costs: body.costs, confirmApproval: body.confirmApproval === true, nowMs: Date.now()
-    });
-    if (!approval.ready || !approval.record) return res.status(400).json({ error: 'Cost assumptions are incomplete or not explicitly approved.', details: approval.errors });
+    if (!/^\d{1,24}$/.test(accountId) || !environment || !/^[A-Z0-9._/-]{2,32}$/.test(symbol)) {
+      return res.status(400).json({ error: 'A valid cTrader account, environment and broker symbol are required.', code: 'BACKTEST_COST_PARAMS_INVALID' });
+    }
     try {
       await ensureSchema();
+      const tokenRows = await database().unsafe(
+        'SELECT access_token_encrypted FROM ctrader_oauth_connections WHERE user_id = $1',
+        [session.userId]
+      );
+      if (tokenRows.length !== 1) return res.status(409).json({ error: 'Connect cTrader before approving broker-specific cost assumptions.', code: 'CTRADER_NOT_CONNECTED' });
+      const accessToken = decryptSecret(String((tokenRows[0] as { access_token_encrypted: string }).access_token_encrypted));
+      const instrument = await getCTraderForexPipValue(accessToken, accountId, environment, symbol);
+      const accountCurrency = instrument.valuation.accountCurrency;
+      const approval = createOwnerApprovedBacktestCostRecord({
+        ownerUserId: session.userId, accountId, environment, symbol, accountCurrency,
+        costs: body.costs, confirmApproval: body.confirmApproval === true, nowMs: Date.now()
+      });
+      if (!approval.ready || !approval.record) return res.status(400).json({
+        error: 'Cost assumptions are incomplete, not explicitly approved, or do not match the broker account currency.',
+        details: approval.errors, accountCurrency
+      });
       await database().unsafe(
         'INSERT INTO ctrader_backtest_cost_assumptions (user_id, account_id, environment, symbol, payload) VALUES ($1, $2, $3, $4, $5::jsonb) ON CONFLICT (user_id, account_id, environment, symbol) DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()',
         [session.userId, accountId, environment, symbol, JSON.stringify(approval.record)]
       );
-      return res.status(201).json({ assumptions: approval.record, approvedByOwner: true, backtestingEnabled: false, executionEnabled: false });
+      return res.status(201).json({ assumptions: approval.record, accountCurrency, approvedByOwner: true, backtestingEnabled: false, executionEnabled: false });
     } catch (error) {
-      console.error('Backtest cost assumption save failed:', error instanceof Error ? error.message : 'unknown');
-      return res.status(503).json({ error: 'Owner-approved cost assumptions could not be saved.' });
+      const message = error instanceof Error ? error.message : 'Broker account currency verification failed.';
+      const safeMessage = message.startsWith('cTrader Open API error:') || /not authorized|not available|unsupported|invalid|timed out|unresolved|ambiguous/i.test(message)
+        ? message
+        : 'Broker account currency could not be verified. Cost assumptions were not saved.';
+      return res.status(503).json({ error: safeMessage, code: 'BACKTEST_COST_CURRENCY_UNVERIFIED', backtestingEnabled: false, executionEnabled: false });
     }
   });
 
