@@ -94,6 +94,23 @@ test('returns a CHoCH signal only when the confirmed event is a change of charac
   assert.equal(result.signal,'ENTRY_LONG');
 });
 
+test('returns a broker-backed EMA crossover signal using the approved indicator parameters',()=>{
+  const indicatorStrategy={...strategy,executionSpec:{
+    entryConditions:[{id:'ema-entry',kind:'EMA_CROSS_ABOVE',side:'LONG',provenance:'MANUAL',fastPeriod:2,slowPeriod:3}],
+    exitConditions:[{id:'rsi-exit',kind:'RSI_BELOW',side:'SHORT',provenance:'MANUAL',indicatorPeriod:2,threshold:30}],
+    entryMatchMode:'ALL',exitMatchMode:'ALL'
+  }};
+  const snap=createApprovedStrategySnapshot({strategy:indicatorStrategy,ownerUserId,approvedByOwner:true,approvedAtUtc:'2027-01-01T10:00:00.000Z',readinessStatus:'RULES_REVIEW_REQUIRED'});
+  assert.equal(snap.ready,true);
+  if (!snap.ready) return;
+  const closes=[5,4,3,4,6];
+  const start=Date.parse('2027-01-01T12:00:00Z')/1000;
+  const brokerCandles=closes.map((close,index)=>({time:start+index*300,open:close,high:close+0.5,low:close-0.5,close}));
+  const result=previewApprovedStrategySignal({ownerUserId,strategyId:indicatorStrategy.id,snapshotId:snap.snapshot.snapshotId,snapshot:snap.snapshot,currentStrategy:indicatorStrategy,candles:brokerCandles,timeframe:'M5',nowMs:Date.parse('2027-01-01T12:25:00Z')});
+  assert.equal(result.ready,true);
+  assert.equal(result.signal,'ENTRY_LONG');
+});
+
 test('blocks malformed and out-of-order candles instead of silently reordering them',()=>{
   assert.equal(run({candles:[...candles,{...candles[2],time:candles[1].time}]}).ready,false);
   assert.equal(run({candles:[...candles,{...candles[2],low:2}]}).ready,false);
