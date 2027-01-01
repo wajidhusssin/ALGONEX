@@ -11,6 +11,7 @@ import { createUniversalRouter } from './server/universal/routes.ts';
 import { createCTraderOAuthRouter } from './server/universal/ctraderOAuthRoutes.ts';
 import { analyzeMarketStructure } from './server/universal/marketResearch.ts';
 import { buildMarketSignal } from './src/lib/marketSignalEngine.ts';
+import { assessStrategyReadiness } from './server/universal/strategyReadiness.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -287,6 +288,16 @@ const validateSavedStrategy = (input: any) => {
     createdAt
   };
 };
+
+app.post('/api/strategies/validate', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const user = getStrategyWorkspaceUser(req);
+  if (!user) return res.status(401).json({ error: 'A valid ALGONEX workspace session is required.' });
+  const strategy = validateSavedStrategy(req.body?.strategy);
+  if (!strategy) return res.status(400).json({ error: 'Strategy draft is invalid and cannot be assessed.' });
+  const readiness = assessStrategyReadiness(strategy);
+  return res.json({ readiness, tradingEnabled: false, backtestingEnabled: false });
+});
 
 app.get('/api/strategies', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
