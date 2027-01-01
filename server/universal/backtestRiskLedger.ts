@@ -89,6 +89,9 @@ export function calculateBacktestPerformance(input: { initialCapital: number; tr
     if (![net, equity, totalNet, grossProfit, grossLoss, peak, drawdown].every(Number.isFinite)) {
       return { ready: false as const, reason: 'Trade ledger arithmetic exceeded safe numeric precision.' };
     }
+    if (equity <= 0) {
+      return { ready: false as const, reason: `Trade ${equityCurve.length + 1} exhausts or makes account equity negative; broker stop-out and liquidation behavior are not modeled.` };
+    }
     maxDrawdown = Math.max(maxDrawdown, drawdown);
     equityCurve.push({ time: trade.exitTime, equity, drawdownPercent: drawdown });
   }
