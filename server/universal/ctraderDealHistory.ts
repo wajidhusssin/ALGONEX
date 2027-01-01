@@ -181,7 +181,7 @@ export function normalizeCTraderDealHistory(input: {
     ready: true, accountId: input.accountId, records, hasMore: response.hasMore,
     source: 'cTrader Open API ProtoOADealListRes', analyticsReady: false,
     note: response.hasMore
-      ? 'Latest broker deal records only; the broker reports additional history. Complete trade analytics are withheld. Partial closes are not aggregated.'
+      ? 'The broker reports additional matching history; completeness is not established. Complete trade analytics are withheld and partial closes are not aggregated.'
       : 'Broker deal records normalized. Close-position amounts and deal commissions remain separate; no net P/L is inferred and partial closes are not aggregated.'
   };
 }
