@@ -109,7 +109,7 @@ export const StrategyBuilderView: React.FC = () => {
         'TAKE PROFIT: ' + (draft.takeProfit || 'Not specified by source'),
         'POSITION SIZING: ' + (draft.positionSizing || 'Not specified by source'),
         'RISK CONTROLS: ' + (draft.riskControls || []).join('; ')
-      ].join('\\n');
+      ].join('\n');
       const strategy: Strategy = {
         id: 'readiness-check-' + Date.now(),
         name: strategyName.trim() || draft.name || 'Source-derived strategy',
