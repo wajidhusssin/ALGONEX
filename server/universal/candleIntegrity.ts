@@ -26,7 +26,7 @@ export function inspectBrokerCandles(candles: BrokerCandle[], timeframe: string,
   return {
     status: structuralChecksPassed && historyComplete ? 'CANDLE_CHECKS_PASSED' : 'CANDLE_CHECKS_NOT_PASSED',
     source: 'cTrader Open API', volumeMeaning: 'BROKER_TICK_VOLUME',
-    candleCount: candles.length, completedCandles, firstCandleTime: sorted[0] ?? null, lastCandleTime: sorted.at(-1) ?? null,
+    candleCount: candles.length, completedCandles, firstCandleTime: sorted[0] ?? null, lastCandleTime: sorted.length ? sorted[sorted.length - 1] : null,
     duplicateTimestamps, invalidTimestamps, invalidOhlc, invalidVolumes, outOfOrder, suspectedGaps, historyComplete,
     backtestReady: false,
     backtestReadinessNote: 'Candle checks alone do not verify broker contract specifications, trading costs, execution/slippage rules, or strategy completeness.'
