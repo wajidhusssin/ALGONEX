@@ -138,24 +138,29 @@ export function assertCTraderTickWindowComplete(hasMore: unknown) {
 export function summarizeCTraderTickCadence(ticks: Array<{ timeMs: number }>) {
   if (!Array.isArray(ticks)) throw new Error('Historical tick series is invalid.');
   let previous = 0;
-  for (const tick of ticks) {
+  const intervals: number[] = [];
+  let longestGap: { fromTimestamp: number; toTimestamp: number; durationMs: number } | null = null;
+  const longGapCounts = { over1Second: 0, over5Seconds: 0, over30Seconds: 0, over60Seconds: 0 };
+  let sum = 0;
+  for (let index = 0; index < ticks.length; index += 1) {
+    const tick = ticks[index];
     if (!Number.isSafeInteger(tick.timeMs) || tick.timeMs <= previous) {
       throw new Error('Historical tick series is invalid or not strictly chronological.');
     }
+    if (index > 0) {
+      const durationMs = tick.timeMs - previous;
+      intervals.push(durationMs);
+      sum += durationMs;
+      if (!longestGap || durationMs > longestGap.durationMs) longestGap = { fromTimestamp: previous, toTimestamp: tick.timeMs, durationMs };
+      if (durationMs > 1_000) longGapCounts.over1Second += 1;
+      if (durationMs > 5_000) longGapCounts.over5Seconds += 1;
+      if (durationMs > 30_000) longGapCounts.over30Seconds += 1;
+      if (durationMs > 60_000) longGapCounts.over60Seconds += 1;
+    }
     previous = tick.timeMs;
   }
-  const orderedIntervals = ticks.slice(1).map((tick, index) => ({
-    fromTimestamp: ticks[index].timeMs,
-    toTimestamp: tick.timeMs,
-    durationMs: tick.timeMs - ticks[index].timeMs
-  }));
-  const intervals = orderedIntervals.map(interval => interval.durationMs).sort((a, b) => a - b);
-  const longestGap = orderedIntervals.reduce<typeof orderedIntervals[number] | null>(
-    (longest, interval) => !longest || interval.durationMs > longest.durationMs ? interval : longest,
-    null
-  );
+  intervals.sort((a, b) => a - b);
   const percentile = (p: number) => intervals.length ? intervals[Math.max(0, Math.ceil(p * intervals.length) - 1)] : null;
-  const sum = intervals.reduce((total, value) => total + value, 0);
   return {
     tickCount: ticks.length,
     firstTickTimestamp: ticks.length ? ticks[0].timeMs : null,
@@ -167,17 +172,8 @@ export function summarizeCTraderTickCadence(ticks: Array<{ timeMs: number }>) {
       maximum: intervals.length ? intervals[intervals.length - 1] : null,
       mean: intervals.length ? Number((sum / intervals.length).toFixed(2)) : null
     },
-    longGapCounts: {
-      over1Second: intervals.filter(interval => interval > 1_000).length,
-      over5Seconds: intervals.filter(interval => interval > 5_000).length,
-      over30Seconds: intervals.filter(interval => interval > 30_000).length,
-      over60Seconds: intervals.filter(interval => interval > 60_000).length
-    },
-    longestGap: longestGap ? {
-      fromTimestamp: longestGap.fromTimestamp,
-      toTimestamp: longestGap.toTimestamp,
-      durationMs: longestGap.durationMs
-    } : null,
+    longGapCounts,
+    longestGap,
     method: 'RAW_SIDE_EVENT_INTERVALS_NOT_TIME_WEIGHTED',
     note: 'Raw one-sided tick intervals describe observed event cadence only. They do not prove continuous quote coverage, expected trading hours, or executable liquidity.'
   };
