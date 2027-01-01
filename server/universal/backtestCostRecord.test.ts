@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createOwnerApprovedBacktestCostRecord, verifyOwnerApprovedBacktestCostRecord } from './backtestCostRecord.ts';
+import { createOwnerApprovedBacktestCostRecord, verifyOwnerApprovedBacktestCostRecord, compareObservedSpreadWithApprovedAssumption } from './backtestCostRecord.ts';
 
 const nowMs = Date.parse('2027-01-01T12:00:00.000Z');
 const input = {
@@ -48,7 +48,6 @@ test('compares observed median and P90 spread against the owner-approved fixed a
 });
 
 test('rejects malformed spread comparison values', () => {
-  const { compareObservedSpreadWithApprovedAssumption } = require('./backtestCostRecord.ts');
   assert.throws(() => compareObservedSpreadWithApprovedAssumption({ median: -1, p90: 1 }, 1), /values are invalid/);
   assert.throws(() => compareObservedSpreadWithApprovedAssumption({ median: 1, p90: 0.5 }, 1), /values are invalid/);
   assert.throws(() => compareObservedSpreadWithApprovedAssumption({ median: 1, p90: 2 }, -1), /values are invalid/);
