@@ -96,3 +96,10 @@ test('rejects incomplete data and unsupported or ambiguous entry rules', () => {
   const snap = createApprovedStrategySnapshot({ strategy: mixed, ownerUserId: 'owner-1', approvedByOwner: true, approvedAtUtc: '2027-01-01T10:00:00.000Z', readinessStatus: 'RULES_REVIEW_REQUIRED' });
   assert.equal(runOfflineForexBacktest({ ...base, snapshot: snap.ready ? snap.snapshot : null }).ready, false);
 });
+
+
+test('rejects broker candles outside the explicitly requested backtest range', () => {
+  const base = input();
+  const extra = { ...history, candles: [...history.candles, { time: 1735691400, open: 1.0994, high: 1.1000, low: 1.0990, close: 1.0995 }] };
+  assert.equal(runOfflineForexBacktest({ ...base, history: extra }).ready, false);
+});
