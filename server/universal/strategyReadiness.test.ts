@@ -11,7 +11,8 @@ const completeLooking = {
     'POSITION SIZING: Fixed fractional risk, size calculated from stop distance',
     'RISK CONTROLS: 1% max risk per trade; stop after 3% daily loss; 8% max drawdown'
   ].join('\n'),
-  rules: { entry: [{ indicator: 'Close above previous high' }], exit: [{ indicator: 'Close below previous low' }], riskPercent: 1 }
+  rules: { entry: [{ indicator: 'Close above previous high' }], exit: [{ indicator: 'Close below previous low' }], riskPercent: 1 },
+  botSettings: { riskMode: 'MANUAL', manualRiskPerTradePercent: 0.5, maxRiskPerTradePercent: 1, dailyLossLimitPercent: 2, maxDrawdownPercent: 5, maxOpenPositions: 1, executionTimeframe: 'M15', takeProfitMode: 'AUTO', autoRiskRewardRatio: 2, manualStopLossPips: 20, manualTakeProfitPips: null }
 };
 
 test('incomplete strategy lists missing essential rules and controls', () => {
@@ -228,4 +229,12 @@ test('structured condition groups above the evaluator limit are rejected', () =>
     }
   });
   assert.ok(report.unsupportedRules.some(item => item.includes('limited to 50')));
+});
+
+
+test('strategy readiness requires structured risk settings with a numeric stop distance', () => {
+  const missing = assessStrategyReadiness({ ...completeLooking, botSettings: undefined });
+  assert.ok(missing.missingRequirements.some(x => x.includes('numeric stop-loss distance')));
+  const invalid = assessStrategyReadiness({ ...completeLooking, botSettings: { ...completeLooking.botSettings, manualStopLossPips: null } });
+  assert.ok(invalid.missingRequirements.some(x => x.includes('numeric stop-loss distance')));
 });
