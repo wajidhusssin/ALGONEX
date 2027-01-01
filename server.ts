@@ -314,7 +314,10 @@ const validateSavedStrategy = (input: any) => {
       /^[A-Za-z0-9_-]{1,100}$/.test(condition.id) && allowedConditionKinds.has(condition.kind) &&
       ['LONG', 'SHORT', 'ANY'].includes(condition.side) &&
       ['SOURCE', 'MANUAL'].includes(condition.provenance) &&
-      (condition.sourceEvidenceRef == null || (typeof condition.sourceEvidenceRef === 'string' && condition.sourceEvidenceRef.length <= 200));
+      (condition.sourceEvidenceRef == null || (typeof condition.sourceEvidenceRef === 'string' && condition.sourceEvidenceRef.length <= 200)) &&
+      ((condition.kind === 'BOS_UP' || condition.kind === 'BOS_DOWN')
+        ? Number.isInteger(condition.swingStrength) && condition.swingStrength >= 2 && condition.swingStrength <= 8
+        : condition.swingStrength === undefined);
     if (![...executionSpec.entryConditions, ...executionSpec.exitConditions].every(validCondition)) return null;
   }
   const createdAt = typeof input.createdAt === 'string' && !Number.isNaN(Date.parse(input.createdAt))
