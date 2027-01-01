@@ -19,6 +19,7 @@ import { buildSourceEvidenceLines } from './server/universal/sourceEvidence.ts';
 import { groupStrategySourceLines } from './server/universal/strategySourceGrouping.ts';
 import { isOwnerSourceExtractionRole } from './server/universal/strategySourceAccess.ts';
 import { suggestStructuredStrategyRules } from './server/universal/strategySourceRuleSuggestions.ts';
+import { buildSourceSignalIndicator } from './server/universal/strategySourcePineScript.ts';
 import { isValidYouTubeVideoUrl } from './src/utils/youtubeSourceUrl.ts';
 import { fetchYouTubeTranscript } from './server/universal/youtubeTranscript.ts';
 import { assessStrategyBotLifecycle } from './server/universal/strategyBotLifecycle.ts';
@@ -1231,6 +1232,7 @@ app.post('/api/ai/extract-source-strategy', async (req, res) => {
   const groupedSource = groupStrategySourceLines(lines);
   const { buckets, evidence, stopLoss, takeProfit, positionSizing } = groupedSource;
   const structuredSuggestions = suggestStructuredStrategyRules(buckets, evidence);
+  const pineScriptResult = buildSourceSignalIndicator(structuredSuggestions.entryConditions, structuredSuggestions.exitConditions);
   if (evidence.length > 100) return res.status(413).json({
     error: 'This source produces more than 100 distinct evidence records. Split it into smaller sections so every extracted rule can retain its source quotation and locator.',
     code: 'SOURCE_EVIDENCE_RECORDS_LIMIT',
@@ -1268,7 +1270,9 @@ app.post('/api/ai/extract-source-strategy', async (req, res) => {
     suggestedExitConditions: structuredSuggestions.exitConditions,
     riskSettingSuggestions: structuredSuggestions.riskSettings,
     structuredRuleAmbiguities: structuredSuggestions.ambiguities,
-    pineScript: '//@version=6\nstrategy("Source-derived draft - manual rules required", overlay=true, pyramiding=0)\n// No entry or exit orders are implemented.\n// Review the verbatim source evidence and manually implement validated rules before backtesting.'
+    pineScriptMode: pineScriptResult.mode,
+    pineScriptUnsupportedConditions: pineScriptResult.unsupportedConditions,
+    pineScript: pineScriptResult.script
   };
   return res.json({ strategy, source: { kind, title, url, charactersRead: source.length, extractionMethod: 'deterministic-grouping-with-exact-pattern-suggestions', transcriptFetched: Boolean(transcriptMetadata), transcript: transcriptMetadata, transcriptText: transcriptMetadata ? source : null }, status: 'DRAFT_REQUIRES_OWNER_REVIEW' });
 });
