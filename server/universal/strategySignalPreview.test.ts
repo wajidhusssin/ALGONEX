@@ -146,3 +146,12 @@ test('blocks an ambiguous candle where entry and exit both match',()=>{
   assert.equal(result.ready,false);
   assert.equal(result.signal,'BLOCKED');
 });
+
+
+test('blocks stale latest completed candles instead of presenting old signals as current',()=>{
+  const staleNow=Date.parse('2027-01-01T12:40:00Z');
+  const result=run({nowMs:staleNow});
+  assert.equal(result.ready,false);
+  assert.equal(result.signal,'BLOCKED');
+  assert.ok(result.reasons[0].includes('stale'));
+});
