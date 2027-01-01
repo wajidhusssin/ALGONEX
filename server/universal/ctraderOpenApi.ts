@@ -1,11 +1,10 @@
-import { normalizeCTraderOpenPositions } from './ctraderPositions.ts';
 import WebSocket from 'ws';
 import { randomUUID } from 'crypto';
 import { inspectBrokerCandles } from './candleIntegrity.ts';
 import { isCTraderHistoryRangeComplete } from './historyPagination.ts';
 import { assessCTraderSymbolSpecification, classifyCTraderInstrument, deriveCTraderPipSize, extractCTraderSymbolSpecification, normalizeCTraderVolumeLimits, resolveCTraderAsset, resolveCTraderSymbolAssets, assessCTraderForexSizingReadiness } from './ctraderSymbolSpecification.ts';
 import { calculateCTraderForexPipValue, selectCTraderConversionSymbol } from './ctraderForexValuation.ts';
-import { calculateCTraderForexPositionSize, calculateCTraderSizingCapital } from './ctraderAccountRisk.ts';
+import { calculateCTraderForexPositionSize, calculateCTraderSizingCapital, normalizeCTraderOpenPositions } from './ctraderAccountRisk.ts';
 
 type CTraderEnvironment = 'DEMO' | 'REAL';
 function getWsUrl(environment: CTraderEnvironment) {
