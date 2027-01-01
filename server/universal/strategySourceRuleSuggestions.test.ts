@@ -113,6 +113,7 @@ test('connects source grouping to evidence-linked risk-setting suggestions',()=>
   ].map((text,index)=>({text,locator:'page '+(index+1)}));
   const grouped=groupStrategySourceLines(lines);
   const result=suggestStructuredStrategyRules(grouped.buckets,grouped.evidence);
+  assert.equal(grouped.buckets.exitRules.length,0);
   assert.deepEqual(result.riskSettings.map(item=>item.field),[
     'riskPercent','manualStopLossPips','autoRiskRewardRatio','dailyLossLimitPercent','maxDrawdownPercent','maxOpenPositions'
   ]);
