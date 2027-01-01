@@ -17,7 +17,7 @@ export function validateApprovedBacktestBinding(input: ApprovedBacktestBindingIn
   if (!input.ownerUserId?.trim()) errors.push('Verified owner identity is required.');
   if (!input.strategyId?.trim()) errors.push('Strategy ID is required.');
   if (!/^[a-f0-9]{64}$/.test(input.snapshotId || '')) errors.push('A valid SHA-256 snapshot ID is required.');
-  const integrity = verifyApprovedStrategySnapshot(input.snapshot, input.ownerUserId);
+  const integrity = verifyApprovedStrategySnapshot(input.snapshot, input.ownerUserId, input.strategyId);
   if (!integrity.valid) errors.push('Approved snapshot integrity failed: ' + integrity.reason);
   if (integrity.valid) {
     const snapshot = input.snapshot as Record<string, any>;
