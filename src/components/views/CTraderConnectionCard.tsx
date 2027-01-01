@@ -295,7 +295,7 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
                 <div><div className="text-[10px] uppercase tracking-wide text-slate-500">Remaining risk capacity</div><div className="mt-1 text-sm font-semibold tabular-nums text-slate-900 dark:text-white">{sizingResult.portfolioRisk.remainingRiskCapacity.toFixed(2)} {sizingResult.accountCapital.accountCurrency}</div></div>
               </div>
             </div>}
-            <p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">For safety, sizing is blocked whenever cTrader reports open positions because their stop risk is not yet verified. Net unrealized PnL excludes potential closing commission. No order is placed.</p>
+            <p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">For safety, sizing is blocked whenever cTrader reports any open position or pending order because its portfolio risk is not yet verified. Net unrealized PnL excludes potential closing commission. No order is placed.</p>
           </section>}
 
                     {accounts.length > 0 && <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-[#26364B]">
