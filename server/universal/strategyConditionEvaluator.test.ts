@@ -28,12 +28,29 @@ test('evaluates bullish and bearish engulfing with explicit body rules', () => {
   assert.equal(evaluateStrategyCondition('BEARISH_ENGULFING', 'SHORT', bearish, 1).matched, true);
 });
 
-test('blocks BOS until an explicit swing confirmation definition is supplied', () => {
+test('blocks BOS when explicit swing confirmation strength is missing', () => {
   for (const kind of ['BOS_UP', 'BOS_DOWN'] as const) {
     const result = evaluateStrategyCondition(kind, 'ANY', candles, 1);
     assert.equal(result.supported, false);
-    assert.match(result.reason, /explicit swing definition/);
+    assert.match(result.reason, /explicit swing confirmation strength/);
   }
+});
+
+test('evaluates bullish BOS only after the pivot has right-side confirmation candles', () => {
+  const highs = [11,12,13,14,15,13,12.5,13,14,14.5,14.2,16];
+  const sequence = highs.map((high,index)=>({
+    time:100+index*100,
+    open:high-0.5,
+    high,
+    low:high-1,
+    close:index===11?15.8:high-0.2
+  }));
+  const result=evaluateStrategyCondition('BOS_UP','LONG',sequence,11,{swingStrength:2});
+  assert.equal(result.supported,true);
+  assert.equal(result.matched,true);
+  assert.match(result.reason,/confirmed swing was broken/);
+  assert.equal(evaluateStrategyCondition('BOS_UP','SHORT',sequence,11,{swingStrength:2}).supported,false);
+  assert.equal(evaluateStrategyCondition('BOS_UP','LONG',sequence,11,{swingStrength:1}).supported,false);
 });
 
 test('evaluates bullish and bearish fair value gaps using three completed candles', () => {
