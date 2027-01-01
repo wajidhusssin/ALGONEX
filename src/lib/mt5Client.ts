@@ -216,6 +216,11 @@ export interface MarketDataResponse {
   updatedAtUtc: string | null;
 }
 
+export interface BotJobDiagnostics {
+  total: number; pendingStaged: number; expiredStaged: number; invalidRecords: number;
+  workerRuntimeEnabled: false; executionEnabled: false; readOnly: true; truncated: boolean;
+  jobs: Array<{ jobId: string | null; state: 'PENDING_STAGED' | 'EXPIRED_STAGED' | 'INVALID_RECORD'; reason: string | null; workerRuntimeEnabled: false; executionEnabled: false }>;
+}
 class MT5Client {
   private sessionToken: string | null = null;
   private activeRole: 'TRADER' | 'OWNER' | null = null;
@@ -330,6 +335,9 @@ class MT5Client {
     return result.strategies;
   }
 
+  async getBotJobDiagnostics(role: 'TRADER' | 'OWNER' = 'TRADER'): Promise<BotJobDiagnostics> {
+    return this.request<BotJobDiagnostics>('/api/bots/jobs/diagnostics', { method: 'GET' }, role);
+  }
   async getBots(role: 'TRADER' | 'OWNER' = 'TRADER'): Promise<Array<{
     botId: string;
     strategyId: string;

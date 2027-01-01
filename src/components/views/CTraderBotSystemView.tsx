@@ -100,6 +100,15 @@ export const CTraderBotSystemView: React.FC = () => {
   const role: 'TRADER' | 'OWNER' = userRole === 'owner' ? 'OWNER' : 'TRADER';
   const [botRecords, setBotRecords] = useState<Record<string, { botId: string; lifecycleState: StrategyBotLifecycleState; workerHealth: { state: 'DORMANT' | 'HEALTHY' | 'STALE' | 'PAUSED'; heartbeatAgeMs: number | null; workerRuntimeEnabled: false }; restartCount: 0; heartbeatAt: string | null }>>({});
   const [botRegistryError, setBotRegistryError] = useState('');
+  const [jobDiagnostics, setJobDiagnostics] = useState<Awaited<ReturnType<typeof mt5Client.getBotJobDiagnostics>> | null>(null);
+  const [jobDiagnosticsError, setJobDiagnosticsError] = useState('');
+  const [jobDiagnosticsLoading, setJobDiagnosticsLoading] = useState(false);
+  const refreshJobDiagnostics = async () => {
+    setJobDiagnosticsLoading(true); setJobDiagnosticsError('');
+    try { setJobDiagnostics(await mt5Client.getBotJobDiagnostics(role)); }
+    catch (error) { setJobDiagnosticsError(error instanceof Error ? error.message : 'Bot job diagnostics could not be loaded.'); }
+    finally { setJobDiagnosticsLoading(false); }
+  };
 
   useEffect(() => {
     let active = true;
@@ -119,6 +128,8 @@ export const CTraderBotSystemView: React.FC = () => {
     return () => { active = false; };
   }, [role, strategies]);
 
+  useEffect(() => { void refreshJobDiagnostics(); }, [role]);
+
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6">
       <header className="space-y-2">
@@ -130,6 +141,18 @@ export const CTraderBotSystemView: React.FC = () => {
         <p className="max-w-3xl text-sm leading-6 text-slate-500 dark:text-slate-400">The dedicated cTrader control center for account authorization, market connectivity, independent strategy bots, protected execution and broker-confirmed analytics.</p>
       </header>
 
+      <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-[#26364B] dark:bg-[#111C2D] space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div><h2 className="text-sm font-bold text-slate-900 dark:text-white">Staged bot-job diagnostics</h2><p className="text-xs text-slate-500 dark:text-slate-400">Read-only job status. Expired jobs are not retried or deleted.</p></div>
+          <button type="button" onClick={() => void refreshJobDiagnostics()} disabled={jobDiagnosticsLoading} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-50 dark:border-slate-600">{jobDiagnosticsLoading ? "Refreshing…" : "Refresh diagnostics"}</button>
+        </div>
+        {jobDiagnosticsError && <p role="status" className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">{jobDiagnosticsError}</p>}
+        {jobDiagnostics && <><div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {[["Total", jobDiagnostics.total], ["Pending", jobDiagnostics.pendingStaged], ["Expired", jobDiagnostics.expiredStaged], ["Invalid", jobDiagnostics.invalidRecords]].map(([label, value]) => <div key={label} className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800"><p className="text-[10px] text-slate-500">{label}</p><b className="text-lg">{value}</b></div>)}
+        </div><p className="text-[10px] text-slate-500">Read-only diagnostics · Worker runtime disabled · Trade execution disabled{jobDiagnostics.truncated ? " · Latest 100 records shown" : ""}</p>
+        {jobDiagnostics.jobs.slice(0, 8).map((job, index) => <div key={job.jobId ?? index} className="flex flex-wrap justify-between gap-2 rounded-lg border border-slate-200 p-2 text-xs dark:border-slate-700"><span className="font-mono">{job.jobId ?? "Unknown job ID"}</span><span>{job.state.replaceAll("_", " ")}</span>{job.reason && <span className="w-full text-[10px] text-slate-500">{job.reason}</span>}</div>)}
+        {jobDiagnostics.jobs.length === 0 && <p className="text-xs text-slate-500">No durable job records are currently stored.</p>}</>}
+      </section>
       <CTraderConnectionCard role={role} />
 
       <CTraderMarketChart role={role} />
