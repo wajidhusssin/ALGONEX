@@ -10,10 +10,12 @@ export interface BotWorkerHealthInput {
 
 /** Reports metadata health only; it never starts, stops, or contacts a worker. */
 export function assessBotWorkerHealth(input: BotWorkerHealthInput) {
-  const nowMs = Number.isFinite(input.nowMs) ? Number(input.nowMs) : Date.now();
-  const staleAfterMs = Number.isFinite(input.staleAfterMs) && Number(input.staleAfterMs) > 0
-    ? Number(input.staleAfterMs)
-    : 60_000;
+  const nowMsValid = input.nowMs === undefined ||
+    (Number.isSafeInteger(input.nowMs) && Number(input.nowMs) > 0);
+  const nowMs = input.nowMs === undefined ? Date.now() : Number(input.nowMs);
+  const staleAfterMsValid = input.staleAfterMs === undefined ||
+    (Number.isSafeInteger(input.staleAfterMs) && Number(input.staleAfterMs) > 0);
+  const staleAfterMs = input.staleAfterMs === undefined ? 60_000 : Number(input.staleAfterMs);
   const heartbeatMs = input.heartbeatAt instanceof Date
     ? input.heartbeatAt.getTime()
     : typeof input.heartbeatAt === 'string' &&
@@ -28,7 +30,7 @@ export function assessBotWorkerHealth(input: BotWorkerHealthInput) {
     state = 'DORMANT';
   } else if (input.pauseRequested === true) {
     state = 'PAUSED';
-  } else if (!Number.isFinite(heartbeatMs) || heartbeatMs > nowMs) {
+  } else if (!nowMsValid || !staleAfterMsValid || !Number.isFinite(heartbeatMs) || heartbeatMs > nowMs) {
     state = 'STALE';
   } else {
     ageMs = Math.max(0, nowMs - heartbeatMs);

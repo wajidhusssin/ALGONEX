@@ -50,7 +50,17 @@ test('heartbeat strings must be canonical UTC instants, not date-only or offset-
   }).state, 'HEALTHY');
 });
 
-test('invalid stale timeout falls back to the safe default', () => {
-  const result = assessBotWorkerHealth({ workerEnabled: true, heartbeatAt: '2027-01-01T00:00:00.000Z', nowMs: Date.parse('2027-01-01T00:01:00.000Z'), staleAfterMs: -1 });
-  assert.equal(result.state, 'HEALTHY');
+test('invalid worker health clocks and stale timeouts fail closed', () => {
+  const heartbeatAt = '2027-01-01T00:00:09.000Z';
+  for (const nowMs of [Number.NaN, Number.POSITIVE_INFINITY, 0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(assessBotWorkerHealth({ workerEnabled: true, heartbeatAt, nowMs }).state, 'STALE');
+  }
+  for (const staleAfterMs of [Number.NaN, Number.POSITIVE_INFINITY, 0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(assessBotWorkerHealth({
+      workerEnabled: true, heartbeatAt, nowMs: Date.parse('2027-01-01T00:00:10.000Z'), staleAfterMs
+    }).state, 'STALE');
+  }
+  assert.equal(assessBotWorkerHealth({
+    workerEnabled: true, heartbeatAt, nowMs: Date.parse('2027-01-01T00:00:10.000Z')
+  }).state, 'HEALTHY');
 });
