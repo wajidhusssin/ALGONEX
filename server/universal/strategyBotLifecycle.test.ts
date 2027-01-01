@@ -17,16 +17,16 @@ const settings = {
 };
 
 test('creates a stable independent bot identity for each persisted strategy', () => {
-  const first = assessStrategyBotLifecycle({ id: 'strategy-a', state: 'Draft', botSettings: settings });
-  const repeat = assessStrategyBotLifecycle({ id: 'strategy-a', state: 'Draft', botSettings: settings });
-  const second = assessStrategyBotLifecycle({ id: 'strategy-b', state: 'Draft', botSettings: settings });
+  const first = assessStrategyBotLifecycle({ id: 'strategy-a', state: 'Draft', rules: { riskPercent: 0.5 }, botSettings: settings });
+  const repeat = assessStrategyBotLifecycle({ id: 'strategy-a', state: 'Draft', rules: { riskPercent: 0.5 }, botSettings: settings });
+  const second = assessStrategyBotLifecycle({ id: 'strategy-b', state: 'Draft', rules: { riskPercent: 0.5 }, botSettings: settings });
   assert.equal(first.botId, repeat.botId);
   assert.notEqual(first.botId, second.botId);
   assert.equal(first.strategyId, 'strategy-a');
 });
 
 test('valid configured draft is identified but cannot backtest or execute', () => {
-  const result = assessStrategyBotLifecycle({ id: 'strategy-a', state: 'Draft', botSettings: settings });
+  const result = assessStrategyBotLifecycle({ id: 'strategy-a', state: 'Draft', rules: { riskPercent: 0.5 }, botSettings: settings });
   assert.equal(result.state, 'CONFIGURED_DRAFT');
   assert.equal(result.ready, true);
   assert.equal(result.intendedEnvironment, 'DEMO');
@@ -44,7 +44,7 @@ test('missing risk settings require configuration', () => {
 
 test('paused and stopped bots retain identity without becoming executable', () => {
   for (const strategyState of ['Paused', 'Stopped']) {
-    const result = assessStrategyBotLifecycle({ id: 'strategy-a', state: strategyState, botSettings: settings });
+    const result = assessStrategyBotLifecycle({ id: 'strategy-a', state: strategyState, rules: { riskPercent: 0.5 }, botSettings: settings });
     assert.equal(result.state, strategyState.toUpperCase());
     assert.equal(result.ready, true);
     assert.equal(result.executionEnabled, false);
@@ -53,7 +53,7 @@ test('paused and stopped bots retain identity without becoming executable', () =
 
 test('running, real and failed strategy states fail closed', () => {
   for (const strategyState of ['DEMO Running', 'REAL Running', 'REAL Locked', 'Backtesting', 'Failed']) {
-    const result = assessStrategyBotLifecycle({ id: 'strategy-a', state: strategyState, botSettings: settings });
+    const result = assessStrategyBotLifecycle({ id: 'strategy-a', state: strategyState, rules: { riskPercent: 0.5 }, botSettings: settings });
     assert.equal(result.state, 'BLOCKED');
     assert.equal(result.ready, false);
     assert.equal(result.backtestingEnabled, false);
@@ -62,7 +62,7 @@ test('running, real and failed strategy states fail closed', () => {
 });
 
 test('missing persisted strategy identity is blocked', () => {
-  const result = assessStrategyBotLifecycle({ state: 'Draft', botSettings: settings });
+  const result = assessStrategyBotLifecycle({ state: 'Draft', rules: { riskPercent: 0.5 }, botSettings: settings });
   assert.equal(result.state, 'BLOCKED');
   assert.equal(result.botId, null);
   assert.equal(result.executionEnabled, false);
