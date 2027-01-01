@@ -265,6 +265,13 @@ const validateSavedStrategy = (input: any) => {
     'BULLISH_ENGULFING', 'BEARISH_ENGULFING',
     'BULLISH_FVG', 'BEARISH_FVG', 'BOS_UP', 'BOS_DOWN'
   ]);
+  const sourceEvidence = input.sourceEvidence;
+  if (sourceEvidence !== undefined && (!Array.isArray(sourceEvidence) || sourceEvidence.length > 100 ||
+      !sourceEvidence.every((item: any) => item && typeof item.id === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(item.id) &&
+        typeof item.rule === 'string' && item.rule.length > 0 && item.rule.length <= 1000 &&
+        typeof item.quote === 'string' && item.quote.length > 0 && item.quote.length <= 2000 &&
+        typeof item.locator === 'string' && item.locator.length > 0 && item.locator.length <= 300) ||
+      new Set(sourceEvidence.map((item: any) => item.id)).size !== sourceEvidence.length)) return null;
   const executionSpec = input.executionSpec;
   if (executionSpec !== undefined) {
     if (!executionSpec || executionSpec.version !== 1 || executionSpec.status !== 'INCOMPLETE' ||
@@ -284,6 +291,7 @@ const validateSavedStrategy = (input: any) => {
     instrument: input.instrument, timeframe: input.timeframe, state: input.state,
     rules: input.rules, botSettings: input.botSettings && typeof input.botSettings === 'object' ? input.botSettings : undefined,
     executionSpec: executionSpec ? { version: 1, status: 'INCOMPLETE', entryConditions: executionSpec.entryConditions, exitConditions: executionSpec.exitConditions } : undefined,
+    sourceEvidence: sourceEvidence || [],
     performance: { netProfit: 0, winRate: 0, totalTrades: 0, profitFactor: 0, maxDrawdown: 0 },
     createdAt
   };

@@ -92,6 +92,13 @@ export interface StrategyExecutionSpec {
   exitConditions: StrategyCondition[];
 }
 
+export interface StrategyEvidence {
+  id: string;
+  rule: string;
+  quote: string;
+  locator: string;
+}
+
 export interface Strategy {
   id: string;
   name: string;
@@ -106,6 +113,7 @@ export interface Strategy {
   };
   botSettings?: StrategyBotSettings;
   executionSpec?: StrategyExecutionSpec;
+  sourceEvidence?: StrategyEvidence[];
   performance: {
     netProfit: number;
     winRate: number;

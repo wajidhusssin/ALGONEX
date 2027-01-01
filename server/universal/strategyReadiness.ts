@@ -3,6 +3,7 @@ export type StrategyReadinessInput = {
   timeframe?: unknown;
   description?: unknown;
   rules?: { entry?: unknown[]; exit?: unknown[]; riskPercent?: unknown };
+  sourceEvidence?: Array<{ id?: unknown; rule?: unknown; quote?: unknown; locator?: unknown }>;
   executionSpec?: {
     entryConditions?: unknown[];
     exitConditions?: unknown[];
@@ -52,6 +53,14 @@ export function assessStrategyReadiness(input: StrategyReadinessInput) {
   const risk = input.rules?.riskPercent;
   if (typeof risk !== 'number' || !Number.isFinite(risk) || risk < 0.1 || risk > 2) missing.push('A valid per-trade risk ceiling between 0.1% and 2%');
 
+  const evidence = Array.isArray(input.sourceEvidence) ? input.sourceEvidence : [];
+  const evidenceById = new Map<string, { quote: string; locator: string; rule: string }>();
+  for (const item of evidence) {
+    if (!item || typeof item.id !== 'string' || typeof item.quote !== 'string' ||
+        typeof item.locator !== 'string' || typeof item.rule !== 'string' ||
+        !item.id.trim() || !item.quote.trim() || !item.locator.trim() || !item.rule.trim()) continue;
+    evidenceById.set(item.id, { quote: item.quote, locator: item.locator, rule: item.rule });
+  }
   const spec = input.executionSpec;
   const conditions = [
     ...(Array.isArray(spec?.entryConditions) ? spec.entryConditions : []),
@@ -64,8 +73,10 @@ export function assessStrategyReadiness(input: StrategyReadinessInput) {
     }
     const item = condition as { kind?: unknown; provenance?: unknown; sourceEvidenceRef?: unknown };
     if (!ALLOWED_CONDITIONS.has(String(item.kind))) unsupported.push('Unsupported structured condition: ' + String(item.kind));
-    if (item.provenance === 'SOURCE' && (typeof item.sourceEvidenceRef !== 'string' || !item.sourceEvidenceRef.trim())) {
-      missing.push('Source evidence reference for every SOURCE condition');
+    if (item.provenance === 'SOURCE') {
+      const ref = typeof item.sourceEvidenceRef === 'string' ? item.sourceEvidenceRef.trim() : '';
+      const matched = ref ? evidenceById.get(ref) : undefined;
+      if (!matched) missing.push('A valid source evidence record for every SOURCE condition');
     }
   }
   const uniqueMissing = [...new Set(missing)];

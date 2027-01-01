@@ -120,6 +120,7 @@ export const StrategyBuilderView: React.FC = () => {
         state: 'Draft',
         rules: { entry: (draft.entryRules || []).map((rule) => ({ indicator: rule })), exit: (draft.exitRules || []).map((rule) => ({ indicator: rule })), riskPercent: Math.min(2, Math.max(0.1, Number(riskPercent) || 1)) },
         executionSpec: { version: 1, status: 'INCOMPLETE', entryConditions: structuredEntry, exitConditions: structuredExit },
+        sourceEvidence: (draft.evidence || []).slice(0, 100).map((item, index) => ({ id: 'source-evidence-' + (index + 1), rule: item.rule.slice(0, 1000), quote: item.quote.slice(0, 2000), locator: item.locator.slice(0, 300) })),
         performance: { netProfit: 0, winRate: 0, totalTrades: 0, profitFactor: 0, maxDrawdown: 0 },
         createdAt: new Date().toISOString()
       };
@@ -166,6 +167,7 @@ export const StrategyBuilderView: React.FC = () => {
       state: 'Draft',
       rules: { entry: (draft.entryRules || []).map((rule) => ({ indicator: rule })), exit: (draft.exitRules || []).map((rule) => ({ indicator: rule })), riskPercent: Math.min(2, Math.max(0.1, Number(riskPercent) || 1)) },
       executionSpec: { version: 1, status: 'INCOMPLETE', entryConditions: structuredEntry, exitConditions: structuredExit },
+      sourceEvidence: (draft.evidence || []).slice(0, 100).map((item, index) => ({ id: 'source-evidence-' + (index + 1), rule: item.rule.slice(0, 1000), quote: item.quote.slice(0, 2000), locator: item.locator.slice(0, 300) })),
       performance: { netProfit: 0, winRate: 0, totalTrades: 0, profitFactor: 0, maxDrawdown: 0 },
       createdAt: new Date().toISOString()
     };
@@ -240,7 +242,7 @@ export const StrategyBuilderView: React.FC = () => {
             <h3 className="font-semibold text-sm">Trade management — edit and review</h3>
             <textarea className={textareaBase} rows={4} value={(draft.managementRules || []).join('\n')} onChange={e=>setDraft({...draft,managementRules:e.target.value.split('\n').map(x=>x.trim()).filter(Boolean)})} />
             <h3 className="font-semibold text-sm pt-2">Evidence references (original, read-only)</h3>
-            {(draft.evidence || []).length ? <ul className="space-y-2 text-xs">{draft.evidence!.map((e,i)=><li key={i}><b>{e.locator}</b> — {e.rule}<blockquote className="border-l-2 border-emerald-500 pl-2 mt-1 text-slate-500">“{e.quote}”</blockquote></li>)}</ul> : <p className="text-sm text-amber-600">No traceable evidence returned. Do not approve until evidence is checked.</p>}
+            {(draft.evidence || []).length ? <ul className="space-y-2 text-xs">{draft.evidence!.map((e,i)=><li key={i}><b>{'source-evidence-' + (i + 1)} · {e.locator}</b> — {e.rule}<blockquote className="border-l-2 border-emerald-500 pl-2 mt-1 text-slate-500">“{e.quote}”</blockquote></li>)}</ul> : <p className="text-sm text-amber-600">No traceable evidence returned. Do not approve until evidence is checked.</p>}
           </section>
         </div>
         {((draft.ambiguities || []).length > 0 || (draft.missingInformation || []).length > 0) && <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950 dark:bg-amber-950/20 dark:text-amber-100"><h3 className="font-semibold text-sm mb-2"><AlertTriangle className="inline w-4 h-4 mr-1" />Ambiguities and missing rules</h3><ul className="list-disc pl-5 text-sm space-y-1">{[...(draft.ambiguities || []).map(x=>'Ambiguous: '+x), ...(draft.missingInformation || []).map(x=>'Missing: '+x)].map((x,i)=><li key={i}>{x}</li>)}</ul></div>}
