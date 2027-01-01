@@ -86,7 +86,7 @@ export function calculateBacktestPerformance(input: { initialCapital: number; tr
     if (net < 0) netLosingTrades += Math.abs(net);
     peak = Math.max(peak, equity);
     const drawdown = peak > 0 ? (peak - equity) / peak * 100 : 100;
-    if (![net, equity, totalNet, grossProfit, grossLoss, peak, drawdown].every(Number.isFinite)) {
+    if (![net, equity, totalNet, netWinningTrades, netLosingTrades, peak, drawdown].every(Number.isFinite)) {
       return { ready: false as const, reason: 'Trade ledger arithmetic exceeded safe numeric precision.' };
     }
     if (equity <= 0) {
