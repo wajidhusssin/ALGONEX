@@ -187,6 +187,8 @@ test('requires unique broker symbol IDs and names before position valuation', ()
   if (valid.ready) assert.equal(valid.symbolsById.size, 2);
   assert.equal(indexCTraderSymbolsById([{ symbolId: '1', name: 'EURUSD' }, { symbolId: '1', name: 'GBPUSD' }]).ready, false);
   assert.equal(indexCTraderSymbolsById([{ symbolId: '1', name: 'EURUSD' }, { symbolId: '2', name: 'EURUSD' }]).ready, false);
+  assert.equal(indexCTraderSymbolsById([{ symbolId: '1', name: 'EURUSD' }, { symbolId: '2', name: 'eurusd' }]).ready, false);
+  assert.equal(indexCTraderSymbolsById([{ symbolId: '01', name: 'EURUSD' }, { symbolId: '1', name: 'GBPUSD' }]).ready, false);
   assert.equal(indexCTraderSymbolsById([{ symbolId: '', name: 'EURUSD' }]).ready, false);
   assert.equal(indexCTraderSymbolsById([{ symbolId: '1', name: ' ' }]).ready, false);
 });
