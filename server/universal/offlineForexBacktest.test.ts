@@ -177,3 +177,31 @@ test('halts new entries after the peak-to-equity drawdown limit is breached', ()
   assert.equal(result.ready, true, JSON.stringify(result.errors));
   if (result.ready) assert.equal(result.trades.length, 1);
 });
+
+
+test('blocks a result when an open trade adverse excursion breaches daily risk before its stop is hit', () => {
+  const base = input();
+  const adjustedStrategy = {
+    ...strategy,
+    botSettings: { ...strategy.botSettings, dailyLossLimitPercent: 0.1, maxDrawdownPercent: 5 }
+  };
+  const approved = createApprovedStrategySnapshot({
+    strategy: adjustedStrategy, ownerUserId: 'owner-1', approvedByOwner: true,
+    approvedAtUtc: '2027-01-01T10:00:00.000Z', readinessStatus: 'RULES_REVIEW_REQUIRED'
+  });
+  assert.equal(approved.ready, true);
+  if (!approved.ready) return;
+  const candles = [
+    { time: 1735689600, open: 1.1000, high: 1.1005, low: 1.0995, close: 1.1001 },
+    { time: 1735689900, open: 1.1001, high: 1.1008, low: 1.1000, close: 1.1007 },
+    { time: 1735690200, open: 1.1007, high: 1.10095, low: 1.10055, close: 1.1008 },
+    { time: 1735690500, open: 1.1008, high: 1.1009, low: 1.1007, close: 1.10085 },
+    { time: 1735690800, open: 1.10085, high: 1.1009, low: 1.1008, close: 1.10085 },
+    { time: 1735691100, open: 1.10085, high: 1.1009, low: 1.1008, close: 1.10085 }
+  ];
+  const result = runOfflineForexBacktest({
+    ...base, snapshot: approved.snapshot, history: { ...history, candles }
+  });
+  assert.equal(result.ready, false);
+  assert.ok(result.errors.some(error => error.includes('adverse excursion breaches')));
+});
