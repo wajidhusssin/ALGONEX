@@ -41,14 +41,19 @@ export function diagnoseStagedBotJob(
     return invalid('Worker runtime and execution flags must both remain false.');
   }
 
-  const createdAt = record.created_at instanceof Date
-    ? record.created_at.getTime()
-    : typeof record.created_at === 'string' ? Date.parse(record.created_at) : Number.NaN;
-  const expiresAt = record.expires_at instanceof Date
-    ? record.expires_at.getTime()
-    : typeof record.expires_at === 'string' ? Date.parse(record.expires_at) : Number.NaN;
+  const parseTimestamp = (value: unknown): number => {
+    if (value instanceof Date) return value.getTime();
+    if (typeof value !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) return Number.NaN;
+    const parsed = Date.parse(value);
+    return Number.isFinite(parsed) && new Date(parsed).toISOString() === value ? parsed : Number.NaN;
+  };
+  const createdAt = parseTimestamp(record.created_at);
+  const expiresAt = parseTimestamp(record.expires_at);
 
-  if (!Number.isFinite(createdAt) || !Number.isFinite(expiresAt) || createdAt > nowMs || expiresAt <= createdAt) {
+  if (!Number.isSafeInteger(nowMs) || nowMs <= 0 ||
+      !Number.isFinite(createdAt) || !Number.isFinite(expiresAt) ||
+      createdAt > nowMs || expiresAt <= createdAt) {
     return invalid('Creation or expiry timestamps are invalid.');
   }
   if (expiresAt - createdAt > 15 * 60_000) return invalid('Record exceeds the 15-minute lifetime limit.');
