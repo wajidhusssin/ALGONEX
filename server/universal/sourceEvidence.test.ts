@@ -16,7 +16,7 @@ test('page and section headings are carried forward without being treated as tra
 });
 
 test('DOCX paragraph headings are carried forward without becoming rule text', () => {
-  const lines = buildSourceEvidenceLines('Paragraph 1\\nUse a bullish close above the prior high.\\nParagraph 2\\nMove the stop below the latest swing low.');
+  const lines = buildSourceEvidenceLines('Paragraph 1\nUse a bullish close above the prior high.\nParagraph 2\nMove the stop below the latest swing low.');
   assert.deepEqual(lines.map(line => line.locator), ['Paragraph 1', 'Paragraph 2']);
   assert.equal(lines[0].text, 'Use a bullish close above the prior high.');
   assert.equal(lines[1].sourceLine, 4);
