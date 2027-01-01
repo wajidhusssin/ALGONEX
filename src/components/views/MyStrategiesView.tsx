@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTrading } from '../../context/TradingContext';
-import { Layers, Trash2, Plus, Search } from 'lucide-react';
+import { Layers, Trash2, Plus, Search, RefreshCw, ShieldCheck, AlertTriangle, Loader2 } from 'lucide-react';
+import { Strategy } from '../../types/trading';
 import {
   Card,
   EmptyState,
@@ -11,34 +12,113 @@ import {
   inputBase,
 } from '../ui';
 
+type ReadinessResult = {
+  status: string;
+  missingRequirements: string[];
+  unsupportedRules: string[];
+  eligibleForBacktest: boolean;
+  executionEnabled: boolean;
+  note: string;
+};
+
+type ReadinessState = {
+  loading: boolean;
+  result?: ReadinessResult;
+  error?: string;
+};
+
 export const MyStrategiesView: React.FC = () => {
   const { strategies, deleteStrategy, setActiveTab } = useTrading();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'draft'>('all');
+  const [readinessById, setReadinessById] = useState<Record<string, ReadinessState>>({});
+  const [refreshVersion, setRefreshVersion] = useState(0);
 
-  const filtered = strategies.filter((s) => {
+  const checkReadiness = useCallback(async (strategy: Strategy): Promise<ReadinessState> => {
+    try {
+      const response = await fetch('/api/strategies/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ strategy })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Readiness check failed.');
+      if (!data.readiness || typeof data.readiness.status !== 'string') {
+        throw new Error('The readiness service returned an unexpected response.');
+      }
+      return { loading: false, result: data.readiness as ReadinessResult };
+    } catch (error) {
+      return {
+        loading: false,
+        error: error instanceof Error ? error.message : 'Readiness could not be checked.'
+      };
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (strategies.length === 0) {
+      setReadinessById({});
+      return;
+    }
+
+    setReadinessById((previous) => {
+      const next: Record<string, ReadinessState> = {};
+      strategies.forEach((strategy) => {
+        next[strategy.id] = { loading: true, result: previous[strategy.id]?.result };
+      });
+      return next;
+    });
+
+    const validateAll = async () => {
+      const results = await Promise.all(strategies.map(async (strategy) => ({
+        id: strategy.id,
+        state: await checkReadiness(strategy)
+      })));
+      if (cancelled) return;
+      setReadinessById((previous) => {
+        const next = { ...previous };
+        results.forEach(({ id, state }) => { next[id] = state; });
+        return next;
+      });
+    };
+
+    void validateAll();
+    return () => { cancelled = true; };
+  }, [strategies, checkReadiness, refreshVersion]);
+
+  const filtered = useMemo(() => strategies.filter((s) => {
     const matchesSearch =
       s.name.toLowerCase().includes(search.toLowerCase()) ||
       s.instrument.toLowerCase().includes(search.toLowerCase());
     if (!matchesSearch) return false;
     if (filter === 'draft') return s.state === 'Draft' || s.state === 'Paused' || s.state === 'Stopped';
     return true;
-  });
+  }), [strategies, search, filter]);
+
+  const refreshReadiness = () => setRefreshVersion((version) => version + 1);
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="My Strategies"
-        description="Manage saved strategy drafts. Bot runtime is not connected yet, so strategies cannot be started or paused from this screen."
+        description="Manage saved strategy drafts and review their completeness. A readiness result is not strategy approval, proof of profitability, or permission to trade."
         actions={
-          <button
-            type="button"
-            onClick={() => setActiveTab('strategy_builder')}
-            className={btnPrimary}
-          >
-            <Plus className="w-4 h-4" />
-            <span>New Strategy</span>
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={refreshReadiness} className={btnSecondary} disabled={strategies.length === 0}>
+              <RefreshCw className="w-4 h-4" />
+              <span>Refresh readiness</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('strategy_builder')}
+              className={btnPrimary}
+            >
+              <Plus className="w-4 h-4" />
+              <span>New Strategy</span>
+            </button>
+          </div>
         }
       />
 
@@ -71,7 +151,7 @@ export const MyStrategiesView: React.FC = () => {
           <EmptyState
             icon={<Layers className="w-5 h-5" />}
             title="No strategies found"
-            description="Create a strategy visually or draft one using AI to populate your library."
+            description="Create a strategy from source material or save a draft in Strategy Builder."
             action={
               <button
                 type="button"
@@ -86,6 +166,9 @@ export const MyStrategiesView: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {filtered.map((s) => {
+            const readinessState = readinessById[s.id];
+            const readiness = readinessState?.result;
+            const isIncomplete = readiness?.status === 'INCOMPLETE';
             return (
               <Card key={s.id} padding="lg" className="flex flex-col justify-between gap-5">
                 <div className="space-y-2">
@@ -93,9 +176,7 @@ export const MyStrategiesView: React.FC = () => {
                     <div className="text-xs text-slate-500 dark:text-slate-400 font-mono">
                       {s.instrument} · {s.timeframe} · {s.rules.riskPercent}% risk
                     </div>
-                    <span
-                      className="text-xs font-semibold whitespace-nowrap text-slate-500 dark:text-slate-400"
-                    >
+                    <span className="text-xs font-semibold whitespace-nowrap text-slate-500 dark:text-slate-400">
                       {s.state}
                     </span>
                   </div>
@@ -106,6 +187,41 @@ export const MyStrategiesView: React.FC = () => {
                     {s.description}
                   </p>
                 </div>
+
+                <section className="rounded-xl border border-slate-200 dark:border-[#263449] p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
+                      <ShieldCheck className="w-4 h-4 text-sky-500" />
+                      Strategy readiness
+                    </div>
+                    {readinessState?.loading ? (
+                      <span className="inline-flex items-center gap-1 text-xs text-slate-500"><Loader2 className="w-3.5 h-3.5 animate-spin" /> Checking</span>
+                    ) : readiness ? (
+                      <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${isIncomplete ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300' : 'bg-sky-100 text-sky-800 dark:bg-sky-950/40 dark:text-sky-300'}`}>
+                        {readiness.status.replaceAll('_', ' ')}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-slate-500">Not checked</span>
+                    )}
+                  </div>
+                  {readiness?.missingRequirements?.length ? (
+                    <div className="text-xs text-slate-600 dark:text-slate-300">
+                      <b>Missing requirements</b>
+                      <ul className="list-disc pl-5 mt-1 space-y-1">{readiness.missingRequirements.map((item, index) => <li key={`missing-${index}`}>{item}</li>)}</ul>
+                    </div>
+                  ) : null}
+                  {readiness?.unsupportedRules?.length ? (
+                    <div className="text-xs text-slate-600 dark:text-slate-300">
+                      <b>Rules needing review</b>
+                      <ul className="list-disc pl-5 mt-1 space-y-1">{readiness.unsupportedRules.map((item, index) => <li key={`unsupported-${index}`}>{item}</li>)}</ul>
+                    </div>
+                  ) : null}
+                  {readinessState?.error && <p className="text-xs text-red-600 dark:text-red-400"><AlertTriangle className="inline w-3.5 h-3.5 mr-1" />{readinessState.error}</p>}
+                  {readiness?.note && <p className="text-[11px] leading-relaxed text-slate-500">{readiness.note}</p>}
+                  <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                    Backtesting: disabled · Bot execution: disabled
+                  </p>
+                </section>
 
                 <div className="grid grid-cols-3 gap-4 py-3.5 border-y border-slate-100 dark:border-[#1C293B] text-left">
                   <div><div className="text-[11px] text-slate-500 dark:text-slate-400">Backtest</div><div className="text-sm font-semibold text-slate-600 dark:text-slate-300 mt-0.5">Not run</div></div>
