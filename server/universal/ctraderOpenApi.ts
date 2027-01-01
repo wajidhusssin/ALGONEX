@@ -943,9 +943,11 @@ export async function getCTraderForexPositionSize(
       quoteObservations.push({ label: `${symbol} account-currency conversion`, observedAt: marketData.valuation.valuation.conversionObservedAt });
     }
   }
+  let quoteSnapshotDiagnostics: ReturnType<typeof assessCTraderPortfolioQuoteFreshness> | null = null;
   if (quoteObservations.length) {
     const quoteFreshness = assessCTraderPortfolioQuoteFreshness({ observations: quoteObservations, now: Date.now() });
     if (!quoteFreshness.ready) throw new Error(quoteFreshness.reason);
+    quoteSnapshotDiagnostics = quoteFreshness;
   }
   const capitalFreshness = assessCTraderAccountSnapshotFreshness({ capturedAt: capital.capturedAt, now: Date.now() });
   if (!capitalFreshness.ready) throw new Error(capitalFreshness.reason);
@@ -965,6 +967,14 @@ export async function getCTraderForexPositionSize(
     pipValuation: instrument.valuation,
     sizing,
     portfolioRisk,
+    quoteSnapshot: quoteSnapshotDiagnostics?.ready ? {
+      quoteCount: quoteSnapshotDiagnostics.quoteCount,
+      oldestObservedAt: quoteSnapshotDiagnostics.oldestObservedAt,
+      newestObservedAt: quoteSnapshotDiagnostics.newestObservedAt,
+      snapshotSkewMs: quoteSnapshotDiagnostics.snapshotSkewMs,
+      maxObservedAgeMs: quoteSnapshotDiagnostics.maxObservedAgeMs,
+      atomicBrokerSnapshot: false
+    } : null,
     tradingEnabled: false,
     backtestingEnabled: false,
     note: 'Advisory sizing only. Verified existing Forex stop risk is included; unsupported or unprotected positions and pending orders block the calculation. Closing commission, slippage and gap risk are not included. No order is submitted.'
