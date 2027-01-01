@@ -112,3 +112,13 @@ test('strategy version hash is stable across object key order and changes when a
   assert.equal(first, reordered);
   assert.notEqual(first, changed);
 });
+
+
+test('rejects a valid snapshot when it is requested under another strategy ID', () => {
+  const result = createApprovedStrategySnapshot(valid);
+  assert.equal(result.ready, true);
+  if (result.ready) {
+    assert.equal(verifyApprovedStrategySnapshot(result.snapshot, 'owner-123', 'strat-1').valid, true);
+    assert.equal(verifyApprovedStrategySnapshot(result.snapshot, 'owner-123', 'another-strategy').valid, false);
+  }
+});

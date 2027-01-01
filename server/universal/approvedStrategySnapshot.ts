@@ -74,7 +74,7 @@ export function createApprovedStrategySnapshot(input: ApprovedStrategySnapshotIn
 
 
 /** Recomputes the strategy content hash before a persisted snapshot is trusted. */
-export function verifyApprovedStrategySnapshot(input: unknown, expectedOwnerUserId?: string) {
+export function verifyApprovedStrategySnapshot(input: unknown, expectedOwnerUserId?: string, expectedStrategyId?: string) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     return { valid: false as const, reason: 'Snapshot payload is malformed.' };
   }
@@ -90,6 +90,9 @@ export function verifyApprovedStrategySnapshot(input: unknown, expectedOwnerUser
       typeof snapshot.strategy.name !== 'string' || !snapshot.strategy.name.trim() ||
       snapshot.strategyId !== snapshot.strategy.id || snapshot.strategyName !== snapshot.strategy.name) {
     return { valid: false as const, reason: 'Snapshot identity does not match its strategy definition.' };
+  }
+  if (expectedStrategyId !== undefined && snapshot.strategyId !== expectedStrategyId) {
+    return { valid: false as const, reason: 'Snapshot does not belong to the requested strategy.' };
   }
   const approval = snapshot.approval;
   const approvalTimestampValid = typeof approval?.approvedAtUtc === 'string' &&
