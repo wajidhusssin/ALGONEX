@@ -7,6 +7,7 @@ type CTraderAccount = {
   login: string | null;
   brokerName: string | null;
   environment: 'DEMO' | 'REAL';
+  accountCurrency?: { ready: boolean; currencyCode: string | null; assetName: string | null; reason: string };
 };
 
 type CTraderStatus = {
@@ -200,7 +201,7 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
           {status.scope === 'trading' && <p className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-200">The saved cTrader grant includes trading permission. ALGONEX execution is still disabled. Use “Reauthorize read-only” to replace it with accounts-only permission.</p>}
           {accounts.length > 0 && <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-[#26364B]">
             {filteredAccounts.map((account) => <div key={account.accountId} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-3 last:border-0 dark:border-[#26364B]">
-              <div><div className="text-sm font-semibold text-slate-900 dark:text-white">{account.brokerName || `cTrader ${account.environment} account`}</div><div className="text-xs text-slate-500 dark:text-slate-400">Login {account.login || '—'} · ID {account.accountId}</div></div>
+              <div><div className="text-sm font-semibold text-slate-900 dark:text-white">{account.brokerName || `cTrader ${account.environment} account`}</div><div className="text-xs text-slate-500 dark:text-slate-400">Login {account.login || '—'} · ID {account.accountId}</div><div className="mt-1 text-xs text-slate-500 dark:text-slate-400">Account currency: <span className="font-semibold text-slate-700 dark:text-slate-200">{account.accountCurrency?.ready && account.accountCurrency.currencyCode ? account.accountCurrency.currencyCode : 'Unresolved — broker mapping unavailable'}</span></div></div>
               <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${account.environment === 'REAL' ? 'bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300' : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'}`}>{account.environment}</span>
             </div>)}
           </div>}
