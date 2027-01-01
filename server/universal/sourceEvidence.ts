@@ -12,13 +12,13 @@ export function buildSourceEvidenceLines(source: string): SourceEvidenceLine[] {
   let activeLocator = '';
   const physicalLines = source.split(/\r?\n/);
 
-  physicalLines.forEach((rawLine, index) => {
-    const trimmed = rawLine.trim();
-    if (!trimmed) return;
+  for (let index = 0; index < physicalLines.length && result.length < 500; index += 1) {
+    const trimmed = physicalLines[index].trim();
+    if (!trimmed) continue;
 
     const explicit = trimmed.match(LOCATOR)?.[0];
     if (explicit) activeLocator = explicit;
-    if (LOCATOR_ONLY.test(trimmed)) return;
+    if (LOCATOR_ONLY.test(trimmed)) continue;
 
     const locator = explicit || activeLocator || 'line ' + (index + 1);
     const parts = trimmed.length <= 1200
@@ -27,9 +27,9 @@ export function buildSourceEvidenceLines(source: string): SourceEvidenceLine[] {
 
     for (const text of parts) {
       result.push({ text, locator, sourceLine: index + 1 });
-      if (result.length >= 500) return;
+      if (result.length >= 500) break;
     }
-  });
+  }
 
   return result;
 }
