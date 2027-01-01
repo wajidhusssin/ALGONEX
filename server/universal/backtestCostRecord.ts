@@ -1,0 +1,63 @@
+import { validateBacktestCostAssumptions } from './backtestCostAssumptions.ts';
+
+export interface OwnerApprovedCostRecordInput {
+  ownerUserId: string;
+  accountId: string;
+  environment: 'DEMO' | 'REAL';
+  symbol: string;
+  costs: unknown;
+  confirmApproval: boolean;
+  nowMs: number;
+}
+
+export function createOwnerApprovedBacktestCostRecord(input: OwnerApprovedCostRecordInput) {
+  const errors: string[] = [];
+  if (typeof input.ownerUserId !== 'string' || !input.ownerUserId.trim()) errors.push('Verified Owner identity is required.');
+  if (typeof input.accountId !== 'string' || !/^\d{1,24}$/.test(input.accountId)) errors.push('A valid cTrader account ID is required.');
+  if (input.environment !== 'DEMO' && input.environment !== 'REAL') errors.push('A valid cTrader account environment is required.');
+  if (typeof input.symbol !== 'string' || !/^[A-Z0-9._/-]{2,32}$/.test(input.symbol)) errors.push('A valid broker symbol is required.');
+  if (input.confirmApproval !== true) errors.push('Explicit Owner approval of these cost assumptions is required.');
+  if (!Number.isSafeInteger(input.nowMs) || input.nowMs <= 0) errors.push('A valid server approval timestamp is required.');
+  const validation = validateBacktestCostAssumptions({ ...(input.costs as object || {}), approvedByOwner: true }, { nowMs: input.nowMs });
+  if (!validation.ready || !validation.assumptions) errors.push(...validation.missing);
+  if (errors.length || !validation.assumptions) return { ready: false as const, errors, record: null };
+  return {
+    ready: true as const,
+    errors: [],
+    record: {
+      accountId: input.accountId,
+      environment: input.environment,
+      symbol: input.symbol,
+      ...validation.assumptions,
+      approvedByOwner: true as const,
+      approvedBy: input.ownerUserId.trim(),
+      approvedAtUtc: new Date(input.nowMs).toISOString()
+    }
+  };
+}
+
+export function verifyOwnerApprovedBacktestCostRecord(
+  input: unknown,
+  expected: { ownerUserId: string; accountId: string; environment: 'DEMO' | 'REAL'; symbol: string; accountCurrency: string; nowMs: number }
+) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    return { valid: false as const, reason: 'Stored cost assumption record is malformed.' };
+  }
+  const record = input as Record<string, unknown>;
+  if (record.accountId !== expected.accountId || record.environment !== expected.environment || record.symbol !== expected.symbol ||
+      record.approvedBy !== expected.ownerUserId || record.approvedByOwner !== true) {
+    return { valid: false as const, reason: 'Stored cost assumptions do not match the selected Owner, account, environment or symbol.' };
+  }
+  const approvedAt = typeof record.approvedAtUtc === 'string' ? Date.parse(record.approvedAtUtc) : NaN;
+  if (!Number.isFinite(approvedAt) || typeof record.approvedAtUtc !== 'string' ||
+      !record.approvedAtUtc.endsWith('Z') || approvedAt > expected.nowMs) {
+    return { valid: false as const, reason: 'Cost assumption approval timestamp is invalid or future-dated.' };
+  }
+  const validation = validateBacktestCostAssumptions(record, {
+    nowMs: expected.nowMs, accountCurrency: expected.accountCurrency
+  });
+  if (!validation.ready || !validation.assumptions) {
+    return { valid: false as const, reason: validation.missing.join('; ') };
+  }
+  return { valid: true as const, assumptions: validation.assumptions };
+}
