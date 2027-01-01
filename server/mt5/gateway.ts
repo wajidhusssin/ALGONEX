@@ -194,13 +194,14 @@ export class MT5GatewayService {
       sessionId: randomId('wss', 12), ipAddress,
       userAgent: String(options.userAgent || 'Unknown browser').slice(0, 300)
     };
-    this.userSessions.set(tokenHash, session);
     this.accessControl.registerSession({
       sessionId: session.sessionId, tokenHash, userId, displayName: session.displayName, role,
       ipAddress, userAgent: session.userAgent,
       createdAtUtc: new Date(nowMs).toISOString(), lastSeenAtUtc: new Date(nowMs).toISOString(),
       expiresAtUtc: new Date(session.expiresAtMs).toISOString(), revokedAtUtc: null, revokedReason: null
     });
+    // Publish the in-memory bearer session only after persistent metadata is accepted.
+    this.userSessions.set(tokenHash, session);
     return {
       sessionToken: token, sessionId: session.sessionId, userId, displayName: session.displayName, role,
       expiresAtUtc: new Date(session.expiresAtMs).toISOString()

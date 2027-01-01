@@ -131,7 +131,17 @@ export function createMT5Router(gateway: MT5GatewayService, ownerCredentials: {
     res.setHeader('Cache-Control', 'no-store');
     // Public sessions have no verified account identity. Give each session a distinct
     // tenant so one visitor cannot read or mutate another visitor's workspace data.
-    res.json(gateway.issueWorkspaceSession({ userId: createPublicTraderUserId(), displayName: parsed.data.displayName, role: 'TRADER', ipAddress: req.ip || req.socket.remoteAddress, userAgent: req.get('user-agent') || 'Unknown browser' }));
+    try {
+      return res.json(gateway.issueWorkspaceSession({
+        userId: createPublicTraderUserId(),
+        displayName: parsed.data.displayName,
+        role: 'TRADER',
+        ipAddress: req.ip || req.socket.remoteAddress,
+        userAgent: req.get('user-agent') || 'Unknown browser'
+      }));
+    } catch (err) {
+      return handleError(res, err);
+    }
   });
 
   router.post('/auth/owner-login', async (req, res) => {
