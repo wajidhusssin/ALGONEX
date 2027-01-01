@@ -154,7 +154,7 @@ test('releases reconstructed quote buffers after producing a detached spread sum
   const summary = summarizeAndReleaseCTraderHistoricalQuotes(quotes);
   assert.equal(quotes.length, 0);
   assert.equal(summary.quoteCount, 2);
-  assert.equal(summary.spreadPriceUnits.median, 20);
+  assert.equal(summary.spreadPriceUnits.median, 0.0002);
 });
 
 test('rejects empty, crossed, inconsistent and unordered quote series for spread summary', () => {
