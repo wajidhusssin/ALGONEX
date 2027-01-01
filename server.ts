@@ -16,6 +16,7 @@ import { analyzeMarketStructure } from './server/universal/marketResearch.ts';
 import { buildMarketSignal } from './src/lib/marketSignalEngine.ts';
 import { assessStrategyReadiness } from './server/universal/strategyReadiness.ts';
 import { buildSourceEvidenceLines } from './server/universal/sourceEvidence.ts';
+import { groupStrategySourceLines } from './server/universal/strategySourceGrouping.ts';
 import { isValidYouTubeVideoUrl } from './src/utils/youtubeSourceUrl.ts';
 import { fetchYouTubeTranscript } from './server/universal/youtubeTranscript.ts';
 import { assessStrategyBotLifecycle } from './server/universal/strategyBotLifecycle.ts';
@@ -1219,34 +1220,8 @@ app.post('/api/ai/extract-source-strategy', async (req, res) => {
     maxEvidenceLines: 500
   });
   const lines = parsedSource.lines;
-  const buckets: Record<string, string[]> = {
-    entryRules: [], exitRules: [], riskControls: [], managementRules: []
-  };
-  const evidence: Array<{rule:string;quote:string;locator:string}> = [];
-  let stopLoss: string | null = null;
-  let takeProfit: string | null = null;
-  let positionSizing: string | null = null;
-  const add = (bucket: string, line: string, locator: string) => {
-    if (!buckets[bucket].includes(line)) buckets[bucket].push(line);
-    if (!evidence.some((item) => item.quote === line && item.locator === locator)) evidence.push({ rule: line, quote: line, locator });
-  };
-  lines.forEach(({ text: line, locator }: { text: string; locator: string }) => {
-    const lower = line.toLowerCase();
-    if (/\b(entry|enter|buy|sell|long|short|breakout|break down|breakdown|crosses? above|crosses? below|trigger|signal)\b/.test(lower)) add('entryRules', line, locator);
-    if (/\b(exit|close|take profit|target hit|opposite signal|reverse signal)\b/.test(lower)) add('exitRules', line, locator);
-    if (/\b(stop ?loss|\bsl\b|risk per trade|daily loss|drawdown|maximum risk|risk limit)\b/.test(lower)) {
-      add('riskControls', line, locator);
-      if (/\b(stop ?loss|\bsl\b)/.test(lower) && !stopLoss) stopLoss = line;
-    }
-    if (/\b(take ?profit|\btp\b|trailing stop|move stop|break even|scale out|partial close|manage|management)\b/.test(lower)) {
-      add('managementRules', line, locator);
-      if (/\b(take ?profit|\btp\b)/.test(lower) && !takeProfit) takeProfit = line;
-    }
-    if (/\b(position size|lot size|fixed lot|risk-based sizing|position sizing|contracts per trade)\b/.test(lower)) {
-      positionSizing = positionSizing || line;
-      add('riskControls', line, locator);
-    }
-  });
+  const groupedSource = groupStrategySourceLines(lines);
+  const { buckets, evidence, stopLoss, takeProfit, positionSizing } = groupedSource;
   if (evidence.length > 100) return res.status(413).json({
     error: 'This source produces more than 100 distinct evidence records. Split it into smaller sections so every extracted rule can retain its source quotation and locator.',
     code: 'SOURCE_EVIDENCE_RECORDS_LIMIT',
