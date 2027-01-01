@@ -12,7 +12,7 @@ const candles = [
   { time: (start + 900_000) / 1000, open: 11.5, high: 12, low: 11, close: 11.7 }
 ];
 const base = {
-  source: 'cTrader Open API', environment: 'DEMO', symbol: 'EURUSD', timeframe: 'M5',
+  source: 'cTrader Open API', environment: 'DEMO', symbol: 'EURUSD', instrumentType: 'FOREX', timeframe: 'M5',
   historyStart: start - 60_000, historyEnd: asOfMs, historyComplete: true,
   candles, requestedStart: start, requestedEnd: end, asOfMs
 };
@@ -74,7 +74,7 @@ test('blocks requested ranges outside broker window and insufficient coverage', 
 });
 
 test('blocks unsupported timeframes, sources and environments', () => {
-  const result = prepareConservativeBacktestHistory({ ...base, timeframe: 'TICK', source: 'manual upload', environment: 'UNKNOWN' });
+  const result = prepareConservativeBacktestHistory({ ...base, timeframe: 'TICK', source: 'manual upload', environment: 'UNKNOWN', instrumentType: 'CFD' });
   assert.equal(result.ready, false);
   assert.deepEqual(result.candles, []);
 });
@@ -113,11 +113,29 @@ test('allows a bounded Friday-to-Monday Forex market closure gap', () => {
   assert.equal(result.candles.length, 2);
 });
 
+test('does not apply Forex weekend closures to non-Forex instruments', () => {
+  const friday = Date.UTC(2027, 0, 1, 20, 0, 0);
+  const monday = Date.UTC(2027, 0, 4, 2, 0, 0);
+  const result = prepareConservativeBacktestHistory({
+    source: 'cTrader Open API', environment: 'DEMO', symbol: 'BTCUSD', instrumentType: 'CFD', timeframe: 'M5',
+    historyStart: friday - 300_000, historyEnd: monday + 300_000, historyComplete: true,
+    candles: [
+      { time: friday / 1000, open: 10, high: 11, low: 9, close: 10.5 },
+      { time: monday / 1000, open: 10.5, high: 12, low: 10, close: 11 }
+    ],
+    requestedStart: friday, requestedEnd: monday,
+    asOfMs: Date.UTC(2027, 0, 4, 12, 0, 0)
+  });
+  assert.equal(result.ready, false);
+  assert.ok(result.errors.some(error => error.includes('Only explicitly classified Forex')));
+  assert.deepEqual(result.candles, []);
+});
+
 test('allows the normal Friday-to-Monday gap in daily Forex candles', () => {
   const friday = Date.UTC(2027, 0, 1, 0, 0, 0);
   const monday = Date.UTC(2027, 0, 4, 0, 0, 0);
   const result = prepareConservativeBacktestHistory({
-    source: 'cTrader Open API', environment: 'DEMO', symbol: 'EURUSD', timeframe: 'D1',
+    source: 'cTrader Open API', environment: 'DEMO', symbol: 'EURUSD', instrumentType: 'FOREX', timeframe: 'D1',
     historyStart: friday - 86_400_000, historyEnd: monday + 86_400_000, historyComplete: true,
     candles: [
       { time: friday / 1000, open: 10, high: 11, low: 9, close: 10.5 },
