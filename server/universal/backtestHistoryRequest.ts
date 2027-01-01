@@ -11,7 +11,8 @@ const TIMEFRAME_MINUTES: Record<string, number> = {
 export function estimateBacktestHistoryPages(startMs: number, endMs: number, timeframe: string) {
   const minutes = TIMEFRAME_MINUTES[timeframe];
   if (!minutes || !Number.isSafeInteger(startMs) || !Number.isSafeInteger(endMs) || endMs <= startMs) return null;
-  const expectedBars = ((endMs - startMs) / 60000 / minutes) * (5 / 7);
+  const tradingWeekFactor = timeframe === 'W1' ? 1 : (5 / 7);
+  const expectedBars = ((endMs - startMs) / 60000 / minutes) * tradingWeekFactor;
   return Math.ceil(expectedBars / 500 * 1.2) + 2;
 }
 
