@@ -17,6 +17,7 @@ type LiveQuote = { bid: number; ask: number; timestamp: number | null; receivedA
 type FeedStatus = 'connecting' | 'connected' | 'live' | 'reconnecting' | 'offline';
 type Tool = 'crosshair' | 'horizontal' | 'trendline' | 'measure';
 type Drawing = { id: number; kind: 'horizontal' | 'trendline'; x1: number; y1: number; x2: number; y2: number };
+type BrokerResearchResponse = { report: { candleCount: number; dataQuality: { hasVolume: boolean; volumeType: string; orderFlowDelta: string; depthOfMarket: string }; swings: Array<{ index: number; time: number; price: number; kind: 'HIGH' | 'LOW' }>; structure: Array<{ index: number; time: number; direction: 'BULLISH' | 'BEARISH'; type: 'BOS' | 'CHoCH'; level: number }>; fairValueGaps: Array<{ startIndex: number; endIndex: number; direction: 'BULLISH' | 'BEARISH'; low: number; high: number }>; liquidityPools: Array<{ kind: 'EQUAL_HIGHS' | 'EQUAL_LOWS'; level: number; touches: number; indices: number[] }>; volumeProfile: { pointOfControl: number | null; valueAreaHigh: number | null; valueAreaLow: number | null }; limitations: string[] }; source: { provider: string; symbol: string; timeframe: string; environment: Environment; brokerName: string | null; receivedAt: string; candleCount: number; historyComplete: boolean; volumeMeaning: string }; readOnly: true; backtestingEnabled: false; executionEnabled: false };
 
 const timeframes = ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 'W1'];
 const timeframeSeconds: Record<string, number> = { M1: 60, M5: 300, M15: 900, M30: 1800, H1: 3600, H4: 14400, D1: 86400, W1: 604800 };
@@ -65,6 +66,9 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [snapshotLoading, setSnapshotLoading] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [researchReport, setResearchReport] = useState<BrokerResearchResponse | null>(null);
+  const [researchLoading, setResearchLoading] = useState(false);
+  const [researchError, setResearchError] = useState('');
   const [liveQuote, setLiveQuote] = useState<LiveQuote | null>(null);
   const [feedStatus, setFeedStatus] = useState<FeedStatus>('connecting');
   const [error, setError] = useState('');
@@ -102,6 +106,27 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
     }
     throw new Error('Workspace session could not be renewed. Sign in again.');
   }, [role]);
+
+  const runMarketResearch = useCallback(async () => {
+    if (!accountId || !symbol) { setResearchError('Select an authorized broker account and instrument first.'); return; }
+    const selectionKey = chartSelectionKey;
+    setResearchLoading(true);
+    setResearchError('');
+    try {
+      const result = await request('/api/ctrader/research/market-structure', 'POST', { accountId, environment, symbol, timeframe }) as BrokerResearchResponse;
+      if (chartSelectionKeyRef.current === selectionKey) setResearchReport(result);
+    } catch (failure) {
+      if (chartSelectionKeyRef.current === selectionKey) {
+        setResearchReport(null);
+        setResearchError(failure instanceof Error ? failure.message : 'Broker-backed market research is unavailable.');
+      }
+    } finally {
+      if (chartSelectionKeyRef.current === selectionKey) setResearchLoading(false);
+    }
+  }, [accountId, environment, symbol, timeframe, request, chartSelectionKey]);
+
+  useEffect(() => { setResearchReport(null); setResearchError(''); }, [chartSelectionKey]);
+
 
   const [accountsLoading, setAccountsLoading] = useState(false);
 
