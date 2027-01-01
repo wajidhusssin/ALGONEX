@@ -19,7 +19,7 @@ const ALLOWED_TIMEFRAMES = new Set(['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 
 const ALLOWED_CONDITIONS = new Set([
   'CLOSE_ABOVE_PREVIOUS_HIGH', 'CLOSE_BELOW_PREVIOUS_LOW',
   'BULLISH_ENGULFING', 'BEARISH_ENGULFING',
-  'BULLISH_FVG', 'BEARISH_FVG', 'BOS_UP', 'BOS_DOWN', 'CHOCH_UP', 'CHOCH_DOWN', 'EMA_CROSS_ABOVE', 'EMA_CROSS_BELOW', 'RSI_ABOVE', 'RSI_BELOW', 'RSI_CROSS_ABOVE', 'RSI_CROSS_BELOW',
+  'BULLISH_FVG', 'BEARISH_FVG', 'BOS_UP', 'BOS_DOWN', 'CHOCH_UP', 'CHOCH_DOWN', 'EMA_CROSS_ABOVE', 'EMA_CROSS_BELOW', 'RSI_ABOVE', 'RSI_BELOW', 'RSI_CROSS_ABOVE', 'RSI_CROSS_BELOW', 'MACD_CROSS_ABOVE', 'MACD_CROSS_BELOW',
 ]);
 const PLACEHOLDER = /^(not specified|none|not applicable|unknown|tbd|to be defined|n\/a|na|pending|-)\s*[.! ]*$/i;
 
@@ -98,7 +98,7 @@ export function assessStrategyReadiness(input: StrategyReadinessInput) {
       unsupported.push('Malformed structured condition');
       continue;
     }
-    const item = condition as { kind?: unknown; provenance?: unknown; sourceEvidenceRef?: unknown; side?: unknown; swingStrength?: unknown; fastPeriod?:unknown; slowPeriod?:unknown; indicatorPeriod?:unknown; threshold?:unknown };
+    const item = condition as { kind?: unknown; provenance?: unknown; sourceEvidenceRef?: unknown; side?: unknown; swingStrength?: unknown; fastPeriod?:unknown; slowPeriod?:unknown; indicatorPeriod?:unknown; threshold?:unknown; signalPeriod?:unknown };
     if (!ALLOWED_CONDITIONS.has(String(item.kind))) unsupported.push('Unsupported structured condition: ' + String(item.kind));
     if (!['LONG', 'SHORT', 'ANY'].includes(String(item.side))) unsupported.push('Invalid direction on structured condition');
     const isBos = item.kind === 'BOS_UP' || item.kind === 'BOS_DOWN' || item.kind === 'CHOCH_UP' || item.kind === 'CHOCH_DOWN';
@@ -106,14 +106,21 @@ export function assessStrategyReadiness(input: StrategyReadinessInput) {
     if (!isBos && item.swingStrength !== undefined) unsupported.push('Swing strength is valid only for BOS/CHoCH conditions');
     const isEma = item.kind === 'EMA_CROSS_ABOVE' || item.kind === 'EMA_CROSS_BELOW';
     const isRsi = ['RSI_ABOVE','RSI_BELOW','RSI_CROSS_ABOVE','RSI_CROSS_BELOW'].includes(String(item.kind));
+    const isMacd = item.kind === 'MACD_CROSS_ABOVE' || item.kind === 'MACD_CROSS_BELOW';
     if (isEma && (!Number.isInteger(item.fastPeriod) || Number(item.fastPeriod)<2 || Number(item.fastPeriod)>50 ||
         !Number.isInteger(item.slowPeriod) || Number(item.slowPeriod)<3 || Number(item.slowPeriod)>200 ||
-        Number(item.fastPeriod)>=Number(item.slowPeriod) || item.indicatorPeriod!==undefined || item.threshold!==undefined)) unsupported.push('EMA crossover requires valid fast/slow periods (fast 2–50, slow 3–200, fast below slow)');
+        Number(item.fastPeriod)>=Number(item.slowPeriod) || item.indicatorPeriod!==undefined || item.threshold!==undefined || item.signalPeriod!==undefined)) unsupported.push('EMA crossover requires valid fast/slow periods (fast 2–50, slow 3–200, fast below slow)');
     if (isEma && ((item.kind === 'EMA_CROSS_ABOVE' && item.side === 'SHORT') || (item.kind === 'EMA_CROSS_BELOW' && item.side === 'LONG'))) unsupported.push('EMA crossover direction conflicts with the selected trade side');
     if (isRsi && (!Number.isInteger(item.indicatorPeriod) || Number(item.indicatorPeriod)<2 || Number(item.indicatorPeriod)>100 ||
         !Number.isFinite(item.threshold) || Number(item.threshold)<=0 || Number(item.threshold)>=100 ||
-        item.fastPeriod!==undefined || item.slowPeriod!==undefined || item.side==='ANY')) unsupported.push('RSI rules require period 2–100, threshold 1–99 and an explicit LONG or SHORT side');
-    if (!isEma && !isRsi && (item.fastPeriod!==undefined || item.slowPeriod!==undefined || item.indicatorPeriod!==undefined || item.threshold!==undefined)) unsupported.push('Indicator parameters are valid only for EMA/RSI conditions');
+        item.fastPeriod!==undefined || item.slowPeriod!==undefined || item.signalPeriod!==undefined || item.side==='ANY')) unsupported.push('RSI rules require period 2–100, threshold 1–99 and an explicit LONG or SHORT side');
+    if (isMacd && (!Number.isInteger(item.fastPeriod) || Number(item.fastPeriod)<2 || Number(item.fastPeriod)>50 ||
+        !Number.isInteger(item.slowPeriod) || Number(item.slowPeriod)<3 || Number(item.slowPeriod)>200 ||
+        Number(item.fastPeriod)>=Number(item.slowPeriod) || !Number.isInteger(item.signalPeriod) ||
+        Number(item.signalPeriod)<2 || Number(item.signalPeriod)>50 || item.indicatorPeriod!==undefined || item.threshold!==undefined)) unsupported.push('MACD crossover requires fast 2–50, slow 3–200, signal 2–50, fast below slow');
+    if (isMacd && ((item.kind === 'MACD_CROSS_ABOVE' && item.side === 'SHORT') || (item.kind === 'MACD_CROSS_BELOW' && item.side === 'LONG'))) unsupported.push('MACD crossover direction conflicts with the selected trade side');
+    if (!isMacd && item.signalPeriod!==undefined) unsupported.push('Signal period is valid only for MACD conditions');
+    if (!isEma && !isRsi && !isMacd && (item.fastPeriod!==undefined || item.slowPeriod!==undefined || item.indicatorPeriod!==undefined || item.threshold!==undefined)) unsupported.push('Indicator parameters are valid only for EMA/RSI/MACD conditions');
 
     if (item.provenance !== 'SOURCE' && item.provenance !== 'MANUAL') {
       unsupported.push('Structured condition must declare MANUAL or SOURCE provenance');

@@ -16,10 +16,12 @@ export type StrategyConditionKind =
   | 'RSI_ABOVE'
   | 'RSI_BELOW'
   | 'RSI_CROSS_ABOVE'
-  | 'RSI_CROSS_BELOW';
+  | 'RSI_CROSS_BELOW'
+  | 'MACD_CROSS_ABOVE'
+  | 'MACD_CROSS_BELOW';
 
 export type StrategyConditionSide = 'LONG' | 'SHORT' | 'ANY';
-export type StrategyConditionOptions = { swingStrength?: number; fastPeriod?: number; slowPeriod?: number; indicatorPeriod?: number; threshold?: number };
+export type StrategyConditionOptions = { swingStrength?: number; fastPeriod?: number; slowPeriod?: number; indicatorPeriod?: number; threshold?: number; signalPeriod?:number };
 
 export type StrategyConditionCandle = {
   time: number;
@@ -50,6 +52,27 @@ function emaSeries(candles: StrategyConditionCandle[], period: number) {
     for (let i=period;i<candles.length;i++) values[i] = alpha*candles[i].close + (1-alpha)*values[i-1];
     return values;
   });
+}
+
+function macdSeries(candles: StrategyConditionCandle[], fastPeriod: number, slowPeriod: number, signalPeriod: number) {
+  const fastValues=emaSeries(candles,fastPeriod), slowValues=emaSeries(candles,slowPeriod);
+  const macdValues=cachedIndicatorSeries(candles,'MACD:'+fastPeriod+':'+slowPeriod,()=>{
+    const values=Array(candles.length).fill(Number.NaN);
+    for(let i=0;i<candles.length;i++) if(Number.isFinite(fastValues[i]) && Number.isFinite(slowValues[i])) values[i]=fastValues[i]-slowValues[i];
+    return values;
+  });
+  const signalValues=cachedIndicatorSeries(candles,'MACD-SIGNAL:'+fastPeriod+':'+slowPeriod+':'+signalPeriod,()=>{
+    const values=Array(candles.length).fill(Number.NaN);
+    const first=slowPeriod-1, seedEnd=first+signalPeriod-1;
+    if(seedEnd>=candles.length) return values;
+    let total=0;
+    for(let i=first;i<=seedEnd;i++) total+=macdValues[i];
+    values[seedEnd]=total/signalPeriod;
+    const alpha=2/(signalPeriod+1);
+    for(let i=seedEnd+1;i<candles.length;i++) values[i]=alpha*macdValues[i]+(1-alpha)*values[i-1];
+    return values;
+  });
+  return {macd:macdValues,signal:signalValues};
 }
 
 function rsiSeries(candles: StrategyConditionCandle[], period: number) {
@@ -127,7 +150,7 @@ export function evaluateStrategyCondition(
   const allowedKinds = new Set<StrategyConditionKind>([
     'CLOSE_ABOVE_PREVIOUS_HIGH', 'CLOSE_BELOW_PREVIOUS_LOW',
     'BULLISH_ENGULFING', 'BEARISH_ENGULFING',
-    'BULLISH_FVG', 'BEARISH_FVG', 'BOS_UP', 'BOS_DOWN', 'CHOCH_UP', 'CHOCH_DOWN', 'EMA_CROSS_ABOVE', 'EMA_CROSS_BELOW', 'RSI_ABOVE', 'RSI_BELOW', 'RSI_CROSS_ABOVE', 'RSI_CROSS_BELOW'
+    'BULLISH_FVG', 'BEARISH_FVG', 'BOS_UP', 'BOS_DOWN', 'CHOCH_UP', 'CHOCH_DOWN', 'EMA_CROSS_ABOVE', 'EMA_CROSS_BELOW', 'RSI_ABOVE', 'RSI_BELOW', 'RSI_CROSS_ABOVE', 'RSI_CROSS_BELOW', 'MACD_CROSS_ABOVE', 'MACD_CROSS_BELOW'
   ]);
   if (!allowedKinds.has(kind) || !['LONG', 'SHORT', 'ANY'].includes(side)) {
     return { supported: false, matched: false, reason: 'Condition kind or direction is invalid.' };
@@ -154,7 +177,8 @@ export function evaluateStrategyCondition(
 
   const isEma = kind === 'EMA_CROSS_ABOVE' || kind === 'EMA_CROSS_BELOW';
   const isRsi = kind === 'RSI_ABOVE' || kind === 'RSI_BELOW' || kind === 'RSI_CROSS_ABOVE' || kind === 'RSI_CROSS_BELOW';
-  if (isEma || isRsi) {
+  const isMacd = kind === 'MACD_CROSS_ABOVE' || kind === 'MACD_CROSS_BELOW';
+  if (isEma || isRsi || isMacd) {
     const prefix = candles.slice(0,index+1);
     if (!prefix.every(validCandle) || prefix.some((candle,i)=>i>0 && candle.time<=prefix[i-1].time)) {
       return { supported:false, matched:false, reason:'Indicator rules require valid, strictly chronological OHLC candles.' };
@@ -164,7 +188,7 @@ export function evaluateStrategyCondition(
       const fast=options.fastPeriod, slow=options.slowPeriod;
       if (!Number.isInteger(fast) || (fast as number)<2 || (fast as number)>50 ||
           !Number.isInteger(slow) || (slow as number)<3 || (slow as number)>200 || (fast as number)>=(slow as number) ||
-          options.indicatorPeriod!==undefined || options.threshold!==undefined || options.swingStrength!==undefined) {
+          options.indicatorPeriod!==undefined || options.threshold!==undefined || options.signalPeriod!==undefined || options.swingStrength!==undefined) {
         return { supported:false, matched:false, reason:'EMA crossover requires fast period 2–50, slow period 3–200, fast below slow, and no RSI parameters.' };
       }
       const fastValues=emaSeries(candles,fast as number), slowValues=emaSeries(candles,slow as number);
@@ -177,12 +201,13 @@ export function evaluateStrategyCondition(
         : fastValues[index-1] >= slowValues[index-1] && fastValues[index] < slowValues[index];
       const expectedSide = kind==='EMA_CROSS_ABOVE' ? 'LONG' : 'SHORT';
       if (side!=='ANY' && side!==expectedSide) return { supported:false, matched:false, reason:'EMA crossover direction conflicts with the selected ' + side + ' side.' };
-    } else {
+    } else if (isRsi) {
       const period=options.indicatorPeriod, threshold=options.threshold;
       if (!Number.isInteger(period) || (period as number)<2 || (period as number)>100 ||
           !Number.isFinite(threshold) || (threshold as number)<=0 || (threshold as number)>=100 ||
-          options.fastPeriod!==undefined || options.slowPeriod!==undefined || options.swingStrength!==undefined || side==='ANY') {
-        return { supported:false, matched:false, reason:'RSI rules require period 2–100, threshold 1–99, a LONG or SHORT side, and no EMA parameters.' };
+          options.fastPeriod!==undefined || options.slowPeriod!==undefined || options.signalPeriod!==undefined ||
+          options.swingStrength!==undefined || side==='ANY') {
+        return { supported:false, matched:false, reason:'RSI rules require period 2–100, threshold 1–99, a LONG or SHORT side, and no EMA/MACD parameters.' };
       }
       const values=rsiSeries(candles,period as number);
       if (!Number.isFinite(values[index]) || (kind.startsWith('RSI_CROSS_') && !Number.isFinite(values[index-1]))) {
@@ -193,10 +218,28 @@ export function evaluateStrategyCondition(
       else if (kind==='RSI_BELOW') matched=current<level;
       else if (kind==='RSI_CROSS_ABOVE') matched=previousRsi<=level && current>level;
       else matched=previousRsi>=level && current<level;
+    } else {
+      const fast=options.fastPeriod, slow=options.slowPeriod, signal=options.signalPeriod;
+      if (!Number.isInteger(fast) || (fast as number)<2 || (fast as number)>50 ||
+          !Number.isInteger(slow) || (slow as number)<3 || (slow as number)>200 || (fast as number)>=(slow as number) ||
+          !Number.isInteger(signal) || (signal as number)<2 || (signal as number)>50 ||
+          options.indicatorPeriod!==undefined || options.threshold!==undefined || options.swingStrength!==undefined) {
+        return { supported:false, matched:false, reason:'MACD crossover requires fast 2–50, slow 3–200, signal 2–50, fast below slow, and no RSI/structure parameters.' };
+      }
+      const values=macdSeries(candles,fast as number,slow as number,signal as number);
+      if (!Number.isFinite(values.macd[index]) || !Number.isFinite(values.signal[index]) ||
+          !Number.isFinite(values.macd[index-1]) || !Number.isFinite(values.signal[index-1])) {
+        return { supported:true, matched:false, reason:'Waiting for enough closed candles to initialize the MACD and signal periods.' };
+      }
+      const expectedSide=kind==='MACD_CROSS_ABOVE'?'LONG':'SHORT';
+      if (side!=='ANY' && side!==expectedSide) return { supported:false, matched:false, reason:'MACD crossover direction conflicts with the selected ' + side + ' side.' };
+      matched=kind==='MACD_CROSS_ABOVE'
+        ? values.macd[index-1]<=values.signal[index-1] && values.macd[index]>values.signal[index]
+        : values.macd[index-1]>=values.signal[index-1] && values.macd[index]<values.signal[index];
     }
     return { supported:true, matched, reason:matched
-      ? (isEma ? 'The configured EMA crossover occurred on the latest candle close.' : 'The configured Wilder RSI threshold condition matched on the latest candle close.')
-      : (isEma ? 'No configured EMA crossover occurred on the latest candle close.' : 'The configured Wilder RSI threshold condition did not match on the latest candle close.') };
+      ? (isEma ? 'The configured EMA crossover occurred on the latest candle close.' : isRsi ? 'The configured Wilder RSI threshold condition matched on the latest candle close.' : 'The configured MACD line crossed its signal line on the latest candle close.')
+      : (isEma ? 'No configured EMA crossover occurred on the latest candle close.' : isRsi ? 'The configured Wilder RSI threshold condition did not match on the latest candle close.' : 'No configured MACD crossover occurred on the latest candle close.') };
   }
 
   if (kind === 'BOS_UP' || kind === 'BOS_DOWN' || kind === 'CHOCH_UP' || kind === 'CHOCH_DOWN') {

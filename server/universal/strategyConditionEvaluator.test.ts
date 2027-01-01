@@ -97,6 +97,19 @@ test('evaluates EMA crossovers using explicit periods and Wilder RSI threshold c
   assert.equal(evaluateStrategyCondition('RSI_ABOVE','LONG',rsiCandles,3,{indicatorPeriod:2,threshold:100}).supported,false);
 });
 
+test('evaluates MACD line crossovers with explicit fast, slow and signal periods',()=>{
+  const closes=[5,4,3,4,2,8,10];
+  const candles=closes.map((close,index)=>({time:300+index*60,open:close,high:close+0.5,low:close-0.5,close}));
+  const result=evaluateStrategyCondition('MACD_CROSS_ABOVE','LONG',candles,5,{fastPeriod:2,slowPeriod:3,signalPeriod:2});
+  assert.equal(result.supported,true);
+  assert.equal(result.matched,true);
+  const bearish=evaluateStrategyCondition('MACD_CROSS_BELOW','SHORT',candles,4,{fastPeriod:2,slowPeriod:3,signalPeriod:2});
+  assert.equal(bearish.supported,true);
+  assert.equal(bearish.matched,true);
+  assert.equal(evaluateStrategyCondition('MACD_CROSS_ABOVE','SHORT',candles,5,{fastPeriod:2,slowPeriod:3,signalPeriod:2}).supported,false);
+  assert.equal(evaluateStrategyCondition('MACD_CROSS_ABOVE','LONG',candles,5,{fastPeriod:3,slowPeriod:2,signalPeriod:2}).supported,false);
+});
+
 test('evaluates bullish and bearish fair value gaps using three completed candles', () => {
   const bullish = [
     { time: 100, open: 9.5, high: 10, low: 9, close: 9.8 },

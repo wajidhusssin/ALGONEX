@@ -46,8 +46,8 @@ type OpenTrade = {
 };
 
 const directionForKind = (kind: string, side?: 'LONG'|'SHORT'|'ANY'): TradeDirection | null => {
-  if (kind === 'CLOSE_ABOVE_PREVIOUS_HIGH' || kind === 'BULLISH_ENGULFING' || kind === 'BULLISH_FVG' || kind === 'BOS_UP' || kind === 'CHOCH_UP' || kind === 'EMA_CROSS_ABOVE') return 'LONG';
-  if (kind === 'CLOSE_BELOW_PREVIOUS_LOW' || kind === 'BEARISH_ENGULFING' || kind === 'BEARISH_FVG' || kind === 'BOS_DOWN' || kind === 'CHOCH_DOWN' || kind === 'EMA_CROSS_BELOW') return 'SHORT';
+  if (kind === 'CLOSE_ABOVE_PREVIOUS_HIGH' || kind === 'BULLISH_ENGULFING' || kind === 'BULLISH_FVG' || kind === 'BOS_UP' || kind === 'CHOCH_UP' || kind === 'EMA_CROSS_ABOVE' || kind === 'MACD_CROSS_ABOVE') return 'LONG';
+  if (kind === 'CLOSE_BELOW_PREVIOUS_LOW' || kind === 'BEARISH_ENGULFING' || kind === 'BEARISH_FVG' || kind === 'BOS_DOWN' || kind === 'CHOCH_DOWN' || kind === 'EMA_CROSS_BELOW' || kind === 'MACD_CROSS_BELOW') return 'SHORT';
   if (kind.startsWith('RSI_') && (side === 'LONG' || side === 'SHORT')) return side;
   return null;
 };
