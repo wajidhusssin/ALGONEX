@@ -1,3 +1,14 @@
+/** Normalize one cTrader spot side without accepting non-positive or malformed prices. */
+export function normalizeCTraderSpotPrice(raw: unknown, digits: number): number | null {
+  if ((typeof raw !== 'number' && typeof raw !== 'string') ||
+      (typeof raw === 'string' && raw.trim() === '') ||
+      !Number.isInteger(digits) || digits < 0 || digits > 8) return null;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0) return null;
+  const normalized = Number((value / 100_000).toFixed(digits));
+  return Number.isFinite(normalized) && normalized > 0 ? normalized : null;
+}
+
 export type CTraderSpotQuoteFreshness =
   | { ready: true; bidTimestamp: number; askTimestamp: number; latestTimestamp: number; sideSkewMs: number }
   | { ready: false; reason: string };

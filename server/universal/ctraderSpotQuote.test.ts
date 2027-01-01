@@ -38,3 +38,16 @@ test('rejects missing, invalid and future quote-side timestamps', () => {
     assert.equal(assessCTraderSpotQuoteFreshness(input).ready, false);
   }
 });
+
+test('normalizes only positive finite broker spot prices at valid precision', async () => {
+  const { normalizeCTraderSpotPrice } = await import('./ctraderSpotQuote.ts');
+  assert.equal(normalizeCTraderSpotPrice(123456, 5), 1.23456);
+  assert.equal(normalizeCTraderSpotPrice('123456', 5), 1.23456);
+  for (const raw of [0, -1, NaN, Infinity, -Infinity, null, undefined, true, '', '   ', 'not-a-price']) {
+    assert.equal(normalizeCTraderSpotPrice(raw, 5), null);
+  }
+  for (const digits of [-1, 9, 1.5, NaN]) {
+    assert.equal(normalizeCTraderSpotPrice(123456, digits), null);
+  }
+  assert.equal(normalizeCTraderSpotPrice(1, 8), null);
+});
