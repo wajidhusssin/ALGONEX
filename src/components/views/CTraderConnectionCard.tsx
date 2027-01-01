@@ -25,13 +25,19 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
   const [accounts, setAccounts] = useState<CTraderAccount[]>([]);
   const [brokerSearch, setBrokerSearch] = useState('');
   const [brokerFilter, setBrokerFilter] = useState('ALL');
-  const [busy, setBusy] = useState<'connect' | 'status' | 'discover' | 'disconnect' | null>(null);
+  const [busy, setBusy] = useState<'connect' | 'status' | 'discover' | 'disconnect' | 'sizing' | null>(null);
   const [message, setMessage] = useState<{ tone: 'success' | 'error' | 'info'; text: string } | null>(null);
+  const [sizingAccountId, setSizingAccountId] = useState('');
+  const [sizingSymbol, setSizingSymbol] = useState('EURUSD');
+  const [riskPercent, setRiskPercent] = useState('1');
+  const [stopLossPips, setStopLossPips] = useState('20');
+  const [sizingResult, setSizingResult] = useState<any>(null);
+  const [sizingError, setSizingError] = useState<string | null>(null);
 
-  const request = useCallback(async (path: string, method = 'GET') => {
+  const request = useCallback(async (path: string, method = 'GET', body?: Record<string, unknown>) => {
     let token = await mt5Client.ensureSession(role);
     for (let attempt = 0; attempt < 2; attempt++) {
-      const response = await fetch(path, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, cache: 'no-store' });
+      const response = await fetch(path, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
       const data = await response.json().catch(() => ({}));
       if (attempt === 0 && (response.status === 401 || (response.status === 403 && data.code === 'SESSION_IP_CHANGED'))) {
         if (role === 'OWNER' && data.code === 'SESSION_IP_CHANGED') {
@@ -88,6 +94,9 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
       const result = await request('/api/ctrader/oauth/accounts/discover', 'POST');
       const discoveredAccounts = Array.isArray(result.accounts) ? result.accounts as CTraderAccount[] : [];
       setAccounts(discoveredAccounts);
+      setSizingAccountId(discoveredAccounts.find((account) => account.environment === 'DEMO')?.accountId || '');
+      setSizingResult(null);
+      setSizingError(null);
       window.dispatchEvent(new Event('algonex:ctrader-accounts-updated'));
       const demoCount = discoveredAccounts.filter((account) => account.environment === 'DEMO').length;
       const realCount = discoveredAccounts.filter((account) => account.environment === 'REAL').length;
@@ -96,6 +105,32 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
       setMessage({ tone: partial ? 'info' : 'success', text: `Found ${demoCount} DEMO and ${realCount} REAL account(s). Account data is read-only; no trading actions were performed.${partial ? ` ${envErrors.DEMO || ''} ${envErrors.REAL || ''}` : ''}` });
     } catch (error) {
       setMessage({ tone: 'error', text: error instanceof Error ? error.message : 'DEMO account discovery failed.' });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const calculateAdvisorySize = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const selectedAccount = accounts.find((account) => account.accountId === sizingAccountId);
+    if (!selectedAccount) {
+      setSizingError('Select one of your discovered cTrader accounts first.');
+      return;
+    }
+    setBusy('sizing');
+    setSizingError(null);
+    setSizingResult(null);
+    try {
+      const result = await request('/api/ctrader/oauth/market/forex-position-size', 'POST', {
+        accountId: selectedAccount.accountId,
+        environment: selectedAccount.environment,
+        symbol: sizingSymbol.trim(),
+        riskPercent: Number(riskPercent),
+        stopLossPips: Number(stopLossPips)
+      });
+      setSizingResult(result);
+    } catch (error) {
+      setSizingError(error instanceof Error ? error.message : 'Could not calculate advisory position size.');
     } finally {
       setBusy(null);
     }
@@ -199,7 +234,58 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
           <div className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100"><CheckCircle2 className="h-4 w-4 text-emerald-600" /> Authorized cTrader connection</div>
           {status.tokenExpiresAt && <p className="text-xs text-slate-500 dark:text-slate-400">Current access token expires: {new Date(status.tokenExpiresAt).toLocaleString()}</p>}
           {status.scope === 'trading' && <p className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-200">The saved cTrader grant includes trading permission. ALGONEX execution is still disabled. Use “Reauthorize read-only” to replace it with accounts-only permission.</p>}
-          {accounts.length > 0 && <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-[#26364B]">
+
+          {accounts.length > 0 && <section className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-[#26364B] dark:bg-[#0C1727] space-y-3">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">Forex position size calculator</h3>
+              <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">Read-only advisory calculation using broker balance, net unrealized PnL, verified pip value and broker lot limits. No order is created.</p>
+            </div>
+            <form onSubmit={(event) => void calculateAdvisorySize(event)} className="grid gap-3 sm:grid-cols-2">
+              <label className="block sm:col-span-2">
+                <span className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">cTrader account</span>
+                <select value={sizingAccountId} onChange={(event) => { setSizingAccountId(event.target.value); setSizingResult(null); }} required className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white">
+                  <option value="">Select discovered account</option>
+                  {accounts.map((account) => <option key={account.accountId} value={account.accountId}>{account.brokerName || 'cTrader'} · {account.environment} · {account.login || account.accountId}</option>)}
+                </select>
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">Exact broker Forex symbol</span>
+                <input value={sizingSymbol} onChange={(event) => { setSizingSymbol(event.target.value.toUpperCase()); setSizingResult(null); }} required minLength={2} maxLength={32} placeholder="e.g. EURUSD" className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">Stop-loss distance (pips)</span>
+                <input type="number" min="0.1" step="0.1" required value={stopLossPips} onChange={(event) => { setStopLossPips(event.target.value); setSizingResult(null); }} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">Risk per proposed trade (%) · max 2%</span>
+                <input type="number" min="0.01" max="2" step="0.01" required value={riskPercent} onChange={(event) => { setRiskPercent(event.target.value); setSizingResult(null); }} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
+              </label>
+              <div className="flex items-end">
+                <button type="submit" disabled={working || !sizingAccountId || !sizingSymbol.trim()} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-sky-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-sky-800 disabled:opacity-50">
+                  {busy === 'sizing' ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />} Calculate advisory size
+                </button>
+              </div>
+            </form>
+            {sizingError && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-500/10 dark:text-red-300">{sizingError}</div>}
+            {sizingResult && <div className="rounded-lg border border-emerald-200 bg-white p-3 dark:border-emerald-900/50 dark:bg-[#111C2D] space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-sm font-bold text-slate-900 dark:text-white">{sizingResult.symbol} · {sizingResult.environment}</div>
+                <span className="rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">ADVISORY ONLY</span>
+              </div>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <div><div className="text-[10px] uppercase tracking-wide text-slate-500">Suggested volume</div><div className="mt-1 text-lg font-bold tabular-nums text-slate-900 dark:text-white">{Number(sizingResult.sizing.volumeLots).toFixed(2)} lots</div></div>
+                <div><div className="text-[10px] uppercase tracking-wide text-slate-500">Estimated risk</div><div className="mt-1 text-lg font-bold tabular-nums text-slate-900 dark:text-white">{sizingResult.sizing.estimatedRisk.toFixed(2)} {sizingResult.sizing.accountCurrency}</div></div>
+                <div><div className="text-[10px] uppercase tracking-wide text-slate-500">Risk budget</div><div className="mt-1 text-lg font-bold tabular-nums text-slate-900 dark:text-white">{sizingResult.sizing.riskBudget.toFixed(2)} {sizingResult.sizing.accountCurrency}</div></div>
+                <div><div className="text-[10px] uppercase tracking-wide text-slate-500">Sizing capital</div><div className="mt-1 text-sm font-semibold tabular-nums text-slate-900 dark:text-white">{sizingResult.accountCapital.sizingCapital.toFixed(2)} {sizingResult.accountCapital.accountCurrency}</div></div>
+                <div><div className="text-[10px] uppercase tracking-wide text-slate-500">Derived equity</div><div className="mt-1 text-sm font-semibold tabular-nums text-slate-900 dark:text-white">{sizingResult.accountCapital.derivedEquity.toFixed(2)} {sizingResult.accountCapital.accountCurrency}</div></div>
+                <div><div className="text-[10px] uppercase tracking-wide text-slate-500">Pip value / lot</div><div className="mt-1 text-sm font-semibold tabular-nums text-slate-900 dark:text-white">{sizingResult.pipValuation.valuePerLot.toFixed(4)} {sizingResult.pipValuation.accountCurrency}</div></div>
+              </div>
+              <p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">{sizingResult.note}</p>
+            </div>}
+            <p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">The calculation does not reserve risk for other open positions or correlated exposure, and net unrealized PnL excludes potential closing commission. It is not a backtest or a trade instruction.</p>
+          </section>}
+
+                    {accounts.length > 0 && <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-[#26364B]">
             {filteredAccounts.map((account) => <div key={account.accountId} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-3 last:border-0 dark:border-[#26364B]">
               <div><div className="text-sm font-semibold text-slate-900 dark:text-white">{account.brokerName || `cTrader ${account.environment} account`}</div><div className="text-xs text-slate-500 dark:text-slate-400">Login {account.login || '—'} · ID {account.accountId}</div><div className="mt-1 text-xs text-slate-500 dark:text-slate-400">Account currency: <span className="font-semibold text-slate-700 dark:text-slate-200">{account.accountCurrency?.ready && account.accountCurrency.currencyCode ? account.accountCurrency.currencyCode : 'Unresolved — broker mapping unavailable'}</span></div></div>
               <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${account.environment === 'REAL' ? 'bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300' : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'}`}>{account.environment}</span>
