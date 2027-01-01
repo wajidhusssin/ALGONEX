@@ -6,6 +6,7 @@ import { CTraderConnectionCard } from './CTraderConnectionCard';
 import { CTraderMarketChart } from './CTraderMarketChart';
 import { assessStrategyBotLifecycle, type StrategyBotLifecycleState } from '../../../server/universal/strategyBotLifecycle.ts';
 import { mt5Client } from '../../lib/mt5Client';
+import { getTradesForStrategyBot } from '../../utils/strategyBotTradeAttribution.ts';
 
 const stages = [
   { title: 'Secure cTrader OAuth', detail: 'Authorize your Spotware application and store tokens encrypted on the server.', state: 'AVAILABLE', icon: LockKeyhole },
@@ -71,7 +72,7 @@ const StrategyBotConfigCard: React.FC<{ strategy: Strategy; trades: TradeRecord[
         <div><p className="text-[10px] text-slate-500">Profit factor</p><b>{grossLoss ? (grossProfit / grossLoss).toFixed(2) : grossProfit ? '∞' : '—'}</b></div>
         <div><p className="text-[10px] text-slate-500">Closed trades</p><b>{trades.length}</b></div>
       </div>
-      {trades.length === 0 && <p className="text-xs text-amber-700 dark:text-amber-300">No closed trades tagged with this strategy yet; analytics will populate from recorded trades only.</p>}
+      {trades.length === 0 && <p className="text-xs text-amber-700 dark:text-amber-300">No broker-confirmed trades carry this exact strategy ID yet; name-only matches are intentionally excluded.</p>}
       {lifecycle.errors.length > 0 && <p className="text-xs text-amber-700 dark:text-amber-300">{lifecycle.errors[0]}</p>}
       {lifecycle.state === 'CONFIGURED_DRAFT' && <p className="text-xs text-slate-500">Configuration is saved as a draft. Owner review, offline backtest eligibility and execution are separate locked stages.</p>}
       <div className="grid gap-3 md:grid-cols-2">
@@ -256,7 +257,7 @@ export const CTraderBotSystemView: React.FC = () => {
       <section className="space-y-3">
         <div><h2 className="text-base font-bold text-slate-900 dark:text-white">Strategy-specific bot settings & performance</h2><p className="text-xs text-slate-500 dark:text-slate-400">Configure risk, launch timeframe and TP/SL separately for each strategy.</p></div>
         {botRegistryError && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-200">Persistent bot registry unavailable: {botRegistryError}. Displayed identities are local estimates until the server registry reconnects.</p>}
-        {strategies.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500">Create a strategy first; its individual bot controls will appear here.</p> : <div className="space-y-4">{strategies.map((strategy) => <StrategyBotConfigCard key={strategy.id} strategy={strategy} botRecord={botRecords[strategy.id]} trades={tradeHistory.filter((t) => t.strategyName === strategy.name)} onSave={updateStrategyBotSettings}/>)}</div>}
+        {strategies.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500">Create a strategy first; its individual bot controls will appear here.</p> : <div className="space-y-4">{strategies.map((strategy) => <StrategyBotConfigCard key={strategy.id} strategy={strategy} botRecord={botRecords[strategy.id]} trades={getTradesForStrategyBot(tradeHistory, strategy.id)} onSave={updateStrategyBotSettings}/>)}</div>}
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-[#26364B] dark:bg-[#111C2D]">
