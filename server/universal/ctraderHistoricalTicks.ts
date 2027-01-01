@@ -11,6 +11,7 @@ export type CTraderQuoteSide = 'BID' | 'ASK';
  * 1/100000 units. Reject malformed or non-monotonic data rather than guessing.
  */
 export function decodeCTraderHistoricalTicks(rows: unknown, digits: number): CTraderQuoteTick[] {
+  if (rows == null) return [];
   if (!Array.isArray(rows)) throw new Error('cTrader historical tick response is malformed.');
   if (!Number.isInteger(digits) || digits < 0 || digits > 8) throw new Error('Invalid cTrader symbol precision.');
   if (!rows.length) return [];

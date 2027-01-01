@@ -455,6 +455,9 @@ export async function getCTraderHistoricalBidAskQuotes(
         toTimestamp: to
       }, 2146);
       lastHistoricalRequestAt = Date.now();
+      if (String(response.ctidTraderAccountId || '') !== accountId) {
+        throw new Error('cTrader historical tick response account binding did not match the requested account.');
+      }
       if (response.hasMore === true) {
         if (to - from <= 1) throw new Error('cTrader returned more ticks than fit in the smallest supported time window.');
         const midpoint = from + Math.floor((to - from) / 2);
