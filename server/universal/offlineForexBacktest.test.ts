@@ -307,3 +307,14 @@ test('reports adverse intrabar drawdown separately from closed-trade equity draw
     assert.match(result.drawdownMeasurement, /realized-equity only/);
   }
 });
+
+
+test('rejects non-canonical UTC broker metadata timestamps', () => {
+  const base = input();
+  const invalid = runOfflineForexBacktest({
+    ...base,
+    instrumentMetadata: { ...metadata, observedAtUtc: '2027-01-01T11:00:00Z' }
+  });
+  assert.equal(invalid.ready, false);
+  assert.ok(invalid.errors.some(error => error.includes('metadata timestamp is invalid')));
+});
