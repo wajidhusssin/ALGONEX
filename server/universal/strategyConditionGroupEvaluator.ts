@@ -23,6 +23,12 @@ export function evaluateConditionGroup(input: {
   if (!Array.isArray(conditions) || conditions.length === 0 || conditions.length > 50) {
     return { supported: false, matched: false, evaluated: 0, reason: 'A condition group must contain between 1 and 50 conditions.' };
   }
+  if (conditions.some(condition => !condition || typeof condition !== 'object' ||
+      !['CLOSE_ABOVE_PREVIOUS_HIGH', 'CLOSE_BELOW_PREVIOUS_LOW', 'BULLISH_ENGULFING', 'BEARISH_ENGULFING',
+        'BULLISH_FVG', 'BEARISH_FVG', 'BOS_UP', 'BOS_DOWN'].includes(String(condition.kind)) ||
+      !['LONG', 'SHORT', 'ANY'].includes(String(condition.side)))) {
+    return { supported: false, matched: false, evaluated: 0, reason: 'Condition group contains a malformed or invalid condition.' };
+  }
   const results = conditions.map(condition => evaluateStrategyCondition(condition.kind, condition.side, candles, index));
   const unsupported = results.find(result => !result.supported);
   if (unsupported) return { supported: false, matched: false, evaluated: results.length, reason: unsupported.reason };
