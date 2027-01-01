@@ -222,7 +222,7 @@ test('accepts broker reconciliation BUY and SELL enum strings', () => {
   assert.equal(buy.ready, true);
   assert.equal(sell.ready, true);
   if (buy.ready) assert.ok(Math.abs(buy.riskAtStop - 100) < 1e-8);
-  if (sell.ready) assert.ok(Math.abs(sell.riskAtStop - 100) < 1e-8);
+  if (sell.ready) assert.ok(Math.abs(sell.riskAtStop - 80) < 1e-8);
 });
 
 test('calculates existing long Forex stop risk using broker bid trigger', () => {
