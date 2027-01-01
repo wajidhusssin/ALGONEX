@@ -11,8 +11,8 @@ test('pairing creation prunes expired used and unused codes after the diagnostic
   return dataDirPromise.then(async (dataDir) => {
     const gateway = new MT5GatewayService({ dataDir, now: () => now, enableSweepTimer: false });
     try {
-      const issued = gateway.issueWorkspaceSession({ userId: 'usr_pairing_retention', role: 'TRADER' });
-      const user = gateway.verifyWorkspaceToken(issued.sessionToken);
+      const issued = gateway.issueWorkspaceSession({ userId: 'usr_pairing_retention', role: 'TRADER', ipAddress: '127.0.0.1' });
+      const user = gateway.verifyWorkspaceToken(issued.sessionToken, '127.0.0.1');
       gateway.createPairingCode(user, 'Expired unused code');
       assert.equal(gateway.store.getPairings().length, 1);
 
