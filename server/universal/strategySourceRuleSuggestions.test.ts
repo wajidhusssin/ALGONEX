@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { suggestStructuredStrategyRules } from './strategySourceRuleSuggestions.ts';
+import { groupStrategySourceLines } from './strategySourceGrouping.ts';
 
 test('maps only exact supported source patterns into structured, cited conditions',()=>{
   const lines=[
@@ -64,3 +65,58 @@ test('keeps conflicting or entry-and-exit source statements for manual review',(
   assert.ok(result.ambiguities.some(item=>item.reason.includes('conflicts')));
   assert.ok(result.ambiguities.some(item=>item.reason.includes('both entry and exit')));
 });
+
+test('extracts explicit risk settings with source references and validates supported bounds',()=>{
+  const lines=[
+    'Risk 1% per trade.',
+    'Stop loss: 25 pips.',
+    'Take profit at 2R.',
+    'Daily loss limit 3%.',
+    'Maximum drawdown 10%.',
+    'Max open positions: 1.'
+  ];
+  const evidence=lines.map((line,index)=>({rule:line,quote:line,locator:'page '+(index+1)}));
+  const result=suggestStructuredStrategyRules({entryRules:[],exitRules:[]},evidence);
+  assert.deepEqual(result.riskSettings.map(item=>item.field),[
+    'riskPercent','manualStopLossPips','autoRiskRewardRatio','dailyLossLimitPercent','maxDrawdownPercent','maxOpenPositions'
+  ]);
+  assert.deepEqual(result.riskSettings.map(item=>item.value),[1,25,2,3,10,1]);
+  assert.equal(result.riskSettings[0].target,'strategy');
+  assert.equal(result.riskSettings[1].target,'bot');
+  assert.equal(result.riskSettings[0].sourceEvidenceRef,'source-evidence-1');
+  assert.equal(result.ambiguities.length,0);
+});
+
+test('does not choose between conflicting take-profit modes or infer unsupported ATR stop settings',()=>{
+  const lines=['Take profit 40 pips.','Take profit at 2R.','Stop loss 2 ATR.','Risk 5% per trade.','Position sizing uses fixed lots.'];
+  const evidence=lines.map((line,index)=>({rule:line,quote:line,locator:'page '+(index+1)}));
+  const result=suggestStructuredStrategyRules({entryRules:[],exitRules:[]},evidence);
+  assert.equal(result.riskSettings.some(item=>item.field==='manualTakeProfitPips'),false);
+  assert.equal(result.riskSettings.some(item=>item.field==='autoRiskRewardRatio'),false);
+  assert.equal(result.riskSettings.some(item=>item.field==='manualStopLossPips'),false);
+  assert.equal(result.riskSettings.some(item=>item.field==='riskPercent'),false);
+  assert.ok(result.ambiguities.some(item=>item.reason.includes('fixed-pip and R-multiple')));
+  assert.ok(result.ambiguities.some(item=>item.reason.includes('fixed pip distance')));
+  assert.ok(result.ambiguities.some(item=>item.reason.includes('outside supported bounds')));
+  assert.ok(result.ambiguities.some(item=>item.reason.includes('Position-sizing method')));
+});
+
+
+test('connects source grouping to evidence-linked risk-setting suggestions',()=>{
+  const lines=[
+    'Risk 1% per trade.',
+    'Stop loss 25 pips.',
+    'Take profit at 2R.',
+    'Daily loss limit 3%.',
+    'Max drawdown 10%.',
+    'Max open positions 1.'
+  ].map((text,index)=>({text,locator:'page '+(index+1)}));
+  const grouped=groupStrategySourceLines(lines);
+  const result=suggestStructuredStrategyRules(grouped.buckets,grouped.evidence);
+  assert.deepEqual(result.riskSettings.map(item=>item.field),[
+    'riskPercent','manualStopLossPips','autoRiskRewardRatio','dailyLossLimitPercent','maxDrawdownPercent','maxOpenPositions'
+  ]);
+  assert.equal(result.riskSettings.length,6);
+  assert.equal(result.ambiguities.length,0);
+});
+

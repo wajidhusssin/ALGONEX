@@ -42,11 +42,11 @@ export function groupStrategySourceLines(lines: StrategySourceGroupingLine[]): S
     const candlePatternCondition = /\b(bullish|bearish)\s+(engulfing|fair value gap)\b/.test(lower);
     if (directEntry || (!directExit && (indicatorCondition || priceActionCondition || candlePatternCondition))) add('entryRules', line, locator);
     if (directExit) add('exitRules', line, locator);
-    if (/\b(stop ?loss|\bsl\b|risk per trade|risk\s+\d+(?:\.\d+)?\s*%\s*(?:per|of)\s+(?:trade|account)|daily loss|drawdown|maximum risk|risk limit)\b/.test(lower)) {
+    if (/\b(stop ?loss|\bsl\b|risk per trade|risk\s+\d+(?:\.\d+)?\s*%\s*(?:per|of)\s+(?:trade|account)|daily loss|drawdown|maximum risk|risk limit|max(?:imum)?\s+(?:open\s+)?positions?)\b/.test(lower)) {
       add('riskControls', line, locator);
       if (/\b(stop ?loss|\bsl\b)/.test(lower) && !stopLoss) stopLoss = line;
     }
-    if (/\b(take ?profit|\btp\b|trailing stop|move stop|break even|scale out|partial close|manage|management)\b/.test(lower)) {
+    if (/\b(take ?profit|\btp\b|trailing stop|move stop|break even|scale out|partial close|manage|management|risk\s*[:/-]?\s*reward|risk.reward|rr ratio)\b/.test(lower)) {
       add('managementRules', line, locator);
       if (/\b(take ?profit|\btp\b)/.test(lower) && !takeProfit) takeProfit = line;
     }
