@@ -164,3 +164,15 @@ test('blocks mismatched or malformed inventory and any pending orders', () => {
     pendingOrders: []
   }).ready, false);
 });
+
+
+test('accepts an explicitly empty reconcile and PnL inventory with no pending orders', () => {
+  const result = verifyCTraderOpenPositionInventory({
+    reconcilePositions: [], pnlPositions: [], pendingOrders: []
+  });
+  assert.equal(result.ready, true);
+  if (result.ready) {
+    assert.deepEqual(result.positionIds, []);
+    assert.equal(result.pendingOrderCount, 0);
+  }
+});
