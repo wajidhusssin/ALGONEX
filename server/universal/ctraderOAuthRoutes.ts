@@ -4,6 +4,9 @@ import { createCipheriv, createDecipheriv, randomBytes, createHash } from 'crypt
 import type { MT5GatewayService } from '../mt5/gateway.ts';
 import { discoverCTraderAccounts, getCTraderCurrencyConversionQuote, getCTraderForexPipValue, getCTraderForexPositionSize, getCTraderOpenPositions, getCTraderMarketData, listCTraderSymbols, streamCTraderSpot } from './ctraderOpenApi.ts';
 import { normalizeClientIp } from '../mt5/accessControl.ts';
+import { runOfflineForexBacktest } from './offlineForexBacktest.ts';
+import { verifyApprovedStrategySnapshot } from './approvedStrategySnapshot.ts';
+import { validateBacktestHistoryRequest } from './backtestHistoryRequest.ts';
 
 const DEFAULT_REDIRECT_URI = 'https://algonex-21df.onrender.com/api/ctrader/oauth/callback';
 const AUTHORIZATION_ENDPOINT = 'https://id.ctrader.com/my/settings/openapi/grantingaccess/';
@@ -27,6 +30,8 @@ async function ensureSchema() {
       await sql.unsafe('CREATE TABLE IF NOT EXISTS ctrader_oauth_states (state_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, redirect_uri TEXT NOT NULL, expires_at TIMESTAMPTZ NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())');
       await sql.unsafe('CREATE INDEX IF NOT EXISTS ctrader_oauth_states_expiry_idx ON ctrader_oauth_states (expires_at)');
       await sql.unsafe("CREATE TABLE IF NOT EXISTS ctrader_oauth_connections (user_id TEXT PRIMARY KEY, access_token_encrypted TEXT NOT NULL, refresh_token_encrypted TEXT NOT NULL, token_expires_at TIMESTAMPTZ NOT NULL, token_scope TEXT NOT NULL DEFAULT 'trading', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+      await sql.unsafe('CREATE TABLE IF NOT EXISTS algonex_strategies (user_id TEXT NOT NULL, strategy_id TEXT NOT NULL, payload JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (user_id, strategy_id))');
+      await sql.unsafe('CREATE TABLE IF NOT EXISTS algonex_strategy_snapshots (user_id TEXT NOT NULL, strategy_id TEXT NOT NULL, snapshot_id TEXT NOT NULL, payload JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (user_id, strategy_id, snapshot_id))');
     })().catch((error) => { schemaReady = null; throw error; });
   }
   return schemaReady;
@@ -353,6 +358,104 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
     }
   });
 
+
+  router.post('/market/backtest', requireWorkspaceUser, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const session = (req as Request & { workspaceUser?: { userId: string; role?: string } }).workspaceUser!;
+    if (session.role !== 'OWNER') return res.status(403).json({ error: 'Owner access is required to approve costs and run offline backtests.', code: 'OWNER_REQUIRED' });
+    if (process.env.ALGONEX_OFFLINE_BACKTEST_ENABLED !== 'true') {
+      return res.status(503).json({
+        error: 'Offline backtest execution remains locked pending final integration review.',
+        code: 'OFFLINE_BACKTEST_LOCKED', backtestingEnabled: false, executionEnabled: false
+      });
+    }
+    try {
+      await ensureSchema();
+      const body = req.body || {};
+      const accountId = typeof body.accountId === 'string' ? body.accountId : '';
+      const environment = body.environment === 'REAL' ? 'REAL' : body.environment === 'DEMO' ? 'DEMO' : '';
+      const symbol = typeof body.symbol === 'string' ? body.symbol.trim().toUpperCase() : '';
+      const timeframe = typeof body.timeframe === 'string' ? body.timeframe : '';
+      const strategyId = typeof body.strategyId === 'string' ? body.strategyId : '';
+      const snapshotId = typeof body.snapshotId === 'string' ? body.snapshotId : '';
+      const initialCapital = body.initialCapital;
+      const historyValidation = validateBacktestHistoryRequest({
+        startMs: body.requestedStart, endMs: body.requestedEnd, timeframe, maxPages: body.maxPages
+      }, Date.now());
+      if (!/^\d{1,24}$/.test(accountId) || !environment || !/^[A-Z0-9._/-]{2,32}$/.test(symbol) ||
+          !/^[A-Za-z0-9_-]{1,100}$/.test(strategyId) || !/^[a-f0-9]{64}$/.test(snapshotId) ||
+          typeof initialCapital !== 'number' || !Number.isFinite(initialCapital) || initialCapital <= 0 ||
+          body.confirmCostAssumptions !== true || !historyValidation.ready) {
+        return res.status(400).json({
+          error: 'Provide an account, exact symbol, approved snapshot, bounded history range, positive initial capital and explicit owner confirmation of cost assumptions.',
+          code: 'BACKTEST_PARAMS_INVALID',
+          details: historyValidation.errors
+        });
+      }
+      const costInput = body.costs && typeof body.costs === 'object' && !Array.isArray(body.costs)
+        ? body.costs as Record<string, unknown> : {};
+      if (typeof costInput.source !== 'string' || costInput.source.trim().length < 3 ||
+          typeof costInput.observedAtUtc !== 'string' || typeof costInput.spreadPips !== 'number' ||
+          typeof costInput.commissionPerLot !== 'number' || typeof costInput.slippagePips !== 'number' ||
+          typeof costInput.commissionCurrency !== 'string' || typeof costInput.commissionBasis !== 'string') {
+        return res.status(400).json({ error: 'Complete all cost assumptions and provide their source and observation time.', code: 'BACKTEST_COSTS_REQUIRED' });
+      }
+      const snapshotRows = await database().unsafe(
+        'SELECT payload FROM algonex_strategy_snapshots WHERE user_id = $1 AND strategy_id = $2 AND snapshot_id = $3',
+        [session.userId, strategyId, snapshotId]
+      );
+      if (snapshotRows.length !== 1) return res.status(404).json({ error: 'The approved strategy snapshot was not found in this Owner workspace.', code: 'STRATEGY_SNAPSHOT_NOT_FOUND' });
+      const snapshot = snapshotRows[0].payload;
+      const integrity = verifyApprovedStrategySnapshot(snapshot, session.userId);
+      if (!integrity.valid) return res.status(409).json({ error: 'The approved strategy snapshot failed its integrity check.', code: 'STRATEGY_SNAPSHOT_INVALID', details: integrity.reason });
+      const tokenRows = await database().unsafe('SELECT access_token_encrypted FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId]);
+      if (tokenRows.length !== 1) return res.status(409).json({ error: 'Connect cTrader before requesting a broker-verified backtest.', code: 'CTRADER_NOT_CONNECTED' });
+      const accessToken = decryptSecret(String((tokenRows[0] as { access_token_encrypted: string }).access_token_encrypted));
+      const nowMs = Date.now();
+      const range = historyValidation.request;
+      const [marketData, instrument] = await Promise.all([
+        getCTraderMarketData(accessToken, accountId, symbol, timeframe, environment, 500, undefined, {
+          startMs: range.startMs, endMs: range.endMs, maxPages: range.maxPages
+        }),
+        getCTraderForexPipValue(accessToken, accountId, environment, symbol)
+      ]);
+      if (!instrument.volumeLimits?.ready || !instrument.volumeLimits.rawCents) {
+        return res.status(422).json({ error: instrument.volumeLimits?.reason || 'Broker standard-lot limits are unresolved.', code: 'BACKTEST_VOLUME_METADATA_UNAVAILABLE', backtestingEnabled: false, executionEnabled: false });
+      }
+      const accountCurrency = instrument.valuation.accountCurrency;
+      const costs = { ...costInput, approvedByOwner: true };
+      const result = runOfflineForexBacktest({
+        snapshot, ownerUserId: session.userId,
+        history: {
+          source: marketData.source, environment: marketData.environment, symbol: marketData.symbol,
+          timeframe: marketData.timeframe, historyStart: marketData.historyStart, historyEnd: marketData.historyEnd,
+          historyComplete: marketData.historyComplete,
+          requestedStart: range.startMs, requestedEnd: range.endMs, asOfMs: nowMs,
+          candles: marketData.candles.map(candle => ({
+            time: candle.time, open: candle.open, high: candle.high, low: candle.low, close: candle.close
+          }))
+        },
+        costs,
+        instrumentMetadata: {
+          symbol: instrument.symbol, instrumentType: instrument.instrumentType,
+          accountCurrency, pipSize: instrument.valuation.pipSize,
+          pipValuePerLot: instrument.valuation.valuePerLot, volumeLimits: instrument.volumeLimits,
+          observedAtUtc: instrument.observedAtUtc,
+          symbolMetadataSource: instrument.symbolMetadataSource,
+          valuationSource: instrument.valuationSource
+        },
+        initialCapital, initialCapitalCurrency: accountCurrency, nowMs
+      });
+      if (!result.ready) return res.status(422).json({ result, errors: result.errors, backtestingEnabled: false, executionEnabled: false });
+      return res.json({ result, backtestingEnabled: false, executionEnabled: false, readOnly: true });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Offline backtest could not be completed.';
+      const safeMessage = message.startsWith('cTrader Open API error:') || /not authorized|not available|unsupported|invalid|timed out|historical/i.test(message)
+        ? message
+        : 'Broker history, instrument valuation or cost verification failed. No backtest result was generated.';
+      return res.status(503).json({ error: safeMessage, code: 'OFFLINE_BACKTEST_DATA_UNAVAILABLE', backtestingEnabled: false, executionEnabled: false });
+    }
+  });
 
   router.get('/market/stream', requireWorkspaceUser, async (req, res) => {
     const accountId = typeof req.query.accountId === 'string' ? req.query.accountId : '';

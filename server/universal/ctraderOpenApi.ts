@@ -1,6 +1,7 @@
 import WebSocket from 'ws';
 import { randomUUID } from 'crypto';
 import { inspectBrokerCandles } from './candleIntegrity.ts';
+import { validateBacktestHistoryRequest } from './backtestHistoryRequest.ts';
 import { isCTraderHistoryRangeComplete } from './historyPagination.ts';
 import { assessCTraderSymbolSpecification, classifyCTraderInstrument, deriveCTraderPipSize, extractCTraderSymbolSpecification, normalizeCTraderVolumeLimits, resolveCTraderAsset, resolveCTraderSymbolAssets, assessCTraderForexSizingReadiness } from './ctraderSymbolSpecification.ts';
 import { calculateCTraderForexPipValue, selectCTraderConversionSymbol } from './ctraderForexValuation.ts';
@@ -229,10 +230,15 @@ export async function getCTraderMarketData(
   timeframe: string,
   environment: CTraderEnvironment,
   count = 240,
-  beforeTimestamp?: number
+  beforeTimestamp?: number,
+  historyRange?: { startMs: number; endMs: number; maxPages?: number }
 ) {
   const period = PERIODS[timeframe];
   if (!period) throw new Error('Unsupported cTrader chart timeframe.');
+  const rangeValidation = historyRange
+    ? validateBacktestHistoryRequest({ ...historyRange, timeframe }, Date.now())
+    : null;
+  if (rangeValidation && !rangeValidation.ready) throw new Error(rangeValidation.errors.join(' '));
   if (!/^\d{1,24}$/.test(accountId)) throw new Error('Invalid cTrader account selection.');
   const safeSymbol = symbolName.trim().toUpperCase();
   if (!/^[A-Z0-9._/-]{2,32}$/.test(safeSymbol)) throw new Error('Invalid chart symbol.');
@@ -266,19 +272,23 @@ export async function getCTraderMarketData(
     if (!symbol?.symbolId) throw new Error('This instrument is not available on the selected cTrader account.');
     const symbolId = String(symbol.symbolId);
     const digits = Number.isFinite(Number(symbol.digits)) ? Number(symbol.digits) : 5;
-    const toTimestamp = Date.now();
-    // Request a six-calendar-month history window. cTrader limits each
-    // trendbar response, so page backwards using the oldest returned candle.
-    const fromDate = new Date(toTimestamp);
+    const currentTimestamp = Date.now();
+    // Existing chart requests keep their six-month window. Backtests may supply
+    // a strict, owner-selected range with a bounded page budget.
+    const fromDate = new Date(currentTimestamp);
     fromDate.setUTCMonth(fromDate.getUTCMonth() - 6);
-    const fromTimestamp = fromDate.getTime();
+    const defaultFromTimestamp = fromDate.getTime();
+    const fromTimestamp = rangeValidation?.ready ? rangeValidation.request.startMs : defaultFromTimestamp;
+    const toTimestamp = rangeValidation?.ready ? rangeValidation.request.endMs : currentTimestamp;
     const pageSize = safeCount;
     // Six months of data needs a different request budget per timeframe.
     // M1 can require roughly 180k bars; larger periods need far fewer pages.
     const historyPageLimits: Record<string, number> = {
       M1: 390, M5: 90, M15: 35, M30: 20, H1: 10, H4: 5, D1: 3, W1: 2
     };
-    const maxHistoryPages = Math.min(12, historyPageLimits[timeframe] || 10);
+    const maxHistoryPages = rangeValidation?.ready
+      ? rangeValidation.request.maxPages
+      : Math.min(12, historyPageLimits[timeframe] || 10);
     const allTrendbars: unknown[] = [];
     let pageToTimestamp = Number.isFinite(beforeTimestamp) && beforeTimestamp! > fromTimestamp && beforeTimestamp! <= toTimestamp ? beforeTimestamp! : toTimestamp;
     let historyComplete = false;
@@ -326,7 +336,9 @@ export async function getCTraderMarketData(
       // cTrader allows at most five historical requests per second per connection.
       await new Promise((resolve) => setTimeout(resolve, 210));
     }
-    const rawCandles = decodeTrendbars(allTrendbars, digits);
+    const rawCandles = decodeTrendbars(allTrendbars, digits).filter(candle =>
+      candle.time * 1000 >= fromTimestamp && candle.time * 1000 <= toTimestamp
+    );
     const candleIntegrity = inspectBrokerCandles(rawCandles, timeframe, historyComplete, Date.now());
     const candles = toChartCandles(rawCandles);
     if (!candles.length) throw new Error('cTrader returned no valid chart candles for this instrument and timeframe.');
