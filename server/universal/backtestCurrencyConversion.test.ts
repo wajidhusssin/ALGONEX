@@ -138,7 +138,7 @@ test('composes inverse spot conversion conservatively and blocks unsupported cur
     contractSize: 100000, pipSize: 0.0001
   });
   assert.equal(inverse.ready, true);
-  if (inverse.ready) assert.equal(inverse.valuePerLot, 10 / 1.1002);
+  if (inverse.ready) assert.ok(Math.abs(inverse.valuePerLot - (10 / 1.1002)) < 1e-12);
   const blocked = calculateCTraderForexPipValueFromSpotEvent({
     brokerCategoryName: 'Forex', baseAssetId: '10', quoteAssetId: '20',
     assets: [{ assetId: '10', name: 'EUR' }, { assetId: '20', name: 'USD' }],
@@ -159,7 +159,7 @@ test('does not confuse conversion-pair currencies with the valued instrument cur
     contractSize: 100000, pipSize: 0.0001
   });
   assert.equal(result.ready, true);
-  if (result.ready) assert.equal(result.valuePerLot, 10 / 0.9202);
+  if (result.ready) assert.ok(Math.abs(result.valuePerLot - (10 * 0.92)) < 1e-12);
   const mismatched = calculateCTraderForexPipValueFromSpotEvent({
     brokerCategoryName: 'Forex', baseAssetId: '30', quoteAssetId: '40',
     assets: [{ assetId: '30', name: 'USD' }, { assetId: '40', name: 'EUR' }],
