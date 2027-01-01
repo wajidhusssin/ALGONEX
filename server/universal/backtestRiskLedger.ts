@@ -76,17 +76,40 @@ export function calculateBacktestPerformance(input: { initialCapital: number; tr
   let netWinningTrades = 0;
   let netLosingTrades = 0;
   let wins = 0;
+  let losses = 0;
+  let largestWin = 0;
+  let largestLoss = 0;
+  let currentWinStreak = 0;
+  let currentLossStreak = 0;
+  let maxConsecutiveWins = 0;
+  let maxConsecutiveLosses = 0;
   let totalNet = 0;
   const equityCurve: Array<{ time: number; equity: number; drawdownPercent: number }> = [];
   for (const trade of trades) {
     const net = trade.grossPnl - trade.spreadCost - trade.commissionCost - trade.slippageCost;
     equity += net;
     totalNet += net;
-    if (net > 0) { wins++; netWinningTrades += net; }
-    if (net < 0) netLosingTrades += Math.abs(net);
+    if (net > 0) {
+      wins++;
+      netWinningTrades += net;
+      largestWin = Math.max(largestWin, net);
+      currentWinStreak++;
+      currentLossStreak = 0;
+      maxConsecutiveWins = Math.max(maxConsecutiveWins, currentWinStreak);
+    } else if (net < 0) {
+      losses++;
+      netLosingTrades += Math.abs(net);
+      largestLoss = Math.max(largestLoss, Math.abs(net));
+      currentLossStreak++;
+      currentWinStreak = 0;
+      maxConsecutiveLosses = Math.max(maxConsecutiveLosses, currentLossStreak);
+    } else {
+      currentWinStreak = 0;
+      currentLossStreak = 0;
+    }
     peak = Math.max(peak, equity);
     const drawdown = peak > 0 ? (peak - equity) / peak * 100 : 100;
-    if (![net, equity, totalNet, netWinningTrades, netLosingTrades, peak, drawdown].every(Number.isFinite)) {
+    if (![net, equity, totalNet, netWinningTrades, netLosingTrades, largestWin, largestLoss, peak, drawdown].every(Number.isFinite)) {
       return { ready: false as const, reason: 'Trade ledger arithmetic exceeded safe numeric precision.' };
     }
     if (equity <= 0) {
@@ -110,6 +133,12 @@ export function calculateBacktestPerformance(input: { initialCapital: number; tr
     endingEquity: equity,
     returnPercent,
     winRatePercent: wins / count * 100,
+    averageWin: wins > 0 ? netWinningTrades / wins : null,
+    averageLoss: losses > 0 ? netLosingTrades / losses : null,
+    largestWin: wins > 0 ? largestWin : null,
+    largestLoss: losses > 0 ? largestLoss : null,
+    maxConsecutiveWins,
+    maxConsecutiveLosses,
     expectancyPerTrade,
     profitFactor,
     profitFactorBasis: 'NET_OF_SPREAD_COMMISSION_SLIPPAGE' as const,
