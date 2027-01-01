@@ -38,6 +38,20 @@ test('blocks invalid timestamps, excessive lifetime and oversized payloads', () 
   assert.equal(diagnoseStagedBotJob({ ...valid, payload: 'x'.repeat(17 * 1024) }, now).state, 'INVALID_RECORD');
 });
 
+test('rejects invalid diagnostic clocks and non-canonical timestamp strings', () => {
+  for (const nowMs of [Number.NaN, Number.POSITIVE_INFINITY, 0, -1, 1.5]) {
+    assert.equal(diagnoseStagedBotJob(valid, nowMs).state, 'INVALID_RECORD');
+  }
+  for (const timestamp of [
+    '2027-01-01',
+    '2027-01-01T11:59:00Z',
+    '2027-01-01T06:59:00.000-05:00',
+    '2027-02-30T11:59:00.000Z'
+  ]) {
+    assert.equal(diagnoseStagedBotJob({ ...valid, created_at: timestamp }, now).state, 'INVALID_RECORD');
+  }
+});
+
 test('summarizes staged job diagnostics without changing execution controls', () => {
   const result = summarizeStagedBotJobs([
     valid,
