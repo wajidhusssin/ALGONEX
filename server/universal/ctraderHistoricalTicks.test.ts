@@ -53,8 +53,8 @@ test('merges bid and ask updates only while both quote sides are sufficiently fr
     1_000
   );
   assert.deepEqual(quotes, [
-    { timeMs: 1_500, bid: 1.1, ask: 1.1002, spread: 0.0002, sideSkewMs: 500 },
-    { timeMs: 2_000, bid: 1.1001, ask: 1.1002, spread: 0.0001, sideSkewMs: 500 }
+    { timeMs: 1_500, bid: 1.1, ask: 1.1002, spread: 0.0002, sideSkewMs: 500, olderSide: 'ASK' },
+    { timeMs: 2_000, bid: 1.1001, ask: 1.1002, spread: 0.0001, sideSkewMs: 500, olderSide: 'ASK' }
   ]);
 });
 
@@ -76,10 +76,10 @@ test('does not accept a truncated historical tick response', () => {
 
 test('summarizes observed spreads using nearest-rank percentiles and price units', () => {
   const result = summarizeCTraderHistoricalSpreads([
-    { timeMs: 1_000, bid: 1.1, ask: 1.1001, spread: 0.0001, sideSkewMs: 10 },
-    { timeMs: 2_000, bid: 1.1, ask: 1.1002, spread: 0.0002, sideSkewMs: 20 },
-    { timeMs: 3_000, bid: 1.1, ask: 1.1003, spread: 0.0003, sideSkewMs: 5 },
-    { timeMs: 4_000, bid: 1.1, ask: 1.1004, spread: 0.0004, sideSkewMs: 15 }
+    { timeMs: 1_000, bid: 1.1, ask: 1.1001, spread: 0.0001, sideSkewMs: 10, olderSide: 'BID' },
+    { timeMs: 2_000, bid: 1.1, ask: 1.1002, spread: 0.0002, sideSkewMs: 20, olderSide: 'ASK' },
+    { timeMs: 3_000, bid: 1.1, ask: 1.1003, spread: 0.0003, sideSkewMs: 5, olderSide: 'SAME_TIMESTAMP' },
+    { timeMs: 4_000, bid: 1.1, ask: 1.1004, spread: 0.0004, sideSkewMs: 15, olderSide: 'BID' }
   ]);
   assert.equal(result.quoteCount, 4);
   assert.equal(result.spreadPriceUnits.minimum, 0.0001);
@@ -88,6 +88,7 @@ test('summarizes observed spreads using nearest-rank percentiles and price units
   assert.equal(result.spreadPriceUnits.p95, 0.0004);
   assert.equal(result.spreadPriceUnits.maximum, 0.0004);
   assert.equal(result.maxObservedSideSkewMs, 20);
+  assert.deepEqual(result.olderSideCounts, { BID: 0, ASK: 4, SAME_TIMESTAMP: 0 });
   assert.deepEqual(result.sideSkewMs, { median: 10, p90: 20, maximum: 20, mean: 12.5 });
   assert.equal(result.observationSpanMs, 3_000);
   assert.equal(result.quoteIntervalMs.median, 1_000);
@@ -100,7 +101,7 @@ test('summarizes observed spreads using nearest-rank percentiles and price units
 test('rejects empty, crossed, inconsistent and unordered quote series for spread summary', () => {
   assert.throws(() => summarizeCTraderHistoricalSpreads([]), /No synchronized/);
   assert.throws(() => summarizeCTraderHistoricalSpreads([
-    { timeMs: 1_000, bid: 1.2, ask: 1.1, spread: -0.1, sideSkewMs: 0 }
+    { timeMs: 1_000, bid: 1.2, ask: 1.1, spread: -0.1, sideSkewMs: 0, olderSide: 'SAME_TIMESTAMP' }
   ]), /invalid/);
   assert.throws(() => summarizeCTraderHistoricalSpreads([
     { timeMs: 1_000, bid: 1.1, ask: 1.1002, spread: 0.0001, sideSkewMs: 0 }
