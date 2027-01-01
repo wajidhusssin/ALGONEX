@@ -261,8 +261,9 @@ export function summarizeCTraderSpreadsByUtcBand(
       label: band.label,
       quoteCount: values.length,
       observedUtcDateCount,
-      firstQuoteTimestamp: bandQuotes.length ? Math.min(...bandQuotes.map(quote => quote.timeMs)) : null,
-      lastQuoteTimestamp: bandQuotes.length ? Math.max(...bandQuotes.map(quote => quote.timeMs)) : null,
+      // Reduce timestamps without spreading large broker histories into function arguments.
+      firstQuoteTimestamp: bandQuotes.length ? bandQuotes.reduce((minimum, quote) => Math.min(minimum, quote.timeMs), Number.POSITIVE_INFINITY) : null,
+      lastQuoteTimestamp: bandQuotes.length ? bandQuotes.reduce((maximum, quote) => Math.max(maximum, quote.timeMs), Number.NEGATIVE_INFINITY) : null,
       spreadPriceUnits: values.length ? {
         minimum: values[0],
         median: percentile(0.5),
