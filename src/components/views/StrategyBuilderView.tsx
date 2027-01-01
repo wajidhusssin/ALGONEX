@@ -1,4 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import * as pdfjsLib from 'pdfjs-dist';
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 import { useTrading } from '../../context/TradingContext';
 import { BookOpen, Youtube, FileUp, ShieldCheck, AlertTriangle, Save, Trash2, Loader2, Link2, FileText } from 'lucide-react';
 import { Strategy, StrategyCondition, StrategyConditionKind } from '../../types/trading';
@@ -72,15 +76,63 @@ export const StrategyBuilderView: React.FC = () => {
   const readFile = async (file?: File) => {
     if (!file) return;
     setError('');
+    setSourceText('');
+    setFileName('');
     if (file.size > 8 * 1024 * 1024) { setError('File is larger than 8 MB. Please use a smaller document.'); return; }
     const ext = file.name.toLowerCase().split('.').pop();
-    if (!['txt', 'md', 'csv'].includes(ext || '')) {
-      setError('For this first version, upload TXT, Markdown or CSV. PDF/DOCX extraction is not enabled yet; do not treat an unprocessed file as read.');
-      return;
+    try {
+      let extractedText = '';
+      if (['txt', 'md', 'csv'].includes(ext || '')) {
+        extractedText = await file.text();
+      } else if (ext === 'pdf') {
+        const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+        if (pdf.numPages > 200) {
+          await pdf.destroy();
+          setError('This PDF has more than 200 pages. Split it into smaller sections before extraction.');
+          return;
+        }
+        const pageBlocks: string[] = [];
+        try {
+          for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+            const page = await pdf.getPage(pageNumber);
+            const textContent = await page.getTextContent();
+            const rows = new Map<number, Array<{ x: number; text: string }>>();
+            for (const item of textContent.items as Array<{ str?: string; transform?: number[] }>) {
+              const value = typeof item.str === 'string' ? item.str.trim() : '';
+              if (!value || !item.transform || item.transform.length < 6) continue;
+              const y = Math.round(item.transform[5]);
+              const row = rows.get(y) || [];
+              row.push({ x: item.transform[4], text: value });
+              rows.set(y, row);
+            }
+            const pageLines = [...rows.entries()]
+              .sort((a, b) => b[0] - a[0])
+              .map(([, row]) => row.sort((a, b) => a.x - b.x).map(part => part.text).join(' ').trim())
+              .filter(Boolean);
+            pageBlocks.push('Page ' + pageNumber + '\\n' + pageLines.join('\\n'));
+          }
+        } finally {
+          await pdf.destroy();
+        }
+        extractedText = pageBlocks.join('\\n');
+        if (!extractedText.replace(/Page \\d+/g, '').trim()) {
+          setError('No selectable text was found in this PDF. Scanned-image OCR is not supported; use a text-based PDF or paste its text.');
+          return;
+        }
+      } else {
+        setError('Supported uploads: TXT, Markdown, CSV and text-based PDF. DOCX and scanned-image OCR are not supported yet.');
+        return;
+      }
+      if (extractedText.length > 50000) {
+        setError('This document contains more than 50,000 extracted characters. Split it into smaller sections so no source text is silently omitted.');
+        return;
+      }
+      setFileName(file.name);
+      setSourceTitle(file.name);
+      setSourceText(extractedText);
+    } catch (fileError) {
+      setError(fileError instanceof Error ? 'Could not read this file: ' + fileError.message : 'Could not read this file. Please try another text-based document.');
     }
-    setFileName(file.name);
-    setSourceTitle(file.name);
-    setSourceText(await file.text());
   };
 
   const extract = async (event: React.FormEvent) => {
@@ -246,7 +298,7 @@ export const StrategyBuilderView: React.FC = () => {
         <Card padding="lg" className="xl:col-span-2 space-y-4">
           <div className="flex items-center gap-2"><FileUp className="w-5 h-5 text-emerald-600" /><h2 className="font-semibold">Original source material</h2></div>
           {sourceKind === 'youtube' && <div><label className={labelBase}>YouTube video URL</label><div className="relative"><Link2 className="absolute left-3 top-3.5 w-4 h-4 text-slate-400" /><input className={inputBase + ' pl-9'} value={youtubeUrl} onChange={e => setYoutubeUrl(e.target.value)} placeholder="https://www.youtube.com/watch?v=..." /></div><p className="text-xs text-amber-600 mt-2">Paste the transcript/captions below as well. Automatic YouTube transcript retrieval is not connected yet.</p></div>}
-          {sourceKind === 'document' && <div><label className={labelBase}>Upload source file (TXT / MD / CSV)</label><input type="file" accept=".txt,.md,.csv,text/plain,text/markdown,text/csv" onChange={e => readFile(e.target.files?.[0])} className="block w-full text-sm text-slate-500 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-4 file:py-2 file:text-sm file:font-semibold dark:file:bg-slate-800" />{fileName && <p className="text-xs text-emerald-600 mt-2">Loaded: {fileName}</p>}<p className="text-xs text-amber-600 mt-2">PDF and DOCX parsing will be added in a later step; these formats are not falsely marked as processed.</p></div>}
+          {sourceKind === 'document' && <div><label className={labelBase}>Upload source file (TXT / MD / CSV / PDF)</label><input type="file" accept=".txt,.md,.csv,.pdf,text/plain,text/markdown,text/csv,application/pdf" onChange={e => readFile(e.target.files?.[0])} className="block w-full text-sm text-slate-500 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-4 file:py-2 file:text-sm file:font-semibold dark:file:bg-slate-800" />{fileName && <p className="text-xs text-emerald-600 mt-2">Loaded: {fileName}</p>}<p className="text-xs text-amber-600 mt-2">Text-based PDFs retain page numbers in the evidence references. Scanned-image OCR and DOCX are not supported yet.</p></div>}
           <div><label className={labelBase}>{sourceKind === 'youtube' ? 'Transcript / captions (include timestamps if available)' : sourceKind === 'document' ? 'Document text / relevant pages' : sourceKind === 'custom' ? 'Describe your trading strategy in your own words' : 'Trading lesson script / notes'}</label><textarea value={sourceText} onChange={e => setSourceText(e.target.value)} rows={14} className={textareaBase} placeholder={sourceKind === 'custom' ? "Example: Buy EURUSD on M15 when the 20 EMA crosses above the 50 EMA after candle close. Stop loss 25 pips, take profit 50 pips. Exit if the 20 EMA crosses back below the 50 EMA." : "Paste the source material here. Keep timestamps or page/section headings so extracted rules can be traced back to the original."} /></div>
           <div><label className={labelBase}>Source title</label><input className={inputBase} value={sourceTitle} onChange={e => setSourceTitle(e.target.value)} placeholder="Book title, chapter or video title" /></div>
           {error && <InlineBanner tone="danger" title="Cannot continue">{error}</InlineBanner>}
