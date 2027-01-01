@@ -538,6 +538,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       const historyReadiness = prepareConservativeBacktestHistory({
         source: marketData.source,
         environment: marketData.environment,
+        brokerName: marketData.brokerName,
         symbol: marketData.symbol,
         instrumentType: instrument.instrumentType,
         timeframe: marketData.timeframe,
