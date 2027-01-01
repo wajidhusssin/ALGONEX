@@ -389,11 +389,16 @@ export async function listCTraderSymbols(accessToken: string, accountId: string,
       saveCachedSymbols(accessToken, accountId, environment, symbols);
     }
     let assets: Array<Record<string, unknown>> = [];
+    let accountCurrency = resolveCTraderAsset(null, []);
     try {
       const assetResult = await sendRequest(socket, 2112, { ctidTraderAccountId: Number(accountId) }, 2113);
       assets = Array.isArray(assetResult.asset) ? assetResult.asset as Array<Record<string, unknown>> : [];
+      const traderResponse = await sendRequest(socket, 2121, { ctidTraderAccountId: Number(accountId) }, 2122);
+      const trader = traderResponse.trader && typeof traderResponse.trader === 'object'
+        ? traderResponse.trader as Record<string, unknown> : {};
+      accountCurrency = resolveCTraderAsset(trader.depositAssetId, assets);
     } catch (error) {
-      console.warn('[cTrader] asset metadata unavailable; currency mapping will remain unresolved', error instanceof Error ? error.message : error);
+      console.warn('[cTrader] account or asset currency metadata unavailable; sizing remains blocked', error instanceof Error ? error.message : error);
     }
     let categories: Array<Record<string, unknown>> = [];
     try {
@@ -418,7 +423,7 @@ export async function listCTraderSymbols(accessToken: string, accountId: string,
         categoryName: item.symbolCategoryId == null ? 'Other' : (categoryNames.get(String(item.symbolCategoryId)) || 'Other'),
         brokerSpecification: extractCTraderSymbolSpecification(item),
         assetMetadata: resolveCTraderSymbolAssets(extractCTraderSymbolSpecification(item), assets),
-        forexSizingReadiness: assessCTraderForexSizingReadiness({ instrumentType: item.instrumentType, accountCurrency: null, spec: extractCTraderSymbolSpecification(item), assets }),
+        forexSizingReadiness: assessCTraderForexSizingReadiness({ instrumentType: item.instrumentType, accountCurrency, spec: extractCTraderSymbolSpecification(item), assets }),
         normalizedVolumeLimits: normalizeCTraderVolumeLimits(extractCTraderSymbolSpecification(item)),
         pipSizeAssessment: deriveCTraderPipSize(extractCTraderSymbolSpecification(item)),
         specificationAssessment: assessCTraderSymbolSpecification(extractCTraderSymbolSpecification(item))
