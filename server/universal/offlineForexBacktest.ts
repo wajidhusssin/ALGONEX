@@ -245,6 +245,24 @@ export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
         }
       }
       if (position) {
+        const adversePrice = position.direction === 'LONG' ? candle.low : candle.high;
+        const directionSign = position.direction === 'LONG' ? 1 : -1;
+        const adverseGrossPnl = (adversePrice - position.entryPrice) * directionSign * position.volume * priceValuePerLot;
+        const roundTurnCommission = costs.commissionPerLot * (costs.commissionBasis === 'PER_SIDE' ? 2 : 1) * position.volume;
+        const estimatedRoundTurnCosts = costs.spreadPips * pipValuePerLot * position.volume +
+          roundTurnCommission + position.entrySlippageCost + costs.slippagePips * pipValuePerLot * position.volume;
+        const adverseEquity = equity + adverseGrossPnl - estimatedRoundTurnCosts;
+        if (![adverseGrossPnl, roundTurnCommission, estimatedRoundTurnCosts, adverseEquity].every(Number.isFinite)) {
+          return blocked(['Intrabar risk calculation exceeded safe numeric precision.']);
+        }
+        const adverseDailyLossPercent = dayStartEquity > 0 ? (dayStartEquity - adverseEquity) / dayStartEquity * 100 : 100;
+        const adverseDrawdownPercent = peakEquity > 0 ? (peakEquity - adverseEquity) / peakEquity * 100 : 100;
+        if (adverseDailyLossPercent >= riskSettings.dailyLossLimitPercent ||
+            adverseDrawdownPercent >= riskSettings.maxDrawdownPercent) {
+          return blocked(['The candle adverse excursion breaches the configured daily-loss or maximum-drawdown limit after estimated round-turn costs. OHLC data cannot establish a safe liquidation sequence, so this simulation is blocked rather than assuming an execution.']);
+        }
+      }
+      if (position) {
         const exitGroup = evaluateConditionGroup({
           conditions: spec.exitConditions, matchMode: spec.exitMatchMode,
           candles, index
@@ -298,7 +316,7 @@ export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
       entryTiming: 'Next completed candle open after a close-based signal',
       exitTiming: 'Bracket intrabar with stop-first collision; close-based exit at next candle open',
       overnightPositions: 'Blocked; swap/financing costs are not modeled',
-      riskHaltBasis: 'Daily loss and drawdown entry halts use closed-trade equity; intrabar mark-to-market risk is not modeled',
+      riskHaltBasis: 'Closed-trade equity controls entry halts; adverse intrabar OHLC excursions include estimated round-turn costs and block the result if a risk limit is breached',
       maxOpenPositions: 1
     },
     metrics: performance,
@@ -307,6 +325,6 @@ export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
     eligibleForBacktest: false,
     backtestingEnabled: false,
     executionEnabled: false,
-    note: 'Deterministic offline Forex OHLC simulation only. Fixed costs and broker metadata were supplied explicitly. This is not tick replay, excludes overnight financing and intrabar mark-to-market risk halts, and does not place orders.'
+    note: 'Deterministic offline Forex OHLC simulation only. Fixed costs and broker metadata were supplied explicitly. This is not tick replay, excludes overnight financing, and blocks when adverse intrabar OHLC excursions breach configured risk limits rather than assuming a liquidation sequence. It does not place orders.'
   };
 }
