@@ -77,6 +77,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const chartSelectionKeyRef = useRef(chartSelectionKey);
   chartSelectionKeyRef.current = chartSelectionKey;
   const historyRequestIdRef = useRef(0);
+  const snapshotRequestIdRef = useRef(0);
 
   const request = useCallback(async (path: string, method = 'GET', body?: unknown, signal?: AbortSignal) => {
     let token = await mt5Client.ensureSession(role);
@@ -228,21 +229,25 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
 
   const loadSnapshot = useCallback(async (signal?: AbortSignal) => {
     if (!accountId || !symbol) return;
+    const selectionKey = chartSelectionKey;
+    const requestId = ++snapshotRequestIdRef.current;
     setSnapshotLoading(true);
     setError('');
     try {
       const result = await request('/api/ctrader/market/snapshot', 'POST', { accountId, environment, symbol, timeframe }, signal);
-      if (signal?.aborted) return;
+      if (signal?.aborted || chartSelectionKeyRef.current !== selectionKey || snapshotRequestIdRef.current !== requestId) return;
       setSnapshot(result as Snapshot);
       setLastUpdated(new Date(result.receivedAt || Date.now()).toLocaleTimeString());
       setError('');
     } catch (e) {
       if (signal?.aborted || (e instanceof Error && e.name === 'AbortError')) return;
-      setError(e instanceof Error ? e.message : 'Broker candle request failed.');
+      if (chartSelectionKeyRef.current === selectionKey && snapshotRequestIdRef.current === requestId) {
+        setError(e instanceof Error ? e.message : 'Broker candle request failed.');
+      }
     } finally {
-      if (!signal?.aborted) setSnapshotLoading(false);
+      if (!signal?.aborted && snapshotRequestIdRef.current === requestId) setSnapshotLoading(false);
     }
-  }, [accountId, environment, symbol, timeframe, request]);
+  }, [accountId, environment, symbol, timeframe, request, chartSelectionKey]);
 
   useEffect(() => {
     if (!accountId || !symbols.length || !symbols.includes(symbol)) { setSnapshotLoading(false); return; }
