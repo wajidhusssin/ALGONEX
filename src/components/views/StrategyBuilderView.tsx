@@ -38,6 +38,8 @@ type ExtractedStrategy = {
   suggestedExitConditions?: StrategyCondition[];
   structuredRuleAmbiguities?: Array<{ rule: string; locator: string; reason: string }>;
   riskSettingSuggestions?: Array<{ field: string; value: number; target: 'strategy' | 'bot'; sourceEvidenceRef: string; locator: string; quote: string }>;
+  pineScriptMode?: 'SIGNAL_INDICATOR' | 'PLACEHOLDER';
+  pineScriptUnsupportedConditions?: string[];
   pineScript?: string;
 };
 
@@ -426,7 +428,7 @@ export const StrategyBuilderView: React.FC = () => {
             }))}
           </div> : <p className="text-sm text-amber-600">No extracted rules are available for evidence mapping.</p>}
         </section>
-        <section className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden"><div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-200 dark:border-slate-700"><div><h3 className="font-semibold text-sm">TradingView Pine Script v6 status</h3><p className="text-xs text-slate-500 mt-1">A complete executable script is not generated from grouped source text. This placeholder contains no entry or exit orders</p></div><button type="button" className={btnSecondary} onClick={() => navigator.clipboard.writeText(draft.pineScript || '// Pine Script not available')} disabled={!draft.pineScript}><Save className="w-4 h-4" /> Copy placeholder</button></div><pre className="max-h-[480px] overflow-auto bg-slate-950 text-emerald-300 p-4 text-xs leading-5 whitespace-pre">{draft.pineScript || '// No complete Pine Script could be generated. Review missing rules before proceeding.'}</pre></section>
+        <section className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden"><div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-200 dark:border-slate-700"><div><h3 className="font-semibold text-sm">{draft.pineScriptMode === 'SIGNAL_INDICATOR' ? 'TradingView Pine Script v6 signal indicator' : 'TradingView Pine Script v6 status'}</h3><p className="text-xs text-slate-500 mt-1">{draft.pineScriptMode === 'SIGNAL_INDICATOR' ? 'Non-executing indicator: each exact source-matched condition is plotted separately. It does not combine conditions into a trade signal or submit orders.' : 'No exact supported structured conditions were available; this non-executable placeholder contains no entry, exit or order commands.'}</p></div><button type="button" className={btnSecondary} onClick={() => navigator.clipboard.writeText(draft.pineScript || '// Pine Script not available')} disabled={!draft.pineScript}><Save className="w-4 h-4" /> {draft.pineScriptMode === 'SIGNAL_INDICATOR' ? 'Copy signal indicator' : 'Copy placeholder'}</button></div>{(draft.pineScriptUnsupportedConditions || []).length > 0 && <div className="px-4 py-2 text-xs text-amber-700 dark:text-amber-300">{draft.pineScriptUnsupportedConditions!.join(' ')}</div>}<pre className="max-h-[480px] overflow-auto bg-slate-950 text-emerald-300 p-4 text-xs leading-5 whitespace-pre">{draft.pineScript || '// No complete Pine Script could be generated. Review missing rules before proceeding.'}</pre></section>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-2">
             <h3 className="font-semibold text-sm">Entry rules — edit and review</h3>
