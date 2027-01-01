@@ -81,21 +81,23 @@ export async function extractDocxText(file: File): Promise<string> {
   const paragraphs = Array.from(xml.getElementsByTagNameNS('*', 'p'));
   const lines: string[] = [];
   let paragraphNumber = 0;
+  let extractedLength = 0;
   for (const paragraph of paragraphs) {
     const parts: string[] = [];
     for (const node of Array.from(paragraph.getElementsByTagNameNS('*', '*'))) {
       if (node.localName === 't') parts.push(node.textContent || '');
-      else if (node.localName === 'tab') parts.push('\\t');
+      else if (node.localName === 'tab') parts.push('\t');
       else if (node.localName === 'br' || node.localName === 'cr') parts.push(' ');
     }
-    const text = parts.join('').replace(/\\s+/g, ' ').trim();
+    const text = parts.join('').replace(/\s+/g, ' ').trim();
     if (!text) continue;
     paragraphNumber += 1;
-    lines.push('Paragraph ' + paragraphNumber, text);
-    if (lines.join('\\n').length > 50_000) {
+    extractedLength += text.length;
+    if (extractedLength > 50_000) {
       throw new Error('This document contains more than 50,000 extracted characters. Split it into smaller sections.');
     }
+    lines.push('Paragraph ' + paragraphNumber, text);
   }
   if (!paragraphNumber) throw new Error('No readable paragraph text was found in this Word document.');
-  return lines.join('\\n');
+  return lines.join('\n');
 }
