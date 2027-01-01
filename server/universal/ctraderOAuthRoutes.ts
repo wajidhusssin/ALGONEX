@@ -218,17 +218,19 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       const environment = req.body?.environment === 'REAL' ? 'REAL' : req.body?.environment === 'DEMO' ? 'DEMO' : '';
       const symbol = typeof req.body?.symbol === 'string' ? req.body.symbol : '';
       const timeframe = typeof req.body?.timeframe === 'string' ? req.body.timeframe : '';
+      const beforeTimestamp = Number.isFinite(Number(req.body?.beforeTimestamp)) ? Number(req.body.beforeTimestamp) : undefined;
       if (!accountId || !environment || !symbol || !timeframe) return res.status(400).json({ error: 'Environment, account, symbol and timeframe are required.', code: 'MARKET_PARAMS_REQUIRED' });
       const rows = await database().unsafe('SELECT access_token_encrypted FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId]);
       if (rows.length !== 1) return res.status(409).json({ error: 'Connect cTrader before requesting market data.', code: 'CTRADER_NOT_CONNECTED' });
       const accessToken = decryptSecret(String((rows[0] as { access_token_encrypted: string }).access_token_encrypted));
-      const cacheKey = `${session.userId}:${accountId}:${environment}:${symbol}:${timeframe}`;
+      if (beforeTimestamp !== undefined && (!Number.isSafeInteger(beforeTimestamp) || beforeTimestamp <= 0 || beforeTimestamp > Date.now())) return res.status(400).json({ error: 'Invalid history cursor.', code: 'MARKET_HISTORY_CURSOR_INVALID' });
+      const cacheKey = `${session.userId}:${accountId}:${environment}:${symbol}:${timeframe}:${beforeTimestamp || 'latest'}`;
       const cached = marketSnapshotCache.get(cacheKey);
       if (cached && cached.expiresAt > Date.now()) {
         res.setHeader('Cache-Control', 'private, max-age=2');
         return res.json(cached.value);
       }
-      const snapshot = await getCTraderMarketData(accessToken, accountId, symbol, timeframe, environment, 500);
+      const snapshot = await getCTraderMarketData(accessToken, accountId, symbol, timeframe, environment, 500, beforeTimestamp);
       for (const [key, value] of marketSnapshotCache) if (value.expiresAt <= Date.now()) marketSnapshotCache.delete(key);
       marketSnapshotCache.set(cacheKey, { expiresAt: Date.now() + 3_000, value: snapshot });
       res.setHeader('Cache-Control', 'private, max-age=2');
