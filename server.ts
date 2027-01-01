@@ -20,7 +20,7 @@ import { isValidYouTubeVideoUrl } from './src/utils/youtubeSourceUrl.ts';
 import { assessStrategyBotLifecycle } from './server/universal/strategyBotLifecycle.ts';
 import { assessBotWorkerHealth } from './server/universal/botWorkerHealth.ts';
 import { BOT_JOB_EXPIRY_INDEX_SQL, BOT_JOB_RECORDS_TABLE_SQL } from './server/universal/botWorkerJobPersistence.ts';
-import { summarizeStagedBotJobs } from './server/universal/botWorkerJobDiagnostics.ts';
+import { pageStagedBotJobDiagnostics, summarizeStagedBotJobs } from './server/universal/botWorkerJobDiagnostics.ts';
 import { assessBotSchedulerReadiness } from './server/universal/botWorkerSchedulingReadiness.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -394,13 +394,15 @@ app.get('/api/bots/jobs/diagnostics', async (req, res) => {
   try {
     // Owner-scoped, read-only diagnostics. Never claim, retry, mutate, or delete staged jobs.
     const rows = await webTerminalDb.unsafe(
-      'SELECT job_id, record_state, worker_runtime_enabled, execution_enabled, created_at, expires_at, payload FROM algonex_bot_job_records WHERE user_id = $1 ORDER BY created_at DESC LIMIT 100',
+      'SELECT job_id, record_state, worker_runtime_enabled, execution_enabled, created_at, expires_at, payload FROM algonex_bot_job_records WHERE user_id = $1 ORDER BY created_at DESC LIMIT 101',
       [user.userId]
     );
-    const summary = summarizeStagedBotJobs(rows);
+    const page = pageStagedBotJobDiagnostics(rows, 100);
+    const summary = summarizeStagedBotJobs(page.records);
     return res.json({
       ...summary,
-      truncated: rows.length === 100,
+      sampledRecords: summary.total,
+      truncated: page.truncated,
       readOnly: true,
       workerRuntimeEnabled: false,
       executionEnabled: false
