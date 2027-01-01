@@ -238,3 +238,12 @@ test('blocks unprotected, crossed-stop, unsupported or mismatched-currency posit
   assert.equal(calculateCTraderOpenForexPositionRisk({ ...openPositionRiskInput, valuationCurrency: 'EUR' }).ready, false);
   assert.equal(calculateCTraderOpenForexPositionRisk({ ...openPositionRiskInput, volumeCents: Number.MAX_SAFE_INTEGER + 1 }).ready, false);
 });
+
+
+test('blocks portfolio risk caps above the five-percent conservative ceiling', () => {
+  const result = assessCTraderPortfolioRiskCapacity({
+    sizingCapital: 10000, accountCurrency: 'USD', maxPortfolioRiskPercent: 5.01,
+    proposedPositionRisk: 100, existingPositions: []
+  });
+  assert.equal(result.ready, false);
+});

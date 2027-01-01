@@ -166,7 +166,7 @@ export function assessCTraderPortfolioRiskCapacity(input: {
   });
   if (!Number.isFinite(input.sizingCapital) || input.sizingCapital <= 0 ||
       typeof input.accountCurrency !== 'string' || !/^[A-Z]{3}$/.test(input.accountCurrency) ||
-      !Number.isFinite(input.maxPortfolioRiskPercent) || input.maxPortfolioRiskPercent <= 0 || input.maxPortfolioRiskPercent > 100 ||
+      !Number.isFinite(input.maxPortfolioRiskPercent) || input.maxPortfolioRiskPercent <= 0 || input.maxPortfolioRiskPercent > 5 ||
       !Number.isFinite(input.proposedPositionRisk) || input.proposedPositionRisk <= 0 ||
       !Array.isArray(input.existingPositions)) {
     return blocked('Valid sizing capital, account currency, explicit portfolio risk limit, proposed risk and open-position data are required.');
