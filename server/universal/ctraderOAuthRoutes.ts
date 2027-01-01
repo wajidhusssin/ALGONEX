@@ -373,7 +373,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       const environment = req.body?.environment === 'REAL' ? 'REAL' : req.body?.environment === 'DEMO' ? 'DEMO' : '';
       const symbol = typeof req.body?.symbol === 'string' ? req.body.symbol.trim().toUpperCase() : '';
       const timeframe = typeof req.body?.timeframe === 'string' ? req.body.timeframe : '';
-      if (!/^\\d{1,24}$/.test(accountId) || !environment || !/^[A-Z0-9._/-]{2,32}$/.test(symbol) ||
+      if (!/^\d{1,24}$/.test(accountId) || !environment || !/^[A-Z0-9._/-]{2,32}$/.test(symbol) ||
           !['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 'W1'].includes(timeframe)) {
         return res.status(400).json({ error: 'Select a valid authorized cTrader account, symbol and timeframe.', code: 'MARKET_RESEARCH_PARAMS_INVALID' });
       }
