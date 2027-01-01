@@ -63,7 +63,7 @@ function blocked(errors: string[]) {
 /**
  * Deterministic, offline Forex-only OHLC simulator.
  * Signals are evaluated on completed bars and entries/exits by close signals
- * occur at the next bar open. Brackets start on the bar after entry.
+ * occur at the next bar open. Brackets are active from that entry open.
  * This is not tick replay and never submits broker orders.
  */
 export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
@@ -277,6 +277,7 @@ export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
       entryTiming: 'Next completed candle open after a close-based signal',
       exitTiming: 'Bracket intrabar with stop-first collision; close-based exit at next candle open',
       overnightPositions: 'Blocked; swap/financing costs are not modeled',
+      riskHaltBasis: 'Daily loss and drawdown entry halts use closed-trade equity; intrabar mark-to-market risk is not modeled',
       maxOpenPositions: 1
     },
     metrics: performance,
@@ -285,6 +286,6 @@ export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
     eligibleForBacktest: false,
     backtestingEnabled: false,
     executionEnabled: false,
-    note: 'Deterministic offline Forex OHLC simulation only. Fixed costs and broker metadata were supplied explicitly. This is not tick replay, excludes overnight financing, and does not place orders.'
+    note: 'Deterministic offline Forex OHLC simulation only. Fixed costs and broker metadata were supplied explicitly. This is not tick replay, excludes overnight financing and intrabar mark-to-market risk halts, and does not place orders.'
   };
 }
