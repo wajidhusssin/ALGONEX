@@ -65,6 +65,8 @@ export const BacktestingView: React.FC = () => {
   const [savingCosts, setSavingCosts] = useState(false);
   const [checkingHistory, setCheckingHistory] = useState(false);
   const [historyCheck, setHistoryCheck] = useState<any>(null);
+  const [snapshotBindingCheck, setSnapshotBindingCheck] = useState<any>(null);
+  const [checkingSnapshotBinding, setCheckingSnapshotBinding] = useState(false);
   const [message, setMessage] = useState<{ tone: 'success' | 'error' | 'info'; text: string } | null>(null);
 
   const selectedStrategy = strategies.find(strategy => strategy.id === selectedStrategyId);
@@ -129,6 +131,7 @@ export const BacktestingView: React.FC = () => {
   useEffect(() => { void refreshSetup(); }, [refreshSetup]);
 
   useEffect(() => { setHistoryCheck(null); }, [selectedAccountId, symbol, timeframe, startDate, endDate]);
+  useEffect(() => { setSnapshotBindingCheck(null); }, [selectedStrategyId, approvedSnapshot?.snapshotId]);
 
   useEffect(() => {
     if (!selectedStrategy) return;
@@ -173,6 +176,26 @@ export const BacktestingView: React.FC = () => {
     void loadCosts();
     return () => { cancelled = true; };
   }, [selectedAccountId, symbol, role, request]);
+
+  const verifySnapshotBinding = async () => {
+    if (role !== 'OWNER' || !selectedStrategyId || !approvedSnapshot?.snapshotId || !approvedSnapshotMatchesCurrent) {
+      setSnapshotBindingCheck({ ready: false, error: 'A current-version owner-approved snapshot is required.' });
+      return;
+    }
+    setCheckingSnapshotBinding(true);
+    setSnapshotBindingCheck(null);
+    try {
+      const result = await request('/api/strategies/backtest', 'POST', {
+        strategyId: selectedStrategyId,
+        snapshotId: approvedSnapshot.snapshotId
+      });
+      setSnapshotBindingCheck({ ready: result.preflightOnly === true, binding: result.binding, message: result.message });
+    } catch (error) {
+      setSnapshotBindingCheck({ ready: false, error: error instanceof Error ? error.message : 'Snapshot binding verification failed.' });
+    } finally {
+      setCheckingSnapshotBinding(false);
+    }
+  };
 
   const checkBrokerHistory = async () => {
     if (!selectedAccount || !validRange || !symbol || !timeframe) {
@@ -325,6 +348,13 @@ export const BacktestingView: React.FC = () => {
             <div className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100"><LockKeyhole className="h-4 w-4" /> Run remains disabled</div>
             <p className="mt-1 text-xs text-slate-500">Strategy approval, data readiness, account metadata and costs must all pass. Even when ready, no DEMO or REAL orders are submitted.</p>
             <button type="button" onClick={() => void checkBrokerHistory()} disabled={checkingHistory || !selectedAccount || !validRange || !symbol || !timeframe} className={`${btnPrimary} mt-3 w-full disabled:opacity-50`}>{checkingHistory ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Database className="h-4 w-4" />} Check broker history and metadata</button>
+            <button type="button" onClick={() => void verifySnapshotBinding()} disabled={checkingSnapshotBinding || role !== 'OWNER' || !approvedSnapshot || !approvedSnapshotMatchesCurrent} className={`${btnPrimary} mt-2 w-full disabled:opacity-50`}>{checkingSnapshotBinding ? <RefreshCw className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />} Verify exact approved snapshot</button>
+            {snapshotBindingCheck && <div role="status" className={`mt-2 rounded-lg border p-3 text-xs ${snapshotBindingCheck.ready ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/20 dark:text-emerald-300' : 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-300'}`}>
+              <p className="font-semibold">{snapshotBindingCheck.ready ? 'Exact snapshot binding verified' : 'Snapshot binding not verified'}</p>
+              <p className="mt-1">{snapshotBindingCheck.message || snapshotBindingCheck.error}</p>
+              {snapshotBindingCheck.binding?.snapshotId && <p className="mt-1 break-all font-mono">Snapshot: {snapshotBindingCheck.binding.snapshotId}</p>}
+              <p className="mt-1">Preflight only. Backtesting and execution remain disabled; no simulation was run.</p>
+            </div>}
             <button type="button" disabled className={`${btnPrimary} mt-2 w-full opacity-50`}>Backtest locked pending final review</button>
             {historyCheck && <div className="mt-3 rounded-lg border border-slate-200 p-3 text-xs dark:border-[#26364B]">
               <p className="font-semibold text-slate-800 dark:text-slate-100">Broker preflight: {historyCheck.ready ? 'All checks passed' : 'Readiness checks incomplete'}</p>
