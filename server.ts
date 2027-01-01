@@ -1,7 +1,7 @@
 import express from 'express';
 import http from 'http';
 import { timingSafeEqual, randomBytes, scryptSync } from 'node:crypto';
-import { createApprovedStrategySnapshot } from './server/universal/approvedStrategySnapshot.ts';
+import { createApprovedStrategySnapshot, verifyApprovedStrategySnapshot } from './server/universal/approvedStrategySnapshot.ts';
 import postgres from 'postgres';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -414,6 +414,48 @@ app.post('/api/strategies/:id/approve-snapshot', async (req, res) => {
   } catch (error) {
     console.error('Strategy snapshot approval failed:', error instanceof Error ? error.message : 'unknown');
     return res.status(503).json({ error: 'Strategy approval snapshot could not be stored.' });
+  }
+});
+
+app.get('/api/strategies/:id/snapshots', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const user = getStrategyWorkspaceUser(req);
+  if (!user || user.role !== 'OWNER') return res.status(403).json({ error: 'Verified ALGONEX Owner access is required.' });
+  if (!webTerminalDb) return res.status(503).json({ error: 'Strategy snapshot storage is unavailable.' });
+  try {
+    const rows = await webTerminalDb.unsafe(
+      'SELECT payload FROM algonex_strategy_snapshots WHERE user_id = $1 AND strategy_id = $2 ORDER BY created_at DESC',
+      [user.userId, req.params.id]
+    );
+    const snapshots = rows.map((row: any) => row.payload);
+    const invalid = snapshots.find((snapshot: unknown) => !verifyApprovedStrategySnapshot(snapshot, user.userId).valid);
+    if (invalid) return res.status(409).json({ error: 'A stored strategy snapshot failed its integrity check.' });
+    return res.json({ snapshots, count: snapshots.length, backtestingEnabled: false, executionEnabled: false });
+  } catch (error) {
+    console.error('Strategy snapshot list failed:', error instanceof Error ? error.message : 'unknown');
+    return res.status(503).json({ error: 'Strategy snapshots could not be loaded.' });
+  }
+});
+
+app.get('/api/strategies/:id/snapshots/:snapshotId', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const user = getStrategyWorkspaceUser(req);
+  if (!user || user.role !== 'OWNER') return res.status(403).json({ error: 'Verified ALGONEX Owner access is required.' });
+  if (!/^[a-f0-9]{64}$/.test(req.params.snapshotId)) return res.status(400).json({ error: 'Snapshot ID must be a SHA-256 fingerprint.' });
+  if (!webTerminalDb) return res.status(503).json({ error: 'Strategy snapshot storage is unavailable.' });
+  try {
+    const rows = await webTerminalDb.unsafe(
+      'SELECT payload FROM algonex_strategy_snapshots WHERE user_id = $1 AND strategy_id = $2 AND snapshot_id = $3',
+      [user.userId, req.params.id, req.params.snapshotId]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Approved strategy snapshot was not found.' });
+    const snapshot = rows[0].payload;
+    const integrity = verifyApprovedStrategySnapshot(snapshot, user.userId);
+    if (!integrity.valid) return res.status(409).json({ error: 'Stored strategy snapshot failed its integrity check.', details: integrity.reason });
+    return res.json({ snapshot, integrity, backtestingEnabled: false, executionEnabled: false });
+  } catch (error) {
+    console.error('Strategy snapshot read failed:', error instanceof Error ? error.message : 'unknown');
+    return res.status(503).json({ error: 'Approved strategy snapshot could not be loaded.' });
   }
 });
 
