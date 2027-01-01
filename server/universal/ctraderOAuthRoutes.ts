@@ -395,6 +395,13 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       const pipSize = valuation.valuation.pipSize;
       if (!Number.isFinite(pipSize) || pipSize <= 0) throw new Error('Broker pip-size metadata is unresolved; spread comparison in pips is unavailable.');
       const spreadInPips = convertCTraderSpreadPriceUnitsToPips(summary.spreadPriceUnits, pipSize);
+      const utcBandSpreadPips = summary.utcBandSpread.bands.map(band => ({
+        ...band,
+        spreadPips: band.spreadPriceUnits ? {
+          median: Number((band.spreadPriceUnits.median / pipSize).toFixed(4)),
+          p90: Number((band.spreadPriceUnits.p90 / pipSize).toFixed(4))
+        } : null
+      }));
       const costRows = await database().unsafe(
         'SELECT payload FROM ctrader_backtest_cost_assumptions WHERE user_id = $1 AND account_id = $2 AND environment = $3 AND symbol = $4',
         [session.userId, accountId, environment, symbol]
@@ -410,7 +417,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         source: history.source, symbol: history.symbol, environment,
         requestedStart: fromTimestamp, requestedEnd: toTimestamp,
         bidTickCount: history.bidTickCount, askTickCount: history.askTickCount,
-        requestCount: history.requestCount, summary, spreadPips: spreadInPips,
+        requestCount: history.requestCount, summary, spreadPips: spreadInPips, utcBandSpreadPips,
         pipSize, accountCurrency: valuation.valuation.accountCurrency,
         approvedSpreadComparison: approvedSpreadPips == null ? { available: false, reason: costRows.length ? 'Saved owner-approved cost assumptions are stale or invalid.' : 'No saved owner-approved cost assumptions exist for this account, environment and symbol.' } : {
           available: true, ...compareObservedSpreadWithApprovedAssumption({
