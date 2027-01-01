@@ -17,10 +17,24 @@ export function calculateConservativeVolume(input: SizingInputs) {
     return { ready: false as const, reason: 'Missing or invalid equity, risk, stop distance, broker value, or volume limits.', volume: null, riskBudget: null };
   }
   const riskBudget = input.equity * input.riskPercent / 100;
-  const rawVolume = riskBudget / (input.stopDistancePrice * input.priceValuePerLot);
+  const lossPerLotAtStop = input.stopDistancePrice * input.priceValuePerLot;
+  if (!Number.isFinite(riskBudget) || riskBudget <= 0 || !Number.isFinite(lossPerLotAtStop) || lossPerLotAtStop <= 0) {
+    return { ready: false as const, reason: 'Risk budget or per-lot stop loss exceeds safe numeric precision.', volume: null, riskBudget: null };
+  }
+  const rawVolume = riskBudget / lossPerLotAtStop;
+  if (!Number.isFinite(rawVolume) || rawVolume <= 0) {
+    return { ready: false as const, reason: 'Calculated raw volume exceeds safe numeric precision.', volume: null, riskBudget };
+  }
   const capped = Math.min(rawVolume, input.maxVolume);
-  const steps = Math.floor((capped - input.minVolume) / input.volumeStep + 1e-10);
+  const rawSteps = (capped - input.minVolume) / input.volumeStep;
+  if (!Number.isFinite(rawSteps) || rawSteps < 0) {
+    return { ready: false as const, reason: 'Broker volume-step calculation exceeds safe numeric precision.', volume: null, riskBudget };
+  }
+  const steps = Math.floor(rawSteps + 1e-10);
   const volume = input.minVolume + steps * input.volumeStep;
+  if (!Number.isFinite(volume) || volume <= 0 || volume > input.maxVolume) {
+    return { ready: false as const, reason: 'Rounded broker volume exceeds safe numeric precision or broker limits.', volume: null, riskBudget };
+  }
   if (rawVolume < input.minVolume || volume < input.minVolume) {
     return { ready: false as const, reason: 'Calculated size is below the broker minimum; no trade size is proposed.', volume: null, riskBudget };
   }
@@ -72,21 +86,31 @@ export function calculateBacktestPerformance(input: { initialCapital: number; tr
     if (net < 0) grossLoss += Math.abs(net);
     peak = Math.max(peak, equity);
     const drawdown = peak > 0 ? (peak - equity) / peak * 100 : 100;
+    if (![net, equity, totalNet, grossProfit, grossLoss, peak, drawdown].every(Number.isFinite)) {
+      return { ready: false as const, reason: 'Trade ledger arithmetic exceeded safe numeric precision.' };
+    }
     maxDrawdown = Math.max(maxDrawdown, drawdown);
     equityCurve.push({ time: trade.exitTime, equity, drawdownPercent: drawdown });
   }
   const count = trades.length;
+  const returnPercent = totalNet / initialCapital * 100;
+  const profitFactor = grossLoss === 0 ? (grossProfit > 0 ? null : 0) : grossProfit / grossLoss;
+  const costs = trades.reduce((sum, trade) => sum + trade.spreadCost + trade.commissionCost + trade.slippageCost, 0);
+  const expectancyPerTrade = totalNet / count;
+  if (![returnPercent, expectancyPerTrade, costs].every(Number.isFinite) || (profitFactor !== null && !Number.isFinite(profitFactor))) {
+    return { ready: false as const, reason: 'Performance metrics exceeded safe numeric precision.' };
+  }
   return {
     ready: true as const,
     tradeCount: count,
     netProfit: totalNet,
     endingEquity: equity,
-    returnPercent: totalNet / initialCapital * 100,
+    returnPercent,
     winRatePercent: wins / count * 100,
-    expectancyPerTrade: totalNet / count,
-    profitFactor: grossLoss === 0 ? (grossProfit > 0 ? null : 0) : grossProfit / grossLoss,
+    expectancyPerTrade,
+    profitFactor,
     maxDrawdownPercent: maxDrawdown,
-    costs: trades.reduce((sum, trade) => sum + trade.spreadCost + trade.commissionCost + trade.slippageCost, 0),
+    costs,
     equityCurve,
     note: 'Offline historical simulation metrics only. Results depend on supplied trade ledger and assumptions; they are not live performance or a forecast.'
   };
@@ -135,13 +159,17 @@ export function calculateForexVolumeFromPipRisk(input: {
     pipValuePerLot: input.pipValuePerLot,
     accountCurrency
   };
+  const modeledStopRisk = sized.volume * input.stopDistancePips * input.pipValuePerLot;
+  if (!Number.isFinite(modeledStopRisk) || modeledStopRisk > sized.riskBudget + Math.max(1e-8, sized.riskBudget * 1e-10)) {
+    return { ready: false as const, volume: null, unit: 'STANDARD_LOTS' as const, reason: 'Rounded standard-lot size exceeds the risk budget or safe numeric precision.' };
+  }
   return {
     ...sized,
     unit: 'STANDARD_LOTS' as const,
     stopDistancePips: input.stopDistancePips,
     pipValuePerLot: input.pipValuePerLot,
     accountCurrency,
-    modeledStopRisk: sized.volume * input.stopDistancePips * input.pipValuePerLot,
+    modeledStopRisk,
     riskPercent: input.riskPercent,
     reason: sized.reason,
     executionEnabled: false,
