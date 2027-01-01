@@ -163,3 +163,37 @@ test('SOURCE evidence rule and quote must share descriptive terms', () => {
   assert.equal(report.executionEnabled, false);
   assert.equal(report.eligibleForBacktest, false);
 });
+
+
+test('structured entry and exit groups require explicit ALL or ANY semantics', () => {
+  const conditions = {
+    entryConditions: [{ kind: 'CLOSE_ABOVE_PREVIOUS_HIGH', side: 'LONG', provenance: 'MANUAL' }],
+    exitConditions: [{ kind: 'CLOSE_BELOW_PREVIOUS_LOW', side: 'SHORT', provenance: 'MANUAL' }]
+  };
+  const missing = assessStrategyReadiness({ ...completeLooking, executionSpec: conditions });
+  assert.ok(missing.unsupportedRules.some(x => x.includes('Entry conditions must explicitly declare ALL or ANY')));
+  assert.ok(missing.unsupportedRules.some(x => x.includes('Exit conditions must explicitly declare ALL or ANY')));
+  assert.equal(missing.eligibleForBacktest, false);
+
+  const explicit = assessStrategyReadiness({
+    ...completeLooking,
+    executionSpec: { ...conditions, entryMatchMode: 'ALL', exitMatchMode: 'ANY' }
+  });
+  assert.equal(explicit.status, 'RULES_REVIEW_REQUIRED');
+  assert.ok(!explicit.unsupportedRules.some(x => x.includes('matching semantics')));
+  assert.equal(explicit.eligibleForBacktest, false);
+  assert.equal(explicit.executionEnabled, false);
+});
+
+test('invalid condition group match modes are rejected', () => {
+  const report = assessStrategyReadiness({
+    ...completeLooking,
+    executionSpec: {
+      entryConditions: [{ kind: 'CLOSE_ABOVE_PREVIOUS_HIGH', side: 'LONG', provenance: 'MANUAL' }],
+      exitConditions: [],
+      entryMatchMode: 'MAYBE'
+    }
+  });
+  assert.ok(report.unsupportedRules.some(x => x.includes('Entry conditions must explicitly declare ALL or ANY')));
+  assert.equal(report.eligibleForBacktest, false);
+});
