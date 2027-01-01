@@ -331,7 +331,7 @@ export const StrategyBuilderView: React.FC = () => {
       'RISK CONTROLS: ' + (draft.riskControls || []).join('; '),
       'AMBIGUITIES: ' + (draft.ambiguities || []).join('; '),
       'RISK SETTING SUGGESTIONS: ' + (draft.riskSettingSuggestions || []).map(item => item.field + '=' + item.value + ' (' + item.locator + ')').join('; '),
-      'STRUCTURED RULE SUGGESTION AMBIGUITIES: ' + (draft.structuredRuleAmbiguities || []).map(item => item.locator + ' — ' + item.rule + ' — ' + item.reason).join('; '),
+      'SOURCE SUGGESTION AMBIGUITIES: ' + (draft.structuredRuleAmbiguities || []).map(item => item.locator + ' — ' + item.rule + ' — ' + item.reason).join('; '),
       'MISSING INFORMATION: ' + (draft.missingInformation || []).join('; '),
       'PINE SCRIPT v6:\n' + (draft.pineScript || '// Pine Script not generated: source rules are incomplete.')
     ].join('\n');
