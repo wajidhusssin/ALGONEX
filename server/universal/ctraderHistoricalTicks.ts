@@ -1,0 +1,117 @@
+export const CTRADER_MAX_HISTORICAL_TICK_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+export const CTRADER_TICK_PRICE_SCALE = 100_000;
+
+export type CTraderRawTick = { timestamp: unknown; tick: unknown };
+export type CTraderQuoteTick = { timeMs: number; price: number };
+export type CTraderQuoteSide = 'BID' | 'ASK';
+
+/**
+ * cTrader encodes the first tick as absolute milliseconds/price units and
+ * subsequent entries as deltas from the previous entry. Prices are in
+ * 1/100000 units. Reject malformed or non-monotonic data rather than guessing.
+ */
+export function decodeCTraderHistoricalTicks(rows: unknown, digits: number): CTraderQuoteTick[] {
+  if (!Array.isArray(rows)) throw new Error('cTrader historical tick response is malformed.');
+  if (!Number.isInteger(digits) || digits < 0 || digits > 8) throw new Error('Invalid cTrader symbol precision.');
+  if (!rows.length) return [];
+  let timestampMs = 0;
+  let rawPrice = 0;
+  const decoded: CTraderQuoteTick[] = [];
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index] && typeof rows[index] === 'object' ? rows[index] as CTraderRawTick : null;
+    const timestamp = Number(row?.timestamp);
+    const tick = Number(row?.tick);
+    if (!Number.isSafeInteger(timestamp) || !Number.isSafeInteger(tick)) {
+      throw new Error('cTrader historical tick contains an invalid integer value.');
+    }
+    if (index === 0) {
+      timestampMs = timestamp;
+      rawPrice = tick;
+    } else {
+      if (timestamp <= 0) throw new Error('cTrader historical tick timestamp delta must be positive.');
+      timestampMs += timestamp;
+      rawPrice += tick;
+    }
+    if (!Number.isSafeInteger(timestampMs) || !Number.isSafeInteger(rawPrice) || timestampMs <= 0 || rawPrice <= 0) {
+      throw new Error('cTrader historical tick reconstruction is outside the valid range.');
+    }
+    if (index > 0 && timestampMs <= decoded[index - 1].timeMs) {
+      throw new Error('cTrader historical ticks are not strictly chronological after delta reconstruction.');
+    }
+    const price = Number((rawPrice / CTRADER_TICK_PRICE_SCALE).toFixed(digits));
+    if (!Number.isFinite(price) || price <= 0) throw new Error('cTrader historical tick price is invalid.');
+    decoded.push({ timeMs: timestampMs, price });
+  }
+  return decoded;
+}
+
+/** Split a requested range into API-compliant windows no longer than seven days. */
+export function planCTraderHistoricalTickWindows(fromTimestampMs: number, toTimestampMs: number) {
+  if (!Number.isSafeInteger(fromTimestampMs) || !Number.isSafeInteger(toTimestampMs)
+    || fromTimestampMs < 0 || toTimestampMs <= fromTimestampMs) {
+    throw new Error('Historical tick range is invalid.');
+  }
+  const windows: Array<{ fromTimestamp: number; toTimestamp: number }> = [];
+  for (let start = fromTimestampMs; start <= toTimestampMs;) {
+    const end = Math.min(toTimestampMs, start + CTRADER_MAX_HISTORICAL_TICK_WINDOW_MS);
+    windows.push({ fromTimestamp: start, toTimestamp: end });
+    if (end === toTimestampMs) break;
+    start = end + 1;
+  }
+  return windows;
+}
+
+/** Turn independently sampled bid and ask updates into observed two-sided quotes. */
+export function mergeCTraderBidAskTicks(
+  bidTicks: CTraderQuoteTick[],
+  askTicks: CTraderQuoteTick[],
+  maxSideSkewMs = 2_000
+) {
+  if (!Number.isSafeInteger(maxSideSkewMs) || maxSideSkewMs < 0) throw new Error('Invalid quote-side skew limit.');
+  const validate = (ticks: CTraderQuoteTick[], side: CTraderQuoteSide) => {
+    let previous = 0;
+    for (const tick of ticks) {
+      if (!Number.isSafeInteger(tick.timeMs) || tick.timeMs <= previous
+        || !Number.isFinite(tick.price) || tick.price <= 0) {
+        throw new Error(`cTrader ${side.toLowerCase()} tick series is invalid or not strictly chronological.`);
+      }
+      previous = tick.timeMs;
+    }
+  };
+  validate(bidTicks, 'BID');
+  validate(askTicks, 'ASK');
+  const events = [
+    ...bidTicks.map(tick => ({ ...tick, side: 'BID' as const })),
+    ...askTicks.map(tick => ({ ...tick, side: 'ASK' as const }))
+  ].sort((a, b) => a.timeMs - b.timeMs || (a.side === 'BID' ? -1 : 1));
+  let bid: CTraderQuoteTick | null = null;
+  let ask: CTraderQuoteTick | null = null;
+  const quotes: Array<{ timeMs: number; bid: number; ask: number; spread: number; sideSkewMs: number }> = [];
+  for (const event of events) {
+    if (event.side === 'BID') bid = event;
+    else ask = event;
+    if (!bid || !ask || Math.abs(bid.timeMs - ask.timeMs) > maxSideSkewMs) continue;
+    if (bid.price > ask.price) throw new Error('Historical bid exceeds ask; crossed quote data is rejected.');
+    const timeMs = Math.max(bid.timeMs, ask.timeMs);
+    const prior = quotes[quotes.length - 1];
+    if (prior?.timeMs === timeMs) {
+      prior.bid = bid.price;
+      prior.ask = ask.price;
+      prior.spread = Number((ask.price - bid.price).toFixed(8));
+      prior.sideSkewMs = Math.abs(bid.timeMs - ask.timeMs);
+    } else {
+      quotes.push({
+        timeMs, bid: bid.price, ask: ask.price,
+        spread: Number((ask.price - bid.price).toFixed(8)),
+        sideSkewMs: Math.abs(bid.timeMs - ask.timeMs)
+      });
+    }
+  }
+  return quotes;
+}
+
+/** A response marked hasMore is truncated and must never be used as a full window. */
+export function assertCTraderTickWindowComplete(hasMore: unknown) {
+  if (hasMore !== false) throw new Error('cTrader historical tick window is incomplete; reduce the time range and retry.');
+  return true;
+}
