@@ -270,11 +270,23 @@ export function normalizeCTraderOpenPositions(value: unknown) {
   const blocked = (reason: string) => ({ ready: false as const, positions: [] as Position[], reason });
   if (!Array.isArray(value)) return blocked('Broker reconciliation position list is missing or malformed.');
   const positions: Position[] = [], seen = new Set<string>();
+  const normalizeId = (raw: unknown, maxDigits: number): string => {
+    if (typeof raw === 'string') return /^\d+$/.test(raw) && raw.length <= maxDigits ? raw : '';
+    if (typeof raw === 'number' && Number.isSafeInteger(raw) && raw >= 0) {
+      const id = String(raw);
+      return id.length <= maxDigits ? id : '';
+    }
+    return '';
+  };
   for (const [index, raw] of value.entries()) {
     if (!raw || typeof raw !== 'object') return blocked('Broker position ' + (index + 1) + ' is malformed.');
     const item = raw as Record<string, unknown>;
-    const normalizeId = (value: unknown, maxDigits: number) => {
-      const id = typeof value === 'string' && new RegExp('^\\\\d{1,' + maxDigits + '}
+    const positionId = normalizeId(item.positionId, 24);
+    const td = item.tradeData && typeof item.tradeData === 'object' ? item.tradeData as Record<string, unknown> : {};
+    const symbolId = normalizeId(td.symbolId, 12), side = td.tradeSide, volume = td.volume;
+    if (!positionId || seen.has(positionId) || !symbolId ||
+      (side !== 'BUY' && side !== 'SELL') || typeof volume !== 'number' || !Number.isSafeInteger(volume) || volume <= 0)
+      return blocked('Broker position ' + (index + 1) + ' has invalid ID, symbol, side or raw volume metadata.');
     seen.add(positionId);
     const price = (v: unknown) => v == null ? null : (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : NaN);
     const entryPrice = price(item.price), stopLoss = price(item.stopLoss), takeProfit = price(item.takeProfit);
