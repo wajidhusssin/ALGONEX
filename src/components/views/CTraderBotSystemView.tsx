@@ -4,13 +4,14 @@ import { useTrading } from '../../context/TradingContext';
 import type { Strategy, StrategyBotSettings, TradeRecord } from '../../types/trading';
 import { CTraderConnectionCard } from './CTraderConnectionCard';
 import { CTraderMarketChart } from './CTraderMarketChart';
+import { assessStrategyBotLifecycle } from '../../../server/universal/strategyBotLifecycle.ts';
 
 const stages = [
   { title: 'Secure cTrader OAuth', detail: 'Authorize your Spotware application and store tokens encrypted on the server.', state: 'AVAILABLE', icon: LockKeyhole },
   { title: 'DEMO + REAL account discovery', detail: 'Discover both account environments through their separate cTrader connections. Account access and market data remain read-only.', state: 'AVAILABLE', icon: ShieldCheck },
   { title: 'Deterministic market research core', detail: 'OHLC swing structure, BOS/CHoCH, fair value gaps, equal-high/low liquidity pools and candle-volume profile calculations.', state: 'ENGINE BUILT', icon: BrainCircuit },
   { title: 'cTrader DEMO + REAL market data', detail: 'Authenticated broker symbols, historical OHLC candles and account-scoped live bid/ask events. Live feed reliability is being verified; Level II depth is not yet implemented.', state: 'STREAM IMPLEMENTED', icon: Waves },
-  { title: 'Independent strategy bots', detail: 'Create, pause and monitor one isolated bot for each approved strategy.', state: 'NOT ENABLED', icon: Cpu },
+  { title: 'Independent strategy bots', detail: 'Stable per-strategy bot identities and fail-closed lifecycle assessment are built; persistent workers remain pending.', state: 'POLICY BUILT', icon: Cpu },
   { title: 'Risk-checked execution', detail: 'Order validation, idempotency, broker confirmations and emergency stop.', state: 'LOCKED', icon: Workflow },
   { title: 'Bot analytics', detail: 'Broker-confirmed trades, equity, drawdown, win rate and per-bot reports.', state: 'AWAITING DATA', icon: BarChart3 },
 ];
@@ -21,6 +22,8 @@ const botInput = 'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 p
 const botLabel = 'block text-xs font-semibold text-slate-600 dark:text-slate-300';
 
 const StrategyBotConfigCard: React.FC<{ strategy: Strategy; trades: TradeRecord[]; onSave: (id: string, settings: StrategyBotSettings) => Promise<void> | void }> = ({ strategy, trades, onSave }) => {
+  const lifecycle = assessStrategyBotLifecycle(strategy);
+  const lifecycleLabels = { NEEDS_CONFIGURATION: 'Needs configuration', CONFIGURED_DRAFT: 'Configured · draft', PAUSED: 'Paused', STOPPED: 'Stopped', BLOCKED: 'Blocked' } as const;
   const [settings, setSettings] = useState<StrategyBotSettings>(strategy.botSettings || DEFAULT_BOT_SETTINGS);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -52,7 +55,7 @@ const StrategyBotConfigCard: React.FC<{ strategy: Strategy; trades: TradeRecord[
   };
   return (
     <article className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900 space-y-4">
-      <div><h3 className="font-bold text-slate-900 dark:text-white">{strategy.name}</h3><p className="text-xs text-slate-500">{strategy.instrument} · source timeframe {strategy.timeframe}</p></div>
+      <div><h3 className="font-bold text-slate-900 dark:text-white">{strategy.name}</h3><p className="text-xs text-slate-500">{strategy.instrument} · source timeframe {strategy.timeframe}</p><div className="mt-2 flex flex-wrap items-center gap-2"><span className="rounded-md bg-slate-100 px-2 py-1 font-mono text-[10px] text-slate-700 dark:bg-slate-800 dark:text-slate-300">{lifecycle.botId || 'Bot identity unavailable'}</span><span className={`rounded-md px-2 py-1 text-[10px] font-semibold ${lifecycle.state === 'CONFIGURED_DRAFT' ? 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300' : lifecycle.state === 'BLOCKED' ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300' : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'}`}>{lifecycleLabels[lifecycle.state]}</span></div></div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <div><p className="text-[10px] text-slate-500">Net P/L</p><b>{(net >= 0 ? '+' : '') + net.toFixed(2)}</b></div>
         <div><p className="text-[10px] text-slate-500">Win rate</p><b>{trades.length ? (wins / trades.length * 100).toFixed(1) + '%' : '—'}</b></div>
@@ -60,6 +63,8 @@ const StrategyBotConfigCard: React.FC<{ strategy: Strategy; trades: TradeRecord[
         <div><p className="text-[10px] text-slate-500">Closed trades</p><b>{trades.length}</b></div>
       </div>
       {trades.length === 0 && <p className="text-xs text-amber-700 dark:text-amber-300">No closed trades tagged with this strategy yet; analytics will populate from recorded trades only.</p>}
+      {lifecycle.errors.length > 0 && <p className="text-xs text-amber-700 dark:text-amber-300">{lifecycle.errors[0]}</p>}
+      {lifecycle.state === 'CONFIGURED_DRAFT' && <p className="text-xs text-slate-500">Configuration is saved as a draft. Owner review, offline backtest eligibility and execution are separate locked stages.</p>}
       <div className="grid gap-3 md:grid-cols-2">
         <div><label className={botLabel}>Risk management</label><select className={botInput} value={settings.riskMode} onChange={(e) => update('riskMode', e.target.value as StrategyBotSettings['riskMode'])}><option value="MANUAL">Manual risk — I set it</option><option value="BOT_MANAGED">Automatic risk — bot manages it</option></select>
           <label className={botLabel + ' mt-2'}>{settings.riskMode === 'MANUAL' ? 'Risk per trade (%)' : 'Maximum bot risk cap (%)'}</label><input className={botInput} type="number" min="0.1" max="2" step="0.1" value={settings.riskMode === 'MANUAL' ? settings.manualRiskPerTradePercent : settings.maxRiskPerTradePercent} onChange={(e) => update(settings.riskMode === 'MANUAL' ? 'manualRiskPerTradePercent' : 'maxRiskPerTradePercent', Number(e.target.value))}/>
