@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { validateStrategyRiskSettings } from './strategyRiskSettings.ts';
 
 export type StrategyBotLifecycleState =
@@ -33,8 +32,8 @@ export function assessStrategyBotLifecycle(input: StrategyBotLifecycleInput) {
     };
   }
 
-  const digest = createHash('sha256').update(strategyId).digest('hex').slice(0, 16);
-  const botId = 'ALG-BOT-' + digest.toUpperCase();
+  // Strategy IDs are already persisted and unique; prefixing preserves a collision-free mapping.
+  const botId = 'ALG-BOT-' + strategyId;
   const risk = validateStrategyRiskSettings(input.botSettings);
   const errors = risk.errors.map((field) => 'Invalid or missing bot setting: ' + field);
   let state: StrategyBotLifecycleState;
