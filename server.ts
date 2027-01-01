@@ -12,6 +12,7 @@ import { createCTraderOAuthRouter } from './server/universal/ctraderOAuthRoutes.
 import { analyzeMarketStructure } from './server/universal/marketResearch.ts';
 import { buildMarketSignal } from './src/lib/marketSignalEngine.ts';
 import { assessStrategyReadiness } from './server/universal/strategyReadiness.ts';
+import { buildSourceEvidenceLines } from './server/universal/sourceEvidence.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -909,12 +910,7 @@ app.post('/api/ai/extract-source-strategy', (req, res) => {
 
   // Deterministic extraction only: retain verbatim source lines and never ask an LLM
   // to infer rules. This deliberately produces no executable signals or backtest results.
-  const lines = source.split(/\r?\n/).flatMap((line: string) => {
-    const trimmed = line.trim();
-    if (!trimmed) return [];
-    if (trimmed.length <= 1200) return [trimmed];
-    return trimmed.split(/(?<=[.!?])\s+(?=[A-Z0-9])/).map((part: string) => part.trim()).filter(Boolean);
-  }).slice(0, 500);
+  const lines = buildSourceEvidenceLines(source);
   const buckets: Record<string, string[]> = {
     entryRules: [], exitRules: [], riskControls: [], managementRules: []
   };
@@ -924,12 +920,10 @@ app.post('/api/ai/extract-source-strategy', (req, res) => {
   let positionSizing: string | null = null;
   const add = (bucket: string, line: string, locator: string) => {
     if (!buckets[bucket].includes(line)) buckets[bucket].push(line);
-    if (!evidence.some((item) => item.quote === line)) evidence.push({ rule: line, quote: line, locator });
+    if (!evidence.some((item) => item.quote === line && item.locator === locator)) evidence.push({ rule: line, quote: line, locator });
   };
-  lines.forEach((line: string, index: number) => {
+  lines.forEach(({ text: line, locator }: { text: string; locator: string }) => {
     const lower = line.toLowerCase();
-    const locatorMatch = line.match(/(?:\b\d{1,2}:\d{2}(?::\d{2})?\b|\bpage\s+\d+\b|\bchapter\s+[\w.-]+\b|\bsection\s+[\w.-]+\b)/i);
-    const locator = locatorMatch ? locatorMatch[0] : 'line ' + (index + 1);
     if (/\b(entry|enter|buy|sell|long|short|breakout|break down|breakdown|crosses? above|crosses? below|trigger|signal)\b/.test(lower)) add('entryRules', line, locator);
     if (/\b(exit|close|take profit|target hit|opposite signal|reverse signal)\b/.test(lower)) add('exitRules', line, locator);
     if (/\b(stop ?loss|\bsl\b|risk per trade|daily loss|drawdown|maximum risk|risk limit)\b/.test(lower)) {
