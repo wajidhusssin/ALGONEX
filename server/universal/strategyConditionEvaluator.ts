@@ -164,7 +164,7 @@ export function evaluateStrategyCondition(
       const fast=options.fastPeriod, slow=options.slowPeriod;
       if (!Number.isInteger(fast) || (fast as number)<2 || (fast as number)>50 ||
           !Number.isInteger(slow) || (slow as number)<3 || (slow as number)>200 || (fast as number)>=(slow as number) ||
-          options.indicatorPeriod!==undefined || options.threshold!==undefined) {
+          options.indicatorPeriod!==undefined || options.threshold!==undefined || options.swingStrength!==undefined) {
         return { supported:false, matched:false, reason:'EMA crossover requires fast period 2–50, slow period 3–200, fast below slow, and no RSI parameters.' };
       }
       const fastValues=emaSeries(candles,fast as number), slowValues=emaSeries(candles,slow as number);
@@ -181,7 +181,7 @@ export function evaluateStrategyCondition(
       const period=options.indicatorPeriod, threshold=options.threshold;
       if (!Number.isInteger(period) || (period as number)<2 || (period as number)>100 ||
           !Number.isFinite(threshold) || (threshold as number)<=0 || (threshold as number)>=100 ||
-          options.fastPeriod!==undefined || options.slowPeriod!==undefined || side==='ANY') {
+          options.fastPeriod!==undefined || options.slowPeriod!==undefined || options.swingStrength!==undefined || side==='ANY') {
         return { supported:false, matched:false, reason:'RSI rules require period 2–100, threshold 1–99, a LONG or SHORT side, and no EMA parameters.' };
       }
       const values=rsiSeries(candles,period as number);
@@ -204,7 +204,7 @@ export function evaluateStrategyCondition(
     const expectedSide = isUp ? 'LONG' : 'SHORT';
     if (side !== 'ANY' && side !== expectedSide) return { supported:false, matched:false, reason:(expectedTypeLabel(kind) + ' direction conflicts with the selected ' + side + ' side.') };
     const strength = options.swingStrength;
-    if (!Number.isInteger(strength) || (strength as number) < 2 || (strength as number) > 8) {
+    if (!Number.isInteger(strength) || (strength as number) < 2 || (strength as number) > 8 || options.fastPeriod!==undefined || options.slowPeriod!==undefined || options.indicatorPeriod!==undefined || options.threshold!==undefined) {
       return { supported:false, matched:false, reason:'Structure evaluation requires an explicit swing confirmation strength from 2 to 8 candles.' };
     }
     if (index + 1 < 12) {
@@ -212,7 +212,7 @@ export function evaluateStrategyCondition(
     }
     try {
       const events = confirmedStructureEvents(candles, strength as number, index);
-      if (events.length > 1) return { supported:false, matched:false, reason:'The latest candle breaks multiple confirmed structure levels; BOS direction is ambiguous.' };
+      if (events.length > 1) return { supported:false, matched:false, reason:'The latest candle breaks multiple confirmed structure levels; the structure event is ambiguous.' };
       const event = events[0];
       const expectedType = kind === 'CHOCH_UP' || kind === 'CHOCH_DOWN' ? 'CHoCH' : 'BOS';
       if (event && event.type !== expectedType) return { supported:true, matched:false, reason:'The latest confirmed structure event is ' + event.type + ', not ' + expectedType + '.' };
