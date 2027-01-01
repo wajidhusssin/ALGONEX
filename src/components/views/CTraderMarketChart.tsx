@@ -78,6 +78,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   chartSelectionKeyRef.current = chartSelectionKey;
   const historyRequestIdRef = useRef(0);
   const snapshotRequestIdRef = useRef(0);
+  const symbolsRequestIdRef = useRef(0);
 
   const request = useCallback(async (path: string, method = 'GET', body?: unknown, signal?: AbortSignal) => {
     let token = await mt5Client.ensureSession(role);
@@ -140,14 +141,19 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
 
   const loadSymbols = useCallback(async () => {
     if (!accountId) {
+      symbolsRequestIdRef.current += 1;
       setSymbols([]);
+      setSymbolsLoading(false);
       setError('Select an authorized cTrader account before loading instruments.');
       return;
     }
+    const selectionKey = chartSelectionKey;
+    const requestId = ++symbolsRequestIdRef.current;
     setSymbolsLoading(true);
     setError('');
     try {
       const result = await request('/api/ctrader/market/symbols', 'POST', { accountId, environment });
+      if (chartSelectionKeyRef.current !== selectionKey || symbolsRequestIdRef.current !== requestId) return;
       // The broker response is the sole source of selectable instruments.
       // Do not seed or append common/demo symbols when the broker returns none.
       const brokerSymbols = Array.isArray(result.symbols) ? result.symbols as Array<Record<string, unknown> | string> : [];
@@ -172,13 +178,15 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
       });
       if (!names.length) setError('No enabled instruments were returned by the selected IC Markets account.');
     } catch (e) {
-      setSymbols([]);
-      setSymbolCategories({});
-      setError(e instanceof Error ? e.message : 'Could not load broker instruments.');
+      if (chartSelectionKeyRef.current === selectionKey && symbolsRequestIdRef.current === requestId) {
+        setSymbols([]);
+        setSymbolCategories({});
+        setError(e instanceof Error ? e.message : 'Could not load broker instruments.');
+      }
     } finally {
-      setSymbolsLoading(false);
+      if (symbolsRequestIdRef.current === requestId) setSymbolsLoading(false);
     }
-  }, [accountId, environment, request]);
+  }, [accountId, environment, request, chartSelectionKey]);
 
   useEffect(() => {
     setSymbols([]);
