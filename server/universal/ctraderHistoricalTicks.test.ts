@@ -9,6 +9,7 @@ import {
   mergeCTraderBidAskTicks,
   assertCTraderTickWindowComplete,
   summarizeCTraderHistoricalSpreads,
+  summarizeAndReleaseCTraderHistoricalQuotes,
   summarizeCTraderSpreadsByUtcBand,
   summarizeCTraderTickCadence,
   convertCTraderSpreadPriceUnitsToPips
@@ -143,6 +144,17 @@ test('summarizes observed spreads using nearest-rank percentiles and price units
   assert.equal(result.quoteIntervalMs.maximum, 1_000);
   assert.equal(result.quoteIntervalMs.mean, 1_000);
   assert.equal(result.samplingMethod, 'EVENT_WEIGHTED_QUOTE_OBSERVATIONS_NOT_TIME_WEIGHTED');
+});
+
+test('releases reconstructed quote buffers after producing a detached spread summary', () => {
+  const quotes = [
+    { timeMs: 1_800_000_000_000, bid: 1.1, ask: 1.1002, spread: 0.0002, sideSkewMs: 0, olderSide: 'SAME_TIMESTAMP' as const },
+    { timeMs: 1_800_000_001_000, bid: 1.1001, ask: 1.1003, spread: 0.0002, sideSkewMs: 100, olderSide: 'BID' as const }
+  ];
+  const summary = summarizeAndReleaseCTraderHistoricalQuotes(quotes);
+  assert.equal(quotes.length, 0);
+  assert.equal(summary.quoteCount, 2);
+  assert.equal(summary.spreadPriceUnits.median, 20);
 });
 
 test('rejects empty, crossed, inconsistent and unordered quote series for spread summary', () => {
