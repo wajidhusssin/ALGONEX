@@ -78,7 +78,7 @@ function moneyAmount(raw: string | null, digits: number | null): number | null {
   return Number.isFinite(amount) ? amount : null;
 }
 
-const sideFor = (value: unknown): CTraderDealSide => value === 1 ? 'BUY' : value === 2 ? 'SELL' : 'UNKNOWN';
+const sideFor = (value: unknown): CTraderDealSide => Number(value) === 1 ? 'BUY' : Number(value) === 2 ? 'SELL' : 'UNKNOWN';
 const statusFor = (value: unknown): CTraderDealStatus => ({
   2: 'FILLED',
   3: 'PARTIALLY_FILLED',
@@ -129,7 +129,8 @@ export function normalizeCTraderDealHistory(input: {
     const executionTimestampMs = finiteNumber(deal.executionTimestamp);
     const volumeProtocolCents = int64String(deal.volume);
     const filledVolumeProtocolCents = int64String(deal.filledVolume);
-    if (!dealId || !positionId || !symbolId || !Number.isSafeInteger(executionTimestampMs) ||
+    if (!dealId || !positionId || !symbolId || BigInt(dealId) <= 0n || BigInt(positionId) <= 0n ||
+        BigInt(symbolId) <= 0n || !Number.isSafeInteger(executionTimestampMs) ||
         executionTimestampMs! <= 0 || !volumeProtocolCents || !filledVolumeProtocolCents ||
         BigInt(volumeProtocolCents) < 0n || BigInt(filledVolumeProtocolCents) < 0n) {
       return blocked('A broker deal is missing a valid identity, timestamp or protocol volume.');
