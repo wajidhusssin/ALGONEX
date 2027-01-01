@@ -8,7 +8,7 @@ import { runOfflineForexBacktest } from './offlineForexBacktest.ts';
 import { prepareConservativeBacktestHistory } from './backtestDataReadiness.ts';
 import { validateApprovedBacktestBinding } from './approvedBacktestBinding.ts';
 import { validateBacktestHistoryRequest } from './backtestHistoryRequest.ts';
-import { summarizeCTraderHistoricalSpreads } from './ctraderHistoricalTicks.ts';
+import { summarizeCTraderHistoricalSpreads, convertCTraderSpreadPriceUnitsToPips } from './ctraderHistoricalTicks.ts';
 import { createOwnerApprovedBacktestCostRecord, verifyOwnerApprovedBacktestCostRecord } from './backtestCostRecord.ts';
 
 const DEFAULT_REDIRECT_URI = 'https://algonex-21df.onrender.com/api/ctrader/oauth/callback';
@@ -394,14 +394,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       const valuation = await getCTraderForexPipValue(accessToken, accountId, environment, symbol);
       const pipSize = valuation.valuation.pipSize;
       if (!Number.isFinite(pipSize) || pipSize <= 0) throw new Error('Broker pip-size metadata is unresolved; spread comparison in pips is unavailable.');
-      const spreadInPips = {
-        minimum: Number((summary.spreadPriceUnits.minimum / pipSize).toFixed(4)),
-        mean: Number((summary.spreadPriceUnits.mean / pipSize).toFixed(4)),
-        median: Number((summary.spreadPriceUnits.median / pipSize).toFixed(4)),
-        p90: Number((summary.spreadPriceUnits.p90 / pipSize).toFixed(4)),
-        p95: Number((summary.spreadPriceUnits.p95 / pipSize).toFixed(4)),
-        maximum: Number((summary.spreadPriceUnits.maximum / pipSize).toFixed(4))
-      };
+      const spreadInPips = convertCTraderSpreadPriceUnitsToPips(summary.spreadPriceUnits, pipSize);
       const costRows = await database().unsafe(
         'SELECT payload FROM ctrader_backtest_cost_assumptions WHERE user_id = $1 AND account_id = $2 AND environment = $3 AND symbol = $4',
         [session.userId, accountId, environment, symbol]
