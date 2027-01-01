@@ -258,12 +258,31 @@ const validateSavedStrategy = (input: any) => {
   const validRules = [...input.rules.entry, ...input.rules.exit].every((rule: any) =>
     rule && typeof rule.indicator === 'string' && rule.indicator.length <= 1000);
   if (!validRules) return null;
+  // Structured conditions are descriptive drafts only; they cannot enable execution.
+  const allowedConditionKinds = new Set([
+    'CLOSE_ABOVE_PREVIOUS_HIGH', 'CLOSE_BELOW_PREVIOUS_LOW',
+    'BULLISH_ENGULFING', 'BEARISH_ENGULFING',
+    'BULLISH_FVG', 'BEARISH_FVG', 'BOS_UP', 'BOS_DOWN'
+  ]);
+  const executionSpec = input.executionSpec;
+  if (executionSpec !== undefined) {
+    if (!executionSpec || executionSpec.version !== 1 || executionSpec.status !== 'INCOMPLETE' ||
+        !Array.isArray(executionSpec.entryConditions) || !Array.isArray(executionSpec.exitConditions) ||
+        executionSpec.entryConditions.length > 50 || executionSpec.exitConditions.length > 50) return null;
+    const validCondition = (condition: any) => condition && typeof condition.id === 'string' &&
+      /^[A-Za-z0-9_-]{1,100}$/.test(condition.id) && allowedConditionKinds.has(condition.kind) &&
+      ['LONG', 'SHORT', 'ANY'].includes(condition.side) &&
+      ['SOURCE', 'MANUAL'].includes(condition.provenance) &&
+      (condition.sourceEvidenceRef == null || (typeof condition.sourceEvidenceRef === 'string' && condition.sourceEvidenceRef.length <= 200));
+    if (![...executionSpec.entryConditions, ...executionSpec.exitConditions].every(validCondition)) return null;
+  }
   const createdAt = typeof input.createdAt === 'string' && !Number.isNaN(Date.parse(input.createdAt))
     ? input.createdAt : new Date().toISOString();
   return {
     id: input.id, name: input.name.trim(), description: input.description,
     instrument: input.instrument, timeframe: input.timeframe, state: input.state,
     rules: input.rules, botSettings: input.botSettings && typeof input.botSettings === 'object' ? input.botSettings : undefined,
+    executionSpec: executionSpec ? { version: 1, status: 'INCOMPLETE', entryConditions: executionSpec.entryConditions, exitConditions: executionSpec.exitConditions } : undefined,
     performance: { netProfit: 0, winRate: 0, totalTrades: 0, profitFactor: 0, maxDrawdown: 0 },
     createdAt
   };
