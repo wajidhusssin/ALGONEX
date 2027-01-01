@@ -51,3 +51,41 @@ test('does not treat non-numeric broker values as valid specifications', () => {
   assert.equal(spec.lotSize, null);
   assert.equal(assessCTraderSymbolSpecification(spec).completeForSizing, false);
 });
+
+import { deriveCTraderPipSize, normalizeCTraderVolumeLimits } from './ctraderSymbolSpecification.ts';
+
+test('normalizes cTrader cent-denominated volume limits into standard lots', () => {
+  const spec = extractCTraderSymbolSpecification({
+    digits: 5, pipPosition: 4, lotSize: 10_000_000,
+    minVolume: 100_000, maxVolume: 1_000_000_000, stepVolume: 100_000,
+    baseAssetId: 1, quoteAssetId: 2
+  });
+  const result = normalizeCTraderVolumeLimits(spec);
+  assert.equal(result.ready, true);
+  if (result.ready) {
+    assert.equal(result.minLots, 0.01);
+    assert.equal(result.maxLots, 100);
+    assert.equal(result.stepLots, 0.01);
+    assert.deepEqual(result.rawCents, { lotSize: 10_000_000, minVolume: 100_000, maxVolume: 1_000_000_000, stepVolume: 100_000 });
+  }
+  assert.equal(spec.baseAssetId, '1');
+  assert.equal(spec.quoteAssetId, '2');
+  assert.equal(spec.volumeUnit, 'CTRADER_CENTS');
+});
+
+test('blocks volume normalization when lot size or raw broker limits are absent or unsafe', () => {
+  const missing = extractCTraderSymbolSpecification({ minVolume: 100, maxVolume: 1000, stepVolume: 100 });
+  assert.equal(normalizeCTraderVolumeLimits(missing).ready, false);
+  const unsafe = extractCTraderSymbolSpecification({
+    lotSize: Number.MAX_SAFE_INTEGER + 1, minVolume: 1, maxVolume: 10, stepVolume: 1
+  });
+  assert.equal(normalizeCTraderVolumeLimits(unsafe).ready, false);
+});
+
+test('derives pip size only from explicit valid broker pipPosition', () => {
+  const spec = extractCTraderSymbolSpecification({ pipPosition: 4 });
+  const result = deriveCTraderPipSize(spec);
+  assert.equal(result.ready, true);
+  if (result.ready) assert.equal(result.pipSize, 0.0001);
+  assert.equal(deriveCTraderPipSize(extractCTraderSymbolSpecification({})).ready, false);
+});
