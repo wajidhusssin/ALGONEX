@@ -310,7 +310,7 @@ export function calculateCTraderOpenForexPositionRisk(input: {
     : (typeof input.positionId === 'number' && Number.isSafeInteger(input.positionId) && input.positionId >= 0 ? String(input.positionId) : '');
   const volume = safeInt64(input.volumeCents);
   const lotSize = safeInt64(input.lotSizeCents);
-  const trigger = input.stopLossTriggerMethod == null ? 1 : input.stopLossTriggerMethod;
+  const trigger = input.stopLossTriggerMethod;
   const tradeSide = input.tradeSide === 1 || input.tradeSide === 'BUY' ? 1
     : (input.tradeSide === 2 || input.tradeSide === 'SELL' ? 2 : null);
   if (!id || input.instrumentType !== 'FOREX' || tradeSide === null ||
