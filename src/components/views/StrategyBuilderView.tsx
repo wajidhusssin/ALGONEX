@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { extractDocxText } from '../../utils/docxText';
+import { isValidYouTubeVideoUrl } from '../../utils/youtubeSourceUrl';
 import { parseSubtitleText } from '../../utils/subtitleText';
 import { youtubeTimestampUrl } from '../../utils/youtubeTimestamp';
 import { useTrading } from '../../context/TradingContext';
@@ -76,7 +77,7 @@ export const StrategyBuilderView: React.FC = () => {
   };
 
   const sourceReady = useMemo(() => sourceKind === 'youtube'
-    ? /^https?:\/\/(www\.)?(m\.)?(youtube\.com|youtu\.be)\//i.test(youtubeUrl) && sourceText.trim().length >= 80
+    ? isValidYouTubeVideoUrl(youtubeUrl) && sourceText.trim().length >= 80
     : sourceKind === 'custom' ? sourceText.trim().length >= 30 : sourceText.trim().length >= 80, [sourceKind, youtubeUrl, sourceText]);
 
   const readFile = async (file?: File) => {
