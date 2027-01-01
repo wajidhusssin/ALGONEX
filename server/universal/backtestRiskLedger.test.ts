@@ -155,3 +155,19 @@ test('rejects performance ledgers whose cumulative equity or metrics overflow', 
   });
   assert.equal(result.ready, false);
 });
+
+test('blocks a trade ledger that exhausts or makes account equity negative', () => {
+  const exhausted = calculateBacktestPerformance({
+    initialCapital: 1000,
+    trades: [{ exitTime: 1, grossPnl: -1000, spreadCost: 0, commissionCost: 0, slippageCost: 0 }]
+  });
+  assert.equal(exhausted.ready, false);
+  assert.match(exhausted.reason, /exhausts or makes account equity negative/);
+
+  const negative = calculateBacktestPerformance({
+    initialCapital: 1000,
+    trades: [{ exitTime: 1, grossPnl: -1200, spreadCost: 0, commissionCost: 0, slippageCost: 0 }]
+  });
+  assert.equal(negative.ready, false);
+  assert.match(negative.reason, /exhausts or makes account equity negative/);
+});
