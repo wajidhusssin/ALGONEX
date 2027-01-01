@@ -346,14 +346,15 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
                 {dealHistory.positionHistory.botPerformance.filter((summary: any) => summary.positionCount > 0).map((summary: any) => <article key={summary.strategyId} className="rounded-lg border border-sky-200 bg-sky-50/40 p-3 text-xs dark:border-sky-900/50 dark:bg-sky-950/10">
                   <div className="flex flex-wrap items-center justify-between gap-2"><b className="text-slate-900 dark:text-white">Strategy {summary.strategyId}</b><span className="rounded bg-slate-100 px-2 py-1 text-[10px] font-semibold dark:bg-slate-800">{summary.positionCount} attributed positions</span></div>
                   <p className="mt-1 text-[10px] text-slate-500">Closed {summary.closedPositionCount} · Open {summary.openPositionCount} · Incomplete {summary.incompletePositionCount} · Invalid {summary.invalidPositionCount}</p>
-                  <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
+                  <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-6">
                     <div><p className="text-[10px] text-slate-500">Realized gross</p><b>{summary.realizedGrossProfit === null ? 'Unavailable' : summary.realizedGrossProfit.toFixed(2)}</b></div>
+                    <div><p className="text-[10px] text-slate-500">cTrader net before conversion fee</p><b>{summary.netProfitBeforeConversionFee === null ? 'Unavailable' : summary.netProfitBeforeConversionFee.toFixed(2)}</b></div>
                     <div><p className="text-[10px] text-slate-500">Swap</p><b>{summary.realizedSwap === null ? 'Unavailable' : summary.realizedSwap.toFixed(2)}</b></div>
                     <div><p className="text-[10px] text-slate-500">Close commission</p><b>{summary.closeCommission === null ? 'Unavailable' : summary.closeCommission.toFixed(2)}</b></div>
                     <div><p className="text-[10px] text-slate-500">Conversion fee</p><b>{summary.pnlConversionFee === null ? 'Unavailable' : summary.pnlConversionFee.toFixed(2)}</b></div>
                     <div><p className="text-[10px] text-slate-500">Deal commission</p><b>{summary.dealCommission === null ? 'Unavailable' : summary.dealCommission.toFixed(2)}</b></div>
                   </div>
-                  <p className="mt-2 text-[10px] text-slate-500">Net P/L, win rate and profit factor remain withheld until broker fee overlap is resolved.</p>
+                  <p className="mt-2 text-[10px] text-slate-500">cTrader net before conversion fee is shown separately; after-conversion net P/L, win rate and profit factor remain withheld until conversion-fee treatment is verified.</p>
                 </article>)}
               </div>}
               {dealHistory.positionHistory?.positions?.length > 0 && <div className="space-y-2">
@@ -367,6 +368,7 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
                     <div><p className="text-[10px] text-slate-500">Remaining volume</p><b>{position.remainingVolumeProtocolCents ?? 'Unavailable'}</b></div>
                     <div><p className="text-[10px] text-slate-500">Avg entry / exit</p><b>{position.averageEntryPrice ?? '—'} / {position.averageExitPrice ?? '—'}</b></div>
                     <div><p className="text-[10px] text-slate-500">Realized gross</p><b>{position.realizedGrossProfit === null ? 'Precision unavailable' : position.realizedGrossProfit.toFixed(2)}</b></div>
+                    <div><p className="text-[10px] text-slate-500">cTrader net before conversion fee</p><b>{position.realizedNetProfitBeforeConversionFee === null ? 'Unavailable' : position.realizedNetProfitBeforeConversionFee.toFixed(2)}</b></div>
                     <div><p className="text-[10px] text-slate-500">Swap</p><b>{position.realizedSwap === null ? '—' : position.realizedSwap.toFixed(2)}</b></div>
                     <div><p className="text-[10px] text-slate-500">Close commission</p><b>{position.closeCommission === null ? '—' : position.closeCommission.toFixed(2)}</b></div>
                     <div><p className="text-[10px] text-slate-500">Deal commission (separate)</p><b>{position.dealCommission === null ? '—' : position.dealCommission.toFixed(2)}</b></div>
@@ -396,7 +398,7 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
                 </article>)}
               </div> : <p className="text-xs text-slate-500">The broker returned no deal records for this account.</p>}
               {dealHistory.hasMore && <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-800 dark:bg-amber-950/20 dark:text-amber-200">The broker reports additional matching history beyond this response. This sample is incomplete.</p>}
-              <p className="text-[10px] leading-5 text-slate-500">{dealHistory.note} Bot attribution is shown only when the opening-deal label exactly matches a registered strategy's stable ALG-BOT label. Deal-level and close-position commissions remain separate; no net P/L or win rate is inferred until fee semantics and complete history are verified.</p>
+              <p className="text-[10px] leading-5 text-slate-500">{dealHistory.note} Bot attribution is shown only when the opening-deal label exactly matches a registered strategy's stable ALG-BOT label. cTrader's net-profit formula is gross profit plus swap plus close commission; the conversion fee and deal-level commission remain separately reported. After-conversion net P/L and win-rate analytics remain withheld.</p>
             </div>}
           </section>}
           {accounts.length > 0 && <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-[#26364B]">
