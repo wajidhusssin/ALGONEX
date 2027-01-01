@@ -9,9 +9,26 @@ export interface StrategySourceRuleBuckets {
   entryRules: string[];
   exitRules: string[];
 }
+export type StrategySourceRiskField =
+  | 'riskPercent'
+  | 'manualStopLossPips'
+  | 'manualTakeProfitPips'
+  | 'autoRiskRewardRatio'
+  | 'dailyLossLimitPercent'
+  | 'maxDrawdownPercent'
+  | 'maxOpenPositions';
+export interface StrategySourceRiskSuggestion {
+  field: StrategySourceRiskField;
+  value: number;
+  target: 'strategy' | 'bot';
+  sourceEvidenceRef: string;
+  locator: string;
+  quote: string;
+}
 export interface StrategySourceRuleSuggestions {
   entryConditions: StrategyCondition[];
   exitConditions: StrategyCondition[];
+  riskSettings: StrategySourceRiskSuggestion[];
   ambiguities: Array<{ rule: string; locator: string; reason: string }>;
 }
 
@@ -103,6 +120,53 @@ function parseRule(line: string): { rule: ParsedRule | null; reason: string } {
   return {rule:null,reason:'No exact supported structured rule pattern was recognized; keep this source line for manual review.'};
 }
 
+const riskBounds: Record<StrategySourceRiskField, { min:number; max:number; integer?:boolean; target:'strategy'|'bot' }> = {
+  riskPercent:{min:0.1,max:2,target:'strategy'},
+  manualStopLossPips:{min:0.000001,max:100000,target:'bot'},
+  manualTakeProfitPips:{min:0.000001,max:100000,target:'bot'},
+  autoRiskRewardRatio:{min:0.5,max:10,target:'bot'},
+  dailyLossLimitPercent:{min:0.1,max:10,target:'bot'},
+  maxDrawdownPercent:{min:0.5,max:20,target:'bot'},
+  maxOpenPositions:{min:1,max:10,integer:true,target:'bot'}
+};
+
+function extractRiskCandidates(line:string, locator:string, sourceEvidenceRef:string,
+  ambiguities:StrategySourceRuleSuggestions['ambiguities']) {
+  const candidates:Array<StrategySourceRiskSuggestion>=[];
+  const add=(field:StrategySourceRiskField,value:number)=>{
+    const bounds=riskBounds[field];
+    if(!Number.isFinite(value) || value<bounds.min || value>bounds.max || (bounds.integer && !Number.isInteger(value))){
+      ambiguities.push({rule:line,locator,reason:field+' value is outside supported bounds ('+bounds.min+'–'+bounds.max+').'});
+      return;
+    }
+    candidates.push({field,value,target:bounds.target,sourceEvidenceRef,locator,quote:line});
+  };
+  const stop=line.match(/\b(?:stop[-\s]*loss|sl)\s*(?:of|at|=|:)?\s*(\d+(?:\.\d+)?)\s*pips?\b/i);
+  const targetPips=line.match(/\b(?:take[-\s]*profit|tp)\s*(?:of|at|=|:)?\s*(\d+(?:\.\d+)?)\s*pips?\b/i);
+  const targetR=line.match(/\b(?:take[-\s]*profit|tp)\b.*?\b(\d+(?:\.\d+)?)\s*r\b/i);
+  const rr=line.match(/\b(?:risk\s*[:/-]?\s*reward|risk.reward|rr)\s*(?:ratio)?\s*(?:is|of|=|:)?\s*1\s*[:/]\s*(\d+(?:\.\d+)?)\b/i);
+  const risk=line.match(/\brisk\s*(?:per trade|of (?:the )?(?:account|equity))\s*(\d+(?:\.\d+)?)\s*%/i)
+    || line.match(/\brisk\s*(\d+(?:\.\d+)?)\s*%\s*(?:per trade|of (?:the )?(?:account|equity))?/i);
+  const daily=line.match(/\b(?:daily loss|daily stop)\s*(?:limit)?\s*(?:of|at|=|:)?\s*(\d+(?:\.\d+)?)\s*%/i);
+  const drawdown=line.match(/\bmax(?:imum)?\s+drawdown\s*(?:limit)?\s*(?:of|at|=|:)?\s*(\d+(?:\.\d+)?)\s*%/i);
+  const positions=line.match(/\bmax(?:imum)?\s+(?:open\s+)?positions?\s*(?:of|=|:)?\s*(\d{1,2})\b/i);
+  if(stop) add('manualStopLossPips',Number(stop[1]));
+  if(targetPips) add('manualTakeProfitPips',Number(targetPips[1]));
+  if(targetR) add('autoRiskRewardRatio',Number(targetR[1]));
+  if(rr) add('autoRiskRewardRatio',Number(rr[1]));
+  if(risk) add('riskPercent',Number(risk[1]));
+  if(daily) add('dailyLossLimitPercent',Number(daily[1]));
+  if(drawdown) add('maxDrawdownPercent',Number(drawdown[1]));
+  if(positions) add('maxOpenPositions',Number(positions[1]));
+  if(/\b(?:stop[-\s]*loss|\bsl\b)\b/i.test(line) && !stop)
+    ambiguities.push({rule:line,locator,reason:'Stop-loss wording is present, but a fixed pip distance is not explicit or supported by this parser.'});
+  if(/\b(?:take[-\s]*profit|\btp\b)\b/i.test(line) && !targetPips && !targetR)
+    ambiguities.push({rule:line,locator,reason:'Take-profit wording is present, but a fixed pip distance or explicit R multiple is not stated.'});
+  if(/\b(position sizing|position size|lot size|fixed lot|contracts per trade)\b/i.test(line))
+    ambiguities.push({rule:line,locator,reason:'Position-sizing method is retained verbatim; no fixed-lot or sizing mode is inferred.'});
+  return candidates;
+}
+
 export function suggestStructuredStrategyRules(
   buckets: StrategySourceRuleBuckets,
   evidence: StrategySourceRuleEvidence[]
@@ -110,6 +174,7 @@ export function suggestStructuredStrategyRules(
   const entryConditions: StrategyCondition[]=[];
   const exitConditions: StrategyCondition[]=[];
   const ambiguities: StrategySourceRuleSuggestions['ambiguities']=[];
+  const riskCandidates: StrategySourceRiskSuggestion[]=[];
   const used=new Set<string>();
 
   const addBucket=(bucket:'entryRules'|'exitRules', output:StrategyCondition[])=>{
@@ -141,5 +206,28 @@ export function suggestStructuredStrategyRules(
   };
   addBucket('entryRules',entryConditions);
   addBucket('exitRules',exitConditions);
-  return {entryConditions,exitConditions,ambiguities};
+  evidence.forEach((record,index)=>{
+    riskCandidates.push(...extractRiskCandidates(record.quote,record.locator,'source-evidence-'+(index+1),ambiguities));
+  });
+  const riskSettings:StrategySourceRiskSuggestion[]=[];
+  const byField=new Map<StrategySourceRiskField,StrategySourceRiskSuggestion[]>();
+  for(const candidate of riskCandidates){
+    const group=byField.get(candidate.field)||[];
+    group.push(candidate);
+    byField.set(candidate.field,group);
+  }
+  for(const [field,group] of byField){
+    const values=[...new Set(group.map(item=>item.value))];
+    if(values.length>1){
+      ambiguities.push({rule:group.map(item=>item.quote).join(' | '),locator:group.map(item=>item.locator).join(', '),reason:'Conflicting source values were found for '+field+'; choose the intended value manually.'});
+      continue;
+    }
+    riskSettings.push(group[0]);
+  }
+  if(byField.has('manualTakeProfitPips') && byField.has('autoRiskRewardRatio')){
+    const manual=byField.get('manualTakeProfitPips')||[], automatic=byField.get('autoRiskRewardRatio')||[];
+    ambiguities.push({rule:[...manual,...automatic].map(item=>item.quote).join(' | '),locator:[...manual,...automatic].map(item=>item.locator).join(', '),reason:'The source specifies both fixed-pip and R-multiple take profit; select one take-profit mode manually.'});
+    for(let i=riskSettings.length-1;i>=0;i--) if(riskSettings[i].field==='manualTakeProfitPips' || riskSettings[i].field==='autoRiskRewardRatio') riskSettings.splice(i,1);
+  }
+  return {entryConditions,exitConditions,riskSettings,ambiguities};
 }
