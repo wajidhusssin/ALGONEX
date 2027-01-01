@@ -246,18 +246,23 @@ export function summarizeCTraderSpreadsByUtcBand(
     { id: 'LATE_UTC', label: '21:00–23:59 UTC · late UTC', startHour: 21, endHour: 24 }
   ];
   const groups = bands.map(band => {
-    const values = quotes.filter(quote => {
+    const bandQuotes = quotes.filter(quote => {
       if (!Number.isSafeInteger(quote.timeMs) || !Number.isFinite(quote.spread) || quote.spread < 0) {
         throw new Error('Historical quote data is invalid for UTC band analysis.');
       }
       const hour = new Date(quote.timeMs).getUTCHours();
       return hour >= band.startHour && hour < band.endHour;
-    }).map(quote => quote.spread).sort((a, b) => a - b);
+    });
+    const values = bandQuotes.map(quote => quote.spread).sort((a, b) => a - b);
     const percentile = (p: number) => values.length ? values[Math.max(0, Math.ceil(p * values.length) - 1)] : null;
+    const observedUtcDateCount = new Set(bandQuotes.map(quote => new Date(quote.timeMs).toISOString().slice(0, 10))).size;
     return {
       id: band.id,
       label: band.label,
       quoteCount: values.length,
+      observedUtcDateCount,
+      firstQuoteTimestamp: bandQuotes.length ? Math.min(...bandQuotes.map(quote => quote.timeMs)) : null,
+      lastQuoteTimestamp: bandQuotes.length ? Math.max(...bandQuotes.map(quote => quote.timeMs)) : null,
       spreadPriceUnits: values.length ? {
         minimum: values[0],
         median: percentile(0.5),
