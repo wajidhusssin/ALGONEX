@@ -19,6 +19,7 @@ import { isValidYouTubeVideoUrl } from './src/utils/youtubeSourceUrl.ts';
 import { assessStrategyBotLifecycle } from './server/universal/strategyBotLifecycle.ts';
 import { assessBotWorkerHealth } from './server/universal/botWorkerHealth.ts';
 import { BOT_JOB_EXPIRY_INDEX_SQL, BOT_JOB_RECORDS_TABLE_SQL } from './server/universal/botWorkerJobPersistence.ts';
+import { summarizeStagedBotJobs } from './server/universal/botWorkerJobDiagnostics.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -351,6 +352,31 @@ const persistStrategyBotRecord = async (tx: any, userId: string, strategy: any) 
     [userId, strategy.id]
   );
 };
+
+app.get('/api/bots/jobs/diagnostics', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const user = getStrategyWorkspaceUser(req);
+  if (!user) return res.status(401).json({ error: 'A valid ALGONEX workspace session is required.' });
+  if (!webTerminalDb) return res.status(503).json({ error: 'Bot job storage is unavailable because DATABASE_URL is not configured.' });
+  try {
+    // Owner-scoped, read-only diagnostics. Never claim, retry, mutate, or delete staged jobs.
+    const rows = await webTerminalDb.unsafe(
+      'SELECT job_id, record_state, worker_runtime_enabled, execution_enabled, created_at, expires_at, payload FROM algonex_bot_job_records WHERE user_id = $1 ORDER BY created_at DESC LIMIT 100',
+      [user.userId]
+    );
+    const summary = summarizeStagedBotJobs(rows);
+    return res.json({
+      ...summary,
+      truncated: rows.length === 100,
+      readOnly: true,
+      workerRuntimeEnabled: false,
+      executionEnabled: false
+    });
+  } catch (error) {
+    console.error('Bot job diagnostics failed:', error instanceof Error ? error.message : 'unknown');
+    return res.status(503).json({ error: 'Bot job diagnostics are temporarily unavailable.' });
+  }
+});
 
 app.get('/api/bots', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
