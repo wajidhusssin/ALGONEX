@@ -116,13 +116,21 @@ import { assessCTraderPortfolioQuoteFreshness } from './ctraderForexValuation.ts
 
 test('rechecks every portfolio market quote at the final sizing decision', () => {
   const now = 1_800_000_000_000;
-  assert.equal(assessCTraderPortfolioQuoteFreshness({
+  const fresh = assessCTraderPortfolioQuoteFreshness({
     now,
     observations: [
       { label: 'Proposed symbol', observedAt: now - 58_000 },
       { label: 'Existing position EURUSD', observedAt: now - 30_000 }
     ]
-  }).ready, true);
+  });
+  assert.equal(fresh.ready, true);
+  if (fresh.ready) {
+    assert.equal(fresh.quoteCount, 2);
+    assert.equal(fresh.oldestObservedAt, now - 58_000);
+    assert.equal(fresh.newestObservedAt, now - 30_000);
+    assert.equal(fresh.snapshotSkewMs, 28_000);
+    assert.equal(fresh.maxObservedAgeMs, 58_000);
+  }
   const stale = assessCTraderPortfolioQuoteFreshness({
     now,
     observations: [
