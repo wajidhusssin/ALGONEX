@@ -132,6 +132,8 @@ test('blocks portfolio risk over budget, duplicate IDs and invalid risk values',
   assert.equal(assessCTraderPortfolioRiskCapacity(base).ready, false);
   assert.equal(assessCTraderPortfolioRiskCapacity({ ...base, existingPositions: [base.existingPositions[0], base.existingPositions[0]] }).ready, false);
   assert.equal(assessCTraderPortfolioRiskCapacity({ ...base, proposedPositionRisk: -1 }).ready, false);
+  assert.equal(assessCTraderPortfolioRiskCapacity({ ...base, existingPositions: [{ ...base.existingPositions[0], riskAtStop: 0 }] }).ready, false);
+  assert.equal(assessCTraderPortfolioRiskCapacity({ ...base, existingPositions: [{ ...base.existingPositions[0], riskAtStop: -0.01 }] }).ready, false);
 });
 
 
