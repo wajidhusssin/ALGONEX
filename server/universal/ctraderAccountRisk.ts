@@ -313,7 +313,7 @@ export function calculateCTraderOpenForexPositionRisk(input: {
       !/^[A-Z]{3}$/.test(input.accountCurrency) || input.valuationCurrency !== input.accountCurrency) {
     return blocked('Open position is missing valid Forex class, side, protective stop, fresh quote, broker volume, pip valuation or account-currency metadata, or uses a double-tick stop trigger that this snapshot cannot verify.');
   }
-  const oppositeTrigger = trigger === 2 || trigger === 4;
+  const oppositeTrigger = trigger === 2;
   const exitPrice = input.tradeSide === 1 ? (oppositeTrigger ? input.ask : input.bid) : (oppositeTrigger ? input.bid : input.ask);
   const stopDistance = input.tradeSide === 1 ? exitPrice - input.stopLoss : input.stopLoss - exitPrice;
   if (!Number.isFinite(stopDistance) || stopDistance <= 0) return blocked('Protective stop is not on the risk side of the current broker trigger price; position risk cannot be verified.');
