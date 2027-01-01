@@ -451,6 +451,16 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
           marketData.symbol !== symbol || marketData.timeframe !== timeframe) {
         return res.status(409).json({ error: 'Broker market data did not match the requested account selection.', code: 'SIGNAL_PREVIEW_SOURCE_MISMATCH', readOnly: true, executionEnabled: false });
       }
+      const candleIntegrity = marketData.candleIntegrity;
+      if (!candleIntegrity || candleIntegrity.invalidTimestamps > 0 || candleIntegrity.invalidOhlc > 0 ||
+          candleIntegrity.duplicateTimestamps > 0 || candleIntegrity.outOfOrder > 0 || candleIntegrity.completedCandles < 2) {
+        return res.status(422).json({
+          error: 'Raw broker candle integrity checks failed. No signal was evaluated.',
+          code: 'SIGNAL_PREVIEW_CANDLE_INTEGRITY_FAILED',
+          candleIntegrity,
+          readOnly: true, backtestingEnabled: false, executionEnabled: false
+        });
+      }
       const preview = previewApprovedStrategySignal({
         ownerUserId: session.userId, strategyId, snapshotId, snapshot, currentStrategy,
         timeframe, nowMs: Date.now(),
