@@ -52,6 +52,9 @@ test('runs a deterministic Forex simulation only from approved snapshots and ver
   if (first.ready && second.ready) {
     assert.deepEqual(first.trades, second.trades);
     assert.deepEqual(first.metrics, second.metrics);
+    assert.equal(first.trades[0].exitReason, 'STOP_LOSS');
+    assert.equal(first.trades[0].entryTime, first.trades[0].exitTime);
+    assert.ok(first.trades[0].slippageCost > 0);
     assert.equal(first.backtestingEnabled, false);
     assert.equal(first.executionEnabled, false);
   }
