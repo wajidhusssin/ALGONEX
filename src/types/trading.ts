@@ -67,6 +67,31 @@ export interface StrategyBotSettings {
   manualTakeProfitPips: number | null;
 }
 
+export type StrategyConditionKind =
+  | 'CLOSE_ABOVE_PREVIOUS_HIGH'
+  | 'CLOSE_BELOW_PREVIOUS_LOW'
+  | 'BULLISH_ENGULFING'
+  | 'BEARISH_ENGULFING'
+  | 'BULLISH_FVG'
+  | 'BEARISH_FVG'
+  | 'BOS_UP'
+  | 'BOS_DOWN';
+
+export interface StrategyCondition {
+  id: string;
+  kind: StrategyConditionKind;
+  side: 'LONG' | 'SHORT' | 'ANY';
+  provenance: 'SOURCE' | 'MANUAL';
+  sourceEvidenceRef?: string | null;
+}
+
+export interface StrategyExecutionSpec {
+  version: 1;
+  status: 'INCOMPLETE';
+  entryConditions: StrategyCondition[];
+  exitConditions: StrategyCondition[];
+}
+
 export interface Strategy {
   id: string;
   name: string;
@@ -80,6 +105,7 @@ export interface Strategy {
     riskPercent: number;
   };
   botSettings?: StrategyBotSettings;
+  executionSpec?: StrategyExecutionSpec;
   performance: {
     netProfit: number;
     winRate: number;
