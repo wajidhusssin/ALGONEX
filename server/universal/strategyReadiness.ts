@@ -16,7 +16,7 @@ const ALLOWED_TIMEFRAMES = new Set(['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 
 const ALLOWED_CONDITIONS = new Set([
   'CLOSE_ABOVE_PREVIOUS_HIGH', 'CLOSE_BELOW_PREVIOUS_LOW',
   'BULLISH_ENGULFING', 'BEARISH_ENGULFING',
-  'BULLISH_FVG', 'BEARISH_FVG', 'BOS_UP', 'BOS_DOWN'
+  // Only parameter-free patterns currently implemented by the deterministic evaluator.
 ]);
 const PLACEHOLDER = /^(not specified|none|not applicable|unknown|tbd|to be defined|n\/a|na|pending|-)\s*[.! ]*$/i;
 
@@ -66,6 +66,9 @@ export function assessStrategyReadiness(input: StrategyReadinessInput) {
   const spec = input.executionSpec;
   const entryConditions = Array.isArray(spec?.entryConditions) ? spec.entryConditions : [];
   const exitConditions = Array.isArray(spec?.exitConditions) ? spec.exitConditions : [];
+  if (entryConditions.length === 0) missing.push('At least one executable structured entry condition');
+  if (exitConditions.length === 0) missing.push('At least one executable structured exit condition');
+  if (entryConditions.length > 50 || exitConditions.length > 50) unsupported.push('Each structured condition group is limited to 50 conditions');
   if (entryConditions.length && !['ALL', 'ANY'].includes(String(spec?.entryMatchMode))) unsupported.push('Entry conditions must explicitly declare ALL or ANY matching semantics');
   if (exitConditions.length && !['ALL', 'ANY'].includes(String(spec?.exitMatchMode))) unsupported.push('Exit conditions must explicitly declare ALL or ANY matching semantics');
   const conditions = [...entryConditions, ...exitConditions];

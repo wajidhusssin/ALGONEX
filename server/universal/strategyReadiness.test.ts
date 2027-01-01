@@ -22,10 +22,11 @@ test('incomplete strategy lists missing essential rules and controls', () => {
   assert.equal(report.executionEnabled, false);
 });
 
-test('explicitly defined strategy fields pass completeness screen but remain unapproved', () => {
+test('strategy without executable structured entry and exit conditions remains incomplete', () => {
   const report = assessStrategyReadiness(completeLooking);
-  assert.equal(report.status, 'RULES_REVIEW_REQUIRED');
-  assert.deepEqual(report.missingRequirements, []);
+  assert.equal(report.status, 'INCOMPLETE');
+  assert.ok(report.missingRequirements.some(x => x.includes('structured entry condition')));
+  assert.ok(report.missingRequirements.some(x => x.includes('structured exit condition')));
   assert.equal(report.eligibleForBacktest, false);
   assert.equal(report.executionEnabled, false);
 });
@@ -196,4 +197,35 @@ test('invalid condition group match modes are rejected', () => {
   });
   assert.ok(report.unsupportedRules.some(x => x.includes('Entry conditions must explicitly declare ALL or ANY')));
   assert.equal(report.eligibleForBacktest, false);
+});
+
+
+test('only patterns implemented by the deterministic evaluator pass supported-condition validation', () => {
+  for (const kind of ['BOS_UP', 'BOS_DOWN', 'BULLISH_FVG', 'BEARISH_FVG']) {
+    const report = assessStrategyReadiness({
+      ...completeLooking,
+      executionSpec: {
+        entryConditions: [{ kind, side: 'LONG', provenance: 'MANUAL' }],
+        exitConditions: [{ kind: 'CLOSE_BELOW_PREVIOUS_LOW', side: 'SHORT', provenance: 'MANUAL' }],
+        entryMatchMode: 'ALL',
+        exitMatchMode: 'ALL'
+      }
+    });
+    assert.ok(report.unsupportedRules.some(item => item.includes('Unsupported structured condition: ' + kind)));
+    assert.equal(report.eligibleForBacktest, false);
+  }
+});
+
+test('structured condition groups above the evaluator limit are rejected', () => {
+  const tooMany = Array.from({ length: 51 }, () => ({ kind: 'CLOSE_ABOVE_PREVIOUS_HIGH', side: 'LONG', provenance: 'MANUAL' }));
+  const report = assessStrategyReadiness({
+    ...completeLooking,
+    executionSpec: {
+      entryConditions: tooMany,
+      exitConditions: [{ kind: 'CLOSE_BELOW_PREVIOUS_LOW', side: 'SHORT', provenance: 'MANUAL' }],
+      entryMatchMode: 'ALL',
+      exitMatchMode: 'ALL'
+    }
+  });
+  assert.ok(report.unsupportedRules.some(item => item.includes('limited to 50')));
 });
