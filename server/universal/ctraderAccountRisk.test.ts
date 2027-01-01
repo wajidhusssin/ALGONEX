@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { calculateCTraderForexPositionSize, calculateCTraderSizingCapital } from './ctraderAccountRisk.ts';
+
+test('derives conservative sizing capital from broker balance and net unrealized PnL', () => {
+  const result = calculateCTraderSizingCapital({
+    balance: '1000000', balanceMoneyDigits: 2,
+    positionUnrealizedPnL: [{ positionId: '1', netUnrealizedPnL: '-25000' }],
+    pnlMoneyDigits: 2, accountCurrency: 'USD', capturedAt: 1_800_000_000_000
+  });
+  assert.equal(result.ready, true);
+  if (result.ready) {
+    assert.equal(result.balance, 10_000);
+    assert.equal(result.netUnrealizedPnL, -250);
+    assert.equal(result.derivedEquity, 9_750);
+    assert.equal(result.sizingCapital, 9_750);
+  }
+});
+
+test('does not increase sizing capital from floating profit and supports no open positions', () => {
+  const profit = calculateCTraderSizingCapital({
+    balance: '1000000', balanceMoneyDigits: 2,
+    positionUnrealizedPnL: [{ positionId: '2', netUnrealizedPnL: '50000' }],
+    pnlMoneyDigits: 2, accountCurrency: 'USD', capturedAt: 1_800_000_000_000
+  });
+  assert.equal(profit.ready, true);
+  if (profit.ready) {
+    assert.equal(profit.derivedEquity, 10_500);
+    assert.equal(profit.sizingCapital, 10_000);
+  }
+  const flat = calculateCTraderSizingCapital({
+    balance: 1000000, balanceMoneyDigits: 2, positionUnrealizedPnL: [],
+    pnlMoneyDigits: 2, accountCurrency: 'USD', capturedAt: 1_800_000_000_000
+  });
+  assert.equal(flat.ready, true);
+  if (flat.ready) assert.equal(flat.sizingCapital, 10_000);
+});
+
+test('blocks malformed money precision, PnL rows, duplicate positions and unsafe values', () => {
+  const base = {
+    balance: '1000000', balanceMoneyDigits: 2, positionUnrealizedPnL: [],
+    pnlMoneyDigits: 2, accountCurrency: 'USD', capturedAt: 1_800_000_000_000
+  };
+  assert.equal(calculateCTraderSizingCapital({ ...base, balanceMoneyDigits: undefined }).ready, false);
+  assert.equal(calculateCTraderSizingCapital({ ...base, pnlMoneyDigits: 99 }).ready, false);
+  assert.equal(calculateCTraderSizingCapital({ ...base, positionUnrealizedPnL: null }).ready, false);
+  assert.equal(calculateCTraderSizingCapital({ ...base, positionUnrealizedPnL: [{ positionId: '1', netUnrealizedPnL: 1 }, { positionId: '1', netUnrealizedPnL: 2 }] }).ready, false);
+  assert.equal(calculateCTraderSizingCapital({ ...base, balance: '9007199254740993' }).ready, false);
+});
+
+test('calculates lot size within two-percent risk cap and broker volume steps', () => {
+  const result = calculateCTraderForexPositionSize({
+    sizingCapital: 10_000, accountCurrency: 'USD', riskPercent: 1,
+    stopLossPips: 20, pipValuePerLot: 10, minLots: 0.01, maxLots: 100, stepLots: 0.01
+  });
+  assert.equal(result.ready, true);
+  if (result.ready) {
+    assert.equal(result.volumeLots, 0.5);
+    assert.equal(result.riskBudget, 100);
+    assert.equal(result.estimatedRisk, 100);
+  }
+});
+
+test('blocks sizes below broker minimum, above risk cap or with invalid inputs', () => {
+  const base = {
+    sizingCapital: 10_000, accountCurrency: 'USD', riskPercent: 1,
+    stopLossPips: 20, pipValuePerLot: 10, minLots: 0.01, maxLots: 100, stepLots: 0.01
+  };
+  assert.equal(calculateCTraderForexPositionSize({ ...base, riskPercent: 2.01 }).ready, false);
+  assert.equal(calculateCTraderForexPositionSize({ ...base, sizingCapital: 1 }).ready, false);
+  assert.equal(calculateCTraderForexPositionSize({ ...base, minLots: 2 }).ready, false);
+});
+
+
+test('blocks non-positive derived equity and unsafe numeric position IDs', () => {
+  const base = {
+    balance: '10000', balanceMoneyDigits: 2,
+    positionUnrealizedPnL: [{ positionId: '1', netUnrealizedPnL: '-20000' }],
+    pnlMoneyDigits: 2, accountCurrency: 'USD', capturedAt: 1_800_000_000_000
+  };
+  assert.equal(calculateCTraderSizingCapital(base).ready, false);
+  assert.equal(calculateCTraderSizingCapital({
+    ...base, balance: '1000000',
+    positionUnrealizedPnL: [{ positionId: Number.MAX_SAFE_INTEGER + 1, netUnrealizedPnL: 0 }]
+  }).ready, false);
+});

@@ -1,0 +1,139 @@
+import { calculateConservativeVolume } from './backtestRiskLedger.ts';
+
+function safeInt64(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isSafeInteger(value)) return value;
+  if (typeof value === 'string' && /^-?\d+$/.test(value)) {
+    const parsed = Number(value);
+    return Number.isSafeInteger(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+function scaledMoney(value: unknown, moneyDigits: unknown): number | null {
+  const integer = safeInt64(value);
+  if (integer === null || !Number.isInteger(moneyDigits) || (moneyDigits as number) < 0 || (moneyDigits as number) > 12) return null;
+  const amount = integer / (10 ** (moneyDigits as number));
+  return Number.isFinite(amount) ? amount : null;
+}
+
+/**
+ * Build a conservative sizing capital snapshot from cTrader Trader.balance and
+ * server-calculated net unrealized PnL. Equity is balance + net unrealized PnL.
+ * Sizing capital is min(balance, derived equity), so floating profits do not
+ * increase risk capital while floating losses reduce it.
+ */
+export function calculateCTraderSizingCapital(input: {
+  balance: unknown;
+  balanceMoneyDigits: unknown;
+  positionUnrealizedPnL: unknown;
+  pnlMoneyDigits: unknown;
+  accountCurrency: string | null | undefined;
+  capturedAt: number;
+}) {
+  const blocked = (reason: string) => ({
+    ready: false as const,
+    balance: null,
+    netUnrealizedPnL: null,
+    derivedEquity: null,
+    sizingCapital: null,
+    accountCurrency: input.accountCurrency ?? null,
+    reason,
+    tradingEnabled: false,
+    backtestingEnabled: false
+  });
+  if (typeof input.accountCurrency !== 'string' || !/^[A-Z]{3}$/.test(input.accountCurrency)) return blocked('Broker deposit currency is unresolved.');
+  if (!Number.isSafeInteger(input.capturedAt) || input.capturedAt <= 0) return blocked('Account snapshot timestamp is invalid.');
+  if (!Array.isArray(input.positionUnrealizedPnL)) return blocked('Broker position unrealized PnL response is missing or malformed.');
+  const balance = scaledMoney(input.balance, input.balanceMoneyDigits);
+  if (balance === null || balance <= 0) return blocked('Broker balance or moneyDigits is missing, invalid or outside safe numeric precision.');
+  let pnlRawTotal = 0;
+  const seen = new Set<string>();
+  for (const [index, row] of input.positionUnrealizedPnL.entries()) {
+    if (!row || typeof row !== 'object') return blocked(\`Broker unrealized PnL row \${index + 1} is malformed.\`);
+    const position = row as Record<string, unknown>;
+    const positionId = typeof position.positionId === 'string' && /^\d{1,24}$/.test(position.positionId)
+      ? position.positionId
+      : (typeof position.positionId === 'number' && Number.isSafeInteger(position.positionId) && position.positionId >= 0 ? String(position.positionId) : '');
+    const netPnl = safeInt64(position.netUnrealizedPnL);
+    if (!/^\d{1,24}$/.test(positionId) || seen.has(positionId) || netPnl === null) {
+      return blocked(\`Broker unrealized PnL row \${index + 1} has an invalid or duplicate position ID or net PnL.\`);
+    }
+    seen.add(positionId);
+    pnlRawTotal += netPnl;
+    if (!Number.isSafeInteger(pnlRawTotal)) return blocked('Total broker unrealized PnL exceeds safe numeric precision.');
+  }
+  const netUnrealizedPnL = scaledMoney(pnlRawTotal, input.pnlMoneyDigits);
+  if (netUnrealizedPnL === null) return blocked('Broker unrealized PnL moneyDigits is missing or invalid.');
+  const derivedEquity = balance + netUnrealizedPnL;
+  const sizingCapital = Math.min(balance, derivedEquity);
+  if (!Number.isFinite(derivedEquity) || derivedEquity <= 0 || !Number.isFinite(sizingCapital) || sizingCapital <= 0) {
+    return blocked('Derived account equity or conservative sizing capital is not positive.');
+  }
+  return {
+    ready: true as const,
+    balance,
+    netUnrealizedPnL,
+    derivedEquity,
+    sizingCapital,
+    accountCurrency: input.accountCurrency,
+    capturedAt: input.capturedAt,
+    source: 'cTrader ProtoOATraderRes.balance + ProtoOAGetPositionUnrealizedPnLRes.netUnrealizedPnL',
+    method: 'Sizing capital is the lower of balance and balance plus net unrealized PnL.',
+    limitations: ['Net unrealized PnL excludes potential closing commission.', 'Snapshot is read-only and may change with market prices.'],
+    reason: 'Conservative account sizing capital derived from broker balance and net unrealized PnL.',
+    tradingEnabled: false,
+    backtestingEnabled: false
+  };
+}
+
+export function calculateCTraderForexPositionSize(input: {
+  sizingCapital: number;
+  accountCurrency: string;
+  riskPercent: number;
+  stopLossPips: number;
+  pipValuePerLot: number;
+  minLots: number;
+  maxLots: number;
+  stepLots: number;
+}) {
+  const values = [input.sizingCapital, input.riskPercent, input.stopLossPips, input.pipValuePerLot, input.minLots, input.maxLots, input.stepLots];
+  if (!values.every(Number.isFinite) || input.sizingCapital <= 0 ||
+      !/^[A-Z]{3}$/.test(input.accountCurrency) ||
+      input.riskPercent <= 0 || input.riskPercent > 2 ||
+      input.stopLossPips <= 0 || input.pipValuePerLot <= 0 ||
+      input.minLots <= 0 || input.maxLots < input.minLots || input.stepLots <= 0) {
+    return { ready: false as const, volumeLots: null, riskBudget: null, estimatedRisk: null, reason: 'Valid account capital, currency, risk, stop distance, pip value and broker lot limits are required.', tradingEnabled: false };
+  }
+  const sizing = calculateConservativeVolume({
+    equity: input.sizingCapital,
+    riskPercent: input.riskPercent,
+    stopDistancePrice: input.stopLossPips,
+    priceValuePerLot: input.pipValuePerLot,
+    minVolume: input.minLots,
+    maxVolume: input.maxLots,
+    volumeStep: input.stepLots
+  });
+  if (!sizing.ready || sizing.volume === null || sizing.riskBudget === null) {
+    return { ready: false as const, volumeLots: null, riskBudget: sizing.riskBudget, estimatedRisk: null, reason: sizing.reason, tradingEnabled: false };
+  }
+  const estimatedRisk = sizing.volume * input.stopLossPips * input.pipValuePerLot;
+  if (!Number.isFinite(estimatedRisk) || estimatedRisk > sizing.riskBudget + Math.max(1e-8, sizing.riskBudget * 1e-10)) {
+    return { ready: false as const, volumeLots: null, riskBudget: sizing.riskBudget, estimatedRisk: null, reason: 'Rounded broker volume would exceed the requested risk budget.', tradingEnabled: false };
+  }
+  return {
+    ready: true as const,
+    volumeLots: sizing.volume,
+    rawVolumeLots: sizing.rawVolume,
+    riskBudget: sizing.riskBudget,
+    estimatedRisk,
+    accountCurrency: input.accountCurrency,
+    riskPercent: input.riskPercent,
+    stopLossPips: input.stopLossPips,
+    pipValuePerLot: input.pipValuePerLot,
+    cappedByBrokerMaximum: sizing.cappedByBrokerMaximum,
+    reason: sizing.reason,
+    tradingEnabled: false,
+    backtestingEnabled: false,
+    note: 'Advisory size only. Risk is per proposed position, not a portfolio-wide reservation; existing open-position stop risk, correlation, future spread, slippage, commission and gap risk are not reserved.'
+  };
+}
