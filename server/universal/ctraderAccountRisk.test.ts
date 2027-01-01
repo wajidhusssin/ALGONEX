@@ -198,3 +198,10 @@ test('blocks malformed, duplicate and unsupported broker position metadata', () 
   assert.equal(normalizeCTraderOpenPositions([{ ...row, tradeData: { ...row.tradeData, volume: 0 } }]).ready, false);
   assert.equal(normalizeCTraderOpenPositions([{ ...row, stopLoss: -1 }]).ready, false);
 });
+
+
+test('accepts an explicitly empty reconciliation position inventory', () => {
+  const result = normalizeCTraderOpenPositions([]);
+  assert.equal(result.ready, true);
+  if (result.ready) assert.equal(result.positions.length, 0);
+});
