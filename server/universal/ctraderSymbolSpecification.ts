@@ -126,7 +126,10 @@ export function resolveCTraderAsset(assetId: unknown, assets: unknown) {
     return { ready: false as const, assetId: requestedId || null, assetName: null, currencyCode: null, reason: 'A valid broker asset ID and broker asset list are required.' };
   }
   const matches = assets.filter((item) => item && typeof item === 'object'
-    && String((item as Record<string, unknown>).assetId ?? '') === requestedId);
+    && (typeof (item as Record<string, unknown>).assetId === 'string'
+      ? (item as Record<string, unknown>).assetId
+      : (typeof (item as Record<string, unknown>).assetId === 'number' && Number.isSafeInteger((item as Record<string, unknown>).assetId)
+        ? String((item as Record<string, unknown>).assetId) : null)) === requestedId);
   if (matches.length !== 1) {
     return { ready: false as const, assetId: requestedId, assetName: null, currencyCode: null, reason: matches.length ? 'Broker asset ID mapping is ambiguous.' : 'Broker asset ID was not present in the broker asset list.' };
   }
