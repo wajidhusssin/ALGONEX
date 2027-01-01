@@ -81,6 +81,31 @@ export function calculateCTraderForexPipValue(input: {
 }
 
 
+
+/**
+ * Existing-position stop distance and pip value must use near-synchronous
+ * broker quotes when quote-currency conversion is required. Each quote can
+ * be individually fresh yet materially out of sync with the other.
+ */
+export function assessCTraderForexValuationQuoteCoherence(input: {
+  positionQuoteObservedAt: unknown;
+  conversionQuoteObservedAt: unknown;
+  maxSkewMs?: number;
+}) {
+  const maxSkewMs = input.maxSkewMs ?? 2_000;
+  const blocked = (reason: string) => ({ ready: false as const, skewMs: null, reason });
+  if (!Number.isSafeInteger(input.positionQuoteObservedAt) || (input.positionQuoteObservedAt as number) <= 0 ||
+      !Number.isSafeInteger(input.conversionQuoteObservedAt) || (input.conversionQuoteObservedAt as number) <= 0 ||
+      !Number.isSafeInteger(maxSkewMs) || maxSkewMs <= 0) {
+    return blocked('Valid broker position and conversion quote timestamps and a positive skew limit are required.');
+  }
+  const skewMs = Math.abs((input.positionQuoteObservedAt as number) - (input.conversionQuoteObservedAt as number));
+  if (skewMs > maxSkewMs) {
+    return { ready: false as const, skewMs, reason: 'Position-price and currency-conversion quotes are too far apart in time for a coherent stop-risk estimate.' };
+  }
+  return { ready: true as const, skewMs, reason: 'Position-price and currency-conversion quotes are temporally coherent.' };
+}
+
 /** Select one exact broker-listed Forex conversion pair; ambiguity fails closed. */
 export function selectCTraderConversionSymbol(symbols: unknown, fromCurrency: string, toCurrency: string) {
   const from = typeof fromCurrency === 'string' ? fromCurrency.trim().toUpperCase() : '';
