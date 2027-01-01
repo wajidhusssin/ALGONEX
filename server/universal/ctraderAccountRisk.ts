@@ -209,3 +209,28 @@ export function assessCTraderPortfolioRiskCapacity(input: {
     tradingEnabled: false, backtestingEnabled: false
   };
 }
+
+
+/** Strict read-only extraction; raw broker volume is never assumed to be lots. */
+export function normalizeCTraderOpenPositions(value: unknown) {
+  type Position = { positionId: string; symbolId: string; tradeSide: 'BUY' | 'SELL'; brokerVolumeRaw: number; entryPrice: number | null; stopLoss: number | null; takeProfit: number | null; stopLossPresent: boolean; riskAtStop: null; riskAssessmentReady: false };
+  const blocked = (reason: string) => ({ ready: false as const, positions: [] as Position[], reason });
+  if (!Array.isArray(value)) return blocked('Broker reconciliation position list is missing or malformed.');
+  const positions: Position[] = [], seen = new Set<string>();
+  for (const [index, raw] of value.entries()) {
+    if (!raw || typeof raw !== 'object') return blocked('Broker position ' + (index + 1) + ' is malformed.');
+    const item = raw as Record<string, unknown>;
+    const positionId = item.positionId == null ? '' : String(item.positionId);
+    const td = item.tradeData && typeof item.tradeData === 'object' ? item.tradeData as Record<string, unknown> : {};
+    const symbolId = td.symbolId == null ? '' : String(td.symbolId), side = td.tradeSide, volume = td.volume;
+    if (!/^\\d{1,24}$/.test(positionId) || seen.has(positionId) || !/^\\d{1,12}$/.test(symbolId) ||
+      (side !== 'BUY' && side !== 'SELL') || typeof volume !== 'number' || !Number.isSafeInteger(volume) || volume <= 0)
+      return blocked('Broker position ' + (index + 1) + ' has invalid ID, symbol, side or raw volume metadata.');
+    seen.add(positionId);
+    const price = (v: unknown) => v == null ? null : (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : NaN);
+    const entryPrice = price(item.price), stopLoss = price(item.stopLoss), takeProfit = price(item.takeProfit);
+    if ([entryPrice, stopLoss, takeProfit].some(v => typeof v === 'number' && !Number.isFinite(v))) return blocked('Broker position ' + positionId + ' contains an invalid price or protective level.');
+    positions.push({ positionId, symbolId, tradeSide: side, brokerVolumeRaw: volume, entryPrice, stopLoss, takeProfit, stopLossPresent: stopLoss !== null, riskAtStop: null, riskAssessmentReady: false });
+  }
+  return { ready: true as const, positions, reason: 'Broker positions extracted; monetary stop risk remains unassessed until instrument metadata and volume units are verified.' };
+}
