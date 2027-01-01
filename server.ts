@@ -17,6 +17,7 @@ import { assessStrategyReadiness } from './server/universal/strategyReadiness.ts
 import { buildSourceEvidenceLines } from './server/universal/sourceEvidence.ts';
 import { isValidYouTubeVideoUrl } from './src/utils/youtubeSourceUrl.ts';
 import { assessStrategyBotLifecycle } from './server/universal/strategyBotLifecycle.ts';
+import { assessBotWorkerHealth } from './server/universal/botWorkerHealth.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -96,6 +97,9 @@ if (webTerminalDb) {
   );
   await webTerminalDb.unsafe(
     "CREATE TABLE IF NOT EXISTS algonex_strategy_bots (user_id TEXT NOT NULL, strategy_id TEXT NOT NULL, bot_id TEXT NOT NULL, lifecycle_state TEXT NOT NULL CHECK (lifecycle_state IN ('NEEDS_CONFIGURATION','CONFIGURED_DRAFT','PAUSED','STOPPED','BLOCKED')), intended_environment TEXT NOT NULL DEFAULT 'DEMO' CHECK (intended_environment = 'DEMO'), backtesting_enabled BOOLEAN NOT NULL DEFAULT FALSE CHECK (backtesting_enabled = FALSE), execution_enabled BOOLEAN NOT NULL DEFAULT FALSE CHECK (execution_enabled = FALSE), created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (user_id, strategy_id), UNIQUE (user_id, bot_id), FOREIGN KEY (user_id, strategy_id) REFERENCES algonex_strategies(user_id, strategy_id) ON DELETE CASCADE)"
+  );
+  await webTerminalDb.unsafe(
+    "CREATE TABLE IF NOT EXISTS algonex_bot_worker_control (user_id TEXT NOT NULL, strategy_id TEXT NOT NULL, worker_enabled BOOLEAN NOT NULL DEFAULT FALSE CHECK (worker_enabled = FALSE), pause_requested BOOLEAN NOT NULL DEFAULT FALSE, heartbeat_at TIMESTAMPTZ, restart_count INTEGER NOT NULL DEFAULT 0 CHECK (restart_count = 0), last_error TEXT, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (user_id, strategy_id), FOREIGN KEY (user_id, strategy_id) REFERENCES algonex_strategy_bots(user_id, strategy_id) ON DELETE CASCADE)"
   );
   await webTerminalDb.unsafe(
     'CREATE TABLE IF NOT EXISTS algonex_strategy_snapshots (user_id TEXT NOT NULL, strategy_id TEXT NOT NULL, snapshot_id TEXT NOT NULL, payload JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (user_id, strategy_id, snapshot_id))'
@@ -338,6 +342,10 @@ const persistStrategyBotRecord = async (tx: any, userId: string, strategy: any) 
     "INSERT INTO algonex_strategy_bots (user_id, strategy_id, bot_id, lifecycle_state, intended_environment, backtesting_enabled, execution_enabled) VALUES ($1, $2, $3, $4, 'DEMO', FALSE, FALSE) ON CONFLICT (user_id, strategy_id) DO UPDATE SET bot_id = EXCLUDED.bot_id, lifecycle_state = EXCLUDED.lifecycle_state, intended_environment = 'DEMO', backtesting_enabled = FALSE, execution_enabled = FALSE, updated_at = NOW() WHERE algonex_strategy_bots.bot_id IS DISTINCT FROM EXCLUDED.bot_id OR algonex_strategy_bots.lifecycle_state IS DISTINCT FROM EXCLUDED.lifecycle_state",
     [userId, strategy.id, lifecycle.botId, lifecycle.state]
   );
+  await tx.unsafe(
+    'INSERT INTO algonex_bot_worker_control (user_id, strategy_id) VALUES ($1, $2) ON CONFLICT (user_id, strategy_id) DO NOTHING',
+    [userId, strategy.id]
+  );
 };
 
 app.get('/api/bots', async (req, res) => {
@@ -358,10 +366,18 @@ app.get('/api/bots', async (req, res) => {
       }
     });
     const rows = await webTerminalDb.unsafe(
-      'SELECT b.bot_id AS "botId", b.strategy_id AS "strategyId", b.lifecycle_state AS "lifecycleState", b.intended_environment AS "intendedEnvironment", b.backtesting_enabled AS "backtestingEnabled", b.execution_enabled AS "executionEnabled", b.created_at AS "createdAt", b.updated_at AS "updatedAt", s.payload AS strategy FROM algonex_strategy_bots b JOIN algonex_strategies s ON s.user_id = b.user_id AND s.strategy_id = b.strategy_id WHERE b.user_id = $1 ORDER BY b.updated_at DESC',
+      'SELECT b.bot_id AS "botId", b.strategy_id AS "strategyId", b.lifecycle_state AS "lifecycleState", b.intended_environment AS "intendedEnvironment", b.backtesting_enabled AS "backtestingEnabled", b.execution_enabled AS "executionEnabled", b.created_at AS "createdAt", b.updated_at AS "updatedAt", s.payload AS strategy, w.worker_enabled AS "workerEnabled", w.pause_requested AS "pauseRequested", w.heartbeat_at AS "heartbeatAt", w.restart_count AS "restartCount", w.last_error AS "lastError" FROM algonex_strategy_bots b JOIN algonex_strategies s ON s.user_id = b.user_id AND s.strategy_id = b.strategy_id LEFT JOIN algonex_bot_worker_control w ON w.user_id = b.user_id AND w.strategy_id = b.strategy_id WHERE b.user_id = $1 ORDER BY b.updated_at DESC',
       [user.userId]
     );
-    return res.json({ bots: rows, count: rows.length, backtestingEnabled: false, executionEnabled: false });
+    const bots = rows.map((row: any) => ({
+      ...row,
+      workerHealth: assessBotWorkerHealth({
+        workerEnabled: row.workerEnabled,
+        pauseRequested: row.pauseRequested,
+        heartbeatAt: row.heartbeatAt
+      })
+    }));
+    return res.json({ bots, count: bots.length, workerRuntimeEnabled: false, backtestingEnabled: false, executionEnabled: false });
   } catch (error) {
     console.error('Bot registry list failed:', error instanceof Error ? error.message : 'unknown');
     return res.status(503).json({ error: 'Independent bot records could not be loaded.' });
