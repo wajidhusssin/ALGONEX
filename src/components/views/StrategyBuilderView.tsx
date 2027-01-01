@@ -109,13 +109,13 @@ export const StrategyBuilderView: React.FC = () => {
               .sort((a, b) => b[0] - a[0])
               .map(([, row]) => row.sort((a, b) => a.x - b.x).map(part => part.text).join(' ').trim())
               .filter(Boolean);
-            pageBlocks.push('Page ' + pageNumber + '\\n' + pageLines.join('\\n'));
+            pageBlocks.push('Page ' + pageNumber + '\n' + pageLines.join('\n'));
           }
         } finally {
           await pdf.destroy();
         }
-        extractedText = pageBlocks.join('\\n');
-        if (!extractedText.replace(/Page \\d+/g, '').trim()) {
+        extractedText = pageBlocks.join('\n');
+        if (!extractedText.replace(/Page \d+/g, '').trim()) {
           setError('No selectable text was found in this PDF. Scanned-image OCR is not supported; use a text-based PDF or paste its text.');
           return;
         }
