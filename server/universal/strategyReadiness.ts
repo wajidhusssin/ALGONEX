@@ -19,7 +19,7 @@ const ALLOWED_TIMEFRAMES = new Set(['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 
 const ALLOWED_CONDITIONS = new Set([
   'CLOSE_ABOVE_PREVIOUS_HIGH', 'CLOSE_BELOW_PREVIOUS_LOW',
   'BULLISH_ENGULFING', 'BEARISH_ENGULFING',
-  'BULLISH_FVG', 'BEARISH_FVG', 'BOS_UP', 'BOS_DOWN',
+  'BULLISH_FVG', 'BEARISH_FVG', 'BOS_UP', 'BOS_DOWN', 'CHOCH_UP', 'CHOCH_DOWN',
 ]);
 const PLACEHOLDER = /^(not specified|none|not applicable|unknown|tbd|to be defined|n\/a|na|pending|-)\s*[.! ]*$/i;
 
@@ -101,9 +101,9 @@ export function assessStrategyReadiness(input: StrategyReadinessInput) {
     const item = condition as { kind?: unknown; provenance?: unknown; sourceEvidenceRef?: unknown; side?: unknown; swingStrength?: unknown };
     if (!ALLOWED_CONDITIONS.has(String(item.kind))) unsupported.push('Unsupported structured condition: ' + String(item.kind));
     if (!['LONG', 'SHORT', 'ANY'].includes(String(item.side))) unsupported.push('Invalid direction on structured condition');
-    const isBos = item.kind === 'BOS_UP' || item.kind === 'BOS_DOWN';
-    if (isBos && (!Number.isInteger(item.swingStrength) || Number(item.swingStrength) < 2 || Number(item.swingStrength) > 8)) unsupported.push('BOS conditions require an explicit confirmed swing strength from 2 to 8 candles');
-    if (!isBos && item.swingStrength !== undefined) unsupported.push('Swing strength is valid only for BOS conditions');
+    const isBos = item.kind === 'BOS_UP' || item.kind === 'BOS_DOWN' || item.kind === 'CHOCH_UP' || item.kind === 'CHOCH_DOWN';
+    if (isBos && (!Number.isInteger(item.swingStrength) || Number(item.swingStrength) < 2 || Number(item.swingStrength) > 8)) unsupported.push('BOS/CHoCH conditions require an explicit confirmed swing strength from 2 to 8 candles');
+    if (!isBos && item.swingStrength !== undefined) unsupported.push('Swing strength is valid only for BOS/CHoCH conditions');
     if (item.provenance !== 'SOURCE' && item.provenance !== 'MANUAL') {
       unsupported.push('Structured condition must declare MANUAL or SOURCE provenance');
       continue;
