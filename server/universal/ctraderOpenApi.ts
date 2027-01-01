@@ -998,6 +998,7 @@ export async function getCTraderAccountSizingCapital(
       throw new Error('The selected account is not an authorized ' + environment + ' account.');
     }
     await sendRequest(socket, 2102, { ctidTraderAccountId: Number(accountId), accessToken }, 2103);
+    const capitalSnapshotStartedAt = Date.now();
     const traderResponse = await sendRequest(socket, 2121, { ctidTraderAccountId: Number(accountId) }, 2122);
     const trader = traderResponse.trader && typeof traderResponse.trader === 'object'
       ? traderResponse.trader as Record<string, unknown> : {};
@@ -1030,7 +1031,7 @@ export async function getCTraderAccountSizingCapital(
       positionUnrealizedPnL: pnlResponse.positionUnrealizedPnL,
       pnlMoneyDigits: pnlResponse.moneyDigits,
       accountCurrency: accountCurrency.currencyCode,
-      capturedAt: Date.now()
+      capturedAt: capitalSnapshotStartedAt
     });
     if (!snapshot.ready) return snapshot;
     return { ...snapshot, openPositionCount: inventory.positionIds.length, openPositionIds: inventory.positionIds, pendingOrderCount: inventory.pendingOrderCount, openPositions: reconcileResponse.position };
