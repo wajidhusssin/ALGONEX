@@ -7,7 +7,7 @@ import { assessCTraderSymbolSpecification, classifyCTraderInstrument, deriveCTra
 import { calculateCTraderForexPipValue, selectCTraderConversionSymbol, assessCTraderForexValuationQuoteCoherence } from './ctraderForexValuation.ts';
 import { assessCTraderSpotQuoteFreshness } from './ctraderSpotQuote.ts';
 import { appendCTraderHistoricalTicks, appendCTraderHistoricalTickPages, decodeCTraderHistoricalTicks, normalizeCTraderHistoricalTickRows, planCTraderHistoricalTickWindows, prepareCTraderHistoricalTickPage, mergeCTraderBidAskTicks, assertCTraderTickWindowComplete, summarizeCTraderTickCadence } from './ctraderHistoricalTicks.ts';
-import { assessCTraderPortfolioRiskCapacity, calculateCTraderForexPositionSize, calculateCTraderSizingCapital, calculateCTraderOpenForexPositionRisk, verifyCTraderOpenPositionInventory, indexCTraderSymbolsById } from './ctraderAccountRisk.ts';
+import { assessCTraderPortfolioRiskCapacity, assessCTraderAccountSnapshotFreshness, calculateCTraderForexPositionSize, calculateCTraderSizingCapital, calculateCTraderOpenForexPositionRisk, verifyCTraderOpenPositionInventory, indexCTraderSymbolsById } from './ctraderAccountRisk.ts';
 
 type CTraderEnvironment = 'DEMO' | 'REAL';
 function getWsUrl(environment: CTraderEnvironment) {
@@ -931,6 +931,8 @@ export async function getCTraderForexPositionSize(
     if (!risk.ready || !risk.positionId) throw new Error(risk.reason);
     return { positionId: risk.positionId, stopLossVerified: true, metadataVerified: true, accountCurrency: risk.accountCurrency, riskAtStop: risk.riskAtStop };
   });
+  const capitalFreshness = assessCTraderAccountSnapshotFreshness({ capturedAt: capital.capturedAt, now: Date.now() });
+  if (!capitalFreshness.ready) throw new Error(capitalFreshness.reason);
   const portfolioRisk = assessCTraderPortfolioRiskCapacity({
     sizingCapital: capital.sizingCapital,
     accountCurrency: capital.accountCurrency,
