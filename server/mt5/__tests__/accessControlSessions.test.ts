@@ -1,0 +1,65 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { AccessControlError, AccessControlStore, type AccessSessionRecord } from '../accessControl.ts';
+
+const makeSession = (sessionId: string, overrides: Partial<AccessSessionRecord> = {}): AccessSessionRecord => ({
+  sessionId,
+  tokenHash: 'a'.repeat(64),
+  userId: 'usr_test',
+  displayName: 'Test trader',
+  role: 'TRADER',
+  ipAddress: '127.0.0.1',
+  userAgent: 'test',
+  createdAtUtc: new Date().toISOString(),
+  lastSeenAtUtc: new Date().toISOString(),
+  expiresAtUtc: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+  revokedAtUtc: null,
+  revokedReason: null,
+  ...overrides
+});
+
+test('registerSession prunes expired and revoked metadata while preserving active sessions', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'algonex-access-session-prune-'));
+  try {
+    const store = new AccessControlStore(dir, 10);
+    store.registerSession(makeSession('active'));
+    store.registerSession(makeSession('expired', { expiresAtUtc: new Date(Date.now() - 1000).toISOString() }));
+    store.registerSession(makeSession('revoked', { revokedAtUtc: new Date().toISOString(), revokedReason: 'test revoke' }));
+    store.registerSession(makeSession('new-active'));
+
+    const persisted = JSON.parse(await readFile(path.join(dir, 'access-control.json'), 'utf8'));
+    assert.deepEqual(persisted.sessions.map((item: AccessSessionRecord) => item.sessionId), ['active', 'new-active']);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('active workspace session metadata is capped and capacity failure is fail-closed', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'algonex-access-session-cap-'));
+  try {
+    const store = new AccessControlStore(dir, 1);
+    store.registerSession(makeSession('first'));
+    assert.throws(
+      () => store.registerSession(makeSession('second')),
+      (error: unknown) => error instanceof AccessControlError
+        && error.status === 429
+        && error.code === 'SESSION_CAPACITY_REACHED'
+    );
+    const persisted = JSON.parse(await readFile(path.join(dir, 'access-control.json'), 'utf8'));
+    assert.deepEqual(persisted.sessions.map((item: AccessSessionRecord) => item.sessionId), ['first']);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('invalid active session capacity is rejected', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'algonex-access-session-invalid-'));
+  try {
+    assert.throws(() => new AccessControlStore(dir, 0), /positive integer/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
