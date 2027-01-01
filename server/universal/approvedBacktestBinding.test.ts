@@ -49,3 +49,12 @@ test('rejects strategy identity mismatch and malformed snapshot IDs', () => {
   assert.equal(wrongStrategy.ready, false);
   assert.equal(malformedId.ready, false);
 });
+
+
+test('rejects snapshot identity mismatch during integrity verification itself', () => {
+  const mismatched = structuredClone(approved.snapshot);
+  mismatched.strategyId = 'other-strategy';
+  const result = validateApprovedBacktestBinding({ ...base, snapshot: mismatched });
+  assert.equal(result.ready, false);
+  assert.match(result.errors.join(' '), /integrity failed/);
+});
