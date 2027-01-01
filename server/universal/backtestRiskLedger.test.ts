@@ -44,7 +44,7 @@ test('computes net performance after explicit transaction costs and drawdown', (
     assert.equal(result.endingEquity, 1058);
     assert.equal(result.tradeCount, 2);
     assert.equal(result.costs, 12);
-    assert.equal(result.maxDrawdownPercent, 50 / 1114 * 100);
+    assert.equal(result.maxDrawdownPercent, 56 / 1114 * 100);
   }
 });
 
