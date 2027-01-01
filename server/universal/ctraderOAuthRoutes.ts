@@ -6,7 +6,6 @@ import { discoverCTraderAccounts, getCTraderCurrencyConversionQuote, getCTraderF
 import { normalizeClientIp } from '../mt5/accessControl.ts';
 import { runOfflineForexBacktest } from './offlineForexBacktest.ts';
 import { prepareConservativeBacktestHistory } from './backtestDataReadiness.ts';
-import { verifyApprovedStrategySnapshot } from './approvedStrategySnapshot.ts';
 import { validateApprovedBacktestBinding } from './approvedBacktestBinding.ts';
 import { validateBacktestHistoryRequest } from './backtestHistoryRequest.ts';
 import { createOwnerApprovedBacktestCostRecord, verifyOwnerApprovedBacktestCostRecord } from './backtestCostRecord.ts';
