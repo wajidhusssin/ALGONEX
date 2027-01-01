@@ -164,6 +164,11 @@ test('summarizes raw one-sided bid and ask tick cadence independently', () => {
   assert.equal(result.observationSpanMs, 2_000);
   assert.deepEqual(result.intervalMs, { median: 400, p90: 1_500, maximum: 1_500, mean: 666.67 });
   assert.equal(result.method, 'RAW_SIDE_EVENT_INTERVALS_NOT_TIME_WEIGHTED');
+  assert.deepEqual(result.longGapCounts, { over1Second: 1, over5Seconds: 0, over30Seconds: 0, over60Seconds: 0 });
+  const longGaps = summarizeCTraderTickCadence([
+    { timeMs: 1_000 }, { timeMs: 2_001 }, { timeMs: 7_002 }, { timeMs: 37_003 }, { timeMs: 97_004 }
+  ]);
+  assert.deepEqual(longGaps.longGapCounts, { over1Second: 4, over5Seconds: 3, over30Seconds: 1, over60Seconds: 0 });
   assert.deepEqual(summarizeCTraderTickCadence([]).intervalMs, { median: null, p90: null, maximum: null, mean: null });
   assert.deepEqual(summarizeCTraderTickCadence([{ timeMs: 1_000 }]).intervalMs, { median: null, p90: null, maximum: null, mean: null });
   assert.throws(() => summarizeCTraderTickCadence([{ timeMs: 1_000 }, { timeMs: 1_000 }]), /chronological/);
