@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { inspectBrokerCandles } from './candleIntegrity.ts';
+import { decodeTrendbars } from './ctraderOpenApi.ts';
 const now = Date.UTC(2027,0,1,12,0,0);
 const valid = [
  {time:now/1000-600,open:10,high:12,low:9,close:11,volume:100},
@@ -15,3 +16,25 @@ test('flags invalid, fractional, and non-positive timestamps',()=>{const candles
 test('flags negative and non-finite broker volume',()=>{const candles=[{...valid[0],volume:-1},{...valid[1],volume:Number.NaN}];const r=inspectBrokerCandles(candles,'M5',true,now);assert.equal(r.invalidVolumes,2);assert.equal(r.status,'CANDLE_CHECKS_NOT_PASSED');});
 test('detects out-of-order input without silently sorting it',()=>{const r=inspectBrokerCandles([...valid].reverse(),'M5',true,now);assert.equal(r.outOfOrder,1);assert.equal(r.status,'CANDLE_CHECKS_NOT_PASSED');});
 test('reports large time gaps as suspected without treating market closures as structural failure',()=>{const first={...valid[0],time:now/1000-3*86400};const second={...valid[1],time:now/1000-86400};const r=inspectBrokerCandles([first,second],'M5',true,now);assert.equal(r.suspectedGaps,1);assert.equal(r.status,'CANDLE_CHECKS_PASSED');});
+
+test('cTrader decoder preserves source ordering and invalid broker volume for diagnostics',()=>{
+ const rows=[
+  {low:1000000,deltaOpen:100000,deltaClose:200000,deltaHigh:300000,utcTimestampInMinutes:2,volume:-7},
+  {low:1000000,deltaOpen:100000,deltaClose:200000,deltaHigh:300000,utcTimestampInMinutes:1,volume:12},
+ ];
+ const decoded=decodeTrendbars(rows,2);
+ assert.deepEqual(decoded.map(c=>c.time),[120,60]);
+ assert.equal(decoded[0].volume,-7);
+ const report=inspectBrokerCandles(decoded,'M1',true,now);
+ assert.equal(report.outOfOrder,1);
+ assert.equal(report.invalidVolumes,1);
+ assert.equal(report.status,'CANDLE_CHECKS_NOT_PASSED');
+});
+test('cTrader decoder preserves malformed timestamp and missing volume as invalid values',()=>{
+ const decoded=decodeTrendbars([{low:1000000,deltaOpen:100000,deltaClose:200000,deltaHigh:300000,utcTimestampInMinutes:'bad'}],2);
+ assert.equal(Number.isNaN(decoded[0].time),true);
+ assert.equal(Number.isNaN(decoded[0].volume),true);
+ const report=inspectBrokerCandles(decoded,'M1',true,now);
+ assert.equal(report.invalidTimestamps,1);
+ assert.equal(report.invalidVolumes,1);
+});
