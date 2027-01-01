@@ -37,7 +37,7 @@ function validCandle(candle: StrategyConditionCandle): boolean {
  * Evaluates explicit candle-close patterns. FVG means a newly formed
  * three-candle non-overlap gap (candle 3 low > candle 1 high for bullish,
  * candle 3 high < candle 1 low for bearish). Retest/mitigation rules are not
- * inferred. BOS remains blocked until its swing parameters are explicit.
+ * inferred. BOS is evaluated only with an explicit right-side swing confirmation strength.
  */
 export function evaluateStrategyCondition(
   kind: StrategyConditionKind,
@@ -75,6 +75,8 @@ export function evaluateStrategyCondition(
   }
 
   if (kind === 'BOS_UP' || kind === 'BOS_DOWN') {
+    const expectedSide = kind === 'BOS_UP' ? 'LONG' : 'SHORT';
+    if (side !== 'ANY' && side !== expectedSide) return { supported:false, matched:false, reason:'BOS direction conflicts with the selected ' + side + ' side.' };
     const strength = options.swingStrength;
     if (!Number.isInteger(strength) || (strength as number) < 2 || (strength as number) > 8) {
       return { supported:false, matched:false, reason:'BOS evaluation requires an explicit swing confirmation strength from 2 to 8 candles.' };
