@@ -95,33 +95,30 @@ export function mergeCTraderBidAskTicks(
   };
   validate(bidTicks, 'BID');
   validate(askTicks, 'ASK');
-  const events = [
-    ...bidTicks.map(tick => ({ ...tick, side: 'BID' as const })),
-    ...askTicks.map(tick => ({ ...tick, side: 'ASK' as const }))
-  ].sort((a, b) => a.timeMs - b.timeMs || (a.side === 'BID' ? -1 : 1));
+  let bidIndex = 0;
+  let askIndex = 0;
   let bid: CTraderQuoteTick | null = null;
   let ask: CTraderQuoteTick | null = null;
   const quotes: Array<{ timeMs: number; bid: number; ask: number; spread: number; sideSkewMs: number; olderSide: 'BID' | 'ASK' | 'SAME_TIMESTAMP' }> = [];
-  for (const event of events) {
-    if (event.side === 'BID') bid = event;
-    else ask = event;
+  while (bidIndex < bidTicks.length || askIndex < askTicks.length) {
+    const takeBid = askIndex >= askTicks.length
+      || (bidIndex < bidTicks.length && bidTicks[bidIndex].timeMs <= askTicks[askIndex].timeMs);
+    if (takeBid) bid = bidTicks[bidIndex++];
+    else ask = askTicks[askIndex++];
     if (!bid || !ask || Math.abs(bid.timeMs - ask.timeMs) > maxSideSkewMs) continue;
     if (bid.price > ask.price) throw new Error('Historical bid exceeds ask; crossed quote data is rejected.');
     const timeMs = Math.max(bid.timeMs, ask.timeMs);
     const prior = quotes[quotes.length - 1];
+    const sideSkewMs = Math.abs(bid.timeMs - ask.timeMs);
+    const olderSide = bid.timeMs < ask.timeMs ? 'BID' : ask.timeMs < bid.timeMs ? 'ASK' : 'SAME_TIMESTAMP';
     if (prior?.timeMs === timeMs) {
       prior.bid = bid.price;
       prior.ask = ask.price;
       prior.spread = Number((ask.price - bid.price).toFixed(8));
-      prior.sideSkewMs = Math.abs(bid.timeMs - ask.timeMs);
-      prior.olderSide = bid.timeMs < ask.timeMs ? 'BID' : ask.timeMs < bid.timeMs ? 'ASK' : 'SAME_TIMESTAMP';
+      prior.sideSkewMs = sideSkewMs;
+      prior.olderSide = olderSide;
     } else {
-      quotes.push({
-        timeMs, bid: bid.price, ask: ask.price,
-        spread: Number((ask.price - bid.price).toFixed(8)),
-        sideSkewMs: Math.abs(bid.timeMs - ask.timeMs),
-        olderSide: bid.timeMs < ask.timeMs ? 'BID' : ask.timeMs < bid.timeMs ? 'ASK' : 'SAME_TIMESTAMP'
-      });
+      quotes.push({ timeMs, bid: bid.price, ask: ask.price, spread: Number((ask.price - bid.price).toFixed(8)), sideSkewMs, olderSide });
     }
   }
   return quotes;
