@@ -156,3 +156,18 @@ export function summarizeCTraderHistoricalSpreads(
     note: 'Spread values are ask minus bid in broker symbol price units, not pips. Statistics describe synchronized quote observations only; they do not model executable fills, latency, liquidity, market impact, or broker fill rules.'
   };
 }
+
+/** Convert observed price-unit spreads into broker pip units using resolved pip size. */
+export function convertCTraderSpreadPriceUnitsToPips(
+  spreadPriceUnits: { minimum: number; mean: number; median: number; p90: number; p95: number; maximum: number },
+  pipSize: number
+) {
+  if (!Number.isFinite(pipSize) || pipSize <= 0) throw new Error('Broker pip-size metadata is unresolved.');
+  const values = Object.values(spreadPriceUnits);
+  if (values.length !== 6 || values.some(value => !Number.isFinite(value) || value < 0)) {
+    throw new Error('Historical spread price-unit statistics are invalid.');
+  }
+  return Object.fromEntries(Object.entries(spreadPriceUnits).map(([key, value]) => [
+    key, Number((value / pipSize).toFixed(4))
+  ])) as { minimum: number; mean: number; median: number; p90: number; p95: number; maximum: number };
+}

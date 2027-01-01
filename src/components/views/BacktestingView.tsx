@@ -506,7 +506,18 @@ export const BacktestingView: React.FC = () => {
               <p className="mt-1 break-all text-sm font-semibold tabular-nums text-slate-900 dark:text-white">{Number(value).toFixed(8)}</p>
             </div>)}
           </div>
-          <p className="mt-3 text-xs text-slate-500">Values are broker symbol price units, not pips. Bid ticks: {spreadAnalysis.bidTickCount.toLocaleString()} · Ask ticks: {spreadAnalysis.askTickCount.toLocaleString()} · API requests: {spreadAnalysis.requestCount} · Maximum bid/ask timestamp skew: {spreadAnalysis.summary.maxObservedSideSkewMs} ms.</p>
+          <p className="mt-3 text-xs text-slate-500">Bid ticks: {spreadAnalysis.bidTickCount.toLocaleString()} · Ask ticks: {spreadAnalysis.askTickCount.toLocaleString()} · API requests: {spreadAnalysis.requestCount} · Maximum bid/ask timestamp skew: {spreadAnalysis.summary.maxObservedSideSkewMs} ms.</p>
+          {spreadAnalysis.spreadPips && <div className="mt-3 rounded-lg border border-slate-200 p-3 dark:border-[#26364B]">
+            <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">Observed spread in broker pips</p>
+            <p className="mt-1 text-xs text-slate-500">Median: {spreadAnalysis.spreadPips.median} · P90: {spreadAnalysis.spreadPips.p90} · P95: {spreadAnalysis.spreadPips.p95} · Pip size: {spreadAnalysis.pipSize}</p>
+            {spreadAnalysis.approvedSpreadComparison?.available ? <div className="mt-2 text-xs">
+              <p className="font-semibold text-slate-800 dark:text-slate-100">Compared with your approved fixed spread: {spreadAnalysis.approvedSpreadComparison.ownerApprovedSpreadPips} pips</p>
+              <p className={spreadAnalysis.approvedSpreadComparison.p90ExceedsApproved ? 'mt-1 font-semibold text-amber-700 dark:text-amber-300' : 'mt-1 text-slate-500'}>
+                Observed P90 {spreadAnalysis.approvedSpreadComparison.p90ExceedsApproved ? 'exceeds' : 'does not exceed'} the saved assumption. Median {spreadAnalysis.approvedSpreadComparison.medianExceedsApproved ? 'also exceeds' : 'does not exceed'} it.
+              </p>
+              <p className="mt-1 text-slate-500">{spreadAnalysis.approvedSpreadComparison.note}</p>
+            </div> : <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">{spreadAnalysis.approvedSpreadComparison?.reason || 'No fresh approved spread assumption is available for comparison.'}</p>}
+          </div>}
           <p className="mt-2 text-xs text-slate-500">{spreadAnalysis.summary.note}</p>
           <p className="mt-2 text-xs font-semibold text-amber-700 dark:text-amber-300">Historical spread diagnostics only. Backtesting and execution remain disabled.</p>
         </div>}

@@ -6,7 +6,8 @@ import {
   planCTraderHistoricalTickWindows,
   mergeCTraderBidAskTicks,
   assertCTraderTickWindowComplete,
-  summarizeCTraderHistoricalSpreads
+  summarizeCTraderHistoricalSpreads,
+  convertCTraderSpreadPriceUnitsToPips
 } from './ctraderHistoricalTicks.ts';
 
 test('reconstructs cTrader timestamp and price deltas into absolute ticks', () => {
@@ -101,4 +102,17 @@ test('rejects empty, crossed, inconsistent and unordered quote series for spread
     { timeMs: 2_000, bid: 1.1, ask: 1.1001, spread: 0.0001, sideSkewMs: 0 },
     { timeMs: 1_000, bid: 1.1, ask: 1.1001, spread: 0.0001, sideSkewMs: 0 }
   ]), /invalid/);
+});
+
+test('converts observed spread price units to pips only with valid broker pip size', () => {
+  const result = convertCTraderSpreadPriceUnitsToPips({
+    minimum: 0.0001, mean: 0.0002, median: 0.0002, p90: 0.0004, p95: 0.0005, maximum: 0.0006
+  }, 0.0001);
+  assert.deepEqual(result, { minimum: 1, mean: 2, median: 2, p90: 4, p95: 5, maximum: 6 });
+  assert.throws(() => convertCTraderSpreadPriceUnitsToPips({
+    minimum: 0, mean: 0, median: 0, p90: 0, p95: 0, maximum: 0
+  }, 0), /pip-size/);
+  assert.throws(() => convertCTraderSpreadPriceUnitsToPips({
+    minimum: 0, mean: 0, median: 0, p90: 0, p95: 0, maximum: -1
+  }, 0.0001), /statistics are invalid/);
 });

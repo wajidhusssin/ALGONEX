@@ -8,7 +8,7 @@ import { runOfflineForexBacktest } from './offlineForexBacktest.ts';
 import { prepareConservativeBacktestHistory } from './backtestDataReadiness.ts';
 import { validateApprovedBacktestBinding } from './approvedBacktestBinding.ts';
 import { validateBacktestHistoryRequest } from './backtestHistoryRequest.ts';
-import { summarizeCTraderHistoricalSpreads } from './ctraderHistoricalTicks.ts';
+import { summarizeCTraderHistoricalSpreads, convertCTraderSpreadPriceUnitsToPips } from './ctraderHistoricalTicks.ts';
 import { createOwnerApprovedBacktestCostRecord, verifyOwnerApprovedBacktestCostRecord } from './backtestCostRecord.ts';
 
 const DEFAULT_REDIRECT_URI = 'https://algonex-21df.onrender.com/api/ctrader/oauth/callback';
@@ -391,11 +391,34 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         accessToken, accountId, symbol, environment, fromTimestamp, toTimestamp
       );
       const summary = summarizeCTraderHistoricalSpreads(history.quotes);
+      const valuation = await getCTraderForexPipValue(accessToken, accountId, environment, symbol);
+      const pipSize = valuation.valuation.pipSize;
+      if (!Number.isFinite(pipSize) || pipSize <= 0) throw new Error('Broker pip-size metadata is unresolved; spread comparison in pips is unavailable.');
+      const spreadInPips = convertCTraderSpreadPriceUnitsToPips(summary.spreadPriceUnits, pipSize);
+      const costRows = await database().unsafe(
+        'SELECT payload FROM ctrader_backtest_cost_assumptions WHERE user_id = $1 AND account_id = $2 AND environment = $3 AND symbol = $4',
+        [session.userId, accountId, environment, symbol]
+      );
+      const approvedCosts = costRows.length === 1
+        ? verifyOwnerApprovedBacktestCostRecord(costRows[0].payload, {
+            ownerUserId: session.userId, accountId, environment, symbol,
+            accountCurrency: valuation.valuation.accountCurrency, nowMs: Date.now()
+          })
+        : null;
+      const approvedSpreadPips = approvedCosts?.valid ? approvedCosts.assumptions.spreadPips : null;
       return res.json({
         source: history.source, symbol: history.symbol, environment,
         requestedStart: fromTimestamp, requestedEnd: toTimestamp,
         bidTickCount: history.bidTickCount, askTickCount: history.askTickCount,
-        requestCount: history.requestCount, summary,
+        requestCount: history.requestCount, summary, spreadPips: spreadInPips,
+        pipSize, accountCurrency: valuation.valuation.accountCurrency,
+        approvedSpreadComparison: approvedSpreadPips == null ? { available: false, reason: costRows.length ? 'Saved owner-approved cost assumptions are stale or invalid.' : 'No saved owner-approved cost assumptions exist for this account, environment and symbol.' } : {
+          available: true, ownerApprovedSpreadPips: approvedSpreadPips,
+          observedMedianSpreadPips: spreadInPips.median, observedP90SpreadPips: spreadInPips.p90,
+          medianExceedsApproved: spreadInPips.median > approvedSpreadPips,
+          p90ExceedsApproved: spreadInPips.p90 > approvedSpreadPips,
+          note: 'Descriptive comparison only. Historical quote samples are not guaranteed execution fills and do not independently verify owner-attested costs.'
+        },
         historicalQuoteReplayAvailable: true, rawQuotesReturned: false,
         backtestingEnabled: false, executionEnabled: false
       });
