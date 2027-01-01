@@ -410,6 +410,66 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
     }
   });
 
+  router.post('/market/backtest-preflight', requireWorkspaceUser, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const session = (req as Request & { workspaceUser?: { userId: string; role?: string } }).workspaceUser!;
+    if (session.role !== 'OWNER') return res.status(403).json({ error: 'Owner access is required to verify broker history.' });
+    try {
+      const body = req.body || {};
+      const accountId = typeof body.accountId === 'string' ? body.accountId : '';
+      const environment = body.environment === 'REAL' ? 'REAL' : body.environment === 'DEMO' ? 'DEMO' : '';
+      const symbol = typeof body.symbol === 'string' ? body.symbol.trim().toUpperCase() : '';
+      const timeframe = typeof body.timeframe === 'string' ? body.timeframe : '';
+      const validation = validateBacktestHistoryRequest({
+        startMs: body.requestedStart, endMs: body.requestedEnd, timeframe, maxPages: body.maxPages
+      }, Date.now());
+      if (!/^\d{1,24}$/.test(accountId) || !environment || !/^[A-Z0-9._/-]{2,32}$/.test(symbol) || !validation.ready) {
+        return res.status(400).json({ error: 'Provide a valid account, environment, broker symbol and bounded history range.', code: 'BACKTEST_PREFLIGHT_PARAMS_INVALID', details: validation.errors });
+      }
+      await ensureSchema();
+      const rows = await database().unsafe('SELECT access_token_encrypted FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId]);
+      if (rows.length !== 1) return res.status(409).json({ error: 'Connect cTrader before checking broker history.', code: 'CTRADER_NOT_CONNECTED' });
+      const accessToken = decryptSecret(String((rows[0] as { access_token_encrypted: string }).access_token_encrypted));
+      const range = validation.request;
+      const [marketData, instrument] = await Promise.all([
+        getCTraderMarketData(accessToken, accountId, symbol, timeframe, environment, 500, undefined, {
+          startMs: range.startMs, endMs: range.endMs, maxPages: range.maxPages
+        }),
+        getCTraderForexPipValue(accessToken, accountId, environment, symbol)
+      ]);
+      const volumeReady = Boolean(instrument.volumeLimits?.ready && instrument.volumeLimits.rawCents);
+      const valuationReady = Boolean(instrument.valuation?.ready && instrument.valuation.valuePerLot > 0);
+      const historyReady = marketData.historyComplete === true && Array.isArray(marketData.candles) && marketData.candles.length >= 2;
+      return res.json({
+        ready: historyReady && volumeReady && valuationReady,
+        history: {
+          source: marketData.source, symbol: marketData.symbol, timeframe: marketData.timeframe,
+          requestedStart: range.startMs, requestedEnd: range.endMs,
+          historyStart: marketData.historyStart, historyEnd: marketData.historyEnd,
+          historyComplete: marketData.historyComplete, candleCount: marketData.candles.length
+        },
+        instrument: {
+          instrumentType: instrument.instrumentType,
+          accountCurrency: instrument.valuation.accountCurrency,
+          pipSize: instrument.valuation.pipSize,
+          pipValuePerLot: instrument.valuation.valuePerLot,
+          volumeLimitsReady: volumeReady,
+          observedAtUtc: instrument.observedAtUtc,
+          symbolMetadataSource: instrument.symbolMetadataSource,
+          valuationSource: instrument.valuationSource
+        },
+        checks: { historyReady, valuationReady, volumeReady },
+        backtestingEnabled: false, executionEnabled: false, readOnly: true
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Broker history verification failed.';
+      const safeMessage = message.startsWith('cTrader Open API error:') || /not authorized|not available|unsupported|invalid|timed out|historical/i.test(message)
+        ? message
+        : 'Broker history or instrument metadata could not be verified. No simulation was run.';
+      return res.status(503).json({ error: safeMessage, code: 'BACKTEST_PREFLIGHT_UNAVAILABLE', backtestingEnabled: false, executionEnabled: false });
+    }
+  });
+
   router.post('/market/backtest', requireWorkspaceUser, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const session = (req as Request & { workspaceUser?: { userId: string; role?: string } }).workspaceUser!;
