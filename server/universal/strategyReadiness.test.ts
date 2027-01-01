@@ -276,6 +276,24 @@ test('EMA and RSI readiness requires explicit valid indicator parameters',()=>{
   assert.equal(valid.executionEnabled,false);
 });
 
+test('MACD readiness requires explicit fast, slow and signal periods',()=>{
+  const missing=assessStrategyReadiness({
+    ...completeLooking,
+    executionSpec:{entryConditions:[{kind:'MACD_CROSS_ABOVE',side:'LONG',provenance:'MANUAL'}],
+      exitConditions:[{kind:'MACD_CROSS_BELOW',side:'SHORT',provenance:'MANUAL'}],entryMatchMode:'ALL',exitMatchMode:'ALL'}
+  });
+  assert.ok(missing.unsupportedRules.some(item=>item.includes('MACD crossover requires')));
+  const valid=assessStrategyReadiness({
+    ...completeLooking,
+    executionSpec:{entryConditions:[{kind:'MACD_CROSS_ABOVE',side:'LONG',provenance:'MANUAL',fastPeriod:12,slowPeriod:26,signalPeriod:9}],
+      exitConditions:[{kind:'MACD_CROSS_BELOW',side:'SHORT',provenance:'MANUAL',fastPeriod:12,slowPeriod:26,signalPeriod:9}],
+      entryMatchMode:'ALL',exitMatchMode:'ALL'}
+  });
+  assert.equal(valid.status,'RULES_REVIEW_REQUIRED');
+  assert.equal(valid.eligibleForBacktest,false);
+  assert.equal(valid.executionEnabled,false);
+});
+
 test('three-candle FVG conditions pass supported-condition validation without enabling execution', () => {
   const report = assessStrategyReadiness({
     ...completeLooking,
