@@ -4,7 +4,8 @@ import { useTrading } from '../../context/TradingContext';
 import type { Strategy, StrategyBotSettings, TradeRecord } from '../../types/trading';
 import { CTraderConnectionCard } from './CTraderConnectionCard';
 import { CTraderMarketChart } from './CTraderMarketChart';
-import { assessStrategyBotLifecycle } from '../../../server/universal/strategyBotLifecycle.ts';
+import { assessStrategyBotLifecycle, type StrategyBotLifecycleState } from '../../../server/universal/strategyBotLifecycle.ts';
+import { mt5Client } from '../../lib/mt5Client';
 
 const stages = [
   { title: 'Secure cTrader OAuth', detail: 'Authorize your Spotware application and store tokens encrypted on the server.', state: 'AVAILABLE', icon: LockKeyhole },
@@ -21,9 +22,11 @@ const DEFAULT_BOT_SETTINGS: StrategyBotSettings = { riskMode: 'MANUAL', manualRi
 const botInput = 'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white';
 const botLabel = 'block text-xs font-semibold text-slate-600 dark:text-slate-300';
 
-const StrategyBotConfigCard: React.FC<{ strategy: Strategy; trades: TradeRecord[]; onSave: (id: string, settings: StrategyBotSettings) => Promise<void> | void }> = ({ strategy, trades, onSave }) => {
+const StrategyBotConfigCard: React.FC<{ strategy: Strategy; trades: TradeRecord[]; botRecord?: { botId: string; lifecycleState: StrategyBotLifecycleState }; onSave: (id: string, settings: StrategyBotSettings) => Promise<void> | void }> = ({ strategy, trades, botRecord, onSave }) => {
   const lifecycle = assessStrategyBotLifecycle(strategy);
-  const lifecycleLabels = { NEEDS_CONFIGURATION: 'Needs configuration', CONFIGURED_DRAFT: 'Configured · draft', PAUSED: 'Paused', STOPPED: 'Stopped', BLOCKED: 'Blocked' } as const;
+  const lifecycleLabels: Record<StrategyBotLifecycleState, string> = { NEEDS_CONFIGURATION: 'Needs configuration', CONFIGURED_DRAFT: 'Configured · draft', PAUSED: 'Paused', STOPPED: 'Stopped', BLOCKED: 'Blocked' };
+  const lifecycleState = botRecord?.lifecycleState ?? lifecycle.state;
+  const botId = botRecord?.botId ?? lifecycle.botId;
   const [settings, setSettings] = useState<StrategyBotSettings>(strategy.botSettings || DEFAULT_BOT_SETTINGS);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -55,7 +58,7 @@ const StrategyBotConfigCard: React.FC<{ strategy: Strategy; trades: TradeRecord[
   };
   return (
     <article className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900 space-y-4">
-      <div><h3 className="font-bold text-slate-900 dark:text-white">{strategy.name}</h3><p className="text-xs text-slate-500">{strategy.instrument} · source timeframe {strategy.timeframe}</p><div className="mt-2 flex flex-wrap items-center gap-2"><span className="rounded-md bg-slate-100 px-2 py-1 font-mono text-[10px] text-slate-700 dark:bg-slate-800 dark:text-slate-300">{lifecycle.botId || 'Bot identity unavailable'}</span><span className={`rounded-md px-2 py-1 text-[10px] font-semibold ${lifecycle.state === 'CONFIGURED_DRAFT' ? 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300' : lifecycle.state === 'BLOCKED' ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300' : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'}`}>{lifecycleLabels[lifecycle.state]}</span></div></div>
+      <div><h3 className="font-bold text-slate-900 dark:text-white">{strategy.name}</h3><p className="text-xs text-slate-500">{strategy.instrument} · source timeframe {strategy.timeframe}</p><div className="mt-2 flex flex-wrap items-center gap-2"><span className="rounded-md bg-slate-100 px-2 py-1 font-mono text-[10px] text-slate-700 dark:bg-slate-800 dark:text-slate-300">{botId || 'Bot identity unavailable'}</span><span className={`rounded-md px-2 py-1 text-[10px] font-semibold ${lifecycleState === 'CONFIGURED_DRAFT' ? 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300' : lifecycleState === 'BLOCKED' ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300' : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'}`}>{lifecycleLabels[lifecycleState]}</span></div></div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <div><p className="text-[10px] text-slate-500">Net P/L</p><b>{(net >= 0 ? '+' : '') + net.toFixed(2)}</b></div>
         <div><p className="text-[10px] text-slate-500">Win rate</p><b>{trades.length ? (wins / trades.length * 100).toFixed(1) + '%' : '—'}</b></div>
@@ -89,6 +92,23 @@ const StrategyBotConfigCard: React.FC<{ strategy: Strategy; trades: TradeRecord[
 export const CTraderBotSystemView: React.FC = () => {
   const { userRole, strategies, tradeHistory, updateStrategyBotSettings } = useTrading();
   const role: 'TRADER' | 'OWNER' = userRole === 'owner' ? 'OWNER' : 'TRADER';
+  const [botRecords, setBotRecords] = useState<Record<string, { botId: string; lifecycleState: StrategyBotLifecycleState }>>({});
+  const [botRegistryError, setBotRegistryError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    setBotRegistryError('');
+    mt5Client.getBots(role).then((records) => {
+      if (!active) return;
+      setBotRecords(Object.fromEntries(records.map((record) => [record.strategyId, {
+        botId: record.botId,
+        lifecycleState: record.lifecycleState
+      }])));
+    }).catch((error) => {
+      if (active) setBotRegistryError(error instanceof Error ? error.message : 'Persistent bot records could not be loaded.');
+    });
+    return () => { active = false; };
+  }, [role, strategies]);
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6">
@@ -172,7 +192,8 @@ export const CTraderBotSystemView: React.FC = () => {
 
       <section className="space-y-3">
         <div><h2 className="text-base font-bold text-slate-900 dark:text-white">Strategy-specific bot settings & performance</h2><p className="text-xs text-slate-500 dark:text-slate-400">Configure risk, launch timeframe and TP/SL separately for each strategy.</p></div>
-        {strategies.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500">Create a strategy first; its individual bot controls will appear here.</p> : <div className="space-y-4">{strategies.map((strategy) => <StrategyBotConfigCard key={strategy.id} strategy={strategy} trades={tradeHistory.filter((t) => t.strategyName === strategy.name)} onSave={updateStrategyBotSettings}/>)}</div>}
+        {botRegistryError && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-200">Persistent bot registry unavailable: {botRegistryError}. Displayed identities are local estimates until the server registry reconnects.</p>}
+        {strategies.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500">Create a strategy first; its individual bot controls will appear here.</p> : <div className="space-y-4">{strategies.map((strategy) => <StrategyBotConfigCard key={strategy.id} strategy={strategy} botRecord={botRecords[strategy.id]} trades={tradeHistory.filter((t) => t.strategyName === strategy.name)} onSave={updateStrategyBotSettings}/>)}</div>}
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-[#26364B] dark:bg-[#111C2D]">
