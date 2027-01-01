@@ -119,16 +119,29 @@ export function assessCTraderPortfolioQuoteFreshness(input: {
       !Array.isArray(input.observations) || input.observations.length === 0) {
     return { ready: false as const, reason: 'A valid current time, quote freshness limit and non-empty quote observations are required.' };
   }
+  const timestamps: number[] = [];
   for (const observation of input.observations) {
     if (!observation || typeof observation.label !== 'string' || !observation.label.trim() ||
         !Number.isSafeInteger(observation.observedAt) || (observation.observedAt as number) <= 0) {
       return { ready: false as const, reason: 'A portfolio quote observation is missing a valid broker timestamp.' };
     }
-    const ageMs = input.now - (observation.observedAt as number);
+    const observedAt = observation.observedAt as number;
+    const ageMs = input.now - observedAt;
     if (ageMs < 0) return { ready: false as const, reason: `${observation.label} quote timestamp is in the future.` };
     if (ageMs > maxAgeMs) return { ready: false as const, reason: `${observation.label} quote became stale while portfolio valuations were gathered; refresh the sizing calculation.` };
+    timestamps.push(observedAt);
   }
-  return { ready: true as const, reason: 'All market quotes used in the portfolio estimate remain fresh at the final check.' };
+  const oldestObservedAt = Math.min(...timestamps);
+  const newestObservedAt = Math.max(...timestamps);
+  return {
+    ready: true as const,
+    oldestObservedAt,
+    newestObservedAt,
+    snapshotSkewMs: newestObservedAt - oldestObservedAt,
+    maxObservedAgeMs: input.now - oldestObservedAt,
+    quoteCount: timestamps.length,
+    reason: 'All market quotes used in the portfolio estimate remain fresh at the final check. Snapshot skew is reported for transparency and is not an independently validated atomic broker snapshot.'
+  };
 }
 
 /** Select one exact broker-listed Forex conversion pair; ambiguity fails closed. */
