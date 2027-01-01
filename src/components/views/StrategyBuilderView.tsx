@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 import { useTrading } from '../../context/TradingContext';
 import { BookOpen, Youtube, FileUp, ShieldCheck, AlertTriangle, Save, Trash2, Loader2, Link2, FileText } from 'lucide-react';
 import { Strategy, StrategyCondition, StrategyConditionKind } from '../../types/trading';
 import { mt5Client } from '../../lib/mt5Client';
 import { Card, InlineBanner, PageHeader, btnPrimary, btnSecondary, inputBase, labelBase, selectBase, textareaBase } from '../ui';
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 type SourceKind = 'youtube' | 'document' | 'transcript' | 'custom';
 type ExtractedStrategy = {
