@@ -277,6 +277,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
       return;
     }
     const controller = new AbortController();
+    const selectionKey = chartSelectionKey;
     setLiveQuote(null);
     setTickCount(0);
     setFeedStatus('connecting');
@@ -300,6 +301,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
         try {
           setFeedStatus(retry === 0 ? 'connecting' : 'reconnecting');
           let token = await mt5Client.ensureSession(role);
+          if (!active || controller.signal.aborted || chartSelectionKeyRef.current !== selectionKey) break;
           const params = new URLSearchParams({ accountId, environment, symbol });
           let response: Response | null = null;
           for (let attempt = 0; attempt < 2; attempt++) {
@@ -308,6 +310,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
               cache: 'no-store',
               signal: controller.signal
             });
+            if (!active || controller.signal.aborted || chartSelectionKeyRef.current !== selectionKey) break;
             if (response.ok) break;
             const data = await response.clone().json().catch(() => ({}));
             if (attempt === 0 && (response.status === 401 || (response.status === 403 && data.code === 'SESSION_IP_CHANGED'))) {
@@ -319,6 +322,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
             error.permanent = response.status >= 400 && response.status < 500 && response.status !== 429;
             throw error;
           }
+          if (!active || controller.signal.aborted || chartSelectionKeyRef.current !== selectionKey) break;
           if (!response?.ok || !response.body) throw new Error('Live broker feed could not be opened.');
           setFeedStatus('connected');
           reader = response.body.getReader();
@@ -326,6 +330,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
           let buffer = '';
           while (active) {
             const { value, done } = await reader.read();
+            if (!active || controller.signal.aborted || chartSelectionKeyRef.current !== selectionKey) break;
             if (done) throw new Error('The cTrader live stream closed. Reconnecting…');
             buffer += decoder.decode(value, { stream: true });
             const blocks = buffer.split('\n\n');
@@ -337,6 +342,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
               try { data = JSON.parse(line.slice(5).trim()); }
               catch { continue; }
               if (block.includes('event: error')) throw new Error(data.message || 'cTrader live price stream error.');
+              if (!active || controller.signal.aborted || chartSelectionKeyRef.current !== selectionKey) break;
               if (typeof data.bid !== 'number' || typeof data.ask !== 'number' || data.bid > data.ask) continue;
               const quote: LiveQuote = {
                 bid: data.bid,
@@ -344,6 +350,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
                 timestamp: data.timestamp ?? null,
                 receivedAt: data.receivedAt || new Date().toISOString()
               };
+              if (!active || controller.signal.aborted || chartSelectionKeyRef.current !== selectionKey) break;
               setLiveQuote(quote);
               setFeedStatus('live');
               setTickCount((n) => n + 1);
@@ -353,7 +360,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
             }
           }
         } catch (e) {
-          if (!active || controller.signal.aborted) break;
+          if (!active || controller.signal.aborted || chartSelectionKeyRef.current !== selectionKey) break;
           const message = e instanceof Error ? e.message : 'Live feed disconnected.';
           setError(message);
           const permanent = Boolean((e as Error & { permanent?: boolean }).permanent);
