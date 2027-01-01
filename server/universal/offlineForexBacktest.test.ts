@@ -1,0 +1,108 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createApprovedStrategySnapshot } from './approvedStrategySnapshot.ts';
+import { runOfflineForexBacktest } from './offlineForexBacktest.ts';
+
+const nowMs = Date.parse('2027-01-01T12:00:00.000Z');
+const strategy = {
+  id: 's1', name: 'Close breakout', state: 'Draft', instrument: 'EURUSD', timeframe: 'M5',
+  description: 'STOP LOSS: 2 pips\nTAKE PROFIT: 4 pips\nPOSITION SIZING: Fixed fractional\nRISK CONTROLS: Daily stop 2%, max drawdown 5%',
+  rules: { entry: [{ indicator: 'Close above previous high' }], exit: [{ indicator: 'Close below previous low' }], riskPercent: 1 },
+  botSettings: { riskMode: 'MANUAL', manualRiskPerTradePercent: 0.5, maxRiskPerTradePercent: 1, dailyLossLimitPercent: 2, maxDrawdownPercent: 5, maxOpenPositions: 1, executionTimeframe: 'M5', takeProfitMode: 'AUTO', autoRiskRewardRatio: 2, manualStopLossPips: 2, manualTakeProfitPips: null },
+  executionSpec: { version: 1, status: 'INCOMPLETE', entryConditions: [{ id: 'e1', kind: 'CLOSE_ABOVE_PREVIOUS_HIGH', side: 'LONG', provenance: 'MANUAL' }], exitConditions: [{ id: 'x1', kind: 'CLOSE_BELOW_PREVIOUS_LOW', side: 'SHORT', provenance: 'MANUAL' }], entryMatchMode: 'ALL', exitMatchMode: 'ALL' },
+  sourceEvidence: []
+};
+const snapshotResult = createApprovedStrategySnapshot({ strategy, ownerUserId: 'owner-1', approvedByOwner: true, approvedAtUtc: '2027-01-01T10:00:00.000Z', readinessStatus: 'RULES_REVIEW_REQUIRED' });
+const history = {
+  source: 'cTrader Open API', environment: 'DEMO', symbol: 'EURUSD', timeframe: 'M5',
+  historyStart: 1_735_689_600_000, historyEnd: 1_735_691_100_000, historyComplete: true,
+  requestedStart: 1_735_689_600_000, requestedEnd: 1_735_691_100_000,
+  candles: [
+    { time: 1735689600, open: 1.1000, high: 1.1005, low: 1.0995, close: 1.1001 },
+    { time: 1735689900, open: 1.1001, high: 1.1008, low: 1.1000, close: 1.1007 },
+    { time: 1735690200, open: 1.1007, high: 1.1012, low: 1.1002, close: 1.1006 },
+    { time: 1735690500, open: 1.1006, high: 1.1007, low: 1.1000, close: 1.1001 },
+    { time: 1735690800, open: 1.1001, high: 1.1002, low: 1.0997, close: 1.0998 },
+    { time: 1735691100, open: 1.0998, high: 1.1000, low: 1.0990, close: 1.0994 }
+  ]
+};
+const costs = {
+  spreadPips: 0.2, commissionPerLot: 3, commissionCurrency: 'USD',
+  commissionBasis: 'ROUND_TURN', slippagePips: 0.1,
+  source: 'Owner-confirmed broker cost schedule', observedAtUtc: '2027-01-01T11:00:00.000Z', approvedByOwner: true
+};
+const metadata = {
+  symbol: 'EURUSD', instrumentType: 'FOREX', accountCurrency: 'USD',
+  pipSize: 0.0001, pipValuePerLot: 10,
+  volumeLimits: { ready: true, minLots: 0.01, maxLots: 10, stepLots: 0.01, source: 'cTrader Open API symbol metadata', rawCents: { lotSize: 100000000, minVolume: 1000000, maxVolume: 1000000000, stepVolume: 1000000 } },
+  observedAtUtc: '2027-01-01T11:00:00.000Z',
+  symbolMetadataSource: 'cTrader Open API symbol metadata',
+  valuationSource: 'cTrader Open API Forex valuation'
+};
+const input = () => ({
+  snapshot: snapshotResult.ready ? snapshotResult.snapshot : null,
+  ownerUserId: 'owner-1', history, costs, instrumentMetadata: metadata,
+  initialCapital: 10000, initialCapitalCurrency: 'USD', nowMs
+});
+
+test('runs a deterministic Forex simulation only from approved snapshots and verified inputs', () => {
+  const first = runOfflineForexBacktest(input());
+  const second = runOfflineForexBacktest(input());
+  assert.equal(first.ready, true, JSON.stringify(first.errors));
+  assert.equal(second.ready, true);
+  if (first.ready && second.ready) {
+    assert.deepEqual(first.trades, second.trades);
+    assert.deepEqual(first.metrics, second.metrics);
+    assert.equal(first.trades[0].exitReason, 'STOP_LOSS');
+    assert.equal(first.trades[0].entryTime, history.candles[2].time);
+    assert.equal(first.trades[0].entryTime, first.trades[0].exitTime);
+    assert.equal(first.trades[0].conservativeCollision, true);
+    assert.equal(first.trades[0].volumeLots, 1.85);
+    assert.ok(Math.abs(first.trades[0].slippageCost - 3.7) < 1e-8);
+    assert.ok(first.trades[0].slippageCost > 0);
+    assert.ok(Math.abs(first.assumptions.riskSizingDistancePips - 2.7) < 1e-8);
+    assert.equal(first.backtestingEnabled, false);
+    assert.equal(first.executionEnabled, false);
+  }
+});
+
+test('rejects unapproved, altered, stale and mismatched input before simulation', () => {
+  const base = input();
+  assert.equal(runOfflineForexBacktest({ ...base, ownerUserId: 'other-owner' }).ready, false);
+  assert.equal(runOfflineForexBacktest({ ...base, costs: { ...costs, observedAtUtc: '2026-12-30T00:00:00.000Z' } }).ready, false);
+  assert.equal(runOfflineForexBacktest({ ...base, initialCapitalCurrency: 'EUR' }).ready, false);
+  assert.equal(runOfflineForexBacktest({ ...base, instrumentMetadata: { ...metadata, instrumentType: 'CFD' } }).ready, false);
+  assert.equal(runOfflineForexBacktest({ ...base, instrumentMetadata: { ...metadata, volumeLimits: { ...metadata.volumeLimits, minLots: 1 } } }).ready, false);
+});
+
+test('rejects timeframe mismatch, multi-position settings and overnight positions', () => {
+  const base = input();
+  assert.equal(runOfflineForexBacktest({ ...base, history: { ...history, timeframe: 'M15' } }).ready, false);
+  const multi = { ...strategy, botSettings: { ...strategy.botSettings, maxOpenPositions: 2 } };
+  const snap = createApprovedStrategySnapshot({ strategy: multi, ownerUserId: 'owner-1', approvedByOwner: true, approvedAtUtc: '2027-01-01T10:00:00.000Z', readinessStatus: 'RULES_REVIEW_REQUIRED' });
+  assert.equal(runOfflineForexBacktest({ ...base, snapshot: snap.ready ? snap.snapshot : null }).ready, false);
+  const overnight = { ...history,
+    historyEnd: 1_735_776_000_000, requestedEnd: 1_735_776_000_000,
+    candles: [...history.candles,
+      { time: 1735691400, open: 1.0994, high: 1.1005, low: 1.0993, close: 1.1004 },
+      { time: 1735691700, open: 1.1004, high: 1.1005, low: 1.1003, close: 1.1004 },
+      { time: 1735776000, open: 1.1004, high: 1.1005, low: 1.1003, close: 1.1004 }
+    ]
+  };
+  assert.equal(runOfflineForexBacktest({ ...base, history: overnight }).ready, false);
+});
+
+test('rejects incomplete data and unsupported or ambiguous entry rules', () => {
+  const base = input();
+  assert.equal(runOfflineForexBacktest({ ...base, history: { ...history, historyComplete: false } }).ready, false);
+  const mixed = { ...strategy, executionSpec: { ...strategy.executionSpec, entryConditions: [...strategy.executionSpec.entryConditions, { id: 'e2', kind: 'BEARISH_ENGULFING', side: 'SHORT', provenance: 'MANUAL' }] } };
+  const snap = createApprovedStrategySnapshot({ strategy: mixed, ownerUserId: 'owner-1', approvedByOwner: true, approvedAtUtc: '2027-01-01T10:00:00.000Z', readinessStatus: 'RULES_REVIEW_REQUIRED' });
+  assert.equal(runOfflineForexBacktest({ ...base, snapshot: snap.ready ? snap.snapshot : null }).ready, false);
+});
+
+
+test('rejects broker candles outside the explicitly requested backtest range', () => {
+  const base = input();
+  const extra = { ...history, candles: [...history.candles, { time: 1735691400, open: 1.0994, high: 1.1000, low: 1.0990, close: 1.0995 }] };
+  assert.equal(runOfflineForexBacktest({ ...base, history: extra }).ready, false);
+});
