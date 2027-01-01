@@ -4,6 +4,7 @@ import { assessStrategyReadiness } from './strategyReadiness.ts';
 import { prepareConservativeBacktestHistory, type BacktestHistoryInput } from './backtestDataReadiness.ts';
 import { isCanonicalUtcTimestamp, validateBacktestCostAssumptions } from './backtestCostAssumptions.ts';
 import { evaluateConditionGroup } from './strategyConditionGroupEvaluator.ts';
+import { buildStrategyStructureEventIndexes } from './strategyConditionEvaluator.ts';
 import { resolveBracketExit, type BacktestCandle, type TradeDirection } from './backtestFillModel.ts';
 import { calculateForexVolumeFromPipRisk, calculateBacktestPerformance } from './backtestRiskLedger.ts';
 
@@ -46,8 +47,8 @@ type OpenTrade = {
 };
 
 const directionForKind = (kind: string): TradeDirection | null => {
-  if (kind === 'CLOSE_ABOVE_PREVIOUS_HIGH' || kind === 'BULLISH_ENGULFING' || kind === 'BULLISH_FVG') return 'LONG';
-  if (kind === 'CLOSE_BELOW_PREVIOUS_LOW' || kind === 'BEARISH_ENGULFING' || kind === 'BEARISH_FVG') return 'SHORT';
+  if (kind === 'CLOSE_ABOVE_PREVIOUS_HIGH' || kind === 'BULLISH_ENGULFING' || kind === 'BULLISH_FVG' || kind === 'BOS_UP') return 'LONG';
+  if (kind === 'CLOSE_BELOW_PREVIOUS_LOW' || kind === 'BEARISH_ENGULFING' || kind === 'BEARISH_FVG' || kind === 'BOS_DOWN') return 'SHORT';
   return null;
 };
 
@@ -157,6 +158,17 @@ export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
   const priceValuePerLot = pipValuePerLot / pipSize;
   const costs = costValidation.assumptions;
   const candles = history.candles;
+  const bosConditions = [...spec.entryConditions, ...spec.exitConditions]
+    .filter((condition: any) => condition?.kind === 'BOS_UP' || condition?.kind === 'BOS_DOWN');
+  let structureEventsByStrength = new Map();
+  if (bosConditions.length) {
+    try {
+      const strengths = [...new Set(bosConditions.map((condition: any) => condition.pivotStrength as number))];
+      structureEventsByStrength = buildStrategyStructureEventIndexes(candles, strengths);
+    } catch (error) {
+      return blocked([error instanceof Error ? error.message : 'Confirmed BOS structure could not be calculated from the supplied history.']);
+    }
+  }
   const closedTrades: Array<{
     id: number; direction: TradeDirection; entryTime: number; exitTime: number;
     entryPrice: number; exitPrice: number; stopPrice: number; targetPrice: number;
@@ -270,7 +282,7 @@ export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
       if (position) {
         const exitGroup = evaluateConditionGroup({
           conditions: spec.exitConditions, matchMode: spec.exitMatchMode,
-          candles, index
+          candles, index, structureEventsByStrength
         });
         if (!exitGroup.supported) return blocked([exitGroup.reason]);
         if (exitGroup.matched) pendingExit = true;
