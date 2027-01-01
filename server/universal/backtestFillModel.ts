@@ -80,7 +80,7 @@ export function resolveBracketExit(input: {
   const triggerPrice = stopHit ? stopPrice : targetPrice;
   const baseFill = stopHit && gapThroughStop ? candle.open : triggerPrice;
   const slippage = pipSize * slippagePips;
-  const fillPrice = baseFill + (direction === 'LONG' ? -slippage : slippage) * (stopHit ? 1 : -1);
+  const fillPrice = baseFill + (direction === 'LONG' ? -slippage : slippage);
   return {
     reason: stopHit ? 'STOP_LOSS' : 'TAKE_PROFIT',
     triggerPrice,
