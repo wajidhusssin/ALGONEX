@@ -38,3 +38,27 @@ test('snapshot content is detached from the caller mutable strategy object', () 
   source.name = 'Mutated after approval';
   assert.equal(result.ready && result.snapshot.strategyName, 'Breakout');
 });
+
+
+import { verifyApprovedStrategySnapshot } from './approvedStrategySnapshot.ts';
+
+test('verifies persisted snapshot content and approval integrity', () => {
+  const result = createApprovedStrategySnapshot(valid);
+  assert.equal(result.ready, true);
+  if (result.ready) assert.equal(verifyApprovedStrategySnapshot(result.snapshot).valid, true);
+});
+
+test('detects changed strategy content, approval identity and unsafe capability flags', () => {
+  const result = createApprovedStrategySnapshot(valid);
+  assert.equal(result.ready, true);
+  if (!result.ready) return;
+  const altered = structuredClone(result.snapshot);
+  altered.strategy.name = 'Tampered';
+  assert.equal(verifyApprovedStrategySnapshot(altered).valid, false);
+  const wrongOwner = structuredClone(result.snapshot);
+  wrongOwner.approval.ownerUserId = '';
+  assert.equal(verifyApprovedStrategySnapshot(wrongOwner).valid, false);
+  const enabled = structuredClone(result.snapshot);
+  enabled.executionEnabled = true;
+  assert.equal(verifyApprovedStrategySnapshot(enabled).valid, false);
+});
