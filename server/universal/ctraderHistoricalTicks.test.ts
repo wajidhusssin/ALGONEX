@@ -5,7 +5,8 @@ import {
   decodeCTraderHistoricalTicks,
   planCTraderHistoricalTickWindows,
   mergeCTraderBidAskTicks,
-  assertCTraderTickWindowComplete
+  assertCTraderTickWindowComplete,
+  summarizeCTraderHistoricalSpreads
 } from './ctraderHistoricalTicks.ts';
 
 test('reconstructs cTrader timestamp and price deltas into absolute ticks', () => {
@@ -69,4 +70,36 @@ test('does not accept a truncated historical tick response', () => {
   assert.equal(assertCTraderTickWindowComplete(false), true);
   assert.throws(() => assertCTraderTickWindowComplete(true), /incomplete/);
   assert.throws(() => assertCTraderTickWindowComplete(undefined), /incomplete/);
+});
+
+
+test('summarizes observed spreads using nearest-rank percentiles and price units', () => {
+  const result = summarizeCTraderHistoricalSpreads([
+    { timeMs: 1_000, bid: 1.1, ask: 1.1001, spread: 0.0001, sideSkewMs: 10 },
+    { timeMs: 2_000, bid: 1.1, ask: 1.1002, spread: 0.0002, sideSkewMs: 20 },
+    { timeMs: 3_000, bid: 1.1, ask: 1.1003, spread: 0.0003, sideSkewMs: 5 },
+    { timeMs: 4_000, bid: 1.1, ask: 1.1004, spread: 0.0004, sideSkewMs: 15 }
+  ]);
+  assert.equal(result.quoteCount, 4);
+  assert.equal(result.spreadPriceUnits.minimum, 0.0001);
+  assert.equal(result.spreadPriceUnits.median, 0.0002);
+  assert.equal(result.spreadPriceUnits.p90, 0.0004);
+  assert.equal(result.spreadPriceUnits.p95, 0.0004);
+  assert.equal(result.spreadPriceUnits.maximum, 0.0004);
+  assert.equal(result.maxObservedSideSkewMs, 20);
+});
+
+test('rejects empty, crossed, inconsistent and unordered quote series for spread summary', () => {
+  const { summarizeCTraderHistoricalSpreads } = require('./ctraderHistoricalTicks.ts');
+  assert.throws(() => summarizeCTraderHistoricalSpreads([]), /No synchronized/);
+  assert.throws(() => summarizeCTraderHistoricalSpreads([
+    { timeMs: 1_000, bid: 1.2, ask: 1.1, spread: -0.1, sideSkewMs: 0 }
+  ]), /invalid/);
+  assert.throws(() => summarizeCTraderHistoricalSpreads([
+    { timeMs: 1_000, bid: 1.1, ask: 1.1002, spread: 0.0001, sideSkewMs: 0 }
+  ]), /invalid/);
+  assert.throws(() => summarizeCTraderHistoricalSpreads([
+    { timeMs: 2_000, bid: 1.1, ask: 1.1001, spread: 0.0001, sideSkewMs: 0 },
+    { timeMs: 1_000, bid: 1.1, ask: 1.1001, spread: 0.0001, sideSkewMs: 0 }
+  ]), /invalid/);
 });
