@@ -463,11 +463,14 @@ export async function getCTraderHistoricalBidAskQuotes(
         const midpoint = from + Math.floor((to - from) / 2);
         const left = await fetchSideWindow(side, from, midpoint, depth + 1);
         const right = await fetchSideWindow(side, midpoint + 1, to, depth + 1);
-        if (left.length + right.length > maxTicksPerSide) throw new Error('Historical tick volume exceeds the safe per-side processing limit.');
+        if (left.length > maxTicksPerSide - right.length) throw new Error('Historical tick volume exceeds the safe per-side processing limit.');
         return left.concat(right);
       }
       assertCTraderTickWindowComplete(response.hasMore);
-      const ticks = decodeCTraderHistoricalTicks(response.tickData, digits);
+      const rawTicks = Array.isArray(response.tickData) ? response.tickData : [];
+      // Enforce the per-side bound before decoding can allocate a second large array.
+      if (rawTicks.length > maxTicksPerSide) throw new Error('Historical tick volume exceeds the safe per-side processing limit.');
+      const ticks = decodeCTraderHistoricalTicks(rawTicks, digits);
       if (ticks.some(tick => tick.timeMs < from || tick.timeMs > to)) {
         throw new Error('cTrader returned historical ticks outside the requested time window.');
       }
