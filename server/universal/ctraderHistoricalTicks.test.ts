@@ -90,7 +90,6 @@ test('summarizes observed spreads using nearest-rank percentiles and price units
 });
 
 test('rejects empty, crossed, inconsistent and unordered quote series for spread summary', () => {
-  const { summarizeCTraderHistoricalSpreads } = require('./ctraderHistoricalTicks.ts');
   assert.throws(() => summarizeCTraderHistoricalSpreads([]), /No synchronized/);
   assert.throws(() => summarizeCTraderHistoricalSpreads([
     { timeMs: 1_000, bid: 1.2, ask: 1.1, spread: -0.1, sideSkewMs: 0 }
