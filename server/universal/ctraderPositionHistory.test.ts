@@ -61,6 +61,7 @@ test('reconciles a fully closed position and keeps broker fee fields separate', 
   assert.equal(position.averageEntryPrice, 1.1);
   assert.equal(position.averageExitPrice, 1.105);
   assert.equal(position.realizedGrossProfit, 123.45);
+  assert.equal(position.realizedNetProfitBeforeConversionFee, 119.45);
   assert.equal(position.realizedSwap, -1);
   assert.equal(position.closeCommission, -3);
   assert.equal(position.pnlConversionFee, 0.25);
@@ -86,6 +87,7 @@ test('reconciles partial closes and reports the remaining protocol volume', () =
   assert.equal(position.closedVolumeProtocolCents, '70000');
   assert.equal(position.remainingVolumeProtocolCents, '30000');
   assert.equal(position.realizedGrossProfit, 90);
+  assert.equal(position.realizedNetProfitBeforeConversionFee, 88);
   assert.equal(position.closeCommission, -2);
   assert.equal(position.averageExitPrice, (1.105 * 40000 + 1.11 * 30000) / 70000);
 });
@@ -145,6 +147,7 @@ test('aggregates only exact-label broker positions into separate per-bot money c
   assert.equal(summary.positionCount, 1);
   assert.equal(summary.closedPositionCount, 1);
   assert.equal(summary.realizedGrossProfit, 123.45);
+  assert.equal(summary.netProfitBeforeConversionFee, 119.45);
   assert.equal(summary.realizedSwap, -1);
   assert.equal(summary.closeCommission, -3);
   assert.equal(summary.pnlConversionFee, 0.25);
@@ -170,4 +173,13 @@ test('does not create performance totals from unmatched strategy labels', () => 
   assert.equal(summary.positionCount, 0);
   assert.equal(summary.realizedGrossProfit, null);
   assert.equal(summary.dealCommission, null);
+});
+
+
+test('reports zero realized net on an open position with no closing deals', () => {
+  const result = aggregateCTraderPositionDeals([makeDeal()], false);
+  assert.equal(result.positions[0].status, 'OPEN');
+  assert.equal(result.positions[0].realizedNetProfitBeforeConversionFee, 0);
+  const summary = aggregateCTraderBotPositionPerformance(result.positions, ['strategy-1'])[0];
+  assert.equal(summary.netProfitBeforeConversionFee, null);
 });
