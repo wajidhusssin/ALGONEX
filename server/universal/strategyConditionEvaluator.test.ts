@@ -23,7 +23,7 @@ test('evaluates bullish and bearish engulfing with explicit body rules', () => {
   assert.equal(evaluateStrategyCondition('BULLISH_ENGULFING', 'LONG', pair, 1).matched, true);
   const bearish = [
     { time: 100, open: 9.5, high: 10.5, low: 9, close: 10 },
-    { time: 200, open: 10.1, high: 10.2, low: 9.4, close: 9.6 }
+    { time: 200, open: 10.1, high: 10.2, low: 9.4, close: 9.4 }
   ];
   assert.equal(evaluateStrategyCondition('BEARISH_ENGULFING', 'SHORT', bearish, 1).matched, true);
 });
