@@ -22,7 +22,7 @@ const DEFAULT_BOT_SETTINGS: StrategyBotSettings = { riskMode: 'MANUAL', manualRi
 const botInput = 'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white';
 const botLabel = 'block text-xs font-semibold text-slate-600 dark:text-slate-300';
 
-const StrategyBotConfigCard: React.FC<{ strategy: Strategy; trades: TradeRecord[]; botRecord?: { botId: string; lifecycleState: StrategyBotLifecycleState }; onSave: (id: string, settings: StrategyBotSettings) => Promise<void> | void }> = ({ strategy, trades, botRecord, onSave }) => {
+const StrategyBotConfigCard: React.FC<{ strategy: Strategy; trades: TradeRecord[]; botRecord?: { botId: string; lifecycleState: StrategyBotLifecycleState; workerHealth: { state: 'DORMANT' | 'HEALTHY' | 'STALE' | 'PAUSED'; heartbeatAgeMs: number | null; workerRuntimeEnabled: false }; restartCount: 0; heartbeatAt: string | null }; onSave: (id: string, settings: StrategyBotSettings) => Promise<void> | void }> = ({ strategy, trades, botRecord, onSave }) => {
   const lifecycle = assessStrategyBotLifecycle(strategy);
   const lifecycleLabels: Record<StrategyBotLifecycleState, string> = { NEEDS_CONFIGURATION: 'Needs configuration', CONFIGURED_DRAFT: 'Configured · draft', PAUSED: 'Paused', STOPPED: 'Stopped', BLOCKED: 'Blocked' };
   const lifecycleState = botRecord?.lifecycleState ?? lifecycle.state;
@@ -58,7 +58,13 @@ const StrategyBotConfigCard: React.FC<{ strategy: Strategy; trades: TradeRecord[
   };
   return (
     <article className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900 space-y-4">
-      <div><h3 className="font-bold text-slate-900 dark:text-white">{strategy.name}</h3><p className="text-xs text-slate-500">{strategy.instrument} · source timeframe {strategy.timeframe}</p><div className="mt-2 flex flex-wrap items-center gap-2"><span className="rounded-md bg-slate-100 px-2 py-1 font-mono text-[10px] text-slate-700 dark:bg-slate-800 dark:text-slate-300">{botId || 'Bot identity unavailable'}</span><span className={`rounded-md px-2 py-1 text-[10px] font-semibold ${lifecycleState === 'CONFIGURED_DRAFT' ? 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300' : lifecycleState === 'BLOCKED' ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300' : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'}`}>{lifecycleLabels[lifecycleState]}</span></div></div>
+      <div><h3 className="font-bold text-slate-900 dark:text-white">{strategy.name}</h3><p className="text-xs text-slate-500">{strategy.instrument} · source timeframe {strategy.timeframe}</p><div className="mt-2 flex flex-wrap items-center gap-2"><span className="rounded-md bg-slate-100 px-2 py-1 font-mono text-[10px] text-slate-700 dark:bg-slate-800 dark:text-slate-300">{botId || 'Bot identity unavailable'}</span><span className={`rounded-md px-2 py-1 text-[10px] font-semibold ${lifecycleState === 'CONFIGURED_DRAFT' ? 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300' : lifecycleState === 'BLOCKED' ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300' : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'}`}>{lifecycleLabels[lifecycleState]}</span></div>
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] text-slate-500">
+          <span className="font-semibold">Worker health:</span>
+          <span className="rounded-md bg-slate-100 px-2 py-1 font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">{botRecord?.workerHealth.state ?? 'DORMANT'}</span>
+          <span>Runtime disabled · no heartbeat process · restart count {botRecord?.restartCount ?? 0}</span>
+        </div>
+      </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <div><p className="text-[10px] text-slate-500">Net P/L</p><b>{(net >= 0 ? '+' : '') + net.toFixed(2)}</b></div>
         <div><p className="text-[10px] text-slate-500">Win rate</p><b>{trades.length ? (wins / trades.length * 100).toFixed(1) + '%' : '—'}</b></div>
@@ -92,7 +98,7 @@ const StrategyBotConfigCard: React.FC<{ strategy: Strategy; trades: TradeRecord[
 export const CTraderBotSystemView: React.FC = () => {
   const { userRole, strategies, tradeHistory, updateStrategyBotSettings } = useTrading();
   const role: 'TRADER' | 'OWNER' = userRole === 'owner' ? 'OWNER' : 'TRADER';
-  const [botRecords, setBotRecords] = useState<Record<string, { botId: string; lifecycleState: StrategyBotLifecycleState }>>({});
+  const [botRecords, setBotRecords] = useState<Record<string, { botId: string; lifecycleState: StrategyBotLifecycleState; workerHealth: { state: 'DORMANT' | 'HEALTHY' | 'STALE' | 'PAUSED'; heartbeatAgeMs: number | null; workerRuntimeEnabled: false }; restartCount: 0; heartbeatAt: string | null }>>({});
   const [botRegistryError, setBotRegistryError] = useState('');
 
   useEffect(() => {
@@ -102,7 +108,10 @@ export const CTraderBotSystemView: React.FC = () => {
       if (!active) return;
       setBotRecords(Object.fromEntries(records.map((record) => [record.strategyId, {
         botId: record.botId,
-        lifecycleState: record.lifecycleState
+        lifecycleState: record.lifecycleState,
+        workerHealth: record.workerHealth,
+        restartCount: record.restartCount,
+        heartbeatAt: record.heartbeatAt
       }])));
     }).catch((error) => {
       if (active) setBotRegistryError(error instanceof Error ? error.message : 'Persistent bot records could not be loaded.');
