@@ -1,3 +1,5 @@
+import { analyzeMarketStructure } from './marketResearch.ts';
+
 export type StrategyConditionKind =
   | 'CLOSE_ABOVE_PREVIOUS_HIGH'
   | 'CLOSE_BELOW_PREVIOUS_LOW'
@@ -17,6 +19,29 @@ export type StrategyConditionCandle = {
   low: number;
   close: number;
 };
+
+export interface StrategyStructureEventIndexes {
+  bosUp: Set<number>;
+  bosDown: Set<number>;
+}
+
+export function buildStrategyStructureEventIndexes(
+  candles: StrategyConditionCandle[],
+  pivotStrengths: number[]
+): Map<number, StrategyStructureEventIndexes> {
+  const result = new Map<number, StrategyStructureEventIndexes>();
+  for (const strength of [...new Set(pivotStrengths)]) {
+    if (!Number.isInteger(strength) || strength < 2 || strength > 8) {
+      throw new Error('BOS pivot strength must be an integer from 2 to 8.');
+    }
+    const report = analyzeMarketStructure(candles, { pivotStrength: strength });
+    result.set(strength, {
+      bosUp: new Set(report.structure.filter(event => event.type === 'BOS' && event.direction === 'BULLISH').map(event => event.index)),
+      bosDown: new Set(report.structure.filter(event => event.type === 'BOS' && event.direction === 'BEARISH').map(event => event.index))
+    });
+  }
+  return result;
+}
 
 export type ConditionEvaluation =
   | { supported: true; matched: boolean; reason: string }
@@ -40,7 +65,8 @@ export function evaluateStrategyCondition(
   kind: StrategyConditionKind,
   side: StrategyConditionSide,
   candles: StrategyConditionCandle[],
-  index: number
+  index: number,
+  parameters: { pivotStrength?: number; structureEvents?: StrategyStructureEventIndexes } = {}
 ): ConditionEvaluation {
   const allowedKinds = new Set<StrategyConditionKind>([
     'CLOSE_ABOVE_PREVIOUS_HIGH', 'CLOSE_BELOW_PREVIOUS_LOW',
@@ -70,17 +96,17 @@ export function evaluateStrategyCondition(
     return { supported: false, matched: false, reason: 'All three candles must contain valid OHLC values and timestamps.' };
   }
 
-  if (kind === 'BOS_UP' || kind === 'BOS_DOWN') {
-    return {
-      supported: false,
-      matched: false,
-      reason: 'Break-of-structure evaluation requires an explicit swing definition and confirmation strength.'
-    };
+  if ((kind === 'BOS_UP' || kind === 'BOS_DOWN') &&
+      (!Number.isInteger(parameters.pivotStrength) || (parameters.pivotStrength as number) < 2 || (parameters.pivotStrength as number) > 8)) {
+    return { supported: false, matched: false, reason: 'BOS conditions require an explicit pivot strength from 2 to 8.' };
+  }
+  if ((kind === 'BOS_UP' || kind === 'BOS_DOWN') && !parameters.structureEvents) {
+    return { supported: false, matched: false, reason: 'Confirmed BOS events were not precomputed for this strategy.' };
   }
 
   const requiredSide: StrategyConditionSide | null =
-    kind === 'CLOSE_ABOVE_PREVIOUS_HIGH' || kind === 'BULLISH_ENGULFING' || kind === 'BULLISH_FVG' ? 'LONG' :
-    kind === 'CLOSE_BELOW_PREVIOUS_LOW' || kind === 'BEARISH_ENGULFING' || kind === 'BEARISH_FVG' ? 'SHORT' : null;
+    kind === 'CLOSE_ABOVE_PREVIOUS_HIGH' || kind === 'BULLISH_ENGULFING' || kind === 'BULLISH_FVG' || kind === 'BOS_UP' ? 'LONG' :
+    kind === 'CLOSE_BELOW_PREVIOUS_LOW' || kind === 'BEARISH_ENGULFING' || kind === 'BEARISH_FVG' || kind === 'BOS_DOWN' ? 'SHORT' : null;
   if (requiredSide && side !== 'ANY' && side !== requiredSide) {
     return { supported: false, matched: false, reason: `Condition direction conflicts with the selected ${side} side.` };
   }
@@ -107,12 +133,22 @@ export function evaluateStrategyCondition(
     case 'BEARISH_FVG':
       matched = Boolean(first && current.high < first.low);
       break;
+    case 'BOS_UP':
+      matched = Boolean(parameters.structureEvents?.bosUp.has(index));
+      break;
+    case 'BOS_DOWN':
+      matched = Boolean(parameters.structureEvents?.bosDown.has(index));
+      break;
   }
-  const matchedReason = requiresThreeCandles
-    ? 'The completed three-candle sequence formed the documented fair value gap.'
-    : 'The completed candle pattern matched its documented definition.';
-  const unmatchedReason = requiresThreeCandles
-    ? 'The completed three-candle sequence did not form a fair value gap.'
-    : 'The completed candles did not match the documented pattern.';
+  const matchedReason = kind === 'BOS_UP' || kind === 'BOS_DOWN'
+    ? 'A confirmed swing level was broken on this completed candle using the configured pivot strength.'
+    : requiresThreeCandles
+      ? 'The completed three-candle sequence formed the documented fair value gap.'
+      : 'The completed candle pattern matched its documented definition.';
+  const unmatchedReason = kind === 'BOS_UP' || kind === 'BOS_DOWN'
+    ? 'No confirmed BOS event occurred on this completed candle.'
+    : requiresThreeCandles
+      ? 'The completed three-candle sequence did not form a fair value gap.'
+      : 'The completed candles did not match the documented pattern.';
   return { supported: true, matched, reason: matched ? matchedReason : unmatchedReason };
 }
