@@ -3,7 +3,7 @@ import { randomUUID } from 'crypto';
 import { inspectBrokerCandles } from './candleIntegrity.ts';
 import { isCTraderHistoryRangeComplete } from './historyPagination.ts';
 import { assessCTraderSymbolSpecification, classifyCTraderInstrument, deriveCTraderPipSize, extractCTraderSymbolSpecification, normalizeCTraderVolumeLimits, resolveCTraderAsset, resolveCTraderSymbolAssets, assessCTraderForexSizingReadiness } from './ctraderSymbolSpecification.ts';
-import { selectCTraderConversionSymbol } from './ctraderForexValuation.ts';
+import { calculateCTraderForexPipValue, selectCTraderConversionSymbol } from './ctraderForexValuation.ts';
 
 type CTraderEnvironment = 'DEMO' | 'REAL';
 function getWsUrl(environment: CTraderEnvironment) {
@@ -611,4 +611,54 @@ export async function getCTraderCurrencyConversionQuote(
       finish(undefined, { bid: quote.bid!, ask: quote.ask!, timestamp: quote.timestamp! });
     }, controller.signal).catch((error) => finish(error instanceof Error ? error : new Error('cTrader conversion quote request failed.')));
   });
+}
+
+
+/** Calculate a read-only pip value per standard lot using exact broker metadata. */
+export async function getCTraderForexPipValue(
+  accessToken: string,
+  accountId: string,
+  environment: CTraderEnvironment,
+  symbolName: string
+) {
+  const requestedSymbol = symbolName.trim().toUpperCase();
+  if (!/^[A-Z0-9._/-]{2,32}$/.test(requestedSymbol)) throw new Error('Invalid cTrader Forex symbol.');
+  const symbols = await listCTraderSymbols(accessToken, accountId, environment);
+  const matches = symbols.filter((item) => item.name.toUpperCase() === requestedSymbol);
+  if (matches.length !== 1) throw new Error(matches.length ? 'Broker symbol selection is ambiguous.' : 'The selected symbol is not available on this cTrader account.');
+  const selected = matches[0] as Record<string, any>;
+  const accountCurrency = selected.forexSizingReadiness?.accountCurrency;
+  const instrumentType = selected.instrumentClassification?.instrumentType;
+  const base = selected.assetMetadata?.base;
+  const quote = selected.assetMetadata?.quote;
+  if (!selected.assetMetadata?.ready || !base?.assetId || !base?.assetName || !quote?.assetId || !quote?.assetName) {
+    throw new Error('Broker base/quote asset currency mapping is unresolved.');
+  }
+  if (typeof accountCurrency !== 'string' || !/^[A-Z]{3}$/.test(accountCurrency)) {
+    throw new Error('Broker account deposit currency is unresolved.');
+  }
+  const assets = [
+    { assetId: base.assetId, name: base.assetName },
+    { assetId: quote.assetId, name: quote.assetName }
+  ];
+  const conversionQuote = quote.currencyCode === accountCurrency
+    ? null
+    : await getCTraderCurrencyConversionQuote(accessToken, accountId, environment, quote.currencyCode, accountCurrency);
+  const valuation = calculateCTraderForexPipValue({
+    instrumentType,
+    accountCurrency,
+    spec: selected.brokerSpecification,
+    assets,
+    conversionQuote,
+    now: Date.now()
+  });
+  if (!valuation.ready) throw new Error(valuation.reason);
+  return {
+    symbol: requestedSymbol,
+    environment,
+    valuation,
+    source: 'cTrader Open API broker symbol/account metadata and live spot quote',
+    tradingEnabled: false,
+    backtestingEnabled: false
+  };
 }
