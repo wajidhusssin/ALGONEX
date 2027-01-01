@@ -1,5 +1,13 @@
 import { calculateConservativeVolume } from './backtestRiskLedger.ts';
 
+function safeDecimalId(value: unknown, maxDigits = 24): string {
+  let raw = '';
+  if (typeof value === 'string' && /^\d+$/.test(value) && value.length <= maxDigits) raw = value;
+  else if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) raw = String(value);
+  if (!raw) return '';
+  return raw.replace(/^0+(?=\d)/, '');
+}
+
 function safeInt64(value: unknown): number | null {
   if (typeof value === 'number' && Number.isSafeInteger(value)) return value;
   if (typeof value === 'string' && /^-?\d+$/.test(value)) {
@@ -51,9 +59,7 @@ export function calculateCTraderSizingCapital(input: {
   for (const [index, row] of input.positionUnrealizedPnL.entries()) {
     if (!row || typeof row !== 'object') return blocked(`Broker unrealized PnL row ${index + 1} is malformed.`);
     const position = row as Record<string, unknown>;
-    const positionId = typeof position.positionId === 'string' && /^\d{1,24}$/.test(position.positionId)
-      ? position.positionId
-      : (typeof position.positionId === 'number' && Number.isSafeInteger(position.positionId) && position.positionId >= 0 ? String(position.positionId) : '');
+    const positionId = safeDecimalId(position.positionId);
     const netPnl = safeInt64(position.netUnrealizedPnL);
     if (!/^\d{1,24}$/.test(positionId) || seen.has(positionId) || netPnl === null) {
       return blocked(`Broker unrealized PnL row ${index + 1} has an invalid or duplicate position ID or net PnL.`);
@@ -176,7 +182,7 @@ export function assessCTraderPortfolioRiskCapacity(input: {
   for (const [index, raw] of input.existingPositions.entries()) {
     if (!raw || typeof raw !== 'object') return blocked('Open position ' + (index + 1) + ' is malformed.');
     const position = raw as Record<string, unknown>;
-    const id = typeof position.positionId === 'string' && /^\d{1,24}$/.test(position.positionId) ? position.positionId : '';
+    const id = safeDecimalId(position.positionId);
     if (!id || seen.has(id)) return blocked('Open position ' + (index + 1) + ' has a missing or duplicate broker position ID.');
     seen.add(id);
     if (position.stopLossVerified !== true || position.metadataVerified !== true) {
@@ -233,9 +239,7 @@ export function verifyCTraderOpenPositionInventory(input: {
     for (const row of rows) {
       if (!row || typeof row !== 'object') return null;
       const raw = (row as Record<string, unknown>).positionId;
-      const id = typeof raw === 'string' && /^\d{1,24}$/.test(raw)
-        ? raw
-        : (typeof raw === 'number' && Number.isSafeInteger(raw) && raw >= 0 ? String(raw) : '');
+      const id = safeDecimalId(raw);
       if (!id || ids.includes(id)) return null;
       ids.push(id);
     }
@@ -273,12 +277,7 @@ export function indexCTraderSymbolsById(value: unknown) {
   for (const [index, raw] of value.entries()) {
     if (!raw || typeof raw !== 'object') return blocked('Broker symbol ' + (index + 1) + ' is malformed.');
     const symbol = raw as Record<string, unknown>;
-    const rawId = typeof symbol.symbolId === 'string' && /^\d{1,24}$/.test(symbol.symbolId)
-      ? symbol.symbolId
-      : (typeof symbol.symbolId === 'number' && Number.isSafeInteger(symbol.symbolId) && symbol.symbolId >= 0 ? String(symbol.symbolId) : '');
-    // cTrader IDs are integer identifiers; decimal strings with leading zeros
-    // must not create a second key for the same broker ID.
-    const id = rawId ? rawId.replace(/^0+(?=\d)/, '') : '';
+    const id = safeDecimalId(symbol.symbolId);
     const name = typeof symbol.name === 'string' ? symbol.name.trim() : '';
     const normalizedName = name.toUpperCase();
     if (!id || !name || symbolsById.has(id) || names.has(normalizedName)) {
@@ -297,14 +296,7 @@ export function normalizeCTraderOpenPositions(value: unknown) {
   const blocked = (reason: string) => ({ ready: false as const, positions: [] as Position[], reason });
   if (!Array.isArray(value)) return blocked('Broker reconciliation position list is missing or malformed.');
   const positions: Position[] = [], seen = new Set<string>();
-  const normalizeId = (raw: unknown, maxDigits: number): string => {
-    if (typeof raw === 'string') return /^\d+$/.test(raw) && raw.length <= maxDigits ? raw : '';
-    if (typeof raw === 'number' && Number.isSafeInteger(raw) && raw >= 0) {
-      const id = String(raw);
-      return id.length <= maxDigits ? id : '';
-    }
-    return '';
-  };
+  const normalizeId = (raw: unknown, maxDigits: number): string => safeDecimalId(raw, maxDigits);
   for (const [index, raw] of value.entries()) {
     if (!raw || typeof raw !== 'object') return blocked('Broker position ' + (index + 1) + ' is malformed.');
     const item = raw as Record<string, unknown>;
@@ -332,9 +324,7 @@ export function calculateCTraderOpenForexPositionRisk(input: {
   accountCurrency: string; valuationCurrency: string;
 }) {
   const blocked = (reason: string) => ({ ready: false as const, positionId: null, volumeLots: null, stopDistancePips: null, riskAtStop: null, accountCurrency: input.accountCurrency, reason });
-  const id = typeof input.positionId === 'string' && /^\d{1,24}$/.test(input.positionId)
-    ? input.positionId
-    : (typeof input.positionId === 'number' && Number.isSafeInteger(input.positionId) && input.positionId >= 0 ? String(input.positionId) : '');
+  const id = safeDecimalId(input.positionId);
   const volume = safeInt64(input.volumeCents);
   const lotSize = safeInt64(input.lotSizeCents);
   const trigger = input.stopLossTriggerMethod;
