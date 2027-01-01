@@ -65,7 +65,7 @@ test('preserves records but marks history incomplete when broker has more rows',
   assert.equal(result.ready, true);
   if (result.ready) {
     assert.equal(result.hasMore, true);
-    assert.match(result.note, /additional history/);
+    assert.match(result.note, /additional matching history/);
   }
 });
 
