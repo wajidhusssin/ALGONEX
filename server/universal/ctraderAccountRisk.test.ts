@@ -231,6 +231,8 @@ test('blocks malformed, duplicate and unsupported broker position metadata', () 
   assert.equal(normalizeCTraderOpenPositions([{ ...row, stopLoss: -1 }]).ready, false);
   assert.equal(normalizeCTraderOpenPositions([{ ...row, positionId: Number.MAX_SAFE_INTEGER + 1 }]).ready, false);
   assert.equal(normalizeCTraderOpenPositions([{ ...row, tradeData: { ...row.tradeData, symbolId: Number.MAX_SAFE_INTEGER + 1 } }]).ready, false);
+  assert.equal(normalizeCTraderOpenPositions([{ ...row, tradeData: { ...row.tradeData, symbolId: 1234567890123 } }]).ready, false);
+  assert.equal(normalizeCTraderOpenPositions([{ ...row, tradeData: { ...row.tradeData, symbolId: '1234567890123' } }]).ready, false);
   assert.equal(normalizeCTraderOpenPositions([{ ...row, positionId: -1 }]).ready, false);
   assert.equal(normalizeCTraderOpenPositions([{ ...row, tradeData: { ...row.tradeData, symbolId: -1 } }]).ready, false);
 });
