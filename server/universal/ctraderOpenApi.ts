@@ -1003,21 +1003,21 @@ export async function getCTraderAccountSizingCapital(
       throw new Error('cTrader returned unrealized PnL for a different account.');
     }
     const inventory = verifyCTraderOpenPositionInventory({
-      reconcilePositions: reconcileResponse.position === undefined ? [] : reconcileResponse.position,
-      pnlPositions: pnlResponse.positionUnrealizedPnL === undefined ? [] : pnlResponse.positionUnrealizedPnL,
-      pendingOrders: reconcileResponse.order === undefined ? [] : reconcileResponse.order
+      reconcilePositions: reconcileResponse.position,
+      pnlPositions: pnlResponse.positionUnrealizedPnL,
+      pendingOrders: reconcileResponse.order
     });
     if (!inventory.ready) throw new Error(inventory.reason);
     const snapshot = calculateCTraderSizingCapital({
       balance: trader.balance,
       balanceMoneyDigits: trader.moneyDigits,
-      positionUnrealizedPnL: pnlResponse.positionUnrealizedPnL === undefined ? [] : pnlResponse.positionUnrealizedPnL,
+      positionUnrealizedPnL: pnlResponse.positionUnrealizedPnL,
       pnlMoneyDigits: pnlResponse.moneyDigits,
       accountCurrency: accountCurrency.currencyCode,
       capturedAt: Date.now()
     });
     if (!snapshot.ready) return snapshot;
-    return { ...snapshot, openPositionCount: inventory.positionIds.length, openPositionIds: inventory.positionIds, pendingOrderCount: inventory.pendingOrderCount, openPositions: reconcileResponse.position === undefined ? [] : reconcileResponse.position };
+    return { ...snapshot, openPositionCount: inventory.positionIds.length, openPositionIds: inventory.positionIds, pendingOrderCount: inventory.pendingOrderCount, openPositions: reconcileResponse.position };
   } finally {
     if (socket.readyState === WebSocket.OPEN) socket.close();
     else if (socket.readyState === WebSocket.CONNECTING) socket.terminate();
