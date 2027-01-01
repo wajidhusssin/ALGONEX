@@ -58,12 +58,14 @@ export const StrategyBuilderView: React.FC = () => {
   const [structuredEvidenceRef, setStructuredEvidenceRef] = useState('');
   const [structuredEntry, setStructuredEntry] = useState<StrategyCondition[]>([]);
   const [structuredExit, setStructuredExit] = useState<StrategyCondition[]>([]);
+  const [entryMatchMode, setEntryMatchMode] = useState<'ALL' | 'ANY'>('ALL');
+  const [exitMatchMode, setExitMatchMode] = useState<'ALL' | 'ANY'>('ALL');
   const [readiness, setReadiness] = useState<{ status: string; missingRequirements: string[]; unsupportedRules: string[]; eligibleForBacktest: boolean; executionEnabled: boolean; note: string } | null>(null);
   const [readinessLoading, setReadinessLoading] = useState(false);
 
   useEffect(() => {
     setReadiness(null);
-  }, [draft, instrument, timeframe, riskPercent, structuredEntry, structuredExit]);
+  }, [draft, instrument, timeframe, riskPercent, structuredEntry, structuredExit, entryMatchMode, exitMatchMode]);
 
   const resetSourceDraft = () => {
     setDraft(null);
@@ -205,7 +207,7 @@ export const StrategyBuilderView: React.FC = () => {
         timeframe: timeframe || draft.timeframe || 'Not specified',
         state: 'Draft',
         rules: { entry: (draft.entryRules || []).map((rule) => ({ indicator: rule })), exit: (draft.exitRules || []).map((rule) => ({ indicator: rule })), riskPercent: Math.min(2, Math.max(0.1, Number(riskPercent) || 1)) },
-        executionSpec: { version: 1, status: 'INCOMPLETE', entryConditions: structuredEntry, exitConditions: structuredExit },
+        executionSpec: { version: 1, status: 'INCOMPLETE', entryConditions: structuredEntry, exitConditions: structuredExit, entryMatchMode, exitMatchMode },
         sourceKind,
       sourceUrl: sourceKind === 'youtube' ? youtubeUrl : undefined,
       sourceTitle: sourceTitle || (sourceKind === 'youtube' ? youtubeUrl : fileName || 'Provided source'),
@@ -277,7 +279,7 @@ export const StrategyBuilderView: React.FC = () => {
       timeframe: timeframe || draft.timeframe || 'Not specified',
       state: 'Draft',
       rules: { entry: (draft.entryRules || []).map((rule) => ({ indicator: rule })), exit: (draft.exitRules || []).map((rule) => ({ indicator: rule })), riskPercent: Math.min(2, Math.max(0.1, Number(riskPercent) || 1)) },
-      executionSpec: { version: 1, status: 'INCOMPLETE', entryConditions: structuredEntry, exitConditions: structuredExit },
+      executionSpec: { version: 1, status: 'INCOMPLETE', entryConditions: structuredEntry, exitConditions: structuredExit, entryMatchMode, exitMatchMode },
       sourceEvidence: (draft.evidence || []).slice(0, 100).map((item, index) => ({ id: 'source-evidence-' + (index + 1), rule: item.rule.slice(0, 1000), quote: item.quote.slice(0, 2000), locator: item.locator.slice(0, 300) })),
       performance: { netProfit: 0, winRate: 0, totalTrades: 0, profitFactor: 0, maxDrawdown: 0 },
       createdAt: new Date().toISOString()
@@ -374,6 +376,10 @@ export const StrategyBuilderView: React.FC = () => {
         {((draft.ambiguities || []).length > 0 || (draft.missingInformation || []).length > 0) && <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950 dark:bg-amber-950/20 dark:text-amber-100"><h3 className="font-semibold text-sm mb-2"><AlertTriangle className="inline w-4 h-4 mr-1" />Ambiguities and missing rules</h3><ul className="list-disc pl-5 text-sm space-y-1">{[...(draft.ambiguities || []).map(x=>'Ambiguous: '+x), ...(draft.missingInformation || []).map(x=>'Missing: '+x)].map((x,i)=><li key={i}>{x}</li>)}</ul></div>}
         <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-3">
           <div><h3 className="font-semibold text-sm">Structured rule composer (draft only)</h3><p className="text-xs text-slate-500 mt-1">Add explicit price-action conditions. These are stored as unapproved, incomplete rules; they do not generate signals or place orders.</p></div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div><label className={labelBase}>How must entry conditions combine?</label><select className={selectBase} value={entryMatchMode} onChange={e=>setEntryMatchMode(e.target.value as 'ALL' | 'ANY')}><option value="ALL">ALL conditions must match</option><option value="ANY">ANY condition may match</option></select></div>
+            <div><label className={labelBase}>How must exit conditions combine?</label><select className={selectBase} value={exitMatchMode} onChange={e=>setExitMatchMode(e.target.value as 'ALL' | 'ANY')}><option value="ALL">ALL conditions must match</option><option value="ANY">ANY condition may match</option></select></div>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
             <div><label className={labelBase}>Direction</label><select className={selectBase} value={structuredSide} onChange={e=>setStructuredSide(e.target.value as 'LONG' | 'SHORT' | 'ANY')}><option value="LONG">Long</option><option value="SHORT">Short</option><option value="ANY">Any direction</option></select></div>
             <div><label className={labelBase}>Rule origin</label><select className={selectBase} value={structuredProvenance} onChange={e=>setStructuredProvenance(e.target.value as 'MANUAL' | 'SOURCE')}><option value="MANUAL">Manual</option><option value="SOURCE" disabled={!(draft.evidence || []).length}>From source evidence</option></select></div>

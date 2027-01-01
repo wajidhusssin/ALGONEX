@@ -7,6 +7,8 @@ export type StrategyReadinessInput = {
   executionSpec?: {
     entryConditions?: unknown[];
     exitConditions?: unknown[];
+    entryMatchMode?: unknown;
+    exitMatchMode?: unknown;
   };
 };
 
@@ -62,10 +64,11 @@ export function assessStrategyReadiness(input: StrategyReadinessInput) {
     evidenceById.set(item.id, { quote: item.quote, locator: item.locator, rule: item.rule });
   }
   const spec = input.executionSpec;
-  const conditions = [
-    ...(Array.isArray(spec?.entryConditions) ? spec.entryConditions : []),
-    ...(Array.isArray(spec?.exitConditions) ? spec.exitConditions : [])
-  ];
+  const entryConditions = Array.isArray(spec?.entryConditions) ? spec.entryConditions : [];
+  const exitConditions = Array.isArray(spec?.exitConditions) ? spec.exitConditions : [];
+  if (entryConditions.length && !['ALL', 'ANY'].includes(String(spec?.entryMatchMode))) unsupported.push('Entry conditions must explicitly declare ALL or ANY matching semantics');
+  if (exitConditions.length && !['ALL', 'ANY'].includes(String(spec?.exitMatchMode))) unsupported.push('Exit conditions must explicitly declare ALL or ANY matching semantics');
+  const conditions = [...entryConditions, ...exitConditions];
   for (const condition of conditions) {
     if (!condition || typeof condition !== 'object') {
       unsupported.push('Malformed structured condition');

@@ -90,6 +90,8 @@ export interface StrategyExecutionSpec {
   status: 'INCOMPLETE';
   entryConditions: StrategyCondition[];
   exitConditions: StrategyCondition[];
+  entryMatchMode?: 'ALL' | 'ANY';
+  exitMatchMode?: 'ALL' | 'ANY';
 }
 
 export interface StrategyEvidence {

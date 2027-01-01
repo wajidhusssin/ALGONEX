@@ -284,7 +284,9 @@ const validateSavedStrategy = (input: any) => {
   if (executionSpec !== undefined) {
     if (!executionSpec || executionSpec.version !== 1 || executionSpec.status !== 'INCOMPLETE' ||
         !Array.isArray(executionSpec.entryConditions) || !Array.isArray(executionSpec.exitConditions) ||
-        executionSpec.entryConditions.length > 50 || executionSpec.exitConditions.length > 50) return null;
+        executionSpec.entryConditions.length > 50 || executionSpec.exitConditions.length > 50 ||
+        (executionSpec.entryConditions.length > 0 && !['ALL', 'ANY'].includes(executionSpec.entryMatchMode)) ||
+        (executionSpec.exitConditions.length > 0 && !['ALL', 'ANY'].includes(executionSpec.exitMatchMode))) return null;
     const validCondition = (condition: any) => condition && typeof condition.id === 'string' &&
       /^[A-Za-z0-9_-]{1,100}$/.test(condition.id) && allowedConditionKinds.has(condition.kind) &&
       ['LONG', 'SHORT', 'ANY'].includes(condition.side) &&
@@ -298,7 +300,7 @@ const validateSavedStrategy = (input: any) => {
     id: input.id, name: input.name.trim(), description: input.description,
     instrument: input.instrument, timeframe: input.timeframe, state: input.state,
     rules: input.rules, botSettings: input.botSettings && typeof input.botSettings === 'object' ? input.botSettings : undefined,
-    executionSpec: executionSpec ? { version: 1, status: 'INCOMPLETE', entryConditions: executionSpec.entryConditions, exitConditions: executionSpec.exitConditions } : undefined,
+    executionSpec: executionSpec ? { version: 1, status: 'INCOMPLETE', entryConditions: executionSpec.entryConditions, exitConditions: executionSpec.exitConditions, entryMatchMode: executionSpec.entryMatchMode, exitMatchMode: executionSpec.exitMatchMode } : undefined,
     sourceEvidence: sourceEvidence || [],
     ...(sourceKind ? { sourceKind } : {}),
     ...(sourceUrl ? { sourceUrl } : {}),

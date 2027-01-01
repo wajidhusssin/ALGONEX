@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "test": "tsx --test server/universal/candleIntegrity.test.ts && tsx --test server/universal/backtestCostAssumptions.test.ts && tsx --test server/universal/ctraderSymbolSpecification.test.ts && tsx --test server/universal/historyPagination.test.ts && tsx --test server/universal/strategyReadiness.test.ts && tsx --test server/universal/strategyConditionEvaluator.test.ts && tsx --test server/universal/sourceEvidence.test.ts && tsx --test src/utils/youtubeSourceUrl.test.ts && tsx --test src/utils/subtitleText.test.ts && tsx --test src/utils/youtubeTimestamp.test.ts"
+    "test": "tsx --test server/universal/candleIntegrity.test.ts && tsx --test server/universal/backtestCostAssumptions.test.ts && tsx --test server/universal/ctraderSymbolSpecification.test.ts && tsx --test server/universal/historyPagination.test.ts && tsx --test server/universal/strategyReadiness.test.ts && tsx --test server/universal/strategyConditionEvaluator.test.ts && tsx --test server/universal/strategyConditionGroupEvaluator.test.ts && tsx --test server/universal/sourceEvidence.test.ts && tsx --test src/utils/youtubeSourceUrl.test.ts && tsx --test src/utils/subtitleText.test.ts && tsx --test src/utils/youtubeTimestamp.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
