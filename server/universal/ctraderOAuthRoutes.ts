@@ -222,8 +222,8 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       const maxPortfolioRiskPercent = typeof req.body?.maxPortfolioRiskPercent === 'number' ? req.body.maxPortfolioRiskPercent : NaN;
       if (!/^\d{1,24}$/.test(accountId) || !Number.isSafeInteger(Number(accountId)) || !environment ||
           !/^[A-Za-z0-9._/-]{2,32}$/.test(symbol) || !Number.isFinite(riskPercent) ||
-          !Number.isFinite(stopLossPips) || !Number.isFinite(maxPortfolioRiskPercent) || riskPercent <= 0 || riskPercent > 2 || stopLossPips <= 0 || maxPortfolioRiskPercent <= 0 || maxPortfolioRiskPercent > 100) {
-        return res.status(400).json({ error: 'Provide a valid account, environment, symbol, risk percentage up to 2%, stop-loss distance in pips, and portfolio risk cap (0–100%).', code: 'FOREX_POSITION_SIZE_PARAMS_INVALID' });
+          !Number.isFinite(stopLossPips) || !Number.isFinite(maxPortfolioRiskPercent) || riskPercent <= 0 || riskPercent > 2 || stopLossPips <= 0 || maxPortfolioRiskPercent <= 0 || maxPortfolioRiskPercent > 5) {
+        return res.status(400).json({ error: 'Provide a valid account, environment, symbol, risk percentage up to 2%, stop-loss distance in pips, and portfolio risk cap (0–5%).', code: 'FOREX_POSITION_SIZE_PARAMS_INVALID' });
       }
       const rows = await database().unsafe('SELECT access_token_encrypted FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId]);
       if (rows.length !== 1) return res.status(409).json({ error: 'Connect cTrader before requesting position sizing.', code: 'CTRADER_NOT_CONNECTED' });
