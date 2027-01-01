@@ -58,7 +58,10 @@ test('FVG conditions require three valid chronological candles and only detect g
     { time: 200, open: 10, high: 11, low: 9.8, close: 10.8 },
     { time: 300, open: 10.6, high: 11.2, low: 10.5, close: 10.9 }
   ];
-  assert.equal(evaluateStrategyCondition('BULLISH_FVG', 'LONG', bullish, 1).supported, false);
+  const warmup = evaluateStrategyCondition('BULLISH_FVG', 'LONG', bullish, 1);
+  assert.equal(warmup.supported, true);
+  assert.equal(warmup.matched, false);
+  assert.match(warmup.reason, /Waiting for three completed candles/);
   const noGap = [...bullish];
   noGap[2] = { ...noGap[2], low: 9.9 };
   assert.equal(evaluateStrategyCondition('BULLISH_FVG', 'LONG', noGap, 2).matched, false);
