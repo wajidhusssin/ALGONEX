@@ -519,7 +519,7 @@ export const BacktestingView: React.FC = () => {
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
               {spreadAnalysis.utcBandSpreadPips.map((band: any) => <div key={band.id} className="rounded-lg bg-slate-50 p-2 dark:bg-[#142238]">
                 <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">{band.label}</p>
-                <p className="mt-1 text-xs text-slate-500">Quotes: {band.quoteCount.toLocaleString()} · Median: {band.spreadPips?.median ?? 'N/A'} · P90: {band.spreadPips?.p90 ?? 'N/A'} pips</p>
+                <p className="mt-1 text-xs text-slate-500">Quotes: {band.quoteCount.toLocaleString()} across {band.observedUtcDateCount} UTC date(s) · Median: {band.spreadPips?.median ?? 'N/A'} · P90: {band.spreadPips?.p90 ?? 'N/A'} pips</p>
               </div>)}
             </div>
             <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">{spreadAnalysis.summary.utcBandSpread.note}</p>
