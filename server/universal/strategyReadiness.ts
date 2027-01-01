@@ -59,6 +59,9 @@ export function assessStrategyReadiness(input: StrategyReadinessInput) {
   const riskSettings = validateStrategyRiskSettings(input.botSettings);
   if (!riskSettings.ready) missing.push('Structured bot risk settings including a numeric stop-loss distance and valid take-profit method');
   if (typeof risk !== 'number' || !Number.isFinite(risk) || risk < 0.1 || risk > 2) missing.push('A valid per-trade risk ceiling between 0.1% and 2%');
+  else if (riskSettings.ready && risk !== riskSettings.riskPercent) {
+    unsupported.push('Strategy per-trade riskPercent must match the effective structured bot risk setting');
+  }
 
   const evidence = Array.isArray(input.sourceEvidence) ? input.sourceEvidence : [];
   const evidenceById = new Map<string, { quote: string; locator: string; rule: string }>();
