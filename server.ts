@@ -428,7 +428,7 @@ app.get('/api/strategies/:id/snapshots', async (req, res) => {
       [user.userId, req.params.id]
     );
     const snapshots = rows.map((row: any) => row.payload);
-    const invalid = snapshots.find((snapshot: unknown) => !verifyApprovedStrategySnapshot(snapshot).valid);
+    const invalid = snapshots.find((snapshot: unknown) => !verifyApprovedStrategySnapshot(snapshot, user.userId).valid);
     if (invalid) return res.status(409).json({ error: 'A stored strategy snapshot failed its integrity check.' });
     return res.json({ snapshots, count: snapshots.length, backtestingEnabled: false, executionEnabled: false });
   } catch (error) {
@@ -450,7 +450,7 @@ app.get('/api/strategies/:id/snapshots/:snapshotId', async (req, res) => {
     );
     if (!rows.length) return res.status(404).json({ error: 'Approved strategy snapshot was not found.' });
     const snapshot = rows[0].payload;
-    const integrity = verifyApprovedStrategySnapshot(snapshot);
+    const integrity = verifyApprovedStrategySnapshot(snapshot, user.userId);
     if (!integrity.valid) return res.status(409).json({ error: 'Stored strategy snapshot failed its integrity check.', details: integrity.reason });
     return res.json({ snapshot, integrity, backtestingEnabled: false, executionEnabled: false });
   } catch (error) {
