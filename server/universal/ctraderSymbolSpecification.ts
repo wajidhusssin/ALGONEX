@@ -2,6 +2,13 @@
  * Preserve only numeric contract fields actually supplied by cTrader.
  * Null means the broker did not return that field; never substitute defaults.
  */
+const assetIdField = (symbol: Record<string, unknown>, key: string): string | null => {
+  const value = symbol[key];
+  if (typeof value === 'string' && /^\\d{1,24}$/.test(value)) return value;
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return String(value);
+  return null;
+};
+
 const numericField = (symbol: Record<string, unknown>, key: string): number | null => {
   const value = symbol[key];
   if (value === undefined || value === null || value === '') return null;
@@ -19,8 +26,8 @@ export function extractCTraderSymbolSpecification(symbol: Record<string, unknown
     stepVolume: numericField(symbol, 'stepVolume'),
     maxExposure: numericField(symbol, 'maxExposure'),
     commission: numericField(symbol, 'commission'),
-    baseAssetId: symbol.baseAssetId == null ? null : String(symbol.baseAssetId),
-    quoteAssetId: symbol.quoteAssetId == null ? null : String(symbol.quoteAssetId),
+    baseAssetId: assetIdField(symbol, 'baseAssetId'),
+    quoteAssetId: assetIdField(symbol, 'quoteAssetId'),
     volumeUnit: 'CTRADER_CENTS' as const,
     commissionType: typeof symbol.commissionType === 'string' || typeof symbol.commissionType === 'number'
       ? symbol.commissionType
@@ -112,7 +119,9 @@ export function deriveCTraderPipSize(spec: ReturnType<typeof extractCTraderSymbo
  * three-letter code; display names and symbol labels are never guessed.
  */
 export function resolveCTraderAsset(assetId: unknown, assets: unknown) {
-  const requestedId = assetId == null ? '' : String(assetId);
+  const requestedId = typeof assetId === 'string' && /^\\d{1,24}$/.test(assetId)
+    ? assetId
+    : (typeof assetId === 'number' && Number.isSafeInteger(assetId) && assetId >= 0 ? String(assetId) : '');
   if (!/^\d{1,24}$/.test(requestedId) || !Array.isArray(assets)) {
     return { ready: false as const, assetId: requestedId || null, assetName: null, currencyCode: null, reason: 'A valid broker asset ID and broker asset list are required.' };
   }
@@ -143,5 +152,46 @@ export function resolveCTraderSymbolAssets(spec: ReturnType<typeof extractCTrade
     source: 'cTrader Open API ProtoOAAssetListRes',
     tradingEnabled: false,
     backtestingEnabled: false
+  };
+}
+
+
+/**
+ * A fail-closed preflight for Forex valuation inputs. cTrader's symbol
+ * category is a grouping label, not a guaranteed instrument-class declaration,
+ * so callers must supply an explicit independently verified FOREX type.
+ */
+export function assessCTraderForexSizingReadiness(input: {
+  instrumentType: unknown;
+  accountCurrency: { ready: boolean; currencyCode: string | null } | null | undefined;
+  spec: ReturnType<typeof extractCTraderSymbolSpecification>;
+  assets: unknown;
+}) {
+  const assetMetadata = resolveCTraderSymbolAssets(input.spec, input.assets);
+  const volume = normalizeCTraderVolumeLimits(input.spec);
+  const pip = deriveCTraderPipSize(input.spec);
+  const accountCurrency = input.accountCurrency;
+  const checks = {
+    explicitForexType: input.instrumentType === 'FOREX',
+    accountCurrency: !!accountCurrency?.ready && typeof accountCurrency.currencyCode === 'string' && /^[A-Z]{3}$/.test(accountCurrency.currencyCode),
+    symbolCurrencies: assetMetadata.ready,
+    contractSize: false,
+    volumeLimits: volume.ready,
+    pipSize: pip.ready
+  };
+  const missing = Object.entries(checks).filter(([, ready]) => !ready).map(([key]) => key);
+  return {
+    ready: missing.length === 0,
+    instrumentType: input.instrumentType === 'FOREX' ? 'FOREX' : null,
+    accountCurrency: checks.accountCurrency ? accountCurrency!.currencyCode : null,
+    baseCurrency: assetMetadata.base.currencyCode,
+    quoteCurrency: assetMetadata.quote.currencyCode,
+    volumeLimits: volume,
+    pipSize: pip,
+    checks,
+    missing,
+    reason: missing.length ? 'Forex sizing is blocked until every broker-proven input is available; no category or contract defaults are inferred.' : 'All required Forex metadata checks passed. A fresh quote-currency to account-currency conversion is still required for pip valuation.',
+    backtestingEnabled: false,
+    tradingEnabled: false
   };
 }
