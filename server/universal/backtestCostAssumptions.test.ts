@@ -57,3 +57,22 @@ test('accepts explicitly verified zero costs but never invents them', () => {
   });
   assert.equal(result.ready, true);
 });
+
+
+test('rejects future and stale cost assumptions using a deterministic clock', () => {
+  const nowMs = Date.parse('2027-01-01T13:00:00.000Z');
+  const future = validateBacktestCostAssumptions({ ...valid, observedAtUtc: '2027-01-01T13:01:00.000Z' }, { nowMs });
+  assert.equal(future.ready, false);
+  assert.ok(future.missing.some(item => item.includes('future')));
+  const stale = validateBacktestCostAssumptions({ ...valid, observedAtUtc: '2026-12-30T12:00:00.000Z' }, { nowMs });
+  assert.equal(stale.ready, false);
+  assert.ok(stale.missing.some(item => item.includes('stale')));
+});
+
+test('requires commission currency to match the account currency when supplied', () => {
+  const mismatch = validateBacktestCostAssumptions(valid, { nowMs: Date.parse('2027-01-01T13:00:00.000Z'), accountCurrency: 'EUR' });
+  assert.equal(mismatch.ready, false);
+  assert.ok(mismatch.missing.includes('commissionCurrency must match the account currency'));
+  const match = validateBacktestCostAssumptions(valid, { nowMs: Date.parse('2027-01-01T13:00:00.000Z'), accountCurrency: 'USD' });
+  assert.equal(match.ready, true);
+});
