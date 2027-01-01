@@ -51,6 +51,8 @@ export function previewApprovedStrategySignal(input: {
   const nowSeconds = Math.floor(input.nowMs / 1000);
   const completed = candles.filter(candle => candle.time + seconds <= nowSeconds);
   if (completed.length < 2) return blocked('At least two fully closed broker candles are required; the forming candle is excluded.');
+  const indexLast = (values: StrategyConditionCandle[]) => values.length - 1;
+  if (completed[indexLast(completed)].time - completed[indexLast(completed)-1].time !== seconds) return blocked('The two latest completed broker candles are not consecutive for the selected timeframe; a recent data gap prevents a reliable signal preview.');
   const snapshot = input.snapshot as { strategy?: { executionSpec?: {
     entryConditions?: SignalCondition[]; exitConditions?: SignalCondition[];
     entryMatchMode?: 'ALL'|'ANY'; exitMatchMode?: 'ALL'|'ANY';
