@@ -77,6 +77,19 @@ export function planCTraderHistoricalTickWindows(fromTimestampMs: number, toTime
   return windows;
 }
 
+/** Split an inclusive millisecond range into adjacent, non-overlapping halves. */
+export function splitCTraderHistoricalTickWindow(fromTimestampMs: number, toTimestampMs: number) {
+  if (!Number.isSafeInteger(fromTimestampMs) || !Number.isSafeInteger(toTimestampMs)
+    || fromTimestampMs < 0 || toTimestampMs <= fromTimestampMs) {
+    throw new Error('Historical tick split range is invalid.');
+  }
+  const midpoint = fromTimestampMs + Math.floor((toTimestampMs - fromTimestampMs) / 2);
+  return [
+    { fromTimestamp: fromTimestampMs, toTimestamp: midpoint },
+    { fromTimestamp: midpoint + 1, toTimestamp: toTimestampMs }
+  ] as const;
+}
+
 /** Turn independently sampled bid and ask updates into observed two-sided quotes. */
 export function mergeCTraderBidAskTicks(
   bidTicks: CTraderQuoteTick[],
