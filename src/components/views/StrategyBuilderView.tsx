@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useTrading } from '../../context/TradingContext';
 import { BookOpen, Youtube, FileUp, ShieldCheck, AlertTriangle, Save, Trash2, Loader2, Link2, FileText } from 'lucide-react';
 import { Strategy, StrategyCondition, StrategyConditionKind } from '../../types/trading';
@@ -49,6 +49,10 @@ export const StrategyBuilderView: React.FC = () => {
   const [structuredExit, setStructuredExit] = useState<StrategyCondition[]>([]);
   const [readiness, setReadiness] = useState<{ status: string; missingRequirements: string[]; unsupportedRules: string[]; eligibleForBacktest: boolean; executionEnabled: boolean; note: string } | null>(null);
   const [readinessLoading, setReadinessLoading] = useState(false);
+
+  useEffect(() => {
+    setReadiness(null);
+  }, [draft, instrument, timeframe, riskPercent, structuredEntry, structuredExit]);
 
   const resetSourceDraft = () => {
     setDraft(null);
