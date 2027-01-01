@@ -238,3 +238,27 @@ test('strategy readiness requires structured risk settings with a numeric stop d
   const invalid = assessStrategyReadiness({ ...completeLooking, botSettings: { ...completeLooking.botSettings, manualStopLossPips: null } });
   assert.ok(invalid.missingRequirements.some(x => x.includes('numeric stop-loss distance')));
 });
+
+
+test('SOURCE evidence requires multiple meaningful matching terms rather than one generic word', () => {
+  const oneWord = assessStrategyReadiness({
+    ...completeLooking,
+    executionSpec: { entryConditions: [{ kind: 'BULLISH_ENGULFING', side: 'LONG', provenance: 'SOURCE', sourceEvidenceRef: 'ev-1' }], exitConditions: [] },
+    sourceEvidence: [{ id: 'ev-1', rule: 'Price', quote: 'Price moves above resistance', locator: 'Page 2' }]
+  });
+  assert.ok(oneWord.unsupportedRules.some(x => x.includes('at least two matching descriptive terms')));
+
+  const weakOverlap = assessStrategyReadiness({
+    ...completeLooking,
+    executionSpec: { entryConditions: [{ kind: 'BULLISH_ENGULFING', side: 'LONG', provenance: 'SOURCE', sourceEvidenceRef: 'ev-1' }], exitConditions: [] },
+    sourceEvidence: [{ id: 'ev-1', rule: 'Close above previous swing high', quote: 'A close above resistance confirms momentum', locator: 'Page 3' }]
+  });
+  assert.ok(weakOverlap.unsupportedRules.some(x => x.includes('at least two matching descriptive terms')));
+
+  const strongOverlap = assessStrategyReadiness({
+    ...completeLooking,
+    executionSpec: { entryConditions: [{ kind: 'BULLISH_ENGULFING', side: 'LONG', provenance: 'SOURCE', sourceEvidenceRef: 'ev-1' }], exitConditions: [] },
+    sourceEvidence: [{ id: 'ev-1', rule: 'Close above previous swing high', quote: 'The candle must close above the previous swing high', locator: 'Page 3' }]
+  });
+  assert.ok(!strongOverlap.unsupportedRules.some(x => x.includes('at least two matching descriptive terms')));
+});
