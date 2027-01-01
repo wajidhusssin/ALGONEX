@@ -115,3 +115,23 @@ test('resolves symbol base and quote currencies from broker asset identifiers', 
   assert.equal(result.quote.currencyCode, 'USD');
   assert.equal(result.tradingEnabled, false);
 });
+
+
+import { classifyCTraderInstrument } from './ctraderSymbolSpecification.ts';
+
+test('classifies Forex only from exact broker category metadata', () => {
+  const forex = classifyCTraderInstrument('Forex');
+  assert.equal(forex.ready, true);
+  assert.equal(forex.instrumentType, 'FOREX');
+  assert.equal(forex.source, 'cTrader Open API ProtoOASymbolCategoryListRes');
+  assert.equal(forex.tradingEnabled, false);
+  assert.equal(forex.backtestingEnabled, false);
+});
+
+test('blocks Forex classification for other, missing, or guessed category labels', () => {
+  for (const category of ['FX', 'Forex Majors', 'CFD', 'Indices', 'Metals', '', null, undefined]) {
+    const result = classifyCTraderInstrument(category);
+    assert.equal(result.ready, false);
+    assert.equal(result.instrumentType, 'UNSUPPORTED');
+  }
+});

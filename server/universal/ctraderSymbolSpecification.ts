@@ -145,3 +145,25 @@ export function resolveCTraderSymbolAssets(spec: ReturnType<typeof extractCTrade
     backtestingEnabled: false
   };
 }
+
+
+/**
+ * Classify only an exact broker category named "Forex" as FOREX.
+ * Broker category labels are not standardized; all other/missing labels stay
+ * unsupported rather than being inferred from a symbol name or asset pair.
+ */
+export function classifyCTraderInstrument(categoryName: unknown) {
+  const brokerCategoryName = typeof categoryName === 'string' ? categoryName.trim() : '';
+  const isForex = brokerCategoryName.toUpperCase() === 'FOREX';
+  return {
+    ready: isForex,
+    instrumentType: isForex ? 'FOREX' as const : 'UNSUPPORTED' as const,
+    brokerCategoryName: brokerCategoryName || null,
+    source: 'cTrader Open API ProtoOASymbolCategoryListRes',
+    reason: isForex
+      ? 'Instrument classified as Forex from the exact broker-provided category name.'
+      : 'Instrument category is missing or is not the exact broker category "Forex"; Forex valuation is blocked.',
+    tradingEnabled: false,
+    backtestingEnabled: false
+  };
+}
