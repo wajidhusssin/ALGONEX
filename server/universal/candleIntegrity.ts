@@ -7,7 +7,7 @@ export function inspectBrokerCandles(candles: BrokerCandle[], timeframe: string,
   if (!interval) throw new Error('Unsupported timeframe for candle integrity checks.');
   const seen = new Set<number>();
   let duplicateTimestamps = 0, invalidOhlc = 0, invalidTimestamps = 0, invalidVolumes = 0, outOfOrder = 0, completedCandles = 0, suspectedGaps = 0;
-  let previousTime = -Infinity;
+  let highestSeenTime = -Infinity;
   for (const candle of candles) {
     const time = candle?.time;
     const validTime = Number.isFinite(time) && time > 0 && Number.isInteger(time);
@@ -16,8 +16,8 @@ export function inspectBrokerCandles(candles: BrokerCandle[], timeframe: string,
     } else {
       if (seen.has(time)) duplicateTimestamps++;
       seen.add(time);
-      if (time < previousTime) outOfOrder++;
-      previousTime = time;
+      if (time < highestSeenTime) outOfOrder++;
+      highestSeenTime = Math.max(highestSeenTime, time);
       if (time + interval <= Math.floor(nowMs / 1000)) completedCandles++;
     }
     // Validate the other fields even when a timestamp is malformed so one
