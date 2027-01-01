@@ -9,6 +9,11 @@ function stableValue(value: unknown): unknown {
   return value;
 }
 
+export function hashStrategyDefinition(strategy: unknown): string {
+  if (!strategy || typeof strategy !== 'object' || Array.isArray(strategy)) throw new Error('A strategy object is required to calculate its version hash.');
+  return createHash('sha256').update(JSON.stringify(stableValue(strategy))).digest('hex');
+}
+
 export interface ApprovedStrategySnapshotInput {
   strategy: unknown;
   ownerUserId: string;
@@ -34,7 +39,7 @@ export function createApprovedStrategySnapshot(input: ApprovedStrategySnapshotIn
 
   const strategy = JSON.parse(JSON.stringify(input.strategy));
   const canonicalStrategy = JSON.stringify(stableValue(strategy));
-  const contentHash = createHash('sha256').update(canonicalStrategy).digest('hex');
+  const contentHash = hashStrategyDefinition(strategy);
   const approval = {
       approvedByOwner: true as const,
       ownerUserId: input.ownerUserId.trim(),
