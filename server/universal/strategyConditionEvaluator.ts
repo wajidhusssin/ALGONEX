@@ -25,9 +25,9 @@ export type ConditionEvaluation =
   | { supported: true; matched: boolean; reason: string }
   | { supported: false; matched: false; reason: string };
 
-const structureEventCache = new WeakMap<StrategyConditionCandle[], Map<number, Map<number, { direction:'BULLISH'|'BEARISH'; type:'BOS'|'CHoCH' }>>>();
+const structureEventCache = new WeakMap<StrategyConditionCandle[], Map<number, Map<number, Array<{ direction:'BULLISH'|'BEARISH'; type:'BOS'|'CHoCH' }>>>>();
 
-function confirmedStructureEvent(candles: StrategyConditionCandle[], strength: number, index: number) {
+function confirmedStructureEvents(candles: StrategyConditionCandle[], strength: number, index: number) {
   let byStrength = structureEventCache.get(candles);
   if (!byStrength) {
     byStrength = new Map();
@@ -36,10 +36,15 @@ function confirmedStructureEvent(candles: StrategyConditionCandle[], strength: n
   let events = byStrength.get(strength);
   if (!events) {
     const report = analyzeMarketStructure(candles, { pivotStrength: strength });
-    events = new Map(report.structure.map(event => [event.index, { direction:event.direction, type:event.type }]));
+    events = new Map<number, Array<{ direction:'BULLISH'|'BEARISH'; type:'BOS'|'CHoCH' }>>();
+    for (const event of report.structure) {
+      const atIndex = events.get(event.index) || [];
+      atIndex.push({ direction:event.direction, type:event.type });
+      events.set(event.index, atIndex);
+    }
     byStrength.set(strength, events);
   }
-  return events.get(index) || null;
+  return events.get(index) || [];
 }
 
 function validCandle(candle: StrategyConditionCandle): boolean {
@@ -102,7 +107,9 @@ export function evaluateStrategyCondition(
       return { supported:true, matched:false, reason:'Waiting for at least 12 completed candles to confirm market structure.' };
     }
     try {
-      const event = confirmedStructureEvent(candles, strength as number, index);
+      const events = confirmedStructureEvents(candles, strength as number, index);
+      if (events.length > 1) return { supported:false, matched:false, reason:'The latest candle breaks multiple confirmed structure levels; BOS direction is ambiguous.' };
+      const event = events[0];
       if (event && event.type !== 'BOS') return { supported:true, matched:false, reason:'The latest confirmed structure event is a CHoCH, not a BOS.' };
       const expectedDirection = kind === 'BOS_UP' ? 'BULLISH' : 'BEARISH';
       const matched = event?.direction === expectedDirection;
