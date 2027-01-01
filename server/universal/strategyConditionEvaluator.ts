@@ -59,7 +59,7 @@ function validCandle(candle: StrategyConditionCandle): boolean {
  * Evaluates explicit candle-close patterns. FVG means a newly formed
  * three-candle non-overlap gap (candle 3 low > candle 1 high for bullish,
  * candle 3 high < candle 1 low for bearish). Retest/mitigation rules are not
- * inferred. BOS remains blocked until its swing parameters are explicit.
+ * inferred. BOS uses a user-specified pivot strength and only confirmed swing breaks.
  */
 export function evaluateStrategyCondition(
   kind: StrategyConditionKind,
