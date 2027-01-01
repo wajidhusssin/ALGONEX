@@ -139,8 +139,8 @@ test('blocks non-finite intermediate sizing arithmetic instead of capping overfl
 test('blocks Forex sizing when modeled stop risk overflows after lot calculation', () => {
   const result = calculateForexVolumeFromPipRisk({
     equity: 1e300, accountCurrency: 'USD', pipValueCurrency: 'USD',
-    riskPercent: 2, stopDistancePips: 1e49, pipValuePerLot: 1e49,
-    minLots: 1e190, maxLots: 1e201, lotStep: 1e190
+    riskPercent: 2, stopDistancePips: 1e200, pipValuePerLot: 1e-100,
+    minLots: 1e198, maxLots: 1e199, lotStep: 1e198
   });
   assert.equal(result.ready, false);
 });
