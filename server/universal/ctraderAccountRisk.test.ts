@@ -313,3 +313,17 @@ test('blocks portfolio risk caps above the five-percent conservative ceiling', (
   });
   assert.equal(result.ready, false);
 });
+
+
+test('blocks missing broker inventory fields instead of treating them as empty', () => {
+  const valid = {
+    reconcilePositions: [{ positionId: '1' }],
+    pnlPositions: [{ positionId: '1' }],
+    pendingOrders: []
+  };
+  assert.equal(verifyCTraderOpenPositionInventory(valid).ready, true);
+  assert.equal(verifyCTraderOpenPositionInventory({ ...valid, reconcilePositions: undefined }).ready, false);
+  assert.equal(verifyCTraderOpenPositionInventory({ ...valid, pnlPositions: undefined }).ready, false);
+  assert.equal(verifyCTraderOpenPositionInventory({ ...valid, pendingOrders: undefined }).ready, false);
+  assert.equal(verifyCTraderOpenPositionInventory({ reconcilePositions: undefined, pnlPositions: undefined, pendingOrders: undefined }).ready, false);
+});
