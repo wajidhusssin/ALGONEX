@@ -326,3 +326,17 @@ test('summarizes raw one-sided bid and ask tick cadence independently', () => {
   assert.deepEqual(summarizeCTraderTickCadence([{ timeMs: 1_000 }]).intervalMs, { median: null, p90: null, maximum: null, mean: null });
   assert.throws(() => summarizeCTraderTickCadence([{ timeMs: 1_000 }, { timeMs: 1_000 }]), /chronological/);
 });
+
+test('UTC spread-band analysis rejects non-positive and unordered timestamps', () => {
+  assert.throws(() => summarizeCTraderSpreadsByUtcBand([
+    { timeMs: 0, spread: 0.0001 }
+  ]), /strictly chronological/);
+  assert.throws(() => summarizeCTraderSpreadsByUtcBand([
+    { timeMs: 2_000, spread: 0.0001 },
+    { timeMs: 1_000, spread: 0.0001 }
+  ]), /strictly chronological/);
+  assert.throws(() => summarizeCTraderSpreadsByUtcBand([
+    { timeMs: 1_000, spread: 0.0001 },
+    { timeMs: 1_000, spread: 0.0001 }
+  ]), /strictly chronological/);
+});

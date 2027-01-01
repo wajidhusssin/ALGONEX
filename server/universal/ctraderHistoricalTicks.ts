@@ -332,10 +332,13 @@ export function summarizeCTraderSpreadsByUtcBand(
     firstQuoteTimestamp: null as number | null,
     lastQuoteTimestamp: null as number | null
   }));
+  let previousTimestamp = 0;
   for (const quote of quotes) {
-    if (!Number.isSafeInteger(quote.timeMs) || !Number.isFinite(quote.spread) || quote.spread < 0) {
-      throw new Error('Historical quote data is invalid for UTC band analysis.');
+    if (!Number.isSafeInteger(quote.timeMs) || quote.timeMs <= previousTimestamp
+      || !Number.isFinite(quote.spread) || quote.spread < 0) {
+      throw new Error('Historical quote data is invalid or not strictly chronological for UTC band analysis.');
     }
+    previousTimestamp = quote.timeMs;
     const hour = new Date(quote.timeMs).getUTCHours();
     const bandIndex = bands.findIndex(band => hour >= band.startHour && hour < band.endHour);
     if (bandIndex < 0) throw new Error('Historical quote timestamp is invalid for UTC band analysis.');
