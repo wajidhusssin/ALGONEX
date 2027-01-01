@@ -201,23 +201,6 @@ export function evaluateStrategyCondition(
         : fastValues[index-1] >= slowValues[index-1] && fastValues[index] < slowValues[index];
       const expectedSide = kind==='EMA_CROSS_ABOVE' ? 'LONG' : 'SHORT';
       if (side!=='ANY' && side!==expectedSide) return { supported:false, matched:false, reason:'EMA crossover direction conflicts with the selected ' + side + ' side.' };
-    } else {
-      const period=options.indicatorPeriod, threshold=options.threshold;
-      if (!Number.isInteger(period) || (period as number)<2 || (period as number)>100 ||
-          !Number.isFinite(threshold) || (threshold as number)<=0 || (threshold as number)>=100 ||
-          options.fastPeriod!==undefined || options.slowPeriod!==undefined || options.signalPeriod!==undefined || options.swingStrength!==undefined || side==='ANY') {
-        return { supported:false, matched:false, reason:'RSI rules require period 2–100, threshold 1–99, a LONG or SHORT side, and no EMA parameters.' };
-      }
-      const values=rsiSeries(candles,period as number);
-      if (!Number.isFinite(values[index]) || (kind.startsWith('RSI_CROSS_') && !Number.isFinite(values[index-1]))) {
-        return { supported:true, matched:false, reason:'Waiting for enough closed candles to initialize the RSI period.' };
-      }
-      const level=threshold as number, current=values[index], previousRsi=values[index-1];
-      if (kind==='RSI_ABOVE') matched=current>level;
-      else if (kind==='RSI_BELOW') matched=current<level;
-      else if (kind==='RSI_CROSS_ABOVE') matched=previousRsi<=level && current>level;
-      else matched=previousRsi>=level && current<level;
-    }
     } else if (isRsi) {
       const period=options.indicatorPeriod, threshold=options.threshold;
       if (!Number.isInteger(period) || (period as number)<2 || (period as number)>100 ||
