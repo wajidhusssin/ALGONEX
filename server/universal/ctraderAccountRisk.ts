@@ -51,7 +51,9 @@ export function calculateCTraderSizingCapital(input: {
   for (const [index, row] of input.positionUnrealizedPnL.entries()) {
     if (!row || typeof row !== 'object') return blocked(\`Broker unrealized PnL row \${index + 1} is malformed.\`);
     const position = row as Record<string, unknown>;
-    const positionId = position.positionId == null ? '' : String(position.positionId);
+    const positionId = typeof position.positionId === 'string' && /^\d{1,24}$/.test(position.positionId)
+      ? position.positionId
+      : (typeof position.positionId === 'number' && Number.isSafeInteger(position.positionId) && position.positionId >= 0 ? String(position.positionId) : '');
     const netPnl = safeInt64(position.netUnrealizedPnL);
     if (!/^\d{1,24}$/.test(positionId) || seen.has(positionId) || netPnl === null) {
       return blocked(\`Broker unrealized PnL row \${index + 1} has an invalid or duplicate position ID or net PnL.\`);
