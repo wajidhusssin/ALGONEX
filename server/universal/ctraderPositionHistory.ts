@@ -1,3 +1,5 @@
+import type { CTraderDealHistoryRecord } from './ctraderDealHistory.ts';
+
 export interface CTraderPositionHistorySummary {
   positionId: string;
   symbolId: string;
