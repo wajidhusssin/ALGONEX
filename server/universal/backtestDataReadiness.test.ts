@@ -4,7 +4,7 @@ import { prepareConservativeBacktestHistory } from './backtestDataReadiness.ts';
 
 const asOfMs = Date.UTC(2027, 0, 1, 12, 0, 0);
 const start = asOfMs - 3600_000;
-const end = asOfMs - 300_000;
+const end = start + 1_200_000;
 const candles = [
   { time: start / 1000, open: 10, high: 11, low: 9, close: 10.5 },
   { time: (start + 300_000) / 1000, open: 10.5, high: 12, low: 10, close: 11 },
@@ -52,7 +52,7 @@ test('blocks invalid, duplicate or unordered candle history', () => {
 test('blocks requested ranges outside broker window and insufficient coverage', () => {
   const outside = prepareConservativeBacktestHistory({ ...base, requestedStart: start - 600_000 });
   assert.equal(outside.ready, false);
-  const truncated = prepareConservativeBacktestHistory({ ...base, requestedEnd: end + 4_000_000 });
+  const truncated = prepareConservativeBacktestHistory({ ...base, requestedEnd: end + 900_000 });
   assert.equal(truncated.ready, false);
 });
 
