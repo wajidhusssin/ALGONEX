@@ -215,7 +215,7 @@ export function calculateCTraderForexPipValueFromSpotEvent(input: {
     return { ready: false as const, valuePerLot: null, reason: quoteResult.reason };
   }
   const conversion = resolveConservativeCurrencyConversion({
-    fromCurrency: quoteResult.quote.quoteCurrency,
+    fromCurrency: instrumentQuote,
     toCurrency: input.accountCurrency,
     quote: quoteResult.quote,
     now: input.now,
