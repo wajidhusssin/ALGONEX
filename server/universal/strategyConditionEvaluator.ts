@@ -8,7 +8,9 @@ export type StrategyConditionKind =
   | 'BULLISH_FVG'
   | 'BEARISH_FVG'
   | 'BOS_UP'
-  | 'BOS_DOWN';
+  | 'BOS_DOWN'
+  | 'CHOCH_UP'
+  | 'CHOCH_DOWN';
 
 export type StrategyConditionSide = 'LONG' | 'SHORT' | 'ANY';
 export type StrategyConditionOptions = { swingStrength?: number };
@@ -20,6 +22,8 @@ export type StrategyConditionCandle = {
   low: number;
   close: number;
 };
+
+const expectedTypeLabel = (kind: StrategyConditionKind) => kind.startsWith('CHOCH_') ? 'CHoCH' : 'BOS';
 
 export type ConditionEvaluation =
   | { supported: true; matched: boolean; reason: string }
@@ -59,7 +63,7 @@ function validCandle(candle: StrategyConditionCandle): boolean {
  * Evaluates explicit candle-close patterns. FVG means a newly formed
  * three-candle non-overlap gap (candle 3 low > candle 1 high for bullish,
  * candle 3 high < candle 1 low for bearish). Retest/mitigation rules are not
- * inferred. BOS is evaluated only with an explicit right-side swing confirmation strength.
+ * inferred. BOS and CHoCH are evaluated separately with explicit right-side swing confirmation strength.
  */
 export function evaluateStrategyCondition(
   kind: StrategyConditionKind,
@@ -71,7 +75,7 @@ export function evaluateStrategyCondition(
   const allowedKinds = new Set<StrategyConditionKind>([
     'CLOSE_ABOVE_PREVIOUS_HIGH', 'CLOSE_BELOW_PREVIOUS_LOW',
     'BULLISH_ENGULFING', 'BEARISH_ENGULFING',
-    'BULLISH_FVG', 'BEARISH_FVG', 'BOS_UP', 'BOS_DOWN'
+    'BULLISH_FVG', 'BEARISH_FVG', 'BOS_UP', 'BOS_DOWN', 'CHOCH_UP', 'CHOCH_DOWN'
   ]);
   if (!allowedKinds.has(kind) || !['LONG', 'SHORT', 'ANY'].includes(side)) {
     return { supported: false, matched: false, reason: 'Condition kind or direction is invalid.' };
@@ -96,12 +100,13 @@ export function evaluateStrategyCondition(
     return { supported: false, matched: false, reason: 'All three candles must contain valid OHLC values and timestamps.' };
   }
 
-  if (kind === 'BOS_UP' || kind === 'BOS_DOWN') {
-    const expectedSide = kind === 'BOS_UP' ? 'LONG' : 'SHORT';
-    if (side !== 'ANY' && side !== expectedSide) return { supported:false, matched:false, reason:'BOS direction conflicts with the selected ' + side + ' side.' };
+  if (kind === 'BOS_UP' || kind === 'BOS_DOWN' || kind === 'CHOCH_UP' || kind === 'CHOCH_DOWN') {
+    const isUp = kind === 'BOS_UP' || kind === 'CHOCH_UP';
+    const expectedSide = isUp ? 'LONG' : 'SHORT';
+    if (side !== 'ANY' && side !== expectedSide) return { supported:false, matched:false, reason:(expectedTypeLabel(kind) + ' direction conflicts with the selected ' + side + ' side.') };
     const strength = options.swingStrength;
     if (!Number.isInteger(strength) || (strength as number) < 2 || (strength as number) > 8) {
-      return { supported:false, matched:false, reason:'BOS evaluation requires an explicit swing confirmation strength from 2 to 8 candles.' };
+      return { supported:false, matched:false, reason:'Structure evaluation requires an explicit swing confirmation strength from 2 to 8 candles.' };
     }
     if (index + 1 < 12) {
       return { supported:true, matched:false, reason:'Waiting for at least 12 completed candles to confirm market structure.' };
@@ -110,12 +115,13 @@ export function evaluateStrategyCondition(
       const events = confirmedStructureEvents(candles, strength as number, index);
       if (events.length > 1) return { supported:false, matched:false, reason:'The latest candle breaks multiple confirmed structure levels; BOS direction is ambiguous.' };
       const event = events[0];
-      if (event && event.type !== 'BOS') return { supported:true, matched:false, reason:'The latest confirmed structure event is a CHoCH, not a BOS.' };
-      const expectedDirection = kind === 'BOS_UP' ? 'BULLISH' : 'BEARISH';
-      const matched = event?.direction === expectedDirection;
+      const expectedType = kind === 'CHOCH_UP' || kind === 'CHOCH_DOWN' ? 'CHoCH' : 'BOS';
+      if (event && event.type !== expectedType) return { supported:true, matched:false, reason:'The latest confirmed structure event is ' + event.type + ', not ' + expectedType + '.' };
+      const expectedDirection = isUp ? 'BULLISH' : 'BEARISH';
+      const matched = event?.type === expectedType && event.direction === expectedDirection;
       return { supported:true, matched, reason: matched
         ? 'A confirmed swing was broken by the latest candle close using pivot strength ' + strength + '.'
-        : 'No confirmed ' + (kind === 'BOS_UP' ? 'bullish' : 'bearish') + ' break of structure occurred on the latest candle.' };
+        : 'No confirmed ' + (isUp ? 'bullish' : 'bearish') + ' ' + (expectedType === 'BOS' ? 'break of structure' : 'change of character') + ' occurred on the latest candle.' };
     } catch (error) {
       return { supported:false, matched:false, reason:error instanceof Error ? error.message : 'Market-structure validation failed.' };
     }
@@ -123,8 +129,8 @@ export function evaluateStrategyCondition(
 
   const requiredSide: StrategyConditionSide | null =
     kind === 'CLOSE_ABOVE_PREVIOUS_HIGH' || kind === 'BULLISH_ENGULFING' || kind === 'BULLISH_FVG' ? 'LONG' :
-    kind === 'CLOSE_BELOW_PREVIOUS_LOW' || kind === 'BEARISH_ENGULFING' || kind === 'BEARISH_FVG' || kind === 'BOS_DOWN' ? 'SHORT' :
-    kind === 'BOS_UP' ? 'LONG' : null;
+    kind === 'CLOSE_BELOW_PREVIOUS_LOW' || kind === 'BEARISH_ENGULFING' || kind === 'BEARISH_FVG' || kind === 'BOS_DOWN' || kind === 'CHOCH_DOWN' ? 'SHORT' :
+    kind === 'BOS_UP' || kind === 'CHOCH_UP' ? 'LONG' : null;
   if (requiredSide && side !== 'ANY' && side !== requiredSide) {
     return { supported: false, matched: false, reason: `Condition direction conflicts with the selected ${side} side.` };
   }

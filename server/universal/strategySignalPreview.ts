@@ -6,8 +6,8 @@ const TIMEFRAME_SECONDS: Record<string, number> = { M1:60, M5:300, M15:900, M30:
 
 function directionFor(condition: SignalCondition): 'LONG' | 'SHORT' | null {
   if (condition.side === 'LONG' || condition.side === 'SHORT') return condition.side;
-  if (['CLOSE_ABOVE_PREVIOUS_HIGH','BULLISH_ENGULFING','BULLISH_FVG','BOS_UP'].includes(condition.kind)) return 'LONG';
-  if (['CLOSE_BELOW_PREVIOUS_LOW','BEARISH_ENGULFING','BEARISH_FVG','BOS_DOWN'].includes(condition.kind)) return 'SHORT';
+  if (['CLOSE_ABOVE_PREVIOUS_HIGH','BULLISH_ENGULFING','BULLISH_FVG','BOS_UP','CHOCH_UP'].includes(condition.kind)) return 'LONG';
+  if (['CLOSE_BELOW_PREVIOUS_LOW','BEARISH_ENGULFING','BEARISH_FVG','BOS_DOWN','CHOCH_DOWN'].includes(condition.kind)) return 'SHORT';
   return null;
 }
 

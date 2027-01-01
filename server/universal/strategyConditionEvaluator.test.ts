@@ -53,6 +53,32 @@ test('evaluates bullish BOS only after the pivot has right-side confirmation can
   assert.equal(evaluateStrategyCondition('BOS_UP','LONG',sequence,11,{swingStrength:1}).supported,false);
 });
 
+test('distinguishes a bullish CHoCH from a BOS after a prior bearish structure break',()=>{
+  const chochCandles = [
+  {time:100,open:9.5,high:10,low:9,close:9.5},
+  {time:200,open:9.3,high:9.8,low:8.8,close:9.0},
+  {time:300,open:9.3,high:9.5,low:8.7,close:9.1},
+  {time:400,open:9.1,high:9.4,low:8.5,close:8.9},
+  {time:500,open:8.3,high:9.0,low:8.0,close:8.2},
+  {time:600,open:8.7,high:9.3,low:8.5,close:8.9},
+  {time:700,open:8.9,high:9.2,low:8.8,close:9.0},
+  {time:800,open:8.1,high:8.2,low:7.5,close:7.8},
+  {time:900,open:7.9,high:8.8,low:7.7,close:8.5},
+  {time:1000,open:8.5,high:9.5,low:8.4,close:9.2},
+  {time:1100,open:9.2,high:10.0,low:9.0,close:9.8},
+  {time:1200,open:9.5,high:9.5,low:8.9,close:9.0},
+  {time:1300,open:9.0,high:9.2,low:8.7,close:8.9},
+  {time:1400,open:9.0,high:9.8,low:8.9,close:9.6},
+  {time:1500,open:9.7,high:10.3,low:9.6,close:10.2}
+];
+  const choch=evaluateStrategyCondition('CHOCH_UP','LONG',chochCandles,14,{swingStrength:2});
+  assert.equal(choch.supported,true);
+  assert.equal(choch.matched,true);
+  const bos=evaluateStrategyCondition('BOS_UP','LONG',chochCandles,14,{swingStrength:2});
+  assert.equal(bos.supported,true);
+  assert.equal(bos.matched,false);
+});
+
 test('evaluates bullish and bearish fair value gaps using three completed candles', () => {
   const bullish = [
     { time: 100, open: 9.5, high: 10, low: 9, close: 9.8 },

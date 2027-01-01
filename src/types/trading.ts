@@ -75,7 +75,9 @@ export type StrategyConditionKind =
   | 'BULLISH_FVG'
   | 'BEARISH_FVG'
   | 'BOS_UP'
-  | 'BOS_DOWN';
+  | 'BOS_DOWN'
+  | 'CHOCH_UP'
+  | 'CHOCH_DOWN';
 
 export interface StrategyCondition {
   id: string;
@@ -83,7 +85,7 @@ export interface StrategyCondition {
   side: 'LONG' | 'SHORT' | 'ANY';
   provenance: 'SOURCE' | 'MANUAL';
   sourceEvidenceRef?: string | null;
-  /** Required only for BOS_UP/BOS_DOWN; confirms the swing using right-side candles. */
+  /** Required only for BOS_UP/BOS_DOWN/CHOCH_UP/CHOCH_DOWN; confirms the swing using right-side candles. */
   swingStrength?: number;
 }
 

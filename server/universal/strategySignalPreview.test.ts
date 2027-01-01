@@ -73,6 +73,27 @@ test('returns a broker-candle BOS entry only after the selected swing has been c
   assert.equal(result.signal,'ENTRY_LONG');
 });
 
+test('returns a CHoCH signal only when the confirmed event is a change of character',()=>{
+  const chochStrategy={...strategy,executionSpec:{
+    entryConditions:[{id:'choch-entry',kind:'CHOCH_UP',side:'LONG',provenance:'MANUAL',swingStrength:2}],
+    exitConditions:[{id:'exit',kind:'CLOSE_BELOW_PREVIOUS_LOW',side:'SHORT',provenance:'MANUAL'}],
+    entryMatchMode:'ALL',exitMatchMode:'ALL'
+  }};
+  const snap=createApprovedStrategySnapshot({strategy:chochStrategy,ownerUserId,approvedByOwner:true,approvedAtUtc:'2027-01-01T10:00:00.000Z',readinessStatus:'RULES_REVIEW_REQUIRED'});
+  assert.equal(snap.ready,true);
+  if (!snap.ready) return;
+  const rows=[
+    [9.5,10,9,9.5],[9.3,9.8,8.8,9],[9.3,9.5,8.7,9.1],[9.1,9.4,8.5,8.9],[8.3,9,8,8.2],
+    [8.7,9.3,8.5,8.9],[8.9,9.2,8.8,9],[8.1,8.2,7.5,7.8],[7.9,8.8,7.7,8.5],[8.5,9.5,8.4,9.2],
+    [9.2,10,9,9.8],[9.5,9.5,8.9,9],[9,9.2,8.7,8.9],[9,9.8,8.9,9.6],[9.7,10.3,9.6,10.2]
+  ];
+  const start=Date.parse('2027-01-01T12:00:00Z')/1000;
+  const brokerCandles=rows.map((row,index)=>({time:start+index*300,open:row[0],high:row[1],low:row[2],close:row[3]}));
+  const result=previewApprovedStrategySignal({ownerUserId,strategyId:chochStrategy.id,snapshotId:snap.snapshot.snapshotId,snapshot:snap.snapshot,currentStrategy:chochStrategy,candles:brokerCandles,timeframe:'M5',nowMs:Date.parse('2027-01-01T13:15:00Z')});
+  assert.equal(result.ready,true);
+  assert.equal(result.signal,'ENTRY_LONG');
+});
+
 test('blocks malformed and out-of-order candles instead of silently reordering them',()=>{
   assert.equal(run({candles:[...candles,{...candles[2],time:candles[1].time}]}).ready,false);
   assert.equal(run({candles:[...candles,{...candles[2],low:2}]}).ready,false);
