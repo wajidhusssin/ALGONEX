@@ -2,7 +2,7 @@ import { verifyApprovedStrategySnapshot } from './approvedStrategySnapshot.ts';
 import { validateStrategyRiskSettings } from './strategyRiskSettings.ts';
 import { assessStrategyReadiness } from './strategyReadiness.ts';
 import { prepareConservativeBacktestHistory, type BacktestHistoryInput } from './backtestDataReadiness.ts';
-import { validateBacktestCostAssumptions } from './backtestCostAssumptions.ts';
+import { isCanonicalUtcTimestamp, validateBacktestCostAssumptions } from './backtestCostAssumptions.ts';
 import { evaluateConditionGroup } from './strategyConditionGroupEvaluator.ts';
 import { resolveBracketExit, type BacktestCandle, type TradeDirection } from './backtestFillModel.ts';
 import { calculateForexVolumeFromPipRisk, calculateBacktestPerformance } from './backtestRiskLedger.ts';
@@ -124,8 +124,8 @@ export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
       errors.push('Normalized standard-lot limits do not match the broker-reported cTrader cent values.');
     }
   }
-  const observedAt = metadata && typeof metadata.observedAtUtc === 'string' ? Date.parse(metadata.observedAtUtc) : NaN;
-  if (!Number.isFinite(observedAt) || !metadata.observedAtUtc.endsWith('Z') ||
+  const observedAt = isCanonicalUtcTimestamp(metadata?.observedAtUtc) ? Date.parse(metadata.observedAtUtc) : NaN;
+  if (!isCanonicalUtcTimestamp(metadata?.observedAtUtc) || !Number.isFinite(observedAt) ||
       observedAt > input.nowMs || input.nowMs - observedAt > 24 * 60 * 60 * 1000) {
     errors.push('Broker instrument metadata timestamp is invalid, future-dated or older than 24 hours.');
   }

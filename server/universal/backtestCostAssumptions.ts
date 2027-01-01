@@ -9,6 +9,18 @@ export interface BacktestCostAssumptions {
   approvedByOwner: boolean;
 }
 
+/** Accept only canonical UTC ISO timestamps, matching Date.prototype.toISOString(). */
+export function isCanonicalUtcTimestamp(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const parsed = Date.parse(value);
+  if (!Number.isFinite(parsed)) return false;
+  try {
+    return new Date(parsed).toISOString() === value;
+  } catch {
+    return false;
+  }
+}
+
 export function validateBacktestCostAssumptions(input: unknown, options: { nowMs?: number; maxAgeMs?: number; accountCurrency?: string } = {}) {
   const value = input && typeof input === 'object' ? input as Record<string, unknown> : {};
   const missing: string[] = [];
@@ -25,8 +37,8 @@ export function validateBacktestCostAssumptions(input: unknown, options: { nowMs
     missing.push('commissionBasis');
   }
   if (typeof value.source !== 'string' || value.source.trim().length < 3) missing.push('source');
-  const observedAt = typeof value.observedAtUtc === 'string' ? Date.parse(value.observedAtUtc) : NaN;
-  if (typeof value.observedAtUtc !== 'string' || !Number.isFinite(observedAt) || !value.observedAtUtc.endsWith('Z')) missing.push('observedAtUtc');
+  const observedAt = isCanonicalUtcTimestamp(value.observedAtUtc) ? Date.parse(value.observedAtUtc) : NaN;
+  if (!isCanonicalUtcTimestamp(value.observedAtUtc)) missing.push('observedAtUtc');
   else {
     const nowMs = options.nowMs ?? Date.now();
     const maxAgeMs = options.maxAgeMs ?? 24 * 60 * 60 * 1000;
