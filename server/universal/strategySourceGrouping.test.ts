@@ -59,3 +59,17 @@ test('recognizes explicit percentage risk controls without inferring position si
   assert.equal(result.takeProfit,null);
 });
 
+
+test('explicit exit wording takes priority over indicator crossover keywords',()=>{
+  const lines=[
+    {text:'Exit long when RSI 14 crosses below 40.',locator:'page 2'},
+    {text:'Enter long when RSI 14 crosses above 60.',locator:'page 3'},
+    {text:'Exit when close below previous low.',locator:'page 4'},
+    {text:'Close above previous high.',locator:'page 5'},
+    {text:'Bullish engulfing.',locator:'page 6'}
+  ];
+  const result=groupStrategySourceLines(lines);
+  assert.deepEqual(result.buckets.entryRules,[lines[1].text,lines[3].text,lines[4].text]);
+  assert.deepEqual(result.buckets.exitRules,[lines[0].text,lines[2].text]);
+});
+
