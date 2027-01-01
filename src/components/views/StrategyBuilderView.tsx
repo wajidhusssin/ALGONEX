@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useTrading } from '../../context/TradingContext';
 import { BookOpen, Youtube, FileUp, ShieldCheck, AlertTriangle, Save, Trash2, Loader2, Link2, FileText } from 'lucide-react';
-import { Strategy } from '../../types/trading';
+import { Strategy, StrategyCondition, StrategyConditionKind } from '../../types/trading';
 import { Card, InlineBanner, PageHeader, btnPrimary, btnSecondary, inputBase, labelBase, selectBase, textareaBase } from '../ui';
 
 type SourceKind = 'youtube' | 'document' | 'transcript' | 'custom';
@@ -38,6 +38,11 @@ export const StrategyBuilderView: React.FC = () => {
   const [error, setError] = useState('');
   const [draft, setDraft] = useState<ExtractedStrategy | null>(null);
   const [reviewed, setReviewed] = useState(false);
+  const [structuredEntryKind, setStructuredEntryKind] = useState<StrategyConditionKind>('BOS_UP');
+  const [structuredExitKind, setStructuredExitKind] = useState<StrategyConditionKind>('BOS_DOWN');
+  const [structuredSide, setStructuredSide] = useState<'LONG' | 'SHORT' | 'ANY'>('LONG');
+  const [structuredEntry, setStructuredEntry] = useState<StrategyCondition[]>([]);
+  const [structuredExit, setStructuredExit] = useState<StrategyCondition[]>([]);
 
   const sourceReady = useMemo(() => sourceKind === 'youtube'
     ? /^https?:\/\/(www\.)?(youtube\.com|youtu\.be)\//i.test(youtubeUrl) && sourceText.trim().length >= 80
@@ -110,6 +115,7 @@ export const StrategyBuilderView: React.FC = () => {
       timeframe: timeframe || draft.timeframe || 'Not specified',
       state: 'Draft',
       rules: { entry: (draft.entryRules || []).map((rule) => ({ indicator: rule })), exit: (draft.exitRules || []).map((rule) => ({ indicator: rule })), riskPercent: Math.min(2, Math.max(0.1, Number(riskPercent) || 1)) },
+      executionSpec: { version: 1, status: 'INCOMPLETE', entryConditions: structuredEntry, exitConditions: structuredExit },
       performance: { netProfit: 0, winRate: 0, totalTrades: 0, profitFactor: 0, maxDrawdown: 0 },
       createdAt: new Date().toISOString()
     };
@@ -188,6 +194,23 @@ export const StrategyBuilderView: React.FC = () => {
           </section>
         </div>
         {((draft.ambiguities || []).length > 0 || (draft.missingInformation || []).length > 0) && <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950 dark:bg-amber-950/20 dark:text-amber-100"><h3 className="font-semibold text-sm mb-2"><AlertTriangle className="inline w-4 h-4 mr-1" />Ambiguities and missing rules</h3><ul className="list-disc pl-5 text-sm space-y-1">{[...(draft.ambiguities || []).map(x=>'Ambiguous: '+x), ...(draft.missingInformation || []).map(x=>'Missing: '+x)].map((x,i)=><li key={i}>{x}</li>)}</ul></div>}
+        <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-3">
+          <div><h3 className="font-semibold text-sm">Structured rule composer (draft only)</h3><p className="text-xs text-slate-500 mt-1">Add explicit price-action conditions. These are stored as unapproved, incomplete rules; they do not generate signals or place orders.</p></div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div><label className={labelBase}>Direction</label><select className={selectBase} value={structuredSide} onChange={e=>setStructuredSide(e.target.value as 'LONG' | 'SHORT' | 'ANY')}><option value="LONG">Long</option><option value="SHORT">Short</option><option value="ANY">Any direction</option></select></div>
+            <div><label className={labelBase}>Entry condition</label><select className={selectBase} value={structuredEntryKind} onChange={e=>setStructuredEntryKind(e.target.value as StrategyConditionKind)}>{[['BOS_UP','Break of structure up'],['BOS_DOWN','Break of structure down'],['CLOSE_ABOVE_PREVIOUS_HIGH','Close above previous high'],['CLOSE_BELOW_PREVIOUS_LOW','Close below previous low'],['BULLISH_ENGULFING','Bullish engulfing'],['BEARISH_ENGULFING','Bearish engulfing'],['BULLISH_FVG','Bullish fair value gap'],['BEARISH_FVG','Bearish fair value gap']].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></div>
+            <div className="flex items-end"><button type="button" className={btnSecondary+' w-full'} onClick={()=>setStructuredEntry(prev=>[...prev,{id:'entry-'+Date.now(),kind:structuredEntryKind,side:structuredSide,provenance:'MANUAL'}])}>Add entry condition</button></div>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="md:col-start-2"><label className={labelBase}>Exit condition</label><select className={selectBase} value={structuredExitKind} onChange={e=>setStructuredExitKind(e.target.value as StrategyConditionKind)}>{[['BOS_UP','Break of structure up'],['BOS_DOWN','Break of structure down'],['CLOSE_ABOVE_PREVIOUS_HIGH','Close above previous high'],['CLOSE_BELOW_PREVIOUS_LOW','Close below previous low'],['BULLISH_ENGULFING','Bullish engulfing'],['BEARISH_ENGULFING','Bearish engulfing'],['BULLISH_FVG','Bullish fair value gap'],['BEARISH_FVG','Bearish fair value gap']].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></div>
+            <div className="flex items-end"><button type="button" className={btnSecondary+' w-full'} onClick={()=>setStructuredExit(prev=>[...prev,{id:'exit-'+Date.now(),kind:structuredExitKind,side:structuredSide,provenance:'MANUAL'}])}>Add exit condition</button></div>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+            <div><b>Entry conditions ({structuredEntry.length})</b>{structuredEntry.map(item=><div key={item.id} className="flex justify-between gap-2 mt-1 rounded bg-slate-100 dark:bg-slate-800 p-2"><span>{item.kind.replaceAll('_',' ')} · {item.side} · MANUAL</span><button type="button" className="text-red-500" onClick={()=>setStructuredEntry(prev=>prev.filter(x=>x.id!==item.id))}>Remove</button></div>)}</div>
+            <div><b>Exit conditions ({structuredExit.length})</b>{structuredExit.map(item=><div key={item.id} className="flex justify-between gap-2 mt-1 rounded bg-slate-100 dark:bg-slate-800 p-2"><span>{item.kind.replaceAll('_',' ')} · {item.side} · MANUAL</span><button type="button" className="text-red-500" onClick={()=>setStructuredExit(prev=>prev.filter(x=>x.id!==item.id))}>Remove</button></div>)}</div>
+          </div>
+          <p className="text-xs text-amber-600">Manual conditions are clearly labelled. A later validation stage must define exact candle/swing semantics and link source-backed rules before backtesting.</p>
+        </section>
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)} className="mt-1" />I have reviewed the extracted rules and evidence. I understand unspecified rules remain unspecified.</label>
         <div className="flex justify-end gap-2"><button type="button" className={btnSecondary} onClick={()=>{setDraft(null);setReviewed(false);}}> <Trash2 className="w-4 h-4" /> Discard draft</button><button type="button" disabled={!reviewed} onClick={saveDraft} className={btnPrimary}><Save className="w-4 h-4" /> Save to Strategy Library</button></div>
       </Card>}
