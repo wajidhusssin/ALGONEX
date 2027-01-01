@@ -130,7 +130,7 @@ test('executes close-based exit signals at the following candle open, never at t
   }
 });
 
-test('halts new entries after the daily realized-loss limit is breached by a stop gap', () => {
+test('blocks a stop-gap simulation when adverse OHLC excursion breaches daily loss', () => {
   const base = input();
   const candles = [
     { time: 1735689600, open: 1.1000, high: 1.1005, low: 1.0995, close: 1.1001 },
@@ -141,17 +141,11 @@ test('halts new entries after the daily realized-loss limit is breached by a sto
     { time: 1735691100, open: 1.1001, high: 1.1002, low: 1.1000, close: 1.10015 }
   ];
   const result = runOfflineForexBacktest({ ...base, history: { ...history, candles } });
-  assert.equal(result.ready, true, JSON.stringify(result.errors));
-  if (result.ready) {
-    assert.equal(result.trades.length, 1);
-    assert.equal(result.trades[0].gapThroughStop, true);
-    assert.ok(result.metrics.netProfit < 0);
-    assert.ok(result.trades[0].grossPnl - result.trades[0].spreadCost - result.trades[0].commissionCost - result.trades[0].slippageCost
-      <= -200);
-  }
+  assert.equal(result.ready, false);
+  assert.ok(result.errors.some(error => error.includes('adverse excursion breaches')));
 });
 
-test('halts new entries after the peak-to-equity drawdown limit is breached', () => {
+test('blocks a drawdown simulation when adverse OHLC excursion breaches the limit', () => {
   const base = input();
   const adjustedStrategy = {
     ...strategy,
@@ -174,8 +168,8 @@ test('halts new entries after the peak-to-equity drawdown limit is breached', ()
   const result = runOfflineForexBacktest({
     ...base, snapshot: approved.snapshot, history: { ...history, candles }
   });
-  assert.equal(result.ready, true, JSON.stringify(result.errors));
-  if (result.ready) assert.equal(result.trades.length, 1);
+  assert.equal(result.ready, false);
+  assert.ok(result.errors.some(error => error.includes('adverse excursion breaches')));
 });
 
 
