@@ -35,6 +35,22 @@ test('excludes a forming final candle from the simulation input', () => {
   assert.equal(result.candles.length, 4);
 });
 
+test('blocks future-dated broker candles instead of silently excluding them', () => {
+  const futureCandle = {
+    time: Math.floor(asOfMs / 1000) + 300,
+    open: 11.7, high: 12, low: 11.6, close: 11.8
+  };
+  const result = prepareConservativeBacktestHistory({
+    ...base,
+    historyEnd: asOfMs + 600_000,
+    requestedEnd: asOfMs,
+    candles: [...candles, futureCandle]
+  });
+  assert.equal(result.ready, false);
+  assert.ok(result.errors.some(error => error.includes('timestamp in the future')));
+  assert.deepEqual(result.candles, []);
+});
+
 test('blocks incomplete broker pagination', () => {
   const result = prepareConservativeBacktestHistory({ ...base, historyComplete: false });
   assert.equal(result.ready, false);
