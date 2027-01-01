@@ -7,6 +7,12 @@ type Environment = 'DEMO' | 'REAL';
 type Account = { accountId: string; login: string | null; brokerName: string | null; environment: Environment };
 type Candle = { time: number; open: number; high: number; low: number; close: number; volume: number };
 type Snapshot = { digits: number; candles: Candle[]; quote: { bid: number | null; ask: number | null; timestamp: number | null }; receivedAt: string; historyStart?: number; historyEnd?: number; historyFirstCandle?: number | null; historyLastCandle?: number | null; historyComplete?: boolean; historyPages?: number; historyPageLimit?: number; historyNextToTimestamp?: number | null; candleIntegrity?: unknown };
+type CandleIntegrity = {
+  status?: string; candleCount?: number; completedCandles?: number;
+  duplicateTimestamps?: number; invalidTimestamps?: number; invalidOhlc?: number;
+  invalidVolumes?: number; outOfOrder?: number; suspectedGaps?: number;
+  historyComplete?: boolean; backtestReady?: boolean;
+};
 type LiveQuote = { bid: number; ask: number; timestamp: number | null; receivedAt: string };
 type FeedStatus = 'connecting' | 'connected' | 'live' | 'reconnecting' | 'offline';
 type Tool = 'crosshair' | 'horizontal' | 'trendline' | 'measure';
@@ -499,6 +505,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const isFavorite = favorites.includes(symbol);
   const toggleFavorite = () => setFavorites((current) => current.includes(symbol) ? current.filter((item) => item !== symbol) : [...current, symbol]);
   const status = feedStatus === 'live' ? 'LIVE TICK FEED' : feedStatus === 'connected' ? 'BROKER STREAM CONNECTED' : feedStatus === 'reconnecting' ? 'RECONNECTING TO BROKER' : feedStatus === 'offline' && snapshot ? 'BROKER CANDLES LOADED' : 'WAITING FOR FEED';
+  const integrity = snapshot?.candleIntegrity as CandleIntegrity | undefined;
 
   return (
     <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 dark:border-[#26364B] dark:bg-[#101a29]">
@@ -532,6 +539,25 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
         <button onClick={() => void loadSymbols()} disabled={symbolsLoading || !accountId} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">{symbolsLoading ? 'Loading instruments…' : 'Refresh instruments'}</button>
         <button onClick={() => void loadSnapshot()} disabled={!symbol || !symbols.includes(symbol)} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">Refresh chart</button>
       </div>
+
+      {integrity && (
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-[#26364B] dark:bg-[#0c1522]" aria-label="Broker candle data quality">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-bold text-slate-800 dark:text-slate-100">BROKER DATA QUALITY</div>
+            <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${integrity.status === 'CANDLE_CHECKS_PASSED' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300'}`}>{integrity.status === 'CANDLE_CHECKS_PASSED' ? 'STRUCTURAL CHECKS PASSED' : 'CHECKS NEED ATTENTION'}</span>
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-2 text-[10px] sm:grid-cols-4 lg:grid-cols-7">
+            <div><span className="text-slate-500">Candles</span><div className="font-semibold text-slate-900 dark:text-white">{integrity.candleCount ?? '—'}</div></div>
+            <div><span className="text-slate-500">Closed</span><div className="font-semibold text-slate-900 dark:text-white">{integrity.completedCandles ?? '—'}</div></div>
+            <div><span className="text-slate-500">Duplicates</span><div className="font-semibold text-slate-900 dark:text-white">{integrity.duplicateTimestamps ?? 0}</div></div>
+            <div><span className="text-slate-500">Invalid OHLC</span><div className="font-semibold text-slate-900 dark:text-white">{integrity.invalidOhlc ?? 0}</div></div>
+            <div><span className="text-slate-500">Bad timestamps/order</span><div className="font-semibold text-slate-900 dark:text-white">{(integrity.invalidTimestamps ?? 0) + (integrity.outOfOrder ?? 0)}</div></div>
+            <div><span className="text-slate-500">Bad volume</span><div className="font-semibold text-slate-900 dark:text-white">{integrity.invalidVolumes ?? 0}</div></div>
+            <div><span className="text-slate-500">Suspected gaps</span><div className="font-semibold text-slate-900 dark:text-white">{integrity.suspectedGaps ?? 0}</div></div>
+          </div>
+          <p className="mt-2 text-[10px] leading-4 text-slate-500">History range: {integrity.historyComplete ? 'complete for the requested range' : 'partial or more broker history may be available'}. Structural checks only; suspected gaps may reflect market closures. These checks do not make data backtest-ready.</p>
+        </div>
+      )}
 
       <div className="overflow-hidden rounded-xl border border-black bg-black shadow-xl">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 bg-black px-3 py-2.5">
