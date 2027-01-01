@@ -273,7 +273,7 @@ export function indexCTraderSymbolsById(value: unknown) {
   for (const [index, raw] of value.entries()) {
     if (!raw || typeof raw !== 'object') return blocked('Broker symbol ' + (index + 1) + ' is malformed.');
     const symbol = raw as Record<string, unknown>;
-    const id = typeof symbol.symbolId === 'string' && /^\\d{1,24}$/.test(symbol.symbolId)
+    const id = typeof symbol.symbolId === 'string' && /^\d{1,24}$/.test(symbol.symbolId)
       ? symbol.symbolId
       : (typeof symbol.symbolId === 'number' && Number.isSafeInteger(symbol.symbolId) && symbol.symbolId >= 0 ? String(symbol.symbolId) : '');
     const name = typeof symbol.name === 'string' ? symbol.name.trim() : '';
