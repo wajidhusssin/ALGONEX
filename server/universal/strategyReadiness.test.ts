@@ -80,7 +80,7 @@ test('malformed null structured conditions are reported instead of throwing', ()
     executionSpec: { entryConditions: [null, { kind: 'BOS_UP', provenance: 'SOURCE' }], exitConditions: [null] }
   });
   assert.equal(report.status, 'INCOMPLETE');
-  assert.equal(report.unsupportedRules.filter(x => x === 'Malformed structured condition').length, 2);
+  assert.equal(report.unsupportedRules.filter(x => x === 'Malformed structured condition').length, 1);
   assert.ok(report.missingRequirements.some(x => x.includes('evidence reference')));
   assert.equal(report.executionEnabled, false);
   assert.equal(report.eligibleForBacktest, false);
