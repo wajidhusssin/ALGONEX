@@ -27,6 +27,24 @@ function scaledMoney(value: unknown, moneyDigits: unknown): number | null {
   return Number.isFinite(amount) ? amount : null;
 }
 
+/** Reject account-capital snapshots that aged while market valuations were gathered. */
+export function assessCTraderAccountSnapshotFreshness(input: {
+  capturedAt: unknown;
+  now: number;
+  maxAgeMs?: number;
+}) {
+  const maxAgeMs = input.maxAgeMs ?? 60_000;
+  if (!Number.isSafeInteger(input.now) || input.now <= 0 ||
+      !Number.isSafeInteger(input.capturedAt) || (input.capturedAt as number) <= 0 ||
+      !Number.isSafeInteger(maxAgeMs) || maxAgeMs < 0) {
+    return { ready: false as const, ageMs: null, reason: 'A valid account snapshot timestamp, current time and freshness limit are required.' };
+  }
+  const ageMs = input.now - (input.capturedAt as number);
+  if (ageMs < 0) return { ready: false as const, ageMs, reason: 'The account-capital snapshot timestamp is in the future.' };
+  if (ageMs > maxAgeMs) return { ready: false as const, ageMs, reason: 'The account-capital snapshot became stale while broker market valuations were being gathered; refresh the sizing calculation.' };
+  return { ready: true as const, ageMs, reason: 'The account-capital snapshot is recent enough for this sizing calculation.' };
+}
+
 /**
  * Build a conservative sizing capital snapshot from cTrader Trader.balance and
  * server-calculated net unrealized PnL. Equity is balance + net unrealized PnL.

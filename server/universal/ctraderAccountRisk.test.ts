@@ -327,3 +327,16 @@ test('blocks missing broker inventory fields instead of treating them as empty',
   assert.equal(verifyCTraderOpenPositionInventory({ ...valid, pendingOrders: undefined }).ready, false);
   assert.equal(verifyCTraderOpenPositionInventory({ reconcilePositions: undefined, pnlPositions: undefined, pendingOrders: undefined }).ready, false);
 });
+
+
+import { assessCTraderAccountSnapshotFreshness } from './ctraderAccountRisk.ts';
+
+test('requires account capital snapshot to remain fresh while market valuations are gathered', () => {
+  const now = 1_800_000_000_000;
+  assert.equal(assessCTraderAccountSnapshotFreshness({ capturedAt: now - 60_000, now }).ready, true);
+  const stale = assessCTraderAccountSnapshotFreshness({ capturedAt: now - 60_001, now });
+  assert.equal(stale.ready, false);
+  if (!stale.ready) assert.equal(stale.ageMs, 60_001);
+  assert.equal(assessCTraderAccountSnapshotFreshness({ capturedAt: now + 1, now }).ready, false);
+  assert.equal(assessCTraderAccountSnapshotFreshness({ capturedAt: '1800000000000', now }).ready, false);
+});
