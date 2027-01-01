@@ -1,0 +1,57 @@
+export interface StrategySourceGroupingLine {
+  text: string;
+  locator: string;
+}
+
+export interface StrategySourceGroupingResult {
+  buckets: {
+    entryRules: string[];
+    exitRules: string[];
+    riskControls: string[];
+    managementRules: string[];
+  };
+  evidence: Array<{ rule: string; quote: string; locator: string }>;
+  stopLoss: string | null;
+  takeProfit: string | null;
+  positionSizing: string | null;
+}
+
+/**
+ * Deterministic keyword grouping only. This preserves verbatim source text and
+ * locators; it does not infer structured conditions or turn prose into signals.
+ */
+export function groupStrategySourceLines(lines: StrategySourceGroupingLine[]): StrategySourceGroupingResult {
+  const buckets = { entryRules: [] as string[], exitRules: [] as string[], riskControls: [] as string[], managementRules: [] as string[] };
+  const evidence: Array<{ rule: string; quote: string; locator: string }> = [];
+  let stopLoss: string | null = null;
+  let takeProfit: string | null = null;
+  let positionSizing: string | null = null;
+  const add = (bucket: keyof typeof buckets, line: string, locator: string) => {
+    if (!buckets[bucket].includes(line)) buckets[bucket].push(line);
+    if (!evidence.some(item => item.quote === line && item.locator === locator)) evidence.push({ rule: line, quote: line, locator });
+  };
+
+  for (const { text: line, locator } of lines) {
+    const lower = line.toLowerCase();
+    const directEntry = /\b(entry|enter|buy|sell|long|short|breakout|break down|breakdown|crosses? above|crosses? below|trigger|signal)\b/.test(lower);
+    const indicatorCondition =
+      /\b(ema|sma|macd|rsi|stochastic|bollinger|atr|adx|cci|vwap|bos|choch|break of structure|change of character)\b/.test(lower) &&
+      /\b(above|below|cross(?:es|ed|over)?|break(?:s|ing|en)?|broken|reversal|overbought|oversold|divergen(?:ce|t)|confirmation|signal)\b/.test(lower);
+    if (directEntry || indicatorCondition) add('entryRules', line, locator);
+    if (/\b(exit|close|take profit|target hit|opposite signal|reverse signal|stop out)\b/.test(lower)) add('exitRules', line, locator);
+    if (/\b(stop ?loss|\bsl\b|risk per trade|daily loss|drawdown|maximum risk|risk limit)\b/.test(lower)) {
+      add('riskControls', line, locator);
+      if (/\b(stop ?loss|\bsl\b)/.test(lower) && !stopLoss) stopLoss = line;
+    }
+    if (/\b(take ?profit|\btp\b|trailing stop|move stop|break even|scale out|partial close|manage|management)\b/.test(lower)) {
+      add('managementRules', line, locator);
+      if (/\b(take ?profit|\btp\b)/.test(lower) && !takeProfit) takeProfit = line;
+    }
+    if (/\b(position size|lot size|fixed lot|risk-based sizing|position sizing|contracts per trade)\b/.test(lower)) {
+      positionSizing = positionSizing || line;
+      add('riskControls', line, locator);
+    }
+  }
+
+  return { buckets, evidence, stopLoss, takeProfit, positionSizing };
+}
