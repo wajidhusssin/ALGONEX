@@ -331,7 +331,7 @@ app.post('/api/strategies/validate', (req, res) => {
   return res.json({ readiness, tradingEnabled: false, backtestingEnabled: false });
 });
 
-const persistStrategyBotRecord = async (tx: typeof webTerminalDb, userId: string, strategy: any) => {
+const persistStrategyBotRecord = async (tx: any, userId: string, strategy: any) => {
   if (!tx) throw new Error('Bot registry storage is unavailable.');
   const lifecycle = assessStrategyBotLifecycle(strategy);
   await tx.unsafe(
@@ -387,7 +387,7 @@ app.post('/api/strategies', async (req, res) => {
         'INSERT INTO algonex_strategies (user_id, strategy_id, payload) VALUES ($1, $2, $3::jsonb) ON CONFLICT (user_id, strategy_id) DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()',
         [user.userId, strategy.id, JSON.stringify(strategy)]
       );
-      await persistStrategyBotRecord(tx as typeof webTerminalDb, user.userId, strategy);
+      await persistStrategyBotRecord(tx, user.userId, strategy);
     });
     mt5Gateway.audit('INFO', 'STRATEGY_SAVED', 'Strategy draft saved to persistent workspace storage.', { userId: user.userId, meta: { strategyId: strategy.id } });
     return res.status(201).json({ strategy });
