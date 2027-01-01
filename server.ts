@@ -1259,6 +1259,7 @@ app.post('/api/ai/extract-source-strategy', async (req, res) => {
     evidence,
     suggestedEntryConditions: structuredSuggestions.entryConditions,
     suggestedExitConditions: structuredSuggestions.exitConditions,
+    riskSettingSuggestions: structuredSuggestions.riskSettings,
     structuredRuleAmbiguities: structuredSuggestions.ambiguities,
     pineScript: '//@version=6\nstrategy("Source-derived draft - manual rules required", overlay=true, pyramiding=0)\n// No entry or exit orders are implemented.\n// Review the verbatim source evidence and manually implement validated rules before backtesting.'
   };
