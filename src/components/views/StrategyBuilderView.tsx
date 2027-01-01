@@ -50,6 +50,17 @@ export const StrategyBuilderView: React.FC = () => {
   const [readiness, setReadiness] = useState<{ status: string; missingRequirements: string[]; unsupportedRules: string[]; eligibleForBacktest: boolean; executionEnabled: boolean; note: string } | null>(null);
   const [readinessLoading, setReadinessLoading] = useState(false);
 
+  const resetSourceDraft = () => {
+    setDraft(null);
+    setReviewed(false);
+    setUnverifiedEvidenceAcknowledged(false);
+    setStructuredEntry([]);
+    setStructuredExit([]);
+    setStructuredEvidenceRef('');
+    setReadiness(null);
+    setError('');
+  };
+
   const sourceReady = useMemo(() => sourceKind === 'youtube'
     ? /^https?:\/\/(www\.)?(youtube\.com|youtu\.be)\//i.test(youtubeUrl) && sourceText.trim().length >= 80
     : sourceKind === 'custom' ? sourceText.trim().length >= 30 : sourceText.trim().length >= 80, [sourceKind, youtubeUrl, sourceText]);
@@ -92,6 +103,10 @@ export const StrategyBuilderView: React.FC = () => {
       setDraft(data.strategy);
       setReviewed(false);
       setUnverifiedEvidenceAcknowledged(false);
+      setStructuredEntry([]);
+      setStructuredExit([]);
+      setStructuredEvidenceRef('');
+      setReadiness(null);
     } catch (e: any) {
       setError(e?.message || 'Could not analyse the source.');
     } finally {
@@ -166,6 +181,10 @@ export const StrategyBuilderView: React.FC = () => {
 
   const saveDraft = async () => {
     if (!draft || !reviewed) return;
+    if (unverifiedRuleCount > 0 && !unverifiedEvidenceAcknowledged) {
+      setError('Acknowledge the unverified rules before saving this draft.');
+      return;
+    }
     const sourceDescription = [
       draft.summary || 'Strategy extracted from owner-provided source.',
       'SOURCE: ' + (sourceTitle || (sourceKind === 'youtube' ? youtubeUrl : fileName || 'Provided source')),
@@ -205,16 +224,16 @@ export const StrategyBuilderView: React.FC = () => {
     <div className="space-y-6">
       <PageHeader title="Source-Based Strategy Development" description="Build from books, documents, video lessons, or describe your own trading idea in plain English. ALGONEX structures only the rules you provide." />
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
-        <button type="button" onClick={() => { setSourceKind('youtube'); setDraft(null); }} className={`rounded-xl border p-4 text-left transition ${sourceKind === 'youtube' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-500/10' : 'border-slate-200 dark:border-[#263449]'}`}>
+        <button type="button" onClick={() => { setSourceKind('youtube'); resetSourceDraft(); }} className={`rounded-xl border p-4 text-left transition ${sourceKind === 'youtube' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-500/10' : 'border-slate-200 dark:border-[#263449]'}`}>
           <Youtube className="w-5 h-5 mb-2 text-red-500" /><div className="font-semibold text-sm">YouTube lesson</div><p className="text-xs text-slate-500 mt-1">Video URL plus transcript/captions</p>
         </button>
-        <button type="button" onClick={() => { setSourceKind('document'); setDraft(null); }} className={`rounded-xl border p-4 text-left transition ${sourceKind === 'document' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-500/10' : 'border-slate-200 dark:border-[#263449]'}`}>
+        <button type="button" onClick={() => { setSourceKind('document'); resetSourceDraft(); }} className={`rounded-xl border p-4 text-left transition ${sourceKind === 'document' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-500/10' : 'border-slate-200 dark:border-[#263449]'}`}>
           <BookOpen className="w-5 h-5 mb-2 text-blue-500" /><div className="font-semibold text-sm">Book / document</div><p className="text-xs text-slate-500 mt-1">Upload readable text or paste an excerpt</p>
         </button>
-        <button type="button" onClick={() => { setSourceKind('transcript'); setDraft(null); }} className={`rounded-xl border p-4 text-left transition ${sourceKind === 'transcript' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-500/10' : 'border-slate-200 dark:border-[#263449]'}`}>
+        <button type="button" onClick={() => { setSourceKind('transcript'); resetSourceDraft(); }} className={`rounded-xl border p-4 text-left transition ${sourceKind === 'transcript' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-500/10' : 'border-slate-200 dark:border-[#263449]'}`}>
           <FileText className="w-5 h-5 mb-2 text-violet-500" /><div className="font-semibold text-sm">Pasted script</div><p className="text-xs text-slate-500 mt-1">Paste notes, transcript or lesson text</p>
         </button>
-        <button type="button" onClick={() => { setSourceKind('custom'); setDraft(null); setSourceTitle('My own strategy description'); setYoutubeUrl(''); setFileName(''); }} className={`rounded-xl border p-4 text-left transition ${sourceKind === 'custom' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-500/10' : 'border-slate-200 dark:border-[#263449]'}`}>
+        <button type="button" onClick={() => { setSourceKind('custom'); resetSourceDraft(); setSourceTitle('My own strategy description'); setYoutubeUrl(''); setFileName(''); }} className={`rounded-xl border p-4 text-left transition ${sourceKind === 'custom' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-500/10' : 'border-slate-200 dark:border-[#263449]'}`}>
           <FileText className="w-5 h-5 mb-2 text-emerald-500" /><div className="font-semibold text-sm">Describe my own strategy</div><p className="text-xs text-slate-500 mt-1">Explain your trading idea in plain English</p>
         </button>
       </div>
