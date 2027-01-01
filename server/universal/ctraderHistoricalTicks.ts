@@ -124,17 +124,13 @@ export function assertCTraderTickWindowComplete(hasMore: unknown) {
 export function summarizeCTraderTickCadence(ticks: Array<{ timeMs: number }>) {
   if (!Array.isArray(ticks)) throw new Error('Historical tick series is invalid.');
   let previous = 0;
-  const intervals = ticks.slice(1).map(tick => {
+  for (const tick of ticks) {
     if (!Number.isSafeInteger(tick.timeMs) || tick.timeMs <= previous) {
       throw new Error('Historical tick series is invalid or not strictly chronological.');
     }
-    const interval = previous === 0 ? null : tick.timeMs - previous;
     previous = tick.timeMs;
-    return interval;
-  }).filter((value): value is number => value !== null).sort((a, b) => a - b);
-  if (ticks.length === 1 && (!Number.isSafeInteger(ticks[0].timeMs) || ticks[0].timeMs <= 0)) {
-    throw new Error('Historical tick series is invalid or not strictly chronological.');
   }
+  const intervals = ticks.slice(1).map((tick, index) => tick.timeMs - ticks[index].timeMs).sort((a, b) => a - b);
   const percentile = (p: number) => intervals.length ? intervals[Math.max(0, Math.ceil(p * intervals.length) - 1)] : null;
   const sum = intervals.reduce((total, value) => total + value, 0);
   return {
