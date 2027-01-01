@@ -18,6 +18,7 @@ import { buildSourceEvidenceLines } from './server/universal/sourceEvidence.ts';
 import { isValidYouTubeVideoUrl } from './src/utils/youtubeSourceUrl.ts';
 import { assessStrategyBotLifecycle } from './server/universal/strategyBotLifecycle.ts';
 import { assessBotWorkerHealth } from './server/universal/botWorkerHealth.ts';
+import { BOT_JOB_EXPIRY_INDEX_SQL, BOT_JOB_RECORDS_TABLE_SQL } from './server/universal/botWorkerJobPersistence.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -104,6 +105,9 @@ if (webTerminalDb) {
   await webTerminalDb.unsafe(
     'CREATE TABLE IF NOT EXISTS algonex_strategy_snapshots (user_id TEXT NOT NULL, strategy_id TEXT NOT NULL, snapshot_id TEXT NOT NULL, payload JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (user_id, strategy_id, snapshot_id))'
   );
+  // Durable staged records only: no dispatcher, claim path, or worker runtime is enabled.
+  await webTerminalDb.unsafe(BOT_JOB_RECORDS_TABLE_SQL);
+  await webTerminalDb.unsafe(BOT_JOB_EXPIRY_INDEX_SQL);
   if (process.env.WEB_TERMINAL_PASSWORD) {
     await webTerminalDb.unsafe(
       'INSERT INTO algonex_web_terminal_credentials (id, password_hash, updated_by) VALUES (1, $1, $2) ON CONFLICT (id) DO NOTHING',
