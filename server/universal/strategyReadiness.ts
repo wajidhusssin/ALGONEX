@@ -21,14 +21,14 @@ function hasDefinedSection(description: string, label: string): boolean {
   const match = description.match(new RegExp('(?:^|\\n)\\s*' + escaped + '\\s*:\\s*([^\\n]*)', 'i'));
   if (!match) return false;
   const value = match[1].trim();
-  return Boolean(value) && !/^(not specified|none|n\\/a|unknown|tbd|to be defined)[.! ]*$/i.test(value);
+  return Boolean(value) && !/^(not specified|none|not applicable|unknown|tbd|to be defined)[.! ]*$/i.test(value);
 }
 
 export function assessStrategyReadiness(input: StrategyReadinessInput) {
   const missing: string[] = [];
   const unsupported: string[] = [];
   const instrument = typeof input.instrument === 'string' ? input.instrument.trim() : '';
-  if (!instrument || /^(not specified|unknown|n\\/a|tbd)$/i.test(instrument)) missing.push('A specific trading instrument');
+  if (!instrument || /^(not specified|unknown|not applicable|tbd)$/i.test(instrument)) missing.push('A specific trading instrument');
   const timeframe = typeof input.timeframe === 'string' ? input.timeframe.trim().toUpperCase() : '';
   if (!ALLOWED_TIMEFRAMES.has(timeframe)) missing.push('A supported timeframe (M1–W1)');
   const entries = Array.isArray(input.rules?.entry) ? input.rules!.entry! : [];
