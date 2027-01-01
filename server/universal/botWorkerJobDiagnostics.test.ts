@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { diagnoseStagedBotJob, summarizeStagedBotJobs } from './botWorkerJobDiagnostics.ts';
+import { diagnoseStagedBotJob, pageStagedBotJobDiagnostics, summarizeStagedBotJobs } from './botWorkerJobDiagnostics.ts';
 
 const now = Date.parse('2027-01-01T12:00:00.000Z');
 const valid = {
@@ -64,4 +64,16 @@ test('summarizes staged job diagnostics without changing execution controls', ()
   );
   assert.equal(result.workerRuntimeEnabled, false);
   assert.equal(result.executionEnabled, false);
+});
+
+test('diagnostic page is truncated only when records exceed the requested limit', () => {
+  const exactlyFull = pageStagedBotJobDiagnostics(Array.from({ length: 100 }, (_, index) => ({ ...valid, job_id: 'job_' + index })));
+  assert.equal(exactlyFull.records.length, 100);
+  assert.equal(exactlyFull.truncated, false);
+
+  const hasMore = pageStagedBotJobDiagnostics(Array.from({ length: 101 }, (_, index) => ({ ...valid, job_id: 'job_' + index })));
+  assert.equal(hasMore.records.length, 100);
+  assert.equal(hasMore.truncated, true);
+  assert.throws(() => pageStagedBotJobDiagnostics([], 0));
+  assert.throws(() => pageStagedBotJobDiagnostics([], 1.5));
 });
