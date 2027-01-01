@@ -46,8 +46,8 @@ type OpenTrade = {
 };
 
 const directionForKind = (kind: string): TradeDirection | null => {
-  if (kind === 'CLOSE_ABOVE_PREVIOUS_HIGH' || kind === 'BULLISH_ENGULFING') return 'LONG';
-  if (kind === 'CLOSE_BELOW_PREVIOUS_LOW' || kind === 'BEARISH_ENGULFING') return 'SHORT';
+  if (kind === 'CLOSE_ABOVE_PREVIOUS_HIGH' || kind === 'BULLISH_ENGULFING' || kind === 'BULLISH_FVG') return 'LONG';
+  if (kind === 'CLOSE_BELOW_PREVIOUS_LOW' || kind === 'BEARISH_ENGULFING' || kind === 'BEARISH_FVG') return 'SHORT';
   return null;
 };
 
