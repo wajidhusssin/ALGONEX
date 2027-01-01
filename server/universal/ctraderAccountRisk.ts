@@ -185,7 +185,7 @@ export function assessCTraderPortfolioRiskCapacity(input: {
     if (position.accountCurrency !== input.accountCurrency) {
       return blocked('Open position ' + id + ' risk is not denominated in the selected account currency.');
     }
-    if (typeof position.riskAtStop !== 'number' || !Number.isFinite(position.riskAtStop) || position.riskAtStop < 0) {
+    if (typeof position.riskAtStop !== 'number' || !Number.isFinite(position.riskAtStop) || position.riskAtStop <= 0) {
       return blocked('Open position ' + id + ' has invalid stop-risk data.');
     }
     totalExistingRisk += position.riskAtStop;
