@@ -510,6 +510,16 @@ export const BacktestingView: React.FC = () => {
           <p className="mt-2 text-xs text-slate-500">Observation span: {(spreadAnalysis.summary.observationSpanMs / 3_600_000).toFixed(2)} hours · Quote interval median / P90 / maximum: {spreadAnalysis.summary.quoteIntervalMs?.median ?? 'N/A'} / {spreadAnalysis.summary.quoteIntervalMs?.p90 ?? 'N/A'} / {spreadAnalysis.summary.quoteIntervalMs?.maximum ?? 'N/A'} ms.</p>
           <p className="mt-1 text-xs text-slate-500">Timestamp skew is the age difference between the last bid and ask updates at each reconstructed quote; it is a freshness proxy for the older side, not proof of exchange-time simultaneity.</p>
           <p className="mt-1 text-xs text-slate-500">Older side at reconstructed quotes — bid: {spreadAnalysis.summary.olderSideCounts?.BID ?? 'N/A'} · ask: {spreadAnalysis.summary.olderSideCounts?.ASK ?? 'N/A'} · same timestamp: {spreadAnalysis.summary.olderSideCounts?.SAME_TIMESTAMP ?? 'N/A'}. Direction counts are event-weighted diagnostics, not duration-weighted exposure.</p>
+          {spreadAnalysis.utcBandSpreadPips && <div className="mt-3 rounded-lg border border-slate-200 p-3 dark:border-[#26364B]">
+            <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">Spread by fixed UTC clock band (broker pips)</p>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              {spreadAnalysis.utcBandSpreadPips.map((band: any) => <div key={band.id} className="rounded-lg bg-slate-50 p-2 dark:bg-[#142238]">
+                <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">{band.label}</p>
+                <p className="mt-1 text-xs text-slate-500">Quotes: {band.quoteCount.toLocaleString()} · Median: {band.spreadPips?.median ?? 'N/A'} · P90: {band.spreadPips?.p90 ?? 'N/A'} pips</p>
+              </div>)}
+            </div>
+            <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">{spreadAnalysis.summary.utcBandSpread.note}</p>
+          </div>}
           <p className="mt-1 text-xs text-slate-500">First observed quote: {new Date(spreadAnalysis.summary.firstQuoteTimestamp).toLocaleString()} · Last observed quote: {new Date(spreadAnalysis.summary.lastQuoteTimestamp).toLocaleString()}.</p>
           <p className="mt-1 text-xs text-slate-500">Requested-window boundary gaps — start: {Math.max(0, spreadAnalysis.summary.firstQuoteTimestamp - spreadAnalysis.requestedStart).toLocaleString()} ms · end: {Math.max(0, spreadAnalysis.requestedEnd - spreadAnalysis.summary.lastQuoteTimestamp).toLocaleString()} ms. These are distances to the first/last observed quotes, not proof that quotes should exist throughout those periods.</p>
           <p className="mt-1 text-xs font-semibold text-amber-700 dark:text-amber-300">Sampling is event-weighted, not time-weighted. Quote counts and percentiles do not prove continuous market coverage or represent time-at-spread.</p>
