@@ -9,6 +9,7 @@ export interface BacktestHistoryInput {
   source: string;
   environment: string;
   symbol: string;
+  instrumentType: string;
   timeframe: string;
   historyStart: number;
   historyEnd: number;
@@ -35,6 +36,7 @@ export function prepareConservativeBacktestHistory(input: BacktestHistoryInput) 
   if (input.source !== 'cTrader Open API') errors.push('Historical data source is not the supported broker cTrader Open API source.');
   if (input.environment !== 'DEMO' && input.environment !== 'REAL') errors.push('A valid cTrader account environment is required for historical data provenance.');
   if (!/^[A-Z0-9._/-]{2,32}$/.test(input.symbol)) errors.push('A valid broker symbol is required.');
+  if (input.instrumentType !== 'FOREX') errors.push('Only explicitly classified Forex instruments are supported by this historical backtest path.');
   if (!interval) errors.push('Unsupported timeframe.');
   if (!Number.isSafeInteger(input.requestedStart) || !Number.isSafeInteger(input.requestedEnd) ||
       input.requestedStart <= 0 || input.requestedEnd <= input.requestedStart) errors.push('A valid requested historical start and end range is required.');
@@ -50,7 +52,7 @@ export function prepareConservativeBacktestHistory(input: BacktestHistoryInput) 
     for (let index = 1; index < candles.length; index += 1) {
       const previous = candles[index - 1].time;
       const next = candles[index].time;
-      if (next - previous > interval * 1.5 && !isKnownForexWeekendClosureGap(previous, next, input.timeframe)) {
+      if (next - previous > interval * 1.5 && !(input.instrumentType === 'FOREX' && isKnownForexWeekendClosureGap(previous, next, input.timeframe))) {
         errors.push(`Broker candle history contains an unexplained gap between candles ${index} and ${index + 1}.`);
       }
     }
