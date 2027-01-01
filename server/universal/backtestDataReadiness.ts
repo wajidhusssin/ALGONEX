@@ -39,6 +39,9 @@ export function prepareConservativeBacktestHistory(input: BacktestHistoryInput) 
   const candles = Array.isArray(input.candles) ? input.candles : [];
   if (interval && candles.length && Number.isFinite(asOfMs)) {
     const completedBefore = Math.floor(asOfMs / 1000);
+    if (candles.some(candle => candle && Number.isSafeInteger(candle.time) && candle.time > completedBefore)) {
+      errors.push('Historical data contains a candle timestamp in the future relative to the fixed simulation clock.');
+    }
     const completed = candles.filter(candle => candle && Number.isSafeInteger(candle.time) && candle.time + interval <= completedBefore);
     if (completed.length < 2) errors.push('At least two completed candles are required; forming candles are excluded from backtesting.');
     if (completed.length && Number.isSafeInteger(input.requestedStart) && Number.isSafeInteger(input.requestedEnd)) {
