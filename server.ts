@@ -2,6 +2,7 @@ import express from 'express';
 import http from 'http';
 import { timingSafeEqual, randomBytes, scryptSync } from 'node:crypto';
 import { createApprovedStrategySnapshot, verifyApprovedStrategySnapshot, hashStrategyDefinition } from './server/universal/approvedStrategySnapshot.ts';
+import { validateApprovedBacktestBinding } from './server/universal/approvedBacktestBinding.ts';
 import { validateStrategyRiskSettings } from './server/universal/strategyRiskSettings.ts';
 import postgres from 'postgres';
 import path from 'path';
@@ -1229,13 +1230,49 @@ app.post('/api/broker/connect', (_req, res) => {
   });
 });
 
-// Backtesting is unavailable until a verified historical market-data source
-// and deterministic strategy execution engine are connected. Never return random results.
-app.post('/api/strategies/backtest', (_req, res) => {
-  res.status(503).json({
-    error: 'Backtesting is unavailable: verified historical market data and a deterministic execution engine are not configured.',
-    code: 'BACKTEST_DATA_SOURCE_UNAVAILABLE'
-  });
+// Exact approved-snapshot binding preflight only. This route never runs a simulation.
+app.post('/api/strategies/backtest', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const user = getStrategyWorkspaceUser(req);
+  if (!user || user.role !== 'OWNER') return res.status(403).json({ error: 'Verified ALGONEX Owner access is required.' });
+  const strategyId = typeof req.body?.strategyId === 'string' ? req.body.strategyId : '';
+  const snapshotId = typeof req.body?.snapshotId === 'string' ? req.body.snapshotId : '';
+  if (!strategyId.trim() || !/^[a-f0-9]{64}$/.test(snapshotId)) {
+    return res.status(400).json({ error: 'Provide a strategy ID and exact SHA-256 approved snapshot ID.', code: 'INVALID_BACKTEST_BINDING' });
+  }
+  if (!webTerminalDb) return res.status(503).json({ error: 'Approved strategy storage is unavailable.' });
+  try {
+    const [snapshotRows, strategyRows] = await Promise.all([
+      webTerminalDb.unsafe(
+        'SELECT payload FROM algonex_strategy_snapshots WHERE user_id = $1 AND strategy_id = $2 AND snapshot_id = $3',
+        [user.userId, strategyId, snapshotId]
+      ),
+      webTerminalDb.unsafe(
+        'SELECT payload FROM algonex_strategies WHERE user_id = $1 AND strategy_id = $2',
+        [user.userId, strategyId]
+      )
+    ]);
+    if (!snapshotRows.length) return res.status(404).json({ error: 'Exact owner-approved snapshot was not found.', code: 'APPROVED_SNAPSHOT_NOT_FOUND' });
+    if (!strategyRows.length) return res.status(404).json({ error: 'Current saved strategy was not found.', code: 'STRATEGY_NOT_FOUND' });
+    const currentStrategy = validateSavedStrategy(strategyRows[0].payload);
+    const result = validateApprovedBacktestBinding({
+      ownerUserId: user.userId, strategyId, snapshotId,
+      snapshot: snapshotRows[0].payload, currentStrategy
+    });
+    if (!result.ready) return res.status(409).json({
+      error: 'Approved snapshot binding failed. No backtest was run.',
+      code: 'APPROVED_SNAPSHOT_BINDING_FAILED',
+      details: result.errors, backtestingEnabled: false, executionEnabled: false
+    });
+    return res.json({
+      preflightOnly: true, binding: result.binding,
+      message: 'Exact current-version owner-approved snapshot verified. Historical data and cost readiness are still separate gates; no simulation was run.',
+      backtestingEnabled: false, executionEnabled: false
+    });
+  } catch (error) {
+    console.error('Approved backtest binding failed:', error instanceof Error ? error.message : 'unknown');
+    return res.status(503).json({ error: 'Approved snapshot binding could not be verified.' });
+  }
 });
 
 // Vite middleware integration for development
