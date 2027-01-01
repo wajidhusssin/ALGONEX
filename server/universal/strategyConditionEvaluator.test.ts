@@ -28,12 +28,35 @@ test('evaluates bullish and bearish engulfing with explicit body rules', () => {
   assert.equal(evaluateStrategyCondition('BEARISH_ENGULFING', 'SHORT', bearish, 1).matched, true);
 });
 
-test('blocks BOS until an explicit swing confirmation definition is supplied', () => {
-  for (const kind of ['BOS_UP', 'BOS_DOWN'] as const) {
-    const result = evaluateStrategyCondition(kind, 'ANY', candles, 1);
-    assert.equal(result.supported, false);
-    assert.match(result.reason, /explicit swing definition/);
-  }
+test('requires explicit pivot strength and precomputed confirmed BOS events', () => {
+  const missingStrength = evaluateStrategyCondition('BOS_UP', 'LONG', candles, 1);
+  assert.equal(missingStrength.supported, false);
+  assert.match(missingStrength.reason, /pivot strength from 2 to 8/);
+  const missingEvents = evaluateStrategyCondition('BOS_UP', 'LONG', candles, 1, { pivotStrength: 2 });
+  assert.equal(missingEvents.supported, false);
+  assert.match(missingEvents.reason, /not precomputed/);
+});
+
+test('builds BOS events only after a pivot is confirmed and price breaks its level', () => {
+  const structureCandles = Array.from({ length: 12 }, (_, index) => ({
+    time: 100 + index * 100,
+    open: 10,
+    high: 11,
+    low: 9,
+    close: 10.5
+  }));
+  structureCandles[2] = { ...structureCandles[2], high: 15, low: 9.5 };
+  structureCandles[5] = { ...structureCandles[5], open: 15.2, high: 16, low: 14.5, close: 15.5 };
+  const events = buildStrategyStructureEventIndexes(structureCandles, [2]).get(2)!;
+  assert.equal(events.bosUp.has(3), false);
+  assert.equal(events.bosUp.has(4), false);
+  assert.equal(events.bosUp.has(5), true);
+  const result = evaluateStrategyCondition('BOS_UP', 'LONG', structureCandles, 5, {
+    pivotStrength: 2,
+    structureEvents: events
+  });
+  assert.equal(result.supported, true);
+  assert.equal(result.matched, true);
 });
 
 test('evaluates bullish and bearish fair value gaps using three completed candles', () => {
