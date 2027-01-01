@@ -1093,7 +1093,7 @@ export async function getCTraderDealHistory(
   environment: CTraderEnvironment,
   maxRows = 500
 ) {
-  if (!/^\\d{1,24}$/.test(accountId) || !Number.isSafeInteger(Number(accountId))) {
+  if (!/^\d{1,24}$/.test(accountId) || !Number.isSafeInteger(Number(accountId))) {
     throw new Error('The selected cTrader account ID is outside safe numeric precision.');
   }
   if (!Number.isSafeInteger(maxRows) || maxRows < 1 || maxRows > 500) {
