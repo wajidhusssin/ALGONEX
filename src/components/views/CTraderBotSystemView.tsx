@@ -23,7 +23,7 @@ const DEFAULT_BOT_SETTINGS: StrategyBotSettings = { riskMode: 'MANUAL', manualRi
 const botInput = 'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white';
 const botLabel = 'block text-xs font-semibold text-slate-600 dark:text-slate-300';
 
-const StrategyBotConfigCard: React.FC<{ strategy: Strategy; trades: TradeRecord[]; botRecord?: { botId: string; lifecycleState: StrategyBotLifecycleState; workerHealth: { state: 'DORMANT' | 'HEALTHY' | 'STALE' | 'PAUSED'; heartbeatAgeMs: number | null; workerRuntimeEnabled: false }; restartCount: 0; heartbeatAt: string | null }; onSave: (id: string, settings: StrategyBotSettings) => Promise<void> | void }> = ({ strategy, trades, botRecord, onSave }) => {
+const StrategyBotConfigCard: React.FC<{ strategy: Strategy; role: 'TRADER' | 'OWNER'; trades: TradeRecord[]; botRecord?: { botId: string; lifecycleState: StrategyBotLifecycleState; workerHealth: { state: 'DORMANT' | 'HEALTHY' | 'STALE' | 'PAUSED'; heartbeatAgeMs: number | null; workerRuntimeEnabled: false }; restartCount: 0; heartbeatAt: string | null }; onSave: (id: string, settings: StrategyBotSettings) => Promise<void> | void }> = ({ strategy, role, trades, botRecord, onSave }) => {
   const lifecycle = assessStrategyBotLifecycle(strategy);
   const lifecycleLabels: Record<StrategyBotLifecycleState, string> = { NEEDS_CONFIGURATION: 'Needs configuration', CONFIGURED_DRAFT: 'Configured · draft', PAUSED: 'Paused', STOPPED: 'Stopped', BLOCKED: 'Blocked' };
   const lifecycleState = botRecord?.lifecycleState ?? lifecycle.state;
@@ -32,6 +32,11 @@ const StrategyBotConfigCard: React.FC<{ strategy: Strategy; trades: TradeRecord[
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [signalAccounts, setSignalAccounts] = useState<Array<{accountId:string;environment:'DEMO'|'REAL';brokerName:string|null;login:string|null}>>([]);
+  const [signalAccountId, setSignalAccountId] = useState('');
+  const [signalPreview, setSignalPreview] = useState<any>(null);
+  const [signalError, setSignalError] = useState('');
+  const [signalLoading, setSignalLoading] = useState(false);
   useEffect(() => {
     setSettings(strategy.botSettings || DEFAULT_BOT_SETTINGS);
     setSaved(false);
@@ -43,6 +48,53 @@ const StrategyBotConfigCard: React.FC<{ strategy: Strategy; trades: TradeRecord[
   const net = trades.reduce((sum, t) => sum + t.pnl, 0);
   const grossProfit = trades.filter((t) => t.pnl > 0).reduce((sum, t) => sum + t.pnl, 0);
   const grossLoss = Math.abs(trades.filter((t) => t.pnl < 0).reduce((sum, t) => sum + t.pnl, 0));
+  const loadSignalAccounts = async () => {
+    setSignalLoading(true); setSignalError(''); setSignalPreview(null);
+    try {
+      const token = await mt5Client.ensureSession('OWNER');
+      const response = await fetch('/api/ctrader/oauth/accounts/discover', {
+        method:'POST', headers:{Authorization:'Bearer ' + token,'Content-Type':'application/json'},
+        body:JSON.stringify({}), cache:'no-store'
+      });
+      const data = await response.json().catch(()=>({}));
+      if (!response.ok) throw new Error(data.error || 'cTrader accounts could not be discovered.');
+      const accounts = Array.isArray(data.accounts) ? data.accounts as Array<{accountId:string;environment:'DEMO'|'REAL';brokerName:string|null;login:string|null}> : [];
+      setSignalAccounts(accounts);
+      const preferred = accounts.find(account=>account.accountId===signalAccountId) || accounts.find(account=>account.environment==='DEMO') || accounts[0];
+      if (!preferred) throw new Error('No cTrader accounts were returned. Connect cTrader and discover your accounts first.');
+      setSignalAccountId(preferred.accountId);
+    } catch(error) {
+      setSignalError(error instanceof Error ? error.message : 'cTrader accounts could not be loaded.');
+    } finally { setSignalLoading(false); }
+  };
+  const previewSignal = async () => {
+    if (role !== 'OWNER') return;
+    const account = signalAccounts.find(item=>item.accountId===signalAccountId);
+    if (!account) { setSignalError('Load and select a cTrader account first.'); return; }
+    setSignalLoading(true); setSignalError(''); setSignalPreview(null);
+    try {
+      const snapshots = await mt5Client.getStrategySnapshots(strategy.id);
+      if (!snapshots.latestSnapshotMatchesCurrent || !snapshots.snapshots?.[0]) {
+        throw new Error('Approve the latest saved strategy version before requesting a signal preview.');
+      }
+      const snapshot = snapshots.snapshots[0];
+      const token = await mt5Client.ensureSession('OWNER');
+      const response = await fetch('/api/ctrader/bots/signal-preview', {
+        method:'POST', headers:{Authorization:'Bearer ' + token,'Content-Type':'application/json'},
+        body:JSON.stringify({
+          accountId:account.accountId, environment:account.environment,
+          symbol:strategy.instrument.trim().toUpperCase(),
+          timeframe:settings.executionTimeframe,
+          strategyId:strategy.id, snapshotId:snapshot.snapshotId
+        }), cache:'no-store'
+      });
+      const data = await response.json().catch(()=>({}));
+      if (!response.ok) throw new Error(data.error || data.preview?.reasons?.join(' ') || 'Signal preview failed.');
+      setSignalPreview(data);
+    } catch(error) {
+      setSignalError(error instanceof Error ? error.message : 'Approved strategy signal preview failed.');
+    } finally { setSignalLoading(false); }
+  };
   const save = async () => {
     if (invalidRiskSettings || saving) return;
     setSaving(true);
@@ -87,6 +139,23 @@ const StrategyBotConfigCard: React.FC<{ strategy: Strategy; trades: TradeRecord[
           {settings.takeProfitMode === 'AUTO' ? <><label className={botLabel + ' mt-2'}>Stop loss (pips)</label><input className={botInput} type="number" min="0.1" max="100000" step="0.1" value={settings.manualStopLossPips ?? ''} onChange={(e) => update('manualStopLossPips', e.target.value === '' ? null : Number(e.target.value))}/><label className={botLabel + ' mt-2'}>Risk/reward ratio (1:X)</label><input className={botInput} type="number" min="0.5" max="10" step="0.1" value={settings.autoRiskRewardRatio} onChange={(e) => update('autoRiskRewardRatio', Number(e.target.value))}/><p className="text-[10px] text-slate-500">Take-profit distance is calculated from the explicit stop distance and this ratio.</p></> : <div className="grid grid-cols-2 gap-2 mt-2"><div><label className={botLabel}>SL pips</label><input className={botInput} type="number" min="0.1" max="100000" value={settings.manualStopLossPips ?? ''} onChange={(e) => update('manualStopLossPips', e.target.value === '' ? null : Number(e.target.value))}/></div><div><label className={botLabel}>TP pips</label><input className={botInput} type="number" min="0.1" max="100000" value={settings.manualTakeProfitPips ?? ''} onChange={(e) => update('manualTakeProfitPips', e.target.value === '' ? null : Number(e.target.value))}/></div></div>}
         </div>
       </div>
+      {role === 'OWNER' && <div className="space-y-2 rounded-lg border border-sky-200 bg-sky-50/60 p-3 dark:border-sky-900/50 dark:bg-sky-950/20">
+        <div><h4 className="text-xs font-bold text-slate-900 dark:text-white">Read-only strategy signal preview</h4><p className="mt-1 text-[10px] leading-4 text-slate-600 dark:text-slate-300">Evaluates the latest fully closed broker candle against this exact owner-approved strategy snapshot. It never places orders or starts a bot.</p></div>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={()=>void loadSignalAccounts()} disabled={signalLoading} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-50 dark:border-slate-600">{signalLoading ? 'Loading…' : 'Load cTrader accounts'}</button>
+          {signalAccounts.length>0 && <select aria-label="Signal preview account" value={signalAccountId} onChange={event=>{setSignalAccountId(event.target.value);setSignalPreview(null);}} className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-white">
+            {signalAccounts.map(account=><option key={account.accountId} value={account.accountId}>{account.brokerName || 'cTrader'} · {account.environment} · {account.login || account.accountId}</option>)}
+          </select>}
+          <button type="button" onClick={()=>void previewSignal()} disabled={signalLoading || !signalAccountId} className="rounded-lg bg-sky-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">{signalLoading ? 'Evaluating…' : 'Preview latest signal'}</button>
+        </div>
+        {signalError && <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">{signalError}</p>}
+        {signalPreview?.preview && <div className="rounded-lg border border-slate-200 bg-white p-3 text-xs dark:border-slate-700 dark:bg-slate-900">
+          <div className="flex flex-wrap items-center justify-between gap-2"><b>{signalPreview.preview.signal.replaceAll('_',' ')}</b><span className="text-[10px] text-slate-500">{signalPreview.source?.environment} · {signalPreview.source?.symbol} · {signalPreview.source?.timeframe}</span></div>
+          {signalPreview.preview.candleTime && <p className="mt-1 text-[10px] text-slate-500">Closed candle: {new Date(signalPreview.preview.candleTime*1000).toISOString()}</p>}
+          <p className="mt-1 text-slate-600 dark:text-slate-300">{signalPreview.preview.reasons?.join(' ')}</p>
+          <p className="mt-2 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">Read-only · Backtesting disabled · Order execution disabled</p>
+        </div>}
+      </div>}
       <p className="rounded-lg bg-amber-50 p-3 text-[11px] text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">Hard ceiling: 2% risk per trade. Bot-managed risk may reduce exposure but cannot exceed this cap. Saving does not start a bot.</p>
       <div className="flex items-center justify-between"><span className="text-xs text-slate-500">DEMO validation target · all order execution disabled</span><button type="button" onClick={save} disabled={invalidRiskSettings || saving} className="rounded-lg bg-sky-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? 'Saving…' : 'Save bot settings'}</button></div>
       {invalidRiskSettings && <p className="text-xs text-rose-600">Enter a stop-loss distance; manual mode also requires a take-profit distance.</p>}
@@ -257,7 +326,7 @@ export const CTraderBotSystemView: React.FC = () => {
       <section className="space-y-3">
         <div><h2 className="text-base font-bold text-slate-900 dark:text-white">Strategy-specific bot settings & performance</h2><p className="text-xs text-slate-500 dark:text-slate-400">Configure risk, launch timeframe and TP/SL separately for each strategy.</p></div>
         {botRegistryError && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-200">Persistent bot registry unavailable: {botRegistryError}. Displayed identities are local estimates until the server registry reconnects.</p>}
-        {strategies.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500">Create a strategy first; its individual bot controls will appear here.</p> : <div className="space-y-4">{strategies.map((strategy) => <StrategyBotConfigCard key={strategy.id} strategy={strategy} botRecord={botRecords[strategy.id]} trades={getTradesForStrategyBot(tradeHistory, strategy.id)} onSave={updateStrategyBotSettings}/>)}</div>}
+        {strategies.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500">Create a strategy first; its individual bot controls will appear here.</p> : <div className="space-y-4">{strategies.map((strategy) => <StrategyBotConfigCard key={strategy.id} strategy={strategy} role={role} botRecord={botRecords[strategy.id]} trades={getTradesForStrategyBot(tradeHistory, strategy.id)} onSave={updateStrategyBotSettings}/>)}</div>}
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-[#26364B] dark:bg-[#111C2D]">
