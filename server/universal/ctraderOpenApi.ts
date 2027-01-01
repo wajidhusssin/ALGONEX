@@ -327,7 +327,7 @@ export async function getCTraderMarketData(
       historyLastCandle: candles[candles.length - 1]?.time ?? null,
       historyComplete,
       historyPages,
-      historyPageLimit: maxHistoryPages,
+      historyPageLimit: historyPageLimits[timeframe] || 10,
       historyNextToTimestamp: !historyComplete && historyPages >= maxHistoryPages ? pageToTimestamp : null,
       candleIntegrity,
       quote: { bid: null, ask: null, timestamp: null },
