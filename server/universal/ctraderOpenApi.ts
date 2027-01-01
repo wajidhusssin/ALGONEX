@@ -4,7 +4,7 @@ import { inspectBrokerCandles } from './candleIntegrity.ts';
 import { validateBacktestHistoryRequest } from './backtestHistoryRequest.ts';
 import { isCTraderHistoryRangeComplete } from './historyPagination.ts';
 import { assessCTraderSymbolSpecification, classifyCTraderInstrument, deriveCTraderPipSize, extractCTraderSymbolSpecification, normalizeCTraderVolumeLimits, resolveCTraderAsset, resolveCTraderSymbolAssets, assessCTraderForexSizingReadiness } from './ctraderSymbolSpecification.ts';
-import { calculateCTraderForexPipValue, selectCTraderConversionSymbol } from './ctraderForexValuation.ts';
+import { calculateCTraderForexPipValue, selectCTraderConversionSymbol, assessCTraderForexValuationQuoteCoherence } from './ctraderForexValuation.ts';
 import { assessCTraderSpotQuoteFreshness } from './ctraderSpotQuote.ts';
 import { appendCTraderHistoricalTicks, appendCTraderHistoricalTickPages, decodeCTraderHistoricalTicks, normalizeCTraderHistoricalTickRows, planCTraderHistoricalTickWindows, prepareCTraderHistoricalTickPage, mergeCTraderBidAskTicks, assertCTraderTickWindowComplete, summarizeCTraderTickCadence } from './ctraderHistoricalTicks.ts';
 import { assessCTraderPortfolioRiskCapacity, calculateCTraderForexPositionSize, calculateCTraderSizingCapital, calculateCTraderOpenForexPositionRisk, verifyCTraderOpenPositionInventory, indexCTraderSymbolsById } from './ctraderAccountRisk.ts';
@@ -906,6 +906,13 @@ export async function getCTraderForexPositionSize(
   const existingPositions = resolvedPositions.map(({ position, tradeData, positionSymbol }) => {
     const marketData = positionMarketData.get(positionSymbol.name);
     if (!marketData) throw new Error('Fresh broker valuation and quote are unavailable for an open position.');
+    if (marketData.valuation.valuation.quoteCurrency !== capital.accountCurrency) {
+      const coherence = assessCTraderForexValuationQuoteCoherence({
+        positionQuoteObservedAt: marketData.quote.observedAt,
+        conversionQuoteObservedAt: marketData.valuation.valuation.conversionObservedAt
+      });
+      if (!coherence.ready) throw new Error(coherence.reason);
+    }
     const risk = calculateCTraderOpenForexPositionRisk({
       positionId: position.positionId,
       instrumentType: positionSymbol.instrumentClassification?.instrumentType,
