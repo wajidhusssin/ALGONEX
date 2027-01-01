@@ -240,7 +240,7 @@ export async function getCTraderMarketData(
     ? validateBacktestHistoryRequest({ ...historyRange, timeframe }, Date.now())
     : null;
   if (rangeValidation && !rangeValidation.ready) throw new Error(rangeValidation.errors.join(' '));
-  if (!/^\d{1,24}$/.test(accountId)) throw new Error('Invalid cTrader account selection.');
+  if (!/^\d{1,24}$/.test(accountId) || !Number.isSafeInteger(Number(accountId))) throw new Error('Invalid cTrader account selection.');
   const safeSymbol = symbolName.trim().toUpperCase();
   if (!/^[A-Z0-9._/-]{2,32}$/.test(safeSymbol)) throw new Error('Invalid chart symbol.');
   const safeCount = Math.max(50, Math.min(500, Math.floor(count)));
@@ -390,12 +390,13 @@ export async function getCTraderHistoricalBidAskQuotes(
   toTimestampMs: number,
   maxSideSkewMs = 2_000
 ) {
-  if (!/^\\d{1,24}$/.test(accountId)) throw new Error('Invalid cTrader account selection.');
+  if (!/^\d{1,24}$/.test(accountId)) throw new Error('Invalid cTrader account selection.');
   const safeSymbol = symbolName.trim().toUpperCase();
   if (!/^[A-Z0-9._/-]{2,32}$/.test(safeSymbol)) throw new Error('Invalid historical quote symbol.');
-  if (!Number.isSafeInteger(fromTimestampMs) || !Number.isSafeInteger(toTimestampMs)
-    || toTimestampMs <= fromTimestampMs || toTimestampMs > Date.now()
-    || toTimestampMs - fromTimestampMs > 180 * 24 * 60 * 60 * 1000) {
+  if (!Number.isSafeInteger(maxSideSkewMs) || maxSideSkewMs < 0
+    || !Number.isSafeInteger(fromTimestampMs) || !Number.isSafeInteger(toTimestampMs)
+    || fromTimestampMs < 0 || toTimestampMs <= fromTimestampMs || toTimestampMs > Date.now()
+    || toTimestampMs > 2_147_483_646_000 || toTimestampMs - fromTimestampMs > 180 * 24 * 60 * 60 * 1000) {
     throw new Error('Historical bid/ask retrieval is limited to a valid range of up to 180 days ending no later than now.');
   }
   const windows = planCTraderHistoricalTickWindows(fromTimestampMs, toTimestampMs);
@@ -426,10 +427,13 @@ export async function getCTraderHistoricalBidAskQuotes(
     const symbol = symbols.find(item => String(item.symbolName || '').toUpperCase() === safeSymbol && item.enabled !== false);
     if (!symbol?.symbolId) throw new Error('This instrument is not available on the selected cTrader account.');
     const symbolId = Number(symbol.symbolId);
-    const digits = Number.isInteger(Number(symbol.digits)) ? Number(symbol.digits) : 5;
+    const digits = Number(symbol.digits);
+    if (!Number.isSafeInteger(symbolId) || symbolId <= 0 || !Number.isInteger(digits) || digits < 0 || digits > 8) {
+      throw new Error('cTrader returned invalid symbol metadata for historical quote retrieval.');
+    }
     let requestCount = 0;
     let lastHistoricalRequestAt = 0;
-    const maxRequests = 1_024;
+    const maxRequests = 512;
     const maxTicksPerSide = 300_000;
 
     const fetchSideWindow = async (
