@@ -109,6 +109,7 @@ export function assessStrategyReadiness(input: StrategyReadinessInput) {
     if (isEma && (!Number.isInteger(item.fastPeriod) || Number(item.fastPeriod)<2 || Number(item.fastPeriod)>50 ||
         !Number.isInteger(item.slowPeriod) || Number(item.slowPeriod)<3 || Number(item.slowPeriod)>200 ||
         Number(item.fastPeriod)>=Number(item.slowPeriod) || item.indicatorPeriod!==undefined || item.threshold!==undefined)) unsupported.push('EMA crossover requires valid fast/slow periods (fast 2–50, slow 3–200, fast below slow)');
+    if (isEma && ((item.kind === 'EMA_CROSS_ABOVE' && item.side === 'SHORT') || (item.kind === 'EMA_CROSS_BELOW' && item.side === 'LONG'))) unsupported.push('EMA crossover direction conflicts with the selected trade side');
     if (isRsi && (!Number.isInteger(item.indicatorPeriod) || Number(item.indicatorPeriod)<2 || Number(item.indicatorPeriod)>100 ||
         !Number.isFinite(item.threshold) || Number(item.threshold)<=0 || Number(item.threshold)>=100 ||
         item.fastPeriod!==undefined || item.slowPeriod!==undefined || item.side==='ANY')) unsupported.push('RSI rules require period 2–100, threshold 1–99 and an explicit LONG or SHORT side');
