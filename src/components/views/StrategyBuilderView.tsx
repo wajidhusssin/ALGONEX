@@ -76,7 +76,7 @@ export const StrategyBuilderView: React.FC = () => {
   };
 
   const sourceReady = useMemo(() => sourceKind === 'youtube'
-    ? /^https?:\/\/(www\.)?(youtube\.com|youtu\.be)\//i.test(youtubeUrl) && sourceText.trim().length >= 80
+    ? /^https?:\/\/(www\.)?(m\.)?(youtube\.com|youtu\.be)\//i.test(youtubeUrl) && sourceText.trim().length >= 80
     : sourceKind === 'custom' ? sourceText.trim().length >= 30 : sourceText.trim().length >= 80, [sourceKind, youtubeUrl, sourceText]);
 
   const readFile = async (file?: File) => {
