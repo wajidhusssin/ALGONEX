@@ -17,6 +17,7 @@ test('accepts complete explicit owner-approved cost assumptions', () => {
   const result = validateBacktestCostAssumptions(valid);
   assert.equal(result.ready, true);
   assert.equal(result.assumptions?.commissionBasis, 'ROUND_TURN');
+  assert.equal(result.assumptions?.provenance, 'OWNER_ATTESTED_NOT_INDEPENDENTLY_VERIFIED');
   assert.equal(result.executionEnabled, false);
   assert.equal(result.backtestingEnabled, false);
 });

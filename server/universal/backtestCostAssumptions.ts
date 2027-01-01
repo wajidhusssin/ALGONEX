@@ -46,7 +46,8 @@ export function validateBacktestCostAssumptions(input: unknown, options: { nowMs
       commissionBasis: value.commissionBasis as 'PER_SIDE' | 'ROUND_TURN',
       slippagePips: value.slippagePips as number,
       source: (value.source as string).trim(),
-      observedAtUtc: value.observedAtUtc as string
+      observedAtUtc: value.observedAtUtc as string,
+      provenance: 'OWNER_ATTESTED_NOT_INDEPENDENTLY_VERIFIED'
     } : null,
     executionEnabled: false,
     backtestingEnabled: false
