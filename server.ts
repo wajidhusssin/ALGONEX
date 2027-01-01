@@ -20,6 +20,7 @@ import { assessStrategyBotLifecycle } from './server/universal/strategyBotLifecy
 import { assessBotWorkerHealth } from './server/universal/botWorkerHealth.ts';
 import { BOT_JOB_EXPIRY_INDEX_SQL, BOT_JOB_RECORDS_TABLE_SQL } from './server/universal/botWorkerJobPersistence.ts';
 import { summarizeStagedBotJobs } from './server/universal/botWorkerJobDiagnostics.ts';
+import { assessBotSchedulerReadiness } from './server/universal/botWorkerSchedulingReadiness.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -353,6 +354,37 @@ const persistStrategyBotRecord = async (tx: any, userId: string, strategy: any) 
   );
 };
 
+app.get('/api/bots/scheduler-readiness', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const user = getStrategyWorkspaceUser(req);
+  if (!user) return res.status(401).json({ error: 'A valid ALGONEX workspace session is required.' });
+  if (!webTerminalDb) return res.status(503).json({ error: 'Bot registry storage is unavailable because DATABASE_URL is not configured.' });
+  try {
+    // SELECT-only owner-scoped assessment. It never schedules or dispatches jobs.
+    const rows = await webTerminalDb.unsafe(
+      'SELECT b.bot_id AS "botId", b.strategy_id AS "strategyId", b.lifecycle_state AS "lifecycleState", b.execution_enabled AS "executionEnabled", w.worker_enabled AS "workerEnabled", w.pause_requested AS "pauseRequested", w.heartbeat_at AS "heartbeatAt", COALESCE(j.pending_staged_jobs, 0)::int AS "pendingStagedJobs", COALESCE(j.expired_staged_jobs, 0)::int AS "expiredStagedJobs" FROM algonex_strategy_bots b LEFT JOIN algonex_bot_worker_control w ON w.user_id = b.user_id AND w.strategy_id = b.strategy_id LEFT JOIN (SELECT user_id, strategy_id, COUNT(*) FILTER (WHERE expires_at > NOW()) AS pending_staged_jobs, COUNT(*) FILTER (WHERE expires_at <= NOW()) AS expired_staged_jobs FROM algonex_bot_job_records WHERE user_id = $1 GROUP BY user_id, strategy_id) j ON j.user_id = b.user_id AND j.strategy_id = b.strategy_id WHERE b.user_id = $1 ORDER BY b.updated_at DESC',
+      [user.userId]
+    );
+    const bots = rows.map((row: any) => ({
+      botId: row.botId,
+      strategyId: row.strategyId,
+      lifecycleState: row.lifecycleState,
+      ...assessBotSchedulerReadiness({
+        lifecycleState: row.lifecycleState,
+        workerEnabled: row.workerEnabled,
+        pauseRequested: row.pauseRequested,
+        heartbeatAt: row.heartbeatAt,
+        pendingStagedJobs: Number(row.pendingStagedJobs),
+        expiredStagedJobs: Number(row.expiredStagedJobs),
+        executionEnabled: row.executionEnabled
+      })
+    }));
+    return res.json({ bots, count: bots.length, eligibleCount: 0, schedulerEnabled: false, workerRuntimeEnabled: false, executionEnabled: false, readOnly: true });
+  } catch (error) {
+    console.error('Bot scheduler readiness assessment failed:', error instanceof Error ? error.message : 'unknown');
+    return res.status(503).json({ error: 'Bot scheduler readiness is temporarily unavailable.' });
+  }
+});
 app.get('/api/bots/jobs/diagnostics', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const user = getStrategyWorkspaceUser(req);
