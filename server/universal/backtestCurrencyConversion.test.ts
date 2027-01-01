@@ -159,7 +159,7 @@ test('does not confuse conversion-pair currencies with the valued instrument cur
     contractSize: 100000, pipSize: 0.0001
   });
   assert.equal(result.ready, true);
-  if (result.ready) assert.equal(result.valuePerLot, 9.2);
+  if (result.ready) assert.ok(Math.abs(result.valuePerLot - 9.2) < 1e-10);
   const mismatched = calculateCTraderForexPipValueFromSpotEvent({
     brokerCategoryName: 'Forex', baseAssetId: '30', quoteAssetId: '40',
     assets: [{ assetId: '30', name: 'USD' }, { assetId: '40', name: 'EUR' }],
