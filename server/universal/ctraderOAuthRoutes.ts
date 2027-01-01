@@ -391,11 +391,41 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         accessToken, accountId, symbol, environment, fromTimestamp, toTimestamp
       );
       const summary = summarizeCTraderHistoricalSpreads(history.quotes);
+      const valuation = await getCTraderForexPipValue(accessToken, accountId, environment, symbol);
+      const pipSize = valuation.valuation.pipSize;
+      if (!Number.isFinite(pipSize) || pipSize <= 0) throw new Error('Broker pip-size metadata is unresolved; spread comparison in pips is unavailable.');
+      const spreadInPips = {
+        minimum: Number((summary.spreadPriceUnits.minimum / pipSize).toFixed(4)),
+        mean: Number((summary.spreadPriceUnits.mean / pipSize).toFixed(4)),
+        median: Number((summary.spreadPriceUnits.median / pipSize).toFixed(4)),
+        p90: Number((summary.spreadPriceUnits.p90 / pipSize).toFixed(4)),
+        p95: Number((summary.spreadPriceUnits.p95 / pipSize).toFixed(4)),
+        maximum: Number((summary.spreadPriceUnits.maximum / pipSize).toFixed(4))
+      };
+      const costRows = await database().unsafe(
+        'SELECT payload FROM ctrader_backtest_cost_assumptions WHERE user_id = $1 AND account_id = $2 AND environment = $3 AND symbol = $4',
+        [session.userId, accountId, environment, symbol]
+      );
+      const approvedCosts = costRows.length === 1
+        ? verifyOwnerApprovedBacktestCostRecord(costRows[0].payload, {
+            ownerUserId: session.userId, accountId, environment, symbol,
+            accountCurrency: valuation.valuation.accountCurrency, nowMs: Date.now()
+          })
+        : null;
+      const approvedSpreadPips = approvedCosts?.valid ? approvedCosts.assumptions.spreadPips : null;
       return res.json({
         source: history.source, symbol: history.symbol, environment,
         requestedStart: fromTimestamp, requestedEnd: toTimestamp,
         bidTickCount: history.bidTickCount, askTickCount: history.askTickCount,
-        requestCount: history.requestCount, summary,
+        requestCount: history.requestCount, summary, spreadPips,
+        pipSize, accountCurrency: valuation.valuation.accountCurrency,
+        approvedSpreadComparison: approvedSpreadPips == null ? { available: false, reason: costRows.length ? 'Saved owner-approved cost assumptions are stale or invalid.' : 'No saved owner-approved cost assumptions exist for this account, environment and symbol.' } : {
+          available: true, ownerApprovedSpreadPips: approvedSpreadPips,
+          observedMedianSpreadPips: spreadInPips.median, observedP90SpreadPips: spreadInPips.p90,
+          medianExceedsApproved: spreadInPips.median > approvedSpreadPips,
+          p90ExceedsApproved: spreadInPips.p90 > approvedSpreadPips,
+          note: 'Descriptive comparison only. Historical quote samples are not guaranteed execution fills and do not independently verify owner-attested costs.'
+        },
         historicalQuoteReplayAvailable: true, rawQuotesReturned: false,
         backtestingEnabled: false, executionEnabled: false
       });
