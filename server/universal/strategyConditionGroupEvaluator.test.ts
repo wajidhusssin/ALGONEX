@@ -36,3 +36,25 @@ test('rejects empty and oversized groups', () => {
   const many = Array.from({ length: 51 }, () => ({ kind: 'CLOSE_ABOVE_PREVIOUS_HIGH' as const, side: 'LONG' as const }));
   assert.equal(evaluateConditionGroup({ conditions: many, matchMode: 'ANY', candles, index: 1 }).supported, false);
 });
+
+
+test('malformed and invalid conditions fail closed without throwing', () => {
+  const malformed = evaluateConditionGroup({
+    conditions: [null as any], matchMode: 'ANY', candles, index: 1
+  });
+  assert.equal(malformed.supported, false);
+  assert.equal(malformed.matched, false);
+  assert.equal(malformed.evaluated, 0);
+
+  const invalidKind = evaluateConditionGroup({
+    conditions: [{ kind: 'MAGIC_SIGNAL' as any, side: 'LONG' as const }], matchMode: 'ANY', candles, index: 1
+  });
+  assert.equal(invalidKind.supported, false);
+  assert.equal(invalidKind.matched, false);
+});
+
+test('direct condition evaluator rejects invalid kind and side values', async () => {
+  const { evaluateStrategyCondition } = await import('./strategyConditionEvaluator.ts');
+  assert.equal(evaluateStrategyCondition('MAGIC_SIGNAL' as any, 'LONG', candles, 1).supported, false);
+  assert.equal(evaluateStrategyCondition('CLOSE_ABOVE_PREVIOUS_HIGH', 'BOTH' as any, candles, 1).supported, false);
+});
