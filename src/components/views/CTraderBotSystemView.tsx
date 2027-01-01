@@ -128,6 +128,8 @@ export const CTraderBotSystemView: React.FC = () => {
     return () => { active = false; };
   }, [role, strategies]);
 
+  useEffect(() => { void refreshJobDiagnostics(); }, [role]);
+
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6">
       <header className="space-y-2">
