@@ -71,13 +71,22 @@ export function assessStrategyReadiness(input: StrategyReadinessInput) {
       unsupported.push('Malformed structured condition');
       continue;
     }
-    const item = condition as { kind?: unknown; provenance?: unknown; sourceEvidenceRef?: unknown };
+    const item = condition as { kind?: unknown; provenance?: unknown; sourceEvidenceRef?: unknown; side?: unknown };
     if (!ALLOWED_CONDITIONS.has(String(item.kind))) unsupported.push('Unsupported structured condition: ' + String(item.kind));
-    if (item.provenance === 'SOURCE') {
-      const ref = typeof item.sourceEvidenceRef === 'string' ? item.sourceEvidenceRef.trim() : '';
-      const matched = ref ? evidenceById.get(ref) : undefined;
-      if (!matched) missing.push('A valid source evidence record for every SOURCE condition');
+    if (!['LONG', 'SHORT', 'ANY'].includes(String(item.side))) unsupported.push('Invalid direction on structured condition');
+    if (item.provenance !== 'SOURCE' && item.provenance !== 'MANUAL') {
+      unsupported.push('Structured condition must declare MANUAL or SOURCE provenance');
+      continue;
     }
+    if (item.provenance === 'MANUAL') {
+      if (item.sourceEvidenceRef !== undefined && item.sourceEvidenceRef !== null && item.sourceEvidenceRef !== '') {
+        unsupported.push('MANUAL condition cannot claim a source evidence reference');
+      }
+      continue;
+    }
+    const ref = typeof item.sourceEvidenceRef === 'string' ? item.sourceEvidenceRef.trim() : '';
+    const matched = ref ? evidenceById.get(ref) : undefined;
+    if (!matched) missing.push('A valid source evidence record for every SOURCE condition');
   }
   const uniqueMissing = [...new Set(missing)];
   const uniqueUnsupported = [...new Set(unsupported)];

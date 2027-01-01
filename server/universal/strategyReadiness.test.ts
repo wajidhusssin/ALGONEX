@@ -119,3 +119,25 @@ test('empty evidence fields cannot satisfy a SOURCE condition', () => {
   });
   assert.ok(report.missingRequirements.some(x => x.includes('valid source evidence record')));
 });
+
+test('invalid provenance, manual evidence claims and invalid directions are rejected', () => {
+  const unknownProvenance = assessStrategyReadiness({
+    ...completeLooking,
+    executionSpec: { entryConditions: [{ kind: 'BOS_UP', side: 'LONG', provenance: 'GUESSED' }], exitConditions: [] }
+  });
+  assert.ok(unknownProvenance.unsupportedRules.some(x => x.includes('MANUAL or SOURCE')));
+
+  const manualWithEvidence = assessStrategyReadiness({
+    ...completeLooking,
+    executionSpec: { entryConditions: [{ kind: 'BOS_UP', side: 'LONG', provenance: 'MANUAL', sourceEvidenceRef: 'ev-1' }], exitConditions: [] }
+  });
+  assert.ok(manualWithEvidence.unsupportedRules.some(x => x.includes('MANUAL condition cannot claim')));
+
+  const invalidSide = assessStrategyReadiness({
+    ...completeLooking,
+    executionSpec: { entryConditions: [{ kind: 'BOS_UP', side: 'BOTH', provenance: 'MANUAL' }], exitConditions: [] }
+  });
+  assert.ok(invalidSide.unsupportedRules.some(x => x.includes('Invalid direction')));
+  assert.equal(unknownProvenance.executionEnabled, false);
+  assert.equal(manualWithEvidence.eligibleForBacktest, false);
+});
