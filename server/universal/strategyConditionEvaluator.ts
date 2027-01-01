@@ -41,6 +41,14 @@ export function evaluateStrategyCondition(
   candles: StrategyConditionCandle[],
   index: number
 ): ConditionEvaluation {
+  const allowedKinds = new Set<StrategyConditionKind>([
+    'CLOSE_ABOVE_PREVIOUS_HIGH', 'CLOSE_BELOW_PREVIOUS_LOW',
+    'BULLISH_ENGULFING', 'BEARISH_ENGULFING',
+    'BULLISH_FVG', 'BEARISH_FVG', 'BOS_UP', 'BOS_DOWN'
+  ]);
+  if (!allowedKinds.has(kind) || !['LONG', 'SHORT', 'ANY'].includes(side)) {
+    return { supported: false, matched: false, reason: 'Condition kind or direction is invalid.' };
+  }
   if (!Array.isArray(candles) || !Number.isInteger(index) || index < 1 || index >= candles.length) {
     return { supported: false, matched: false, reason: 'Two completed candles are required at the requested index.' };
   }
