@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { calculateCTraderForexPipValue } from './ctraderForexValuation.ts';
+import { calculateCTraderForexPipValue, assessCTraderForexValuationQuoteCoherence } from './ctraderForexValuation.ts';
 import { extractCTraderSymbolSpecification } from './ctraderSymbolSpecification.ts';
 
 const assets = [
@@ -90,4 +90,23 @@ test('blocks missing, unsupported and ambiguous broker conversion symbols', () =
   assert.equal(selectCTraderConversionSymbol([], 'EUR', 'USD').ready, false);
   assert.equal(selectCTraderConversionSymbol([{ ...forex, instrumentClassification: { instrumentType: 'UNSUPPORTED' } }], 'EUR', 'USD').ready, false);
   assert.equal(selectCTraderConversionSymbol([forex, { ...forex, name: 'EURUSD.raw' }], 'EUR', 'USD').ready, false);
+});
+
+
+test('requires position and conversion quotes to be temporally coherent', () => {
+  const now = 1_800_000_000_000;
+  assert.equal(assessCTraderForexValuationQuoteCoherence({
+    positionQuoteObservedAt: now, conversionQuoteObservedAt: now - 2_000
+  }).ready, true);
+  const skewed = assessCTraderForexValuationQuoteCoherence({
+    positionQuoteObservedAt: now, conversionQuoteObservedAt: now - 2_001
+  });
+  assert.equal(skewed.ready, false);
+  if (!skewed.ready) assert.equal(skewed.skewMs, 2_001);
+  assert.equal(assessCTraderForexValuationQuoteCoherence({
+    positionQuoteObservedAt: 0, conversionQuoteObservedAt: now
+  }).ready, false);
+  assert.equal(assessCTraderForexValuationQuoteCoherence({
+    positionQuoteObservedAt: now, conversionQuoteObservedAt: now, maxSkewMs: 0
+  }).ready, false);
 });
