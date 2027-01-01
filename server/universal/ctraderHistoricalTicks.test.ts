@@ -128,7 +128,7 @@ test('converts observed spread price units to pips only with valid broker pip si
 
 test('reports one-observation spread coverage without inventing quote intervals', () => {
   const result = summarizeCTraderHistoricalSpreads([
-    { timeMs: 1_000, bid: 1.1, ask: 1.1001, spread: 0.0001, sideSkewMs: 0 }
+    { timeMs: 1_000, bid: 1.1, ask: 1.1001, spread: 0.0001, sideSkewMs: 0, olderSide: 'SAME_TIMESTAMP' }
   ]);
   assert.equal(result.observationSpanMs, 0);
   assert.deepEqual(result.quoteIntervalMs, { median: null, p90: null, maximum: null, mean: null });
