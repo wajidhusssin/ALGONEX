@@ -144,6 +144,12 @@ export function summarizeCTraderTickCadence(ticks: Array<{ timeMs: number }>) {
       maximum: intervals.length ? intervals[intervals.length - 1] : null,
       mean: intervals.length ? Number((sum / intervals.length).toFixed(2)) : null
     },
+    longGapCounts: {
+      over1Second: intervals.filter(interval => interval > 1_000).length,
+      over5Seconds: intervals.filter(interval => interval > 5_000).length,
+      over30Seconds: intervals.filter(interval => interval > 30_000).length,
+      over60Seconds: intervals.filter(interval => interval > 60_000).length
+    },
     method: 'RAW_SIDE_EVENT_INTERVALS_NOT_TIME_WEIGHTED',
     note: 'Raw one-sided tick intervals describe observed event cadence only. They do not prove continuous quote coverage, expected trading hours, or executable liquidity.'
   };
