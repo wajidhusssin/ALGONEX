@@ -337,10 +337,29 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
             {dealHistory && <div className="space-y-3">
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <div className="rounded-lg bg-slate-50 p-2 dark:bg-slate-800"><p className="text-[10px] text-slate-500">Deals received</p><b className="text-lg">{dealHistory.records.length}</b></div>
-                <div className="rounded-lg bg-slate-50 p-2 dark:bg-slate-800"><p className="text-[10px] text-slate-500">Closing deals</p><b className="text-lg">{dealHistory.records.filter((record: any) => record.close).length}</b></div>
-                <div className="rounded-lg bg-slate-50 p-2 dark:bg-slate-800"><p className="text-[10px] text-slate-500">More history</p><b className="text-sm">{dealHistory.hasMore ? 'Yes' : 'No'}</b></div>
-                <div className="rounded-lg bg-slate-50 p-2 dark:bg-slate-800"><p className="text-[10px] text-slate-500">Analytics</p><b className="text-sm">Not aggregated</b></div>
+                <div className="rounded-lg bg-slate-50 p-2 dark:bg-slate-800"><p className="text-[10px] text-slate-500">Positions reconciled</p><b className="text-lg">{dealHistory.positionHistory?.positionCount ?? 0}</b></div>
+                <div className="rounded-lg bg-slate-50 p-2 dark:bg-slate-800"><p className="text-[10px] text-slate-500">Closed / open</p><b className="text-sm">{dealHistory.positionHistory?.closedPositionCount ?? 0} / {dealHistory.positionHistory?.openPositionCount ?? 0}</b></div>
+                <div className="rounded-lg bg-slate-50 p-2 dark:bg-slate-800"><p className="text-[10px] text-slate-500">Incomplete / invalid</p><b className="text-sm">{(dealHistory.positionHistory?.incompletePositionCount ?? 0) + (dealHistory.positionHistory?.invalidPositionCount ?? 0)}</b></div>
               </div>
+              {dealHistory.positionHistory?.positions?.length > 0 && <div className="space-y-2">
+                <div><h4 className="text-xs font-bold text-slate-900 dark:text-white">Position-level volume reconciliation</h4><p className="text-[10px] text-slate-500">Entry and partial-close deals grouped by broker position ID. Volumes remain in cTrader protocol units, not assumed standard lots.</p></div>
+                {dealHistory.positionHistory.positions.slice(0, 10).map((position: any) => <article key={position.positionId} className="rounded-lg border border-slate-200 p-3 text-xs dark:border-slate-700">
+                  <div className="flex flex-wrap items-center justify-between gap-2"><b className="text-slate-900 dark:text-white">{position.symbol || ('Symbol #' + position.symbolId)} · {position.side}</b><span className="rounded bg-slate-100 px-2 py-1 text-[10px] font-semibold dark:bg-slate-800">{position.status}</span></div>
+                  <p className="mt-1 text-[10px] text-slate-500">Position {position.positionId} · Opened {position.openedAtMs ? new Date(position.openedAtMs).toLocaleString() : 'not present'}{position.closedAtMs ? ' · Last close ' + new Date(position.closedAtMs).toLocaleString() : ''}</p>
+                  <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    <div><p className="text-[10px] text-slate-500">Opened volume (protocol)</p><b>{position.openedVolumeProtocolCents}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Closed volume (protocol)</p><b>{position.closedVolumeProtocolCents}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Remaining volume</p><b>{position.remainingVolumeProtocolCents ?? 'Unavailable'}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Avg entry / exit</p><b>{position.averageEntryPrice ?? '—'} / {position.averageExitPrice ?? '—'}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Realized gross</p><b>{position.realizedGrossProfit === null ? 'Precision unavailable' : position.realizedGrossProfit.toFixed(2)}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Swap</p><b>{position.realizedSwap === null ? '—' : position.realizedSwap.toFixed(2)}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Close commission</p><b>{position.closeCommission === null ? '—' : position.closeCommission.toFixed(2)}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Deal commission (separate)</p><b>{position.dealCommission === null ? '—' : position.dealCommission.toFixed(2)}</b></div>
+                  </div>
+                  {position.issues.length > 0 && <ul className="mt-2 list-disc pl-4 text-[10px] text-amber-700 dark:text-amber-300">{position.issues.map((issue: string) => <li key={issue}>{issue}</li>)}</ul>}
+                  {(position.label || position.comment) && <p className="mt-2 break-words text-[10px] text-slate-500">Bot label: {position.label || '—'} · Comment: {position.comment || '—'}</p>}
+                </article>)}
+              </div>}
               {dealHistory.records.length > 0 ? <div className="space-y-2">
                 {[...dealHistory.records].slice(-12).reverse().map((record: any) => <article key={record.dealId} className="rounded-lg border border-slate-200 p-3 text-xs dark:border-slate-700">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -362,7 +381,7 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
                 </article>)}
               </div> : <p className="text-xs text-slate-500">The broker returned no deal records for this account.</p>}
               {dealHistory.hasMore && <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-800 dark:bg-amber-950/20 dark:text-amber-200">The broker reports additional matching history beyond this response. This sample is incomplete.</p>}
-              <p className="text-[10px] leading-5 text-slate-500">{dealHistory.note} Deal-level commission and close-position commission are shown separately and are not added together. Partial closes are not combined into completed trades, so no net P/L, win rate or bot attribution is inferred.</p>
+              <p className="text-[10px] leading-5 text-slate-500">{dealHistory.note} Deal-level commission and close-position commission are shown separately and are not added together. Partial closes are grouped by broker position ID, but no net P/L, win rate or bot attribution is inferred until fee semantics and complete history are verified.</p>
             </div>}
           </section>}
           {accounts.length > 0 && <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-[#26364B]">
