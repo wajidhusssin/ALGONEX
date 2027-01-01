@@ -103,11 +103,17 @@ export function assessStrategyReadiness(input: StrategyReadinessInput) {
       const normalizedRule = matched.rule.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
       const normalizedQuote = matched.quote.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
       const normalizedLocator = matched.locator.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-      const ruleTokens = normalizedRule.split(/\s+/).filter(token => token.length > 2).map(token => token.endsWith('s') ? token.slice(0, -1) : token);
-      const quoteTokens = normalizedQuote.split(/\s+/).filter(token => token.length > 2).map(token => token.endsWith('s') ? token.slice(0, -1) : token);
-      const overlap = ruleTokens.filter(token => quoteTokens.includes(token)).length;
-      if (!normalizedRule || !normalizedQuote || !normalizedLocator || overlap === 0) {
-        unsupported.push('SOURCE evidence rule and quote must contain matching descriptive terms');
+      const normalizeTokens = (value: string) => [...new Set(
+        value.split(/\s+/).filter(token => token.length > 2)
+          .map(token => token.endsWith('s') ? token.slice(0, -1) : token)
+      )];
+      const ruleTokens = normalizeTokens(normalizedRule);
+      const quoteTokens = new Set(normalizeTokens(normalizedQuote));
+      const overlap = ruleTokens.filter(token => quoteTokens.has(token)).length;
+      const requiredOverlap = Math.max(2, Math.ceil(ruleTokens.length * 0.5));
+      if (!normalizedRule || !normalizedQuote || !normalizedLocator ||
+          ruleTokens.length < 2 || overlap < requiredOverlap) {
+        unsupported.push('SOURCE evidence rule and quote must contain at least two matching descriptive terms and cover at least half of the rule terms');
       }
     }
   }
