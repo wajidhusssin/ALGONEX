@@ -92,8 +92,8 @@ export function assessStrategyReadiness(input: StrategyReadinessInput) {
       const normalizedRule = matched.rule.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
       const normalizedQuote = matched.quote.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
       const normalizedLocator = matched.locator.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-      const ruleTokens = normalizedRule.split(/\\s+/).filter(token => token.length > 2).map(token => token.endsWith('s') ? token.slice(0, -1) : token);
-      const quoteTokens = normalizedQuote.split(/\\s+/).filter(token => token.length > 2).map(token => token.endsWith('s') ? token.slice(0, -1) : token);
+      const ruleTokens = normalizedRule.split(/\s+/).filter(token => token.length > 2).map(token => token.endsWith('s') ? token.slice(0, -1) : token);
+      const quoteTokens = normalizedQuote.split(/\s+/).filter(token => token.length > 2).map(token => token.endsWith('s') ? token.slice(0, -1) : token);
       const overlap = ruleTokens.filter(token => quoteTokens.includes(token)).length;
       if (!normalizedRule || !normalizedQuote || !normalizedLocator || overlap === 0) {
         unsupported.push('SOURCE evidence rule and quote must contain matching descriptive terms');
