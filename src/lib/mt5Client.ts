@@ -309,6 +309,22 @@ class MT5Client {
     return this.request('/api/mt5/security/sessions/revoke-all', { method: 'POST', body: '{}' }, 'OWNER');
   }
 
+  async approveStrategySnapshot(strategyId: string) {
+    return this.request<{ snapshot: any; backtestingEnabled: boolean; executionEnabled: boolean }>(
+      `/api/strategies/${encodeURIComponent(strategyId)}/approve-snapshot`,
+      { method: 'POST', body: JSON.stringify({ confirmApproval: true }) },
+      'OWNER'
+    );
+  }
+
+  async getStrategySnapshots(strategyId: string) {
+    return this.request<{ snapshots: any[]; count: number }>(
+      `/api/strategies/${encodeURIComponent(strategyId)}/snapshots`,
+      { method: 'GET' },
+      'OWNER'
+    );
+  }
+
   async getStrategies(role: 'TRADER' | 'OWNER' = 'TRADER'): Promise<Strategy[]> {
     const result = await this.request<{ strategies: Strategy[] }>('/api/strategies', { method: 'GET' }, role);
     return result.strategies;
