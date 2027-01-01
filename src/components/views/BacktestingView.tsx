@@ -323,13 +323,15 @@ export const BacktestingView: React.FC = () => {
             <button type="button" disabled className={`${btnPrimary} mt-2 w-full opacity-50`}>Backtest locked pending final review</button>
             {historyCheck && <div className="mt-3 rounded-lg border border-slate-200 p-3 text-xs dark:border-[#26364B]">
               <p className="font-semibold text-slate-800 dark:text-slate-100">Broker preflight: {historyCheck.ready ? 'All checks passed' : 'Readiness checks incomplete'}</p>
-              <p className="mt-1 text-slate-500">{historyCheck.history?.candleCount ?? 0} candles · {historyCheck.history?.source || 'cTrader'} · {historyCheck.history?.timeframe || timeframe}</p>
+              <p className="mt-1 text-slate-500">{historyCheck.history?.completedCandleCount ?? 0} completed / {historyCheck.history?.candleCount ?? 0} received candles · {historyCheck.history?.source || 'cTrader'} · {historyCheck.history?.timeframe || timeframe}</p>
+              <p className="mt-1 text-slate-500">History pages: {historyCheck.history?.pagesUsed ?? '—'} / {historyCheck.history?.pageLimit ?? '—'} · Forming candles excluded: {historyCheck.history?.excludedFormingCandleCount ?? '—'}</p>
               <div className="mt-2 grid grid-cols-3 gap-2">
                 <span className={historyCheck.checks?.historyReady ? 'text-emerald-600' : 'text-amber-600'}>History {historyCheck.checks?.historyReady ? '✓' : '—'}</span>
                 <span className={historyCheck.checks?.valuationReady ? 'text-emerald-600' : 'text-amber-600'}>Valuation {historyCheck.checks?.valuationReady ? '✓' : '—'}</span>
                 <span className={historyCheck.checks?.volumeReady ? 'text-emerald-600' : 'text-amber-600'}>Volume {historyCheck.checks?.volumeReady ? '✓' : '—'}</span>
               </div>
               <p className="mt-2 text-slate-500">Instrument: {historyCheck.instrument?.instrumentType || 'unresolved'} · Account currency: {historyCheck.instrument?.accountCurrency || 'unresolved'} · Read-only</p>
+              {Array.isArray(historyCheck.checks?.historyErrors) && historyCheck.checks.historyErrors.length > 0 && <ul className="mt-2 list-disc pl-4 text-amber-600">{historyCheck.checks.historyErrors.map((error: string, index: number) => <li key={index}>{error}</li>)}</ul>}
             </div>}
           </div>
         </Card>
