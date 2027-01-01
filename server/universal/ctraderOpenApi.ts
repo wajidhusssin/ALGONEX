@@ -5,7 +5,7 @@ import { validateBacktestHistoryRequest } from './backtestHistoryRequest.ts';
 import { isCTraderHistoryRangeComplete } from './historyPagination.ts';
 import { assessCTraderSymbolSpecification, classifyCTraderInstrument, deriveCTraderPipSize, extractCTraderSymbolSpecification, normalizeCTraderVolumeLimits, resolveCTraderAsset, resolveCTraderSymbolAssets, assessCTraderForexSizingReadiness } from './ctraderSymbolSpecification.ts';
 import { calculateCTraderForexPipValue, selectCTraderConversionSymbol, assessCTraderForexValuationQuoteCoherence, assessCTraderPortfolioQuoteFreshness } from './ctraderForexValuation.ts';
-import { assessCTraderSpotQuoteFreshness } from './ctraderSpotQuote.ts';
+import { assessCTraderSpotQuoteFreshness, normalizeCTraderSpotPrice } from './ctraderSpotQuote.ts';
 import { appendCTraderHistoricalTicks, appendCTraderHistoricalTickPages, decodeCTraderHistoricalTicks, normalizeCTraderHistoricalTickRows, planCTraderHistoricalTickWindows, prepareCTraderHistoricalTickPage, mergeCTraderBidAskTicks, assertCTraderTickWindowComplete, summarizeCTraderTickCadence } from './ctraderHistoricalTicks.ts';
 import { assessCTraderPortfolioRiskCapacity, assessCTraderAccountSnapshotFreshness, calculateCTraderForexPositionSize, calculateCTraderSizingCapital, calculateCTraderOpenForexPositionRisk, verifyCTraderOpenPositionInventory, indexCTraderSymbolsById } from './ctraderAccountRisk.ts';
 
@@ -700,17 +700,17 @@ export async function streamCTraderSpot(
         // cTrader spot events are incremental: either side may be omitted when unchanged.
         // Carry the last known side forward and emit only a complete, non-crossed quote.
         if (p.bid != null) {
-          const raw = Number(p.bid);
-          if (Number.isFinite(raw)) {
-            lastBid = Number((raw / 100000).toFixed(digits));
+          const normalized = normalizeCTraderSpotPrice(p.bid, digits);
+          if (normalized != null) {
+            lastBid = normalized;
             const timestamp = p.timestamp == null ? null : Number(p.timestamp);
             lastBidTimestamp = Number.isSafeInteger(timestamp) && timestamp! > 0 ? timestamp : null;
           }
         }
         if (p.ask != null) {
-          const raw = Number(p.ask);
-          if (Number.isFinite(raw)) {
-            lastAsk = Number((raw / 100000).toFixed(digits));
+          const normalized = normalizeCTraderSpotPrice(p.ask, digits);
+          if (normalized != null) {
+            lastAsk = normalized;
             const timestamp = p.timestamp == null ? null : Number(p.timestamp);
             lastAskTimestamp = Number.isSafeInteger(timestamp) && timestamp! > 0 ? timestamp : null;
           }
