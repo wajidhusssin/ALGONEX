@@ -97,7 +97,7 @@ export function calculateBacktestPerformance(input: { initialCapital: number; tr
   }
   const count = trades.length;
   const returnPercent = totalNet / initialCapital * 100;
-  const profitFactor = grossLoss === 0 ? (grossProfit > 0 ? null : 0) : grossProfit / grossLoss;
+  const profitFactor = grossLoss === 0 ? null : grossProfit / grossLoss;
   const costs = trades.reduce((sum, trade) => sum + trade.spreadCost + trade.commissionCost + trade.slippageCost, 0);
   const expectancyPerTrade = totalNet / count;
   if (![returnPercent, expectancyPerTrade, costs].every(Number.isFinite) || (profitFactor !== null && !Number.isFinite(profitFactor))) {
