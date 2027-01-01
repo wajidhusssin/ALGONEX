@@ -467,6 +467,8 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
           requestedStart: range.startMs, requestedEnd: range.endMs,
           historyStart: marketData.historyStart, historyEnd: marketData.historyEnd,
           historyComplete: marketData.historyComplete,
+          priceBasis: 'CTRADER_BROKER_TRENDBAR_OHLC; BID_ASK_SIDE_NOT_IDENTIFIED',
+          priceBasisNote: 'Historical bars are broker trendbar OHLC. The adapter does not identify a separate bid or ask OHLC series; do not interpret this as bid/ask-side historical execution replay.',
           volumeMeaning: marketData.candleIntegrity?.volumeMeaning || 'BROKER_TICK_VOLUME',
           volumeSource: 'cTrader Open API trendbar volume field; not centralized exchange-traded volume',
           candleCount: historyReadiness.receivedCandleCount,
