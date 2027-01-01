@@ -271,7 +271,7 @@ const validateSavedStrategy = (input: any) => {
   const sourceUrl = input.sourceUrl;
   const sourceTitle = input.sourceTitle;
   if (sourceKind !== undefined && !['youtube', 'document', 'transcript', 'custom'].includes(sourceKind)) return null;
-  if (sourceUrl !== undefined && (typeof sourceUrl !== 'string' || sourceUrl.length > 2048 || (sourceKind === 'youtube' && !/^https?:\\/\\/(www\\.)?(youtube\\.com|youtu\\.be)\\//i.test(sourceUrl)))) return null;
+  if (sourceUrl !== undefined && (typeof sourceUrl !== 'string' || sourceUrl.length > 2048 || (sourceKind === 'youtube' && !/^https?:\/\/(www\.)?(youtube\.com|youtu\.be)\//i.test(sourceUrl)))) return null;
   if (sourceTitle !== undefined && (typeof sourceTitle !== 'string' || sourceTitle.length > 300)) return null;
   if (sourceEvidence !== undefined && (!Array.isArray(sourceEvidence) || sourceEvidence.length > 100 ||
       !sourceEvidence.every((item: any) => item && typeof item.id === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(item.id) &&
