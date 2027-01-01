@@ -129,21 +129,48 @@ export class ReplayGuard {
 }
 
 /**
- * Simple sliding-window in-memory rate limiter.
+ * Bounded sliding-window in-memory rate limiter.
+ *
+ * Keys are commonly derived from user and terminal IDs. Expired keys are
+ * reclaimed when capacity is reached; if every slot is still active, new keys
+ * fail closed rather than evicting another caller's live rate-limit history.
  */
 export class RateLimiter {
-  private readonly buckets = new Map<string, number[]>();
+  private readonly buckets = new Map<string, { timestamps: number[]; windowMs: number }>();
+
+  constructor(private readonly maxBuckets = 10_000) {
+    if (!Number.isInteger(maxBuckets) || maxBuckets < 1) {
+      throw new Error('Rate limiter bucket capacity must be a positive integer.');
+    }
+  }
 
   allow(key: string, limit: number, windowMs: number, nowMs = Date.now()): boolean {
     const cutoff = nowMs - windowMs;
-    const list = this.buckets.get(key) || [];
-    const fresh = list.filter((ts) => ts > cutoff);
+    const bucket = this.buckets.get(key);
+    const fresh = (bucket?.timestamps || []).filter((ts) => ts > cutoff);
     if (fresh.length >= limit) {
-      this.buckets.set(key, fresh);
+      this.buckets.set(key, { timestamps: fresh, windowMs });
       return false;
     }
+
+    if (!bucket && this.buckets.size >= this.maxBuckets) {
+      this.pruneExpiredBuckets(nowMs);
+      if (this.buckets.size >= this.maxBuckets) return false;
+    }
+
     fresh.push(nowMs);
-    this.buckets.set(key, fresh);
+    this.buckets.set(key, { timestamps: fresh, windowMs });
     return true;
+  }
+
+  private pruneExpiredBuckets(nowMs: number) {
+    for (const [key, bucket] of this.buckets.entries()) {
+      const cutoff = nowMs - bucket.windowMs;
+      const fresh = bucket.timestamps.filter((ts) => ts > cutoff);
+      if (!fresh.length) this.buckets.delete(key);
+      else if (fresh.length !== bucket.timestamps.length) {
+        this.buckets.set(key, { timestamps: fresh, windowMs: bucket.windowMs });
+      }
+    }
   }
 }
