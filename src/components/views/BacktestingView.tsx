@@ -33,10 +33,10 @@ const dateTimeLocalValue = (date: Date) => {
   return `${datePart}T${timePart}`;
 };
 const initialCostForm: CostForm = {
-  spreadPips: '0',
-  commissionPerLot: '0',
+  spreadPips: '',
+  commissionPerLot: '',
   commissionBasis: 'ROUND_TURN',
-  slippagePips: '0',
+  slippagePips: '',
   source: '',
   observedAtLocal: ''
 };
@@ -233,6 +233,17 @@ export const BacktestingView: React.FC = () => {
       setMessage({ tone: 'error', text: 'Confirm that these are the cost assumptions you approve for this account and symbol.' });
       return;
     }
+    const numericCosts = [
+      ['spread', costForm.spreadPips],
+      ['commission per lot', costForm.commissionPerLot],
+      ['slippage per side', costForm.slippagePips]
+    ] as const;
+    for (const [label, rawValue] of numericCosts) {
+      if (!rawValue.trim() || !Number.isFinite(Number(rawValue)) || Number(rawValue) < 0) {
+        setMessage({ tone: 'error', text: `Enter a valid non-negative ${label} value. Enter 0 only when the broker evidence confirms zero.` });
+        return;
+      }
+    }
     const observedAt = new Date(costForm.observedAtLocal);
     if (!Number.isFinite(observedAt.getTime())) {
       setMessage({ tone: 'error', text: 'Enter when these cost assumptions were observed.' });
@@ -376,16 +387,16 @@ export const BacktestingView: React.FC = () => {
             <Database className="h-5 w-5 text-sky-600" />
             <h2 className="text-base font-semibold text-slate-900 dark:text-white">Owner-approved execution costs</h2>
           </div>
-          <p className="text-xs leading-5 text-slate-500">Enter the fixed assumptions you observed from your broker. ALGONEX does not guess spread, commission or slippage. Costs are saved separately for each account, environment and symbol and become stale after 24 hours.</p>
+          <p className="text-xs leading-5 text-slate-500">Enter the fixed assumptions you observed from your broker. Cost fields start blank: ALGONEX will not treat an empty field as zero. Enter 0 only when broker evidence confirms that cost is zero. Costs are saved separately for each account, environment and symbol and become stale after 24 hours.</p>
           <form onSubmit={saveCosts} className="space-y-3">
             <div>
               <label className={labelBase} htmlFor="bt-spread">Spread (pips)</label>
-              <input id="bt-spread" type="number" min="0" step="0.01" value={costForm.spreadPips} onChange={event => setCostForm(previous => ({ ...previous, spreadPips: event.target.value }))} className={inputBase} />
+              <input id="bt-spread" type="number" min="0" step="0.01" required value={costForm.spreadPips} onChange={event => setCostForm(previous => ({ ...previous, spreadPips: event.target.value }))} className={inputBase} />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className={labelBase} htmlFor="bt-commission">Commission per lot</label>
-                <input id="bt-commission" type="number" min="0" step="0.01" value={costForm.commissionPerLot} onChange={event => setCostForm(previous => ({ ...previous, commissionPerLot: event.target.value }))} className={inputBase} />
+                <input id="bt-commission" type="number" min="0" step="0.01" required value={costForm.commissionPerLot} onChange={event => setCostForm(previous => ({ ...previous, commissionPerLot: event.target.value }))} className={inputBase} />
               </div>
               <div>
                 <label className={labelBase} htmlFor="bt-commission-basis">Commission basis</label>
@@ -398,7 +409,7 @@ export const BacktestingView: React.FC = () => {
             <p className="text-xs text-slate-500">Commission currency is fixed to the broker-resolved account currency: <strong>{accountCurrency || 'unresolved'}</strong>.</p>
             <div>
               <label className={labelBase} htmlFor="bt-slippage">Slippage per side (pips)</label>
-              <input id="bt-slippage" type="number" min="0" step="0.01" value={costForm.slippagePips} onChange={event => setCostForm(previous => ({ ...previous, slippagePips: event.target.value }))} className={inputBase} />
+              <input id="bt-slippage" type="number" min="0" step="0.01" required value={costForm.slippagePips} onChange={event => setCostForm(previous => ({ ...previous, slippagePips: event.target.value }))} className={inputBase} />
             </div>
             <div>
               <label className={labelBase} htmlFor="bt-cost-source">Source / evidence</label>
