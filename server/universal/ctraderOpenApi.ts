@@ -235,6 +235,10 @@ export async function getCTraderMarketData(
 ) {
   const period = PERIODS[timeframe];
   if (!period) throw new Error('Unsupported cTrader chart timeframe.');
+  const rangeValidation = historyRange
+    ? validateBacktestHistoryRequest({ ...historyRange, timeframe }, Date.now())
+    : null;
+  if (rangeValidation && !rangeValidation.ready) throw new Error(rangeValidation.errors.join(' '));
   if (!/^\d{1,24}$/.test(accountId)) throw new Error('Invalid cTrader account selection.');
   const safeSymbol = symbolName.trim().toUpperCase();
   if (!/^[A-Z0-9._/-]{2,32}$/.test(safeSymbol)) throw new Error('Invalid chart symbol.');
@@ -274,10 +278,6 @@ export async function getCTraderMarketData(
     const fromDate = new Date(currentTimestamp);
     fromDate.setUTCMonth(fromDate.getUTCMonth() - 6);
     const defaultFromTimestamp = fromDate.getTime();
-    const rangeValidation = historyRange
-      ? validateBacktestHistoryRequest({ ...historyRange, timeframe }, currentTimestamp)
-      : null;
-    if (rangeValidation && !rangeValidation.ready) throw new Error(rangeValidation.errors.join(' '));
     const fromTimestamp = rangeValidation?.ready ? rangeValidation.request.startMs : defaultFromTimestamp;
     const toTimestamp = rangeValidation?.ready ? rangeValidation.request.endMs : currentTimestamp;
     const pageSize = safeCount;
