@@ -5,7 +5,7 @@ import { validateBacktestHistoryRequest } from './backtestHistoryRequest.ts';
 import { isCTraderHistoryRangeComplete } from './historyPagination.ts';
 import { assessCTraderSymbolSpecification, classifyCTraderInstrument, deriveCTraderPipSize, extractCTraderSymbolSpecification, normalizeCTraderVolumeLimits, resolveCTraderAsset, resolveCTraderSymbolAssets, assessCTraderForexSizingReadiness } from './ctraderSymbolSpecification.ts';
 import { calculateCTraderForexPipValue, selectCTraderConversionSymbol } from './ctraderForexValuation.ts';
-import { appendCTraderHistoricalTicks, decodeCTraderHistoricalTicks, planCTraderHistoricalTickWindows, mergeCTraderBidAskTicks, assertCTraderTickWindowComplete, summarizeCTraderTickCadence } from './ctraderHistoricalTicks.ts';
+import { appendCTraderHistoricalTicks, decodeCTraderHistoricalTicks, normalizeCTraderHistoricalTickRows, planCTraderHistoricalTickWindows, mergeCTraderBidAskTicks, assertCTraderTickWindowComplete, summarizeCTraderTickCadence } from './ctraderHistoricalTicks.ts';
 import { assessCTraderPortfolioRiskCapacity, calculateCTraderForexPositionSize, calculateCTraderSizingCapital, calculateCTraderOpenForexPositionRisk, verifyCTraderOpenPositionInventory } from './ctraderAccountRisk.ts';
 
 type CTraderEnvironment = 'DEMO' | 'REAL';
@@ -467,7 +467,7 @@ export async function getCTraderHistoricalBidAskQuotes(
         return left.concat(right);
       }
       assertCTraderTickWindowComplete(response.hasMore);
-      const rawTicks = Array.isArray(response.tickData) ? response.tickData : [];
+      const rawTicks = normalizeCTraderHistoricalTickRows(response.tickData);
       // Enforce the per-side bound before decoding can allocate a second large array.
       if (rawTicks.length > maxTicksPerSide) throw new Error('Historical tick volume exceeds the safe per-side processing limit.');
       const ticks = decodeCTraderHistoricalTicks(rawTicks, digits);
