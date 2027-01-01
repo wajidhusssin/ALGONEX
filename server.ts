@@ -1,6 +1,7 @@
 import express from 'express';
 import http from 'http';
 import { timingSafeEqual, randomBytes, scryptSync } from 'node:crypto';
+import { createApprovedStrategySnapshot } from './server/universal/approvedStrategySnapshot.ts';
 import postgres from 'postgres';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -90,6 +91,9 @@ if (webTerminalDb) {
   );
   await webTerminalDb.unsafe(
     'CREATE TABLE IF NOT EXISTS algonex_strategies (user_id TEXT NOT NULL, strategy_id TEXT NOT NULL, payload JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (user_id, strategy_id))'
+  );
+  await webTerminalDb.unsafe(
+    'CREATE TABLE IF NOT EXISTS algonex_strategy_snapshots (user_id TEXT NOT NULL, strategy_id TEXT NOT NULL, snapshot_id TEXT NOT NULL, payload JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (user_id, strategy_id, snapshot_id))'
   );
   if (process.env.WEB_TERMINAL_PASSWORD) {
     await webTerminalDb.unsafe(
@@ -375,6 +379,41 @@ app.put('/api/strategies/:id', async (req, res) => {
   } catch (error) {
     console.error('Strategy update failed:', error instanceof Error ? error.message : 'unknown');
     return res.status(503).json({ error: 'Strategy update could not be saved.' });
+  }
+});
+
+app.post('/api/strategies/:id/approve-snapshot', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const user = getStrategyWorkspaceUser(req);
+  if (!user || user.role !== 'OWNER') return res.status(403).json({ error: 'Verified ALGONEX Owner approval is required.' });
+  if (req.body?.confirmApproval !== true) return res.status(400).json({ error: 'Set confirmApproval to true to explicitly approve this exact strategy version.' });
+  if (!webTerminalDb) return res.status(503).json({ error: 'Strategy snapshot storage is unavailable because DATABASE_URL is not configured.' });
+  try {
+    const rows = await webTerminalDb.unsafe(
+      'SELECT payload FROM algonex_strategies WHERE user_id = $1 AND strategy_id = $2',
+      [user.userId, req.params.id]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Saved strategy was not found in this workspace.' });
+    const strategy = validateSavedStrategy(rows[0].payload);
+    if (!strategy) return res.status(409).json({ error: 'Saved strategy is invalid and cannot be approved.' });
+    const readiness = assessStrategyReadiness(strategy);
+    const approved = createApprovedStrategySnapshot({
+      strategy, ownerUserId: user.userId, approvedByOwner: true,
+      approvedAtUtc: new Date().toISOString(), readinessStatus: readiness.status
+    });
+    if (!approved.ready || !approved.snapshot) return res.status(409).json({ error: 'Strategy has not passed the required review gate.', details: approved.errors });
+    const snapshot = approved.snapshot;
+    await webTerminalDb.unsafe(
+      'INSERT INTO algonex_strategy_snapshots (user_id, strategy_id, snapshot_id, payload) VALUES ($1, $2, $3, $4::jsonb) ON CONFLICT (user_id, strategy_id, snapshot_id) DO NOTHING',
+      [user.userId, strategy.id, snapshot.snapshotId, JSON.stringify(snapshot)]
+    );
+    mt5Gateway.audit('WARN', 'STRATEGY_SNAPSHOT_OWNER_APPROVED', 'Owner approved an immutable strategy definition snapshot; backtesting and execution remain disabled.', {
+      userId: user.userId, meta: { strategyId: strategy.id, snapshotId: snapshot.snapshotId }
+    });
+    return res.status(201).json({ snapshot, readiness, backtestingEnabled: false, executionEnabled: false });
+  } catch (error) {
+    console.error('Strategy snapshot approval failed:', error instanceof Error ? error.message : 'unknown');
+    return res.status(503).json({ error: 'Strategy approval snapshot could not be stored.' });
   }
 });
 
