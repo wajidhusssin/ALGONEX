@@ -137,3 +137,75 @@ export function calculateCTraderForexPositionSize(input: {
     note: 'Advisory size only. Risk is per proposed position, not a portfolio-wide reservation; existing open-position stop risk, correlation, future spread, slippage, commission and gap risk are not reserved.'
   };
 }
+
+
+/**
+ * Portfolio-level risk reservation gate. Existing position risk must already
+ * be calculated from broker-verified position, stop and valuation metadata.
+ * Any unprotected or unverified open position blocks a new risk allocation.
+ */
+export function assessCTraderPortfolioRiskCapacity(input: {
+  sizingCapital: number;
+  accountCurrency: string;
+  maxPortfolioRiskPercent: number;
+  proposedPositionRisk: number;
+  existingPositions: unknown;
+}) {
+  const blocked = (reason: string) => ({
+    ready: false as const,
+    totalExistingRisk: null,
+    proposedPositionRisk: input.proposedPositionRisk,
+    totalAfterProposal: null,
+    portfolioRiskBudget: null,
+    remainingRiskCapacity: null,
+    reason,
+    tradingEnabled: false,
+    backtestingEnabled: false
+  });
+  if (!Number.isFinite(input.sizingCapital) || input.sizingCapital <= 0 ||
+      typeof input.accountCurrency !== 'string' || !/^[A-Z]{3}$/.test(input.accountCurrency) ||
+      !Number.isFinite(input.maxPortfolioRiskPercent) || input.maxPortfolioRiskPercent <= 0 || input.maxPortfolioRiskPercent > 100 ||
+      !Number.isFinite(input.proposedPositionRisk) || input.proposedPositionRisk <= 0 ||
+      !Array.isArray(input.existingPositions)) {
+    return blocked('Valid sizing capital, account currency, explicit portfolio risk limit, proposed risk and open-position data are required.');
+  }
+  let totalExistingRisk = 0;
+  const seen = new Set<string>();
+  for (const [index, raw] of input.existingPositions.entries()) {
+    if (!raw || typeof raw !== 'object') return blocked('Open position ' + (index + 1) + ' is malformed.');
+    const position = raw as Record<string, unknown>;
+    const id = typeof position.positionId === 'string' && /^\d{1,24}$/.test(position.positionId) ? position.positionId : '';
+    if (!id || seen.has(id)) return blocked('Open position ' + (index + 1) + ' has a missing or duplicate broker position ID.');
+    seen.add(id);
+    if (position.stopLossVerified !== true || position.metadataVerified !== true) {
+      return blocked('Open position ' + id + ' has no verified protective stop or complete broker valuation metadata; portfolio risk is unknown.');
+    }
+    if (position.accountCurrency !== input.accountCurrency) {
+      return blocked('Open position ' + id + ' risk is not denominated in the selected account currency.');
+    }
+    if (typeof position.riskAtStop !== 'number' || !Number.isFinite(position.riskAtStop) || position.riskAtStop < 0) {
+      return blocked('Open position ' + id + ' has invalid stop-risk data.');
+    }
+    totalExistingRisk += position.riskAtStop;
+    if (!Number.isFinite(totalExistingRisk)) return blocked('Total existing portfolio risk exceeds safe numeric range.');
+  }
+  const portfolioRiskBudget = input.sizingCapital * input.maxPortfolioRiskPercent / 100;
+  const totalAfterProposal = totalExistingRisk + input.proposedPositionRisk;
+  const remainingRiskCapacity = portfolioRiskBudget - totalExistingRisk;
+  if (!Number.isFinite(portfolioRiskBudget) || totalAfterProposal > portfolioRiskBudget + Math.max(1e-8, portfolioRiskBudget * 1e-10)) {
+    return {
+      ready: false as const, totalExistingRisk, proposedPositionRisk: input.proposedPositionRisk,
+      totalAfterProposal, portfolioRiskBudget, remainingRiskCapacity: Math.max(0, remainingRiskCapacity),
+      reason: 'Existing and proposed stop risk exceed the explicitly configured portfolio risk budget.',
+      tradingEnabled: false, backtestingEnabled: false
+    };
+  }
+  return {
+    ready: true as const, totalExistingRisk, proposedPositionRisk: input.proposedPositionRisk,
+    totalAfterProposal, portfolioRiskBudget, remainingRiskCapacity,
+    accountCurrency: input.accountCurrency,
+    maxPortfolioRiskPercent: input.maxPortfolioRiskPercent,
+    reason: 'Proposed risk fits within the explicitly configured portfolio risk budget.',
+    tradingEnabled: false, backtestingEnabled: false
+  };
+}
