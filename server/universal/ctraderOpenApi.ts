@@ -5,7 +5,7 @@ import { validateBacktestHistoryRequest } from './backtestHistoryRequest.ts';
 import { isCTraderHistoryRangeComplete } from './historyPagination.ts';
 import { assessCTraderSymbolSpecification, classifyCTraderInstrument, deriveCTraderPipSize, extractCTraderSymbolSpecification, normalizeCTraderVolumeLimits, resolveCTraderAsset, resolveCTraderSymbolAssets, assessCTraderForexSizingReadiness } from './ctraderSymbolSpecification.ts';
 import { calculateCTraderForexPipValue, selectCTraderConversionSymbol } from './ctraderForexValuation.ts';
-import { appendCTraderHistoricalTicks, decodeCTraderHistoricalTicks, normalizeCTraderHistoricalTickRows, planCTraderHistoricalTickWindows, mergeCTraderBidAskTicks, assertCTraderTickWindowComplete, summarizeCTraderTickCadence } from './ctraderHistoricalTicks.ts';
+import { appendCTraderHistoricalTicks, decodeCTraderHistoricalTicks, normalizeCTraderHistoricalTickRows, planCTraderHistoricalTickWindows, splitCTraderHistoricalTickWindow, mergeCTraderBidAskTicks, assertCTraderTickWindowComplete, summarizeCTraderTickCadence } from './ctraderHistoricalTicks.ts';
 import { assessCTraderPortfolioRiskCapacity, calculateCTraderForexPositionSize, calculateCTraderSizingCapital, calculateCTraderOpenForexPositionRisk, verifyCTraderOpenPositionInventory } from './ctraderAccountRisk.ts';
 
 type CTraderEnvironment = 'DEMO' | 'REAL';
@@ -461,9 +461,9 @@ export async function getCTraderHistoricalBidAskQuotes(
       }
       if (response.hasMore === true) {
         if (to - from <= 1) throw new Error('cTrader returned more ticks than fit in the smallest supported time window.');
-        const midpoint = from + Math.floor((to - from) / 2);
-        await fetchSideWindow(side, from, midpoint, target, depth + 1);
-        await fetchSideWindow(side, midpoint + 1, to, target, depth + 1);
+        const [left, right] = splitCTraderHistoricalTickWindow(from, to);
+        await fetchSideWindow(side, left.fromTimestamp, left.toTimestamp, target, depth + 1);
+        await fetchSideWindow(side, right.fromTimestamp, right.toTimestamp, target, depth + 1);
         return;
       }
       assertCTraderTickWindowComplete(response.hasMore);
