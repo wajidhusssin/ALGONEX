@@ -1,3 +1,5 @@
+import { classifyCTraderInstrument, resolveCTraderAsset } from './ctraderSymbolSpecification.ts';
+
 export interface CurrencyConversionQuote {
   baseCurrency: string;
   quoteCurrency: string;
@@ -114,4 +116,55 @@ export function calculateConservativeForexPipValuePerLot(input: {
     pipSize: input.pipSize,
     conversion: input.conversion
   });
+}
+
+
+/**
+ * Convert a raw cTrader spot event into a currency-conversion quote only when
+ * broker category and both currency asset IDs resolve exactly. cTrader spot
+ * event timestamps are Unix milliseconds; missing, stale or future values
+ * are rejected rather than replaced with server receipt time.
+ */
+export function buildCTraderForexConversionQuote(input: {
+  brokerCategoryName: unknown;
+  baseAssetId: unknown;
+  quoteAssetId: unknown;
+  assets: unknown;
+  bid: number;
+  ask: number;
+  observedAt: number;
+  now: number;
+  maxAgeMs?: number;
+}) {
+  const blocked = (reason: string) => ({ ready: false as const, quote: null, reason });
+  const classification = classifyCTraderInstrument(input.brokerCategoryName);
+  if (!classification.ready) return blocked('Only an explicitly broker-classified Forex symbol can supply a conversion quote.');
+  const base = resolveCTraderAsset(input.baseAssetId, input.assets);
+  const quote = resolveCTraderAsset(input.quoteAssetId, input.assets);
+  if (!base.ready || !quote.ready || !base.currencyCode || !quote.currencyCode || base.currencyCode === quote.currencyCode) {
+    return blocked('Both cTrader broker asset IDs must resolve to distinct three-letter currencies.');
+  }
+  if (!Number.isFinite(input.bid) || !Number.isFinite(input.ask) || input.bid <= 0 || input.ask < input.bid) {
+    return blocked('cTrader spot bid/ask values are invalid or crossed.');
+  }
+  if (!Number.isSafeInteger(input.observedAt) || input.observedAt <= 0 ||
+      !Number.isFinite(input.now) || input.now <= 0 || input.observedAt > input.now) {
+    return blocked('cTrader spot timestamp is missing, invalid or in the future.');
+  }
+  const maxAgeMs = input.maxAgeMs ?? 60_000;
+  if (!Number.isFinite(maxAgeMs) || maxAgeMs <= 0 || input.now - input.observedAt > maxAgeMs) {
+    return blocked('cTrader spot conversion quote is stale.');
+  }
+  return {
+    ready: true as const,
+    quote: {
+      baseCurrency: base.currencyCode,
+      quoteCurrency: quote.currencyCode,
+      bid: input.bid,
+      ask: input.ask,
+      observedAt: input.observedAt,
+      source: 'cTrader Open API ProtoOASpotEvent'
+    },
+    reason: 'Fresh cTrader spot quote with broker-resolved Forex currency metadata.'
+  };
 }
