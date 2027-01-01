@@ -79,6 +79,24 @@ test('distinguishes a bullish CHoCH from a BOS after a prior bearish structure b
   assert.equal(bos.matched,false);
 });
 
+test('evaluates EMA crossovers using explicit periods and Wilder RSI threshold crossings',()=>{
+  const emaCloses=[5,4,3,4,6];
+  const emaCandles=emaCloses.map((close,index)=>({time:100+index*60,open:close,high:close+0.5,low:close-0.5,close}));
+  const ema=evaluateStrategyCondition('EMA_CROSS_ABOVE','LONG',emaCandles,4,{fastPeriod:2,slowPeriod:3});
+  assert.equal(ema.supported,true);
+  assert.equal(ema.matched,true);
+  assert.equal(evaluateStrategyCondition('EMA_CROSS_ABOVE','SHORT',emaCandles,4,{fastPeriod:2,slowPeriod:3}).supported,false);
+  assert.equal(evaluateStrategyCondition('EMA_CROSS_ABOVE','LONG',emaCandles,4,{fastPeriod:3,slowPeriod:2}).supported,false);
+
+  const rsiCloses=[1,2,1,3];
+  const rsiCandles=rsiCloses.map((close,index)=>({time:200+index*60,open:close,high:close+0.5,low:close-0.5,close}));
+  const rsi=evaluateStrategyCondition('RSI_CROSS_ABOVE','LONG',rsiCandles,3,{indicatorPeriod:2,threshold:70});
+  assert.equal(rsi.supported,true);
+  assert.equal(rsi.matched,true);
+  assert.equal(evaluateStrategyCondition('RSI_CROSS_ABOVE','ANY',rsiCandles,3,{indicatorPeriod:2,threshold:70}).supported,false);
+  assert.equal(evaluateStrategyCondition('RSI_ABOVE','LONG',rsiCandles,3,{indicatorPeriod:2,threshold:100}).supported,false);
+});
+
 test('evaluates bullish and bearish fair value gaps using three completed candles', () => {
   const bullish = [
     { time: 100, open: 9.5, high: 10, low: 9, close: 9.8 },
