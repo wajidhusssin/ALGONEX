@@ -134,6 +134,6 @@ export function calculateCTraderForexPositionSize(input: {
     reason: sizing.reason,
     tradingEnabled: false,
     backtestingEnabled: false,
-    note: 'Advisory size only. It is not an order and does not include future spread, slippage, commission or gap risk.'
+    note: 'Advisory size only. Risk is per proposed position, not a portfolio-wide reservation; existing open-position stop risk, correlation, future spread, slippage, commission and gap risk are not reserved.'
   };
 }
