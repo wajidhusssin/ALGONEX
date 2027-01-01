@@ -48,6 +48,7 @@ export const BacktestingView: React.FC = () => {
   const [selectedAccountId, setSelectedAccountId] = useState('');
   const [selectedStrategyId, setSelectedStrategyId] = useState(strategies[0]?.id || '');
   const [snapshotsByStrategy, setSnapshotsByStrategy] = useState<Record<string, any>>({});
+  const [snapshotCurrentByStrategy, setSnapshotCurrentByStrategy] = useState<Record<string, boolean>>({});
   const [symbol, setSymbol] = useState(strategies[0]?.instrument || 'EURUSD');
   const [timeframe, setTimeframe] = useState(strategies[0]?.botSettings?.executionTimeframe || 'M5');
   const [startDate, setStartDate] = useState(() => {
@@ -70,6 +71,7 @@ export const BacktestingView: React.FC = () => {
   const selectedAccount = accounts.find(account => account.accountId === selectedAccountId);
   const accountCurrency = selectedAccount?.accountCurrency?.ready ? selectedAccount.accountCurrency.currencyCode : null;
   const approvedSnapshot = snapshotsByStrategy[selectedStrategyId] || null;
+  const approvedSnapshotMatchesCurrent = snapshotCurrentByStrategy[selectedStrategyId] === true;
   const savedCostAgeMs = savedCosts?.observedAtUtc ? Date.now() - Date.parse(savedCosts.observedAtUtc) : NaN;
   const savedCostIsFresh = Number.isFinite(savedCostAgeMs) && savedCostAgeMs >= 0 && savedCostAgeMs <= 24 * 60 * 60 * 1000;
   const strategyIds = useMemo(() => strategies.map(strategy => strategy.id).join('|'), [strategies]);
@@ -111,10 +113,11 @@ export const BacktestingView: React.FC = () => {
       const snapshots = await Promise.all(strategies.map(async strategy => {
         try {
           const data = await mt5Client.getStrategySnapshots(strategy.id);
-          return { id: strategy.id, snapshot: data.snapshots?.[0] || null };
-        } catch { return { id: strategy.id, snapshot: null }; }
+          return { id: strategy.id, snapshot: data.snapshots?.[0] || null, matchesCurrent: data.latestSnapshotMatchesCurrent === true };
+        } catch { return { id: strategy.id, snapshot: null, matchesCurrent: false }; }
       }));
       setSnapshotsByStrategy(Object.fromEntries(snapshots.filter(item => item.snapshot).map(item => [item.id, item.snapshot])));
+      setSnapshotCurrentByStrategy(Object.fromEntries(snapshots.map(item => [item.id, item.matchesCurrent])));
       setMessage({ tone: 'success', text: `Loaded ${discovered.length} cTrader account(s) and approved strategy snapshots. Account data remains read-only.` });
     } catch (error) {
       setMessage({ tone: 'error', text: error instanceof Error ? error.message : 'Could not load backtest preparation data.' });
@@ -243,7 +246,7 @@ export const BacktestingView: React.FC = () => {
   const requestedStartMs = startDate ? new Date(`${startDate}T00:00:00`).getTime() : NaN;
   const requestedEndMs = endDate ? Math.min(new Date(`${endDate}T23:59:59.999`).getTime(), Date.now()) : NaN;
   const validRange = Number.isFinite(requestedStartMs) && Number.isFinite(requestedEndMs) && requestedEndMs > requestedStartMs && requestedEndMs - requestedStartMs <= 180 * 24 * 60 * 60 * 1000;
-  const canPrepare = Boolean(role === 'OWNER' && selectedAccount && accountCurrency && selectedStrategy && approvedSnapshot && savedCosts && savedCostIsFresh && validRange && Number(initialCapital) > 0);
+  const canPrepare = Boolean(role === 'OWNER' && selectedAccount && accountCurrency && selectedStrategy && approvedSnapshot && approvedSnapshotMatchesCurrent && savedCosts && savedCostIsFresh && validRange && Number(initialCapital) > 0);
   const currencyWarning = selectedAccount && !accountCurrency ? selectedAccount.accountCurrency?.reason || 'Broker account currency is unresolved.' : null;
 
   return (
@@ -301,7 +304,7 @@ export const BacktestingView: React.FC = () => {
           <div>
             <label className={labelBase} htmlFor="bt-snapshot">Immutable approved snapshot</label>
             <input id="bt-snapshot" value={approvedSnapshot?.snapshotId || ''} readOnly placeholder="Approve a strategy version in My Strategies first" className={inputBase} />
-            {approvedSnapshot ? <p className="mt-1 text-xs text-emerald-600 dark:text-emerald-400">Owner-approved on {new Date(approvedSnapshot.approval.approvedAtUtc).toLocaleString()} · immutable version (may predate the current draft).</p> : <p className="mt-1 text-xs text-amber-600 dark:text-amber-300">No approved snapshot found. Open My Strategies and approve a complete saved version.</p>}
+            {approvedSnapshot && approvedSnapshotMatchesCurrent ? <p className="mt-1 text-xs text-emerald-600 dark:text-emerald-400">Current saved version is owner-approved on {new Date(approvedSnapshot.approval.approvedAtUtc).toLocaleString()}.</p> : approvedSnapshot ? <p className="mt-1 text-xs text-amber-600 dark:text-amber-300">The latest approved snapshot belongs to an older version. Re-approve the current saved version in My Strategies before preparing a backtest.</p> : <p className="mt-1 text-xs text-amber-600 dark:text-amber-300">No approved snapshot found. Open My Strategies and approve a complete saved version.</p>}
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -397,7 +400,7 @@ export const BacktestingView: React.FC = () => {
       <Card padding="lg" className="space-y-3">
         <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Preparation checklist</h3>
         <div className="grid gap-2 sm:grid-cols-2">
-          <div className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300"><CheckCircle2 className={`h-4 w-4 ${approvedSnapshot ? 'text-emerald-600' : 'text-slate-400'}`} /> Immutable Owner-approved strategy snapshot</div>
+          <div className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300"><CheckCircle2 className={`h-4 w-4 ${approvedSnapshot && approvedSnapshotMatchesCurrent ? 'text-emerald-600' : 'text-slate-400'}`} /> Current-version Owner-approved strategy snapshot</div>
           <div className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300"><CheckCircle2 className={`h-4 w-4 ${selectedAccount && accountCurrency ? 'text-emerald-600' : 'text-slate-400'}`} /> cTrader account and broker currency</div>
           <div className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300"><CheckCircle2 className={`h-4 w-4 ${savedCosts && savedCostIsFresh ? 'text-emerald-600' : 'text-slate-400'}`} /> Fresh Owner-approved execution costs</div>
           <div className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300"><CheckCircle2 className={`h-4 w-4 ${validRange && Number(initialCapital) > 0 ? 'text-emerald-600' : 'text-slate-400'}`} /> Explicit capital and historical date range</div>
