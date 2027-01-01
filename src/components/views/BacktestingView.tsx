@@ -424,6 +424,9 @@ export const BacktestingView: React.FC = () => {
           <InlineBanner tone="info" title="Execution remains disabled">
             These saved assumptions are only preparation data. The simulation feature flag is off; no backtest is run and no order is sent to cTrader.
           </InlineBanner>
+          <InlineBanner tone="warning" title="Flat spread and slippage assumptions">
+            The current offline Forex model applies the single spread and slippage values entered above to each simulated trade. It does not replay historical bid/ask spreads, variable liquidity, market impact or tick-by-tick fills. Results using these inputs are cost-sensitivity estimates, not a reconstruction of historical execution.
+          </InlineBanner>
           <InlineBanner tone="warning" title="Overnight financing is not modeled">
             The current offline Forex engine blocks any position carried across a UTC day boundary. Swap rates, triple-rollover rules and broker holiday calendars are not modeled, so overnight strategies cannot produce an eligible result.
           </InlineBanner>
