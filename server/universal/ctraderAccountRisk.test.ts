@@ -195,6 +195,10 @@ test('blocks malformed, duplicate and unsupported broker position metadata', () 
   assert.equal(normalizeCTraderOpenPositions([{}]).ready, false);
   const row = { positionId: '1', price: 1, stopLoss: null, tradeData: { symbolId: 2, tradeSide: 'BUY', volume: 100 } };
   assert.equal(normalizeCTraderOpenPositions([row, row]).ready, false);
+  const stringVolume = normalizeCTraderOpenPositions([{ ...row, tradeData: { ...row.tradeData, volume: '100' } }]);
+  assert.equal(stringVolume.ready, true);
+  if (stringVolume.ready) assert.equal(stringVolume.positions[0].brokerVolumeRaw, 100);
+  assert.equal(normalizeCTraderOpenPositions([{ ...row, tradeData: { ...row.tradeData, volume: '9007199254740992' } }]).ready, false);
   assert.equal(normalizeCTraderOpenPositions([{ ...row, tradeData: { ...row.tradeData, volume: 0 } }]).ready, false);
   assert.equal(normalizeCTraderOpenPositions([{ ...row, stopLoss: -1 }]).ready, false);
   assert.equal(normalizeCTraderOpenPositions([{ ...row, positionId: Number.MAX_SAFE_INTEGER + 1 }]).ready, false);
