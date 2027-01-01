@@ -1151,7 +1151,13 @@ app.post('/api/ai/extract-source-strategy', (req, res) => {
 
   // Deterministic extraction only: retain verbatim source lines and never ask an LLM
   // to infer rules. This deliberately produces no executable signals or backtest results.
-  const lines = buildSourceEvidenceLines(source);
+  const parsedSource = buildSourceEvidenceLines(source);
+  if (parsedSource.truncated) return res.status(413).json({
+    error: 'This source contains more than 500 extractable evidence lines. Split it into smaller sections so no source text is silently omitted.',
+    code: 'SOURCE_EVIDENCE_LINES_LIMIT',
+    maxEvidenceLines: 500
+  });
+  const lines = parsedSource.lines;
   const buckets: Record<string, string[]> = {
     entryRules: [], exitRules: [], riskControls: [], managementRules: []
   };
@@ -1180,6 +1186,12 @@ app.post('/api/ai/extract-source-strategy', (req, res) => {
       add('riskControls', line, locator);
     }
   });
+  if (evidence.length > 100) return res.status(413).json({
+    error: 'This source produces more than 100 distinct evidence records. Split it into smaller sections so every extracted rule can retain its source quotation and locator.',
+    code: 'SOURCE_EVIDENCE_RECORDS_LIMIT',
+    evidenceCount: evidence.length,
+    maxEvidenceRecords: 100
+  });
   const missingInformation: string[] = [];
   if (!buckets.entryRules.length) missingInformation.push('No explicit entry condition was identified. Add the exact entry rule.');
   if (!buckets.exitRules.length) missingInformation.push('No explicit exit condition was identified. Add the exact exit rule.');
@@ -1205,7 +1217,7 @@ app.post('/api/ai/extract-source-strategy', (req, res) => {
     managementRules: buckets.managementRules,
     ambiguities,
     missingInformation,
-    evidence: evidence.slice(0, 60),
+    evidence,
     pineScript: '//@version=6\nstrategy("Source-derived draft - manual rules required", overlay=true, pyramiding=0)\n// No entry or exit orders are implemented.\n// Review the verbatim source evidence and manually implement validated rules before backtesting.'
   };
   return res.json({ strategy, source: { kind, title, url, charactersRead: source.length, extractionMethod: 'deterministic-verbatim-lines' }, status: 'DRAFT_REQUIRES_OWNER_REVIEW' });
