@@ -357,7 +357,7 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
                     <div><p className="text-[10px] text-slate-500">Deal commission (separate)</p><b>{position.dealCommission === null ? '—' : position.dealCommission.toFixed(2)}</b></div>
                   </div>
                   {position.issues.length > 0 && <ul className="mt-2 list-disc pl-4 text-[10px] text-amber-700 dark:text-amber-300">{position.issues.map((issue: string) => <li key={issue}>{issue}</li>)}</ul>}
-                  {(position.label || position.comment) && <p className="mt-2 break-words text-[10px] text-slate-500">Bot label: {position.label || '—'} · Comment: {position.comment || '—'}</p>}
+                  {<p className="mt-2 break-words text-[10px] text-slate-500">Bot attribution: {position.botAttributionStatus === 'MATCHED' ? 'Matched strategy ' + position.botStrategyId : position.botAttributionStatus === 'AMBIGUOUS' ? 'Ambiguous label match' : 'Unattributed'}{position.label ? ' · Label: ' + position.label : ''}{position.comment ? ' · Comment: ' + position.comment : ''}</p>}
                 </article>)}
               </div>}
               {dealHistory.records.length > 0 ? <div className="space-y-2">
@@ -381,7 +381,7 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
                 </article>)}
               </div> : <p className="text-xs text-slate-500">The broker returned no deal records for this account.</p>}
               {dealHistory.hasMore && <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-800 dark:bg-amber-950/20 dark:text-amber-200">The broker reports additional matching history beyond this response. This sample is incomplete.</p>}
-              <p className="text-[10px] leading-5 text-slate-500">{dealHistory.note} Deal-level commission and close-position commission are shown separately and are not added together. Partial closes are grouped by broker position ID, but no net P/L, win rate or bot attribution is inferred until fee semantics and complete history are verified.</p>
+              <p className="text-[10px] leading-5 text-slate-500">{dealHistory.note} Bot attribution is shown only when the opening-deal label exactly matches a registered strategy's stable ALG-BOT label. Deal-level and close-position commissions remain separate; no net P/L or win rate is inferred until fee semantics and complete history are verified.</p>
             </div>}
           </section>}
           {accounts.length > 0 && <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-[#26364B]">

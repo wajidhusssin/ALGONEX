@@ -1,4 +1,5 @@
 import type { CTraderDealHistoryRecord } from './ctraderDealHistory.ts';
+import { resolveCTraderBotAttribution } from './ctraderPositionAttribution.ts';
 
 export interface CTraderPositionHistorySummary {
   positionId: string;
@@ -20,6 +21,8 @@ export interface CTraderPositionHistorySummary {
   dealCommission: number | null;
   label: string | null;
   comment: string | null;
+  botStrategyId: string | null;
+  botAttributionStatus: 'MATCHED' | 'UNATTRIBUTED' | 'AMBIGUOUS';
   historyComplete: boolean;
   issues: string[];
 }
@@ -72,6 +75,7 @@ function uniqueMetadata(values: Array<string | null>, field: string, issues: str
   return unique[0] || null;
 }
 
+
 /**
  * Reconciles deal volume by cTrader position ID, including partial closes.
  * It deliberately keeps broker money fields separate and never derives net
@@ -79,7 +83,8 @@ function uniqueMetadata(values: Array<string | null>, field: string, issues: str
  */
 export function aggregateCTraderPositionDeals(
   records: CTraderDealHistoryRecord[],
-  hasMore: boolean
+  hasMore: boolean,
+  strategyIds: string[] = []
 ): CTraderPositionHistoryAggregation {
   const groups = new Map<string, CTraderDealHistoryRecord[]>();
   for (const record of records) {
@@ -118,6 +123,7 @@ export function aggregateCTraderPositionDeals(
     const remainingVolume = closedVolume <= openedVolume ? openedVolume - closedVolume : null;
     const labels = uniqueMetadata(entryDeals.map(record => record.label), 'label', issues);
     const comments = uniqueMetadata(entryDeals.map(record => record.comment), 'comment', issues);
+    const botAttribution = resolveCTraderBotAttribution(labels, strategyIds);
     const historyComplete = !hasMore;
     let status: CTraderPositionHistorySummary['status'];
     if (!historyComplete) status = 'INCOMPLETE';
@@ -145,6 +151,8 @@ export function aggregateCTraderPositionDeals(
       dealCommission: sumKnownMoney(executed.map(record => record.dealCommission)),
       label: labels,
       comment: comments,
+      botStrategyId: botAttribution.strategyId,
+      botAttributionStatus: botAttribution.status,
       historyComplete,
       issues
     });

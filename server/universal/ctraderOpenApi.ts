@@ -1092,7 +1092,8 @@ export async function getCTraderDealHistory(
   accessToken: string,
   accountId: string,
   environment: CTraderEnvironment,
-  maxRows = 500
+  maxRows = 500,
+  strategyIds: string[] = []
 ) {
   if (!/^\d{1,24}$/.test(accountId) || !Number.isSafeInteger(Number(accountId))) {
     throw new Error('The selected cTrader account ID is outside safe numeric precision.');
@@ -1139,7 +1140,7 @@ export async function getCTraderDealHistory(
     if (!normalized.ready) throw new Error(normalized.error || 'cTrader deal history failed validation.');
     return {
       ...normalized,
-      positionHistory: aggregateCTraderPositionDeals(normalized.records, normalized.hasMore),
+      positionHistory: aggregateCTraderPositionDeals(normalized.records, normalized.hasMore, strategyIds),
       environment,
       capturedAt: Date.now(),
       rowLimit: maxRows,

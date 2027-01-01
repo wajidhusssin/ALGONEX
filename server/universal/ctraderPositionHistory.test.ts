@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { CTraderDealHistoryRecord } from './ctraderDealHistory.ts';
 import { aggregateCTraderPositionDeals } from './ctraderPositionHistory.ts';
+import { buildCTraderBotOrderLabel } from './ctraderPositionAttribution.ts';
 
 const makeDeal = (overrides: Partial<CTraderDealHistoryRecord> = {}): CTraderDealHistoryRecord => ({
   dealId: '1',
@@ -123,4 +124,15 @@ test('classifies a position with missing entry deals as incomplete when the brok
   const result = aggregateCTraderPositionDeals([makeClose()], true);
   assert.equal(result.positions[0].status, 'INCOMPLETE');
   assert.ok(result.positions[0].issues.some(issue => issue.includes('entry deals')));
+});
+
+
+test('attributes a position only when its opening deal label exactly matches a registered strategy', () => {
+  const label = buildCTraderBotOrderLabel('strategy-1')!;
+  const result = aggregateCTraderPositionDeals([
+    makeDeal({ label }),
+    makeClose({ label })
+  ], false, ['strategy-1', 'strategy-2']);
+  assert.equal(result.positions[0].botStrategyId, 'strategy-1');
+  assert.equal(result.positions[0].botAttributionStatus, 'MATCHED');
 });
