@@ -40,8 +40,10 @@ const StrategyBotConfigCard: React.FC<{ strategy: Strategy; role: 'TRADER' | 'OW
     setSettings(strategy.botSettings || DEFAULT_BOT_SETTINGS);
     setSaved(false);
     setSaveError('');
+    setSignalPreview(null);
+    setSignalError('');
   }, [strategy.id, strategy.botSettings]);
-  const update = (key: keyof StrategyBotSettings, value: any) => { setSettings((old) => ({ ...old, [key]: value })); setSaved(false); setSaveError(''); };
+  const update = (key: keyof StrategyBotSettings, value: any) => { setSettings((old) => ({ ...old, [key]: value })); setSaved(false); setSaveError(''); setSignalPreview(null); setSignalError(''); };
   const invalidRiskSettings = !(Number(settings.manualStopLossPips) > 0) || (settings.takeProfitMode === 'MANUAL' && !(Number(settings.manualTakeProfitPips) > 0));
   const loadSignalAccounts = async () => {
     setSignalLoading(true); setSignalError(''); setSignalPreview(null);
@@ -84,8 +86,8 @@ const StrategyBotConfigCard: React.FC<{ strategy: Strategy; role: 'TRADER' | 'OW
         }), cache:'no-store'
       });
       const data = await response.json().catch(()=>({}));
-      if (!response.ok) throw new Error(data.error || data.preview?.reasons?.join(' ') || 'Signal preview failed.');
-      setSignalPreview(data);
+      if (data.preview) setSignalPreview(data);
+      if (!response.ok && !data.preview) throw new Error(data.error || 'Signal preview failed.');
     } catch(error) {
       setSignalError(error instanceof Error ? error.message : 'Approved strategy signal preview failed.');
     } finally { setSignalLoading(false); }
@@ -143,6 +145,9 @@ const StrategyBotConfigCard: React.FC<{ strategy: Strategy; role: 'TRADER' | 'OW
         {signalPreview?.preview && <div className="rounded-lg border border-slate-200 bg-white p-3 text-xs dark:border-slate-700 dark:bg-slate-900">
           <div className="flex flex-wrap items-center justify-between gap-2"><b>{signalPreview.preview.signal.replaceAll('_',' ')}</b><span className="text-[10px] text-slate-500">{signalPreview.source?.environment} · {signalPreview.source?.symbol} · {signalPreview.source?.timeframe}</span></div>
           {signalPreview.preview.candleTime && <p className="mt-1 text-[10px] text-slate-500">Closed candle: {new Date(signalPreview.preview.candleTime*1000).toISOString()}</p>}
+          <p className="mt-1 text-[10px] text-slate-500">Source: {signalPreview.source?.provider || 'cTrader Open API'} · {signalPreview.source?.brokerName || 'Broker'} · Account {signalPreview.source?.accountId} · {signalPreview.source?.receivedCandleCount} candles · History complete: {signalPreview.source?.historyComplete ? 'yes' : 'no'}</p>
+          {signalPreview.preview.entry && <p className="mt-1 text-slate-600 dark:text-slate-300">Entry check: {signalPreview.preview.entry.reason}</p>}
+          {signalPreview.preview.exit && <p className="mt-1 text-slate-600 dark:text-slate-300">Exit check: {signalPreview.preview.exit.reason}</p>}
           <p className="mt-1 text-slate-600 dark:text-slate-300">{signalPreview.preview.reasons?.join(' ')}</p>
           <p className="mt-2 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">Read-only · Backtesting disabled · Order execution disabled</p>
         </div>}
