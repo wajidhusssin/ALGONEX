@@ -292,3 +292,22 @@ test('malformed source evidence records still participate in duplicate-ID detect
   assert.equal(report.eligibleForBacktest, false);
   assert.equal(report.executionEnabled, false);
 });
+
+
+test('top-level strategy risk must match the effective structured bot risk setting', () => {
+  const mismatch = assessStrategyReadiness({
+    ...completeLooking,
+    rules: { ...completeLooking.rules, riskPercent: 2 },
+    botSettings: { ...completeLooking.botSettings, manualRiskPerTradePercent: 0.5, maxRiskPerTradePercent: 1 }
+  });
+  assert.ok(mismatch.unsupportedRules.some(x => x.includes('must match the effective structured bot risk setting')));
+  assert.equal(mismatch.eligibleForBacktest, false);
+  assert.equal(mismatch.executionEnabled, false);
+
+  const botManagedMismatch = assessStrategyReadiness({
+    ...completeLooking,
+    rules: { ...completeLooking.rules, riskPercent: 0.5 },
+    botSettings: { ...completeLooking.botSettings, riskMode: 'BOT_MANAGED', manualRiskPerTradePercent: 0.5, maxRiskPerTradePercent: 1 }
+  });
+  assert.ok(botManagedMismatch.unsupportedRules.some(x => x.includes('must match the effective structured bot risk setting')));
+});
