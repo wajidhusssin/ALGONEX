@@ -10,7 +10,8 @@ import { createDefaultAdapterManager } from './server/universal/adapterManager.t
 import { createUniversalRouter } from './server/universal/routes.ts';
 import { createCTraderOAuthRouter } from './server/universal/ctraderOAuthRoutes.ts';
 import { analyzeMarketStructure } from './server/universal/marketResearch.ts';
-import { buildMarketSignal } from './src/lib/marketSignalEngine.ts';\nimport { assessStrategyReadiness } from './server/universal/strategyReadiness.ts';
+import { buildMarketSignal } from './src/lib/marketSignalEngine.ts';
+import { assessStrategyReadiness } from './server/universal/strategyReadiness.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
