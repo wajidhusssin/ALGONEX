@@ -4,7 +4,7 @@
  */
 const assetIdField = (symbol: Record<string, unknown>, key: string): string | null => {
   const value = symbol[key];
-  if (typeof value === 'string' && /^\\d{1,24}$/.test(value)) return value;
+  if (typeof value === 'string' && /^\d{1,24}$/.test(value)) return value;
   if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return String(value);
   return null;
 };
@@ -119,7 +119,7 @@ export function deriveCTraderPipSize(spec: ReturnType<typeof extractCTraderSymbo
  * three-letter code; display names and symbol labels are never guessed.
  */
 export function resolveCTraderAsset(assetId: unknown, assets: unknown) {
-  const requestedId = typeof assetId === 'string' && /^\\d{1,24}$/.test(assetId)
+  const requestedId = typeof assetId === 'string' && /^\d{1,24}$/.test(assetId)
     ? assetId
     : (typeof assetId === 'number' && Number.isSafeInteger(assetId) && assetId >= 0 ? String(assetId) : '');
   if (!/^\d{1,24}$/.test(requestedId) || !Array.isArray(assets)) {
