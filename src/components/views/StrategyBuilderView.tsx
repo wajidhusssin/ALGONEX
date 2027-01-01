@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { extractDocxText } from '../../utils/docxText';
+import { parseSubtitleText } from '../../utils/subtitleText';
 import { useTrading } from '../../context/TradingContext';
 import { BookOpen, Youtube, FileUp, ShieldCheck, AlertTriangle, Save, Trash2, Loader2, Link2, FileText } from 'lucide-react';
 import { Strategy, StrategyCondition, StrategyConditionKind } from '../../types/trading';
@@ -85,6 +86,8 @@ export const StrategyBuilderView: React.FC = () => {
       let extractedText = '';
       if (['txt', 'md', 'csv'].includes(ext || '')) {
         extractedText = await file.text();
+      } else if (ext === 'vtt' || ext === 'srt') {
+        extractedText = parseSubtitleText(await file.text());
       } else if (ext === 'docx') {
         extractedText = await extractDocxText(file);
       } else if (ext === 'pdf') {
@@ -123,7 +126,7 @@ export const StrategyBuilderView: React.FC = () => {
           return;
         }
       } else {
-        setError('Supported uploads: TXT, Markdown, CSV, text-based PDF and DOCX. Scanned-image PDF OCR is not supported yet.');
+        setError('Supported uploads: TXT, Markdown, CSV, VTT, SRT, text-based PDF and DOCX. Scanned-image PDF OCR is not supported yet.');
         return;
       }
       if (extractedText.length > 50000) {
@@ -301,7 +304,7 @@ export const StrategyBuilderView: React.FC = () => {
         <Card padding="lg" className="xl:col-span-2 space-y-4">
           <div className="flex items-center gap-2"><FileUp className="w-5 h-5 text-emerald-600" /><h2 className="font-semibold">Original source material</h2></div>
           {sourceKind === 'youtube' && <div><label className={labelBase}>YouTube video URL</label><div className="relative"><Link2 className="absolute left-3 top-3.5 w-4 h-4 text-slate-400" /><input className={inputBase + ' pl-9'} value={youtubeUrl} onChange={e => setYoutubeUrl(e.target.value)} placeholder="https://www.youtube.com/watch?v=..." /></div><p className="text-xs text-amber-600 mt-2">Paste the transcript/captions below as well. Automatic YouTube transcript retrieval is not connected yet.</p></div>}
-          {sourceKind === 'document' && <div><label className={labelBase}>Upload source file (TXT / MD / CSV / PDF / DOCX)</label><input type="file" accept=".txt,.md,.csv,.pdf,.docx,text/plain,text/markdown,text/csv,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={e => readFile(e.target.files?.[0])} className="block w-full text-sm text-slate-500 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-4 file:py-2 file:text-sm file:font-semibold dark:file:bg-slate-800" />{fileName && <p className="text-xs text-emerald-600 mt-2">Loaded: {fileName}</p>}<p className="text-xs text-amber-600 mt-2">PDF page numbers and DOCX paragraph numbers are retained in evidence references. Scanned-image PDF OCR is not supported.</p></div>}
+          {sourceKind === 'document' && <div><label className={labelBase}>Upload source file (TXT / MD / CSV / VTT / SRT / PDF / DOCX)</label><input type="file" accept=".txt,.md,.csv,.vtt,.srt,.pdf,.docx,text/plain,text/markdown,text/csv,text/vtt,application/x-subrip,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={e => readFile(e.target.files?.[0])} className="block w-full text-sm text-slate-500 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-4 file:py-2 file:text-sm file:font-semibold dark:file:bg-slate-800" />{fileName && <p className="text-xs text-emerald-600 mt-2">Loaded: {fileName}</p>}<p className="text-xs text-amber-600 mt-2">PDF page numbers, DOCX paragraph numbers, and VTT/SRT timestamps are retained in evidence references. Scanned-image PDF OCR is not supported.</p></div>}
           <div><label className={labelBase}>{sourceKind === 'youtube' ? 'Transcript / captions (include timestamps if available)' : sourceKind === 'document' ? 'Document text / relevant pages' : sourceKind === 'custom' ? 'Describe your trading strategy in your own words' : 'Trading lesson script / notes'}</label><textarea value={sourceText} onChange={e => setSourceText(e.target.value)} rows={14} className={textareaBase} placeholder={sourceKind === 'custom' ? "Example: Buy EURUSD on M15 when the 20 EMA crosses above the 50 EMA after candle close. Stop loss 25 pips, take profit 50 pips. Exit if the 20 EMA crosses back below the 50 EMA." : "Paste the source material here. Keep timestamps or page/section headings so extracted rules can be traced back to the original."} /></div>
           <div><label className={labelBase}>Source title</label><input className={inputBase} value={sourceTitle} onChange={e => setSourceTitle(e.target.value)} placeholder="Book title, chapter or video title" /></div>
           {error && <InlineBanner tone="danger" title="Cannot continue">{error}</InlineBanner>}
