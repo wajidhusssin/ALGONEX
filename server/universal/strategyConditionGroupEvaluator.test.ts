@@ -41,6 +41,29 @@ test('evaluates BOS conditions only when an explicit confirmed swing strength is
   assert.equal(valid.matched,true);
 });
 
+test('evaluates CHoCH as a distinct confirmed structure condition',()=>{
+  const chochCandles = [
+  {time:100,open:9.5,high:10,low:9,close:9.5},
+  {time:200,open:9.3,high:9.8,low:8.8,close:9.0},
+  {time:300,open:9.3,high:9.5,low:8.7,close:9.1},
+  {time:400,open:9.1,high:9.4,low:8.5,close:8.9},
+  {time:500,open:8.3,high:9.0,low:8.0,close:8.2},
+  {time:600,open:8.7,high:9.3,low:8.5,close:8.9},
+  {time:700,open:8.9,high:9.2,low:8.8,close:9.0},
+  {time:800,open:8.1,high:8.2,low:7.5,close:7.8},
+  {time:900,open:7.9,high:8.8,low:7.7,close:8.5},
+  {time:1000,open:8.5,high:9.5,low:8.4,close:9.2},
+  {time:1100,open:9.2,high:10.0,low:9.0,close:9.8},
+  {time:1200,open:9.5,high:9.5,low:8.9,close:9.0},
+  {time:1300,open:9.0,high:9.2,low:8.7,close:8.9},
+  {time:1400,open:9.0,high:9.8,low:8.9,close:9.6},
+  {time:1500,open:9.7,high:10.3,low:9.6,close:10.2}
+];
+  const result=evaluateConditionGroup({conditions:[{kind:'CHOCH_UP',side:'LONG',swingStrength:2}],matchMode:'ALL',candles:chochCandles,index:14});
+  assert.equal(result.supported,true);
+  assert.equal(result.matched,true);
+});
+
 test('rejects empty and oversized groups', () => {
   assert.equal(evaluateConditionGroup({ conditions: [], matchMode: 'ALL', candles, index: 1 }).supported, false);
   const many = Array.from({ length: 51 }, () => ({ kind: 'CLOSE_ABOVE_PREVIOUS_HIGH' as const, side: 'LONG' as const }));
