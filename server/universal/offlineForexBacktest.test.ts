@@ -205,3 +205,52 @@ test('blocks a result when an open trade adverse excursion breaches daily risk b
   assert.equal(result.ready, false);
   assert.ok(result.errors.some(error => error.includes('adverse excursion breaches')));
 });
+
+
+test('charges PER_SIDE commission twice while ROUND_TURN commission is charged once', () => {
+  const base = input();
+  const perSide = runOfflineForexBacktest({
+    ...base, costs: { ...costs, commissionBasis: 'PER_SIDE' }
+  });
+  const roundTurn = runOfflineForexBacktest({
+    ...base, costs: { ...costs, commissionBasis: 'ROUND_TURN' }
+  });
+  assert.equal(perSide.ready, true, JSON.stringify(perSide.errors));
+  assert.equal(roundTurn.ready, true, JSON.stringify(roundTurn.errors));
+  if (perSide.ready && roundTurn.ready) {
+    assert.ok(Math.abs(perSide.trades[0].commissionCost - (6 * perSide.trades[0].volumeLots)) < 1e-8);
+    assert.ok(Math.abs(roundTurn.trades[0].commissionCost - (3 * roundTurn.trades[0].volumeLots)) < 1e-8);
+    assert.ok(Math.abs(perSide.trades[0].commissionCost - 2 * roundTurn.trades[0].commissionCost) < 1e-8);
+  }
+});
+
+test('blocks a short trade when adverse intrabar excursion breaches daily risk before its stop is hit', () => {
+  const shortStrategy = {
+    ...strategy,
+    executionSpec: {
+      ...strategy.executionSpec,
+      entryConditions: [{ id: 'e-short', kind: 'CLOSE_BELOW_PREVIOUS_LOW', side: 'SHORT', provenance: 'MANUAL' }],
+      exitConditions: [{ id: 'x-short', kind: 'CLOSE_ABOVE_PREVIOUS_HIGH', side: 'LONG', provenance: 'MANUAL' }]
+    },
+    botSettings: { ...strategy.botSettings, dailyLossLimitPercent: 0.1, maxDrawdownPercent: 5 }
+  };
+  const approved = createApprovedStrategySnapshot({
+    strategy: shortStrategy, ownerUserId: 'owner-1', approvedByOwner: true,
+    approvedAtUtc: '2027-01-01T10:00:00.000Z', readinessStatus: 'RULES_REVIEW_REQUIRED'
+  });
+  assert.equal(approved.ready, true);
+  if (!approved.ready) return;
+  const candles = [
+    { time: 1735689600, open: 1.1000, high: 1.1005, low: 1.0995, close: 1.1001 },
+    { time: 1735689900, open: 1.1001, high: 1.1008, low: 1.1000, close: 1.1007 },
+    { time: 1735690200, open: 1.1007, high: 1.1009, low: 1.0997, close: 1.0998 },
+    { time: 1735690500, open: 1.0998, high: 1.09995, low: 1.0997, close: 1.09985 },
+    { time: 1735690800, open: 1.09985, high: 1.0999, low: 1.0997, close: 1.0998 },
+    { time: 1735691100, open: 1.0998, high: 1.0999, low: 1.0997, close: 1.0998 }
+  ];
+  const result = runOfflineForexBacktest({
+    ...input(), snapshot: approved.snapshot, history: { ...history, candles }
+  });
+  assert.equal(result.ready, false);
+  assert.ok(result.errors.some(error => error.includes('adverse excursion breaches')));
+});
