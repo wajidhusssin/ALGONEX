@@ -267,6 +267,12 @@ const validateSavedStrategy = (input: any) => {
     'BULLISH_FVG', 'BEARISH_FVG', 'BOS_UP', 'BOS_DOWN'
   ]);
   const sourceEvidence = input.sourceEvidence;
+  const sourceKind = input.sourceKind;
+  const sourceUrl = input.sourceUrl;
+  const sourceTitle = input.sourceTitle;
+  if (sourceKind !== undefined && !['youtube', 'document', 'transcript', 'custom'].includes(sourceKind)) return null;
+  if (sourceUrl !== undefined && (typeof sourceUrl !== 'string' || sourceUrl.length > 2048 || (sourceKind === 'youtube' && !/^https?:\/\/(www\.)?(youtube\.com|youtu\.be)\//i.test(sourceUrl)))) return null;
+  if (sourceTitle !== undefined && (typeof sourceTitle !== 'string' || sourceTitle.length > 300)) return null;
   if (sourceEvidence !== undefined && (!Array.isArray(sourceEvidence) || sourceEvidence.length > 100 ||
       !sourceEvidence.every((item: any) => item && typeof item.id === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(item.id) &&
         typeof item.rule === 'string' && item.rule.length > 0 && item.rule.length <= 1000 &&
@@ -293,6 +299,9 @@ const validateSavedStrategy = (input: any) => {
     rules: input.rules, botSettings: input.botSettings && typeof input.botSettings === 'object' ? input.botSettings : undefined,
     executionSpec: executionSpec ? { version: 1, status: 'INCOMPLETE', entryConditions: executionSpec.entryConditions, exitConditions: executionSpec.exitConditions } : undefined,
     sourceEvidence: sourceEvidence || [],
+    ...(sourceKind ? { sourceKind } : {}),
+    ...(sourceUrl ? { sourceUrl } : {}),
+    ...(sourceTitle ? { sourceTitle } : {}),
     performance: { netProfit: 0, winRate: 0, totalTrades: 0, profitFactor: 0, maxDrawdown: 0 },
     createdAt
   };

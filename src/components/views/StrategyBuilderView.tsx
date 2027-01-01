@@ -217,7 +217,10 @@ export const StrategyBuilderView: React.FC = () => {
         state: 'Draft',
         rules: { entry: (draft.entryRules || []).map((rule) => ({ indicator: rule })), exit: (draft.exitRules || []).map((rule) => ({ indicator: rule })), riskPercent: Math.min(2, Math.max(0.1, Number(riskPercent) || 1)) },
         executionSpec: { version: 1, status: 'INCOMPLETE', entryConditions: structuredEntry, exitConditions: structuredExit },
-        sourceEvidence: (draft.evidence || []).slice(0, 100).map((item, index) => ({ id: 'source-evidence-' + (index + 1), rule: item.rule.slice(0, 1000), quote: item.quote.slice(0, 2000), locator: item.locator.slice(0, 300) })),
+        sourceKind,
+      sourceUrl: sourceKind === 'youtube' ? youtubeUrl : undefined,
+      sourceTitle: sourceTitle || (sourceKind === 'youtube' ? youtubeUrl : fileName || 'Provided source'),
+      sourceEvidence: (draft.evidence || []).slice(0, 100).map((item, index) => ({ id: 'source-evidence-' + (index + 1), rule: item.rule.slice(0, 1000), quote: item.quote.slice(0, 2000), locator: item.locator.slice(0, 300) })),
         performance: { netProfit: 0, winRate: 0, totalTrades: 0, profitFactor: 0, maxDrawdown: 0 },
         createdAt: new Date().toISOString()
       };
