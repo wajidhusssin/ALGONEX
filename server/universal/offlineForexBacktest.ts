@@ -190,7 +190,6 @@ export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
         dayStartEquity = equity;
         dailyHalt = false;
       }
-      let openedThisBar = false;
       if (pendingEntry) {
         const sized = calculateForexVolumeFromPipRisk({
           equity, accountCurrency: metadata.accountCurrency, pipValueCurrency: metadata.accountCurrency,
@@ -206,7 +205,6 @@ export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
           volume: sized.volume, entrySlippageCost: costs.slippagePips * pipValuePerLot * sized.volume
         };
         pendingEntry = null;
-        openedThisBar = true;
       }
       if (pendingExit && position) {
         const baseExitPrice = candle.open;
@@ -214,7 +212,7 @@ export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
         closePosition(candle.time, baseExitPrice, fillPrice, 'CONDITION_NEXT_OPEN');
         pendingExit = false;
       }
-      if (position && !openedThisBar) {
+      if (position) {
         if (dayKey(position.entryTime) !== thisDay) return blocked(['A position crossed a UTC day boundary; swap/financing costs are not modeled.']);
         const bracket = resolveBracketExit({
           candle, direction: position.direction, stopPrice: position.stopPrice,
