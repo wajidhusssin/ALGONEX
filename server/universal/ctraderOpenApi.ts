@@ -5,7 +5,7 @@ import { validateBacktestHistoryRequest } from './backtestHistoryRequest.ts';
 import { isCTraderHistoryRangeComplete } from './historyPagination.ts';
 import { assessCTraderSymbolSpecification, classifyCTraderInstrument, deriveCTraderPipSize, extractCTraderSymbolSpecification, normalizeCTraderVolumeLimits, resolveCTraderAsset, resolveCTraderSymbolAssets, assessCTraderForexSizingReadiness } from './ctraderSymbolSpecification.ts';
 import { calculateCTraderForexPipValue, selectCTraderConversionSymbol } from './ctraderForexValuation.ts';
-import { decodeCTraderHistoricalTicks, planCTraderHistoricalTickWindows, mergeCTraderBidAskTicks, assertCTraderTickWindowComplete, summarizeCTraderTickCadence } from './ctraderHistoricalTicks.ts';
+import { appendCTraderHistoricalTicks, decodeCTraderHistoricalTicks, planCTraderHistoricalTickWindows, mergeCTraderBidAskTicks, assertCTraderTickWindowComplete, summarizeCTraderTickCadence } from './ctraderHistoricalTicks.ts';
 import { assessCTraderPortfolioRiskCapacity, calculateCTraderForexPositionSize, calculateCTraderSizingCapital, calculateCTraderOpenForexPositionRisk, verifyCTraderOpenPositionInventory } from './ctraderAccountRisk.ts';
 
 type CTraderEnvironment = 'DEMO' | 'REAL';
@@ -483,11 +483,8 @@ export async function getCTraderHistoricalBidAskQuotes(
     for (const window of windows) {
       const bid = await fetchSideWindow('BID', window.fromTimestamp, window.toTimestamp);
       const ask = await fetchSideWindow('ASK', window.fromTimestamp, window.toTimestamp);
-      bidTicks.push(...bid);
-      askTicks.push(...ask);
-      if (bidTicks.length > maxTicksPerSide || askTicks.length > maxTicksPerSide) {
-        throw new Error('Historical tick volume exceeds the safe per-side processing limit.');
-      }
+      appendCTraderHistoricalTicks(bidTicks, bid, maxTicksPerSide);
+      appendCTraderHistoricalTicks(askTicks, ask, maxTicksPerSide);
     }
     const quotes = mergeCTraderBidAskTicks(bidTicks, askTicks, maxSideSkewMs);
     return {

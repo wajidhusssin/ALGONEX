@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   CTRADER_MAX_HISTORICAL_TICK_WINDOW_MS,
+  appendCTraderHistoricalTicks,
   decodeCTraderHistoricalTicks,
   planCTraderHistoricalTickWindows,
   mergeCTraderBidAskTicks,
@@ -11,6 +12,14 @@ import {
   summarizeCTraderTickCadence,
   convertCTraderSpreadPriceUnitsToPips
 } from './ctraderHistoricalTicks.ts';
+
+test('appends large historical tick batches without spread-argument limits', () => {
+  const target: number[] = [];
+  const incoming = Array.from({ length: 200_000 }, (_, index) => index);
+  assert.equal(appendCTraderHistoricalTicks(target, incoming, 300_000), 200_000);
+  assert.equal(target[199_999], 199_999);
+  assert.throws(() => appendCTraderHistoricalTicks(target, incoming, 300_000), /safe per-side processing limit/);
+});
 
 test('reconstructs cTrader timestamp and price deltas into absolute ticks', () => {
   assert.deepEqual(decodeCTraderHistoricalTicks([
