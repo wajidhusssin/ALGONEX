@@ -12,6 +12,22 @@ import { Card, InlineBanner, PageHeader, btnPrimary, btnSecondary, inputBase, la
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 type SourceKind = 'youtube' | 'document' | 'transcript' | 'custom';
+
+const youtubeEvidenceUrl = (videoUrl: string, locator: string): string | null => {
+  const match = locator.match(/^(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(?:\.(\d+))?$/);
+  if (!match) return null;
+  try {
+    const url = new URL(videoUrl);
+    const host = url.hostname.toLowerCase().replace(/^www\./, '');
+    if (!['youtube.com', 'youtu.be', 'm.youtube.com'].includes(host)) return null;
+    const seconds = Number(match[1] || 0) * 3600 + Number(match[2]) * 60 + Number(match[3]);
+    const id = host === 'youtu.be' ? url.pathname.split('/').filter(Boolean)[0] : url.searchParams.get('v') || url.pathname.split('/').filter(Boolean).pop();
+    if (!id || !/^[A-Za-z0-9_-]{6,20}$/.test(id)) return null;
+    return 'https://www.youtube.com/watch?v=' + encodeURIComponent(id) + '&t=' + seconds + 's';
+  } catch {
+    return null;
+  }
+};
 type ExtractedStrategy = {
   name?: string;
   summary?: string;
@@ -331,7 +347,7 @@ export const StrategyBuilderView: React.FC = () => {
               return <article key={group.label + '-' + index} className="rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-2">
                 <div className="flex flex-wrap items-center gap-2"><span className="text-[10px] uppercase tracking-wide rounded bg-slate-100 dark:bg-slate-800 px-2 py-1">{group.label}</span><p className="text-sm font-medium">{rule}</p></div>
                 {matches.length ? matches.map((item, evidenceIndex) => <div key={item.locator + '-' + evidenceIndex} className="text-xs space-y-1">
-                  <p className="font-semibold text-emerald-700 dark:text-emerald-400">{item.locator}</p>
+                  <p className="font-semibold text-emerald-700 dark:text-emerald-400">{sourceKind === 'youtube' && youtubeEvidenceUrl(youtubeUrl, item.locator) ? <a href={youtubeEvidenceUrl(youtubeUrl, item.locator)!} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{item.locator} · Open video at this timestamp ↗</a> : item.locator}</p>
                   <blockquote className="border-l-2 border-emerald-500 pl-3 text-slate-600 dark:text-slate-300">“{item.quote}”</blockquote>
                 </div>) : <p className="text-xs text-amber-600">No exact source-evidence match for this edited rule. Treat it as unverified until manually traced to the original material.</p>}
               </article>;
@@ -360,7 +376,7 @@ export const StrategyBuilderView: React.FC = () => {
             <h3 className="font-semibold text-sm">Trade management — edit and review</h3>
             <textarea className={textareaBase} rows={4} value={(draft.managementRules || []).join('\n')} onChange={e=>setDraft({...draft,managementRules:e.target.value.split('\n').map(x=>x.trim()).filter(Boolean)})} />
             <h3 className="font-semibold text-sm pt-2">Evidence references (original, read-only)</h3>
-            {(draft.evidence || []).length ? <ul className="space-y-2 text-xs">{draft.evidence!.map((e,i)=><li key={i}><b>{'source-evidence-' + (i + 1)} · {e.locator}</b> — {e.rule}<blockquote className="border-l-2 border-emerald-500 pl-2 mt-1 text-slate-500">“{e.quote}”</blockquote></li>)}</ul> : <p className="text-sm text-amber-600">No traceable evidence returned. Do not approve until evidence is checked.</p>}
+            {(draft.evidence || []).length ? <ul className="space-y-2 text-xs">{draft.evidence!.map((e,i)=><li key={i}><b>{'source-evidence-' + (i + 1)} · {sourceKind === 'youtube' && youtubeEvidenceUrl(youtubeUrl, e.locator) ? <a href={youtubeEvidenceUrl(youtubeUrl, e.locator)!} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{e.locator} · Open video ↗</a> : e.locator}</b> — {e.rule}<blockquote className="border-l-2 border-emerald-500 pl-2 mt-1 text-slate-500">“{e.quote}”</blockquote></li>)}</ul> : <p className="text-sm text-amber-600">No traceable evidence returned. Do not approve until evidence is checked.</p>}
           </section>
         </div>
         {((draft.ambiguities || []).length > 0 || (draft.missingInformation || []).length > 0) && <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950 dark:bg-amber-950/20 dark:text-amber-100"><h3 className="font-semibold text-sm mb-2"><AlertTriangle className="inline w-4 h-4 mr-1" />Ambiguities and missing rules</h3><ul className="list-disc pl-5 text-sm space-y-1">{[...(draft.ambiguities || []).map(x=>'Ambiguous: '+x), ...(draft.missingInformation || []).map(x=>'Missing: '+x)].map((x,i)=><li key={i}>{x}</li>)}</ul></div>}
