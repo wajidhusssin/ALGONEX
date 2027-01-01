@@ -419,6 +419,9 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         }),
         getCTraderForexPipValue(accessToken, accountId, environment, symbol)
       ]);
+      if (!instrument.volumeLimits?.ready || !instrument.volumeLimits.rawCents) {
+        return res.status(422).json({ error: instrument.volumeLimits?.reason || 'Broker standard-lot limits are unresolved.', code: 'BACKTEST_VOLUME_METADATA_UNAVAILABLE', backtestingEnabled: false, executionEnabled: false });
+      }
       const accountCurrency = instrument.valuation.accountCurrency;
       const costs = { ...costInput, approvedByOwner: true };
       const result = runOfflineForexBacktest({
