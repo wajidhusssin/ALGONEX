@@ -266,7 +266,17 @@ export const StrategyBuilderView: React.FC = () => {
     const evidence = evidenceForSourceRef(condition.sourceEvidenceRef);
     return Boolean(evidence && (draft?.entryRules || []).some(rule => rule.trim() === evidence.rule.trim()));
   });
-  const riskSettingSuggestions = (draft?.riskSettingSuggestions || []).filter(item => Boolean(evidenceForSourceRef(item.sourceEvidenceRef)));
+  const currentRiskSourceLines = [
+    ...(draft?.riskControls || []),
+    ...(draft?.managementRules || []),
+    draft?.stopLoss || '',
+    draft?.takeProfit || '',
+    draft?.positionSizing || ''
+  ];
+  const riskSettingSuggestions = (draft?.riskSettingSuggestions || []).filter(item => {
+    const evidence = evidenceForSourceRef(item.sourceEvidenceRef);
+    return Boolean(evidence && currentRiskSourceLines.some(rule => rule.trim() === evidence.rule.trim()));
+  });
   const riskPercentSuggestion = riskSettingSuggestions.find(item => item.field === 'riskPercent');
   const riskSettingLabel = (field:string) => ({
     riskPercent:'Strategy risk ceiling',
