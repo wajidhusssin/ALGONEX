@@ -166,6 +166,7 @@ export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
   }> = [];
   let equity = input.initialCapital;
   let peakEquity = equity;
+  let maxObservedAdverseIntrabarDrawdownPercent = 0;
   let currentDay = dayKey(candles[0].time);
   let dayStartEquity = equity;
   let dailyHalt = false;
@@ -246,6 +247,10 @@ export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
         }
         const adverseDailyLossPercent = dayStartEquity > 0 ? (dayStartEquity - adverseEquity) / dayStartEquity * 100 : 100;
         const adverseDrawdownPercent = peakEquity > 0 ? (peakEquity - adverseEquity) / peakEquity * 100 : 100;
+        maxObservedAdverseIntrabarDrawdownPercent = Math.max(
+          maxObservedAdverseIntrabarDrawdownPercent,
+          Math.max(0, adverseDrawdownPercent)
+        );
         if (adverseDailyLossPercent >= riskSettings.dailyLossLimitPercent ||
             adverseDrawdownPercent >= riskSettings.maxDrawdownPercent) {
           return blocked(['The candle adverse excursion breaches the configured daily-loss or maximum-drawdown limit after estimated round-turn costs. OHLC data cannot establish a safe liquidation sequence, so this simulation is blocked rather than assuming an execution.']);
@@ -321,6 +326,10 @@ export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
       maxOpenPositions: 1
     },
     metrics: performance,
+    // OHLC adverse extremes are reported separately from closed-trade equity drawdown.
+    // This is not tick-replay or a complete intrabar equity curve.
+    maxObservedAdverseIntrabarDrawdownPercent,
+    drawdownMeasurement: 'Closed-trade maxDrawdownPercent is realized-equity only; maxObservedAdverseIntrabarDrawdownPercent compares each OHLC adverse extreme with the last realized equity peak after estimated round-turn costs.',
     trades: closedTrades,
     simulationCompleted: true,
     eligibleForBacktest: false,
