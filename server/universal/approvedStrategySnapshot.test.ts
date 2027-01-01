@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createApprovedStrategySnapshot } from './approvedStrategySnapshot.ts';
+
+const strategy = { id: 'strat-1', name: 'Breakout', instrument: 'EURUSD', rules: { riskPercent: 1 } };
+const valid = {
+  strategy, ownerUserId: 'owner-123', approvedByOwner: true,
+  approvedAtUtc: '2027-01-01T12:00:00.000Z', readinessStatus: 'RULES_REVIEW_REQUIRED'
+};
+
+test('creates deterministic content-addressed snapshot only after explicit owner approval', () => {
+  const first = createApprovedStrategySnapshot(valid);
+  const second = createApprovedStrategySnapshot({ ...valid, strategy: { rules: strategy.rules, instrument: 'EURUSD', name: 'Breakout', id: 'strat-1' } });
+  assert.equal(first.ready, true);
+  assert.equal(second.ready, true);
+  if (first.ready && second.ready) {
+    assert.equal(first.snapshot.contentHash, second.snapshot.contentHash);
+    assert.equal(first.snapshot.snapshotId, first.snapshot.contentHash);
+    assert.equal(first.snapshot.eligibleForBacktest, false);
+    assert.equal(first.snapshot.executionEnabled, false);
+  }
+});
+
+test('rejects missing owner approval, non-owner identity, or incomplete strategy', () => {
+  assert.equal(createApprovedStrategySnapshot({ ...valid, approvedByOwner: false }).ready, false);
+  assert.equal(createApprovedStrategySnapshot({ ...valid, ownerUserId: ' ' }).ready, false);
+  assert.equal(createApprovedStrategySnapshot({ ...valid, readinessStatus: 'INCOMPLETE' }).ready, false);
+});
+
+test('rejects invalid non-UTC approval timestamp and malformed strategy', () => {
+  assert.equal(createApprovedStrategySnapshot({ ...valid, approvedAtUtc: 'not-a-date' }).ready, false);
+  assert.equal(createApprovedStrategySnapshot({ ...valid, strategy: null }).ready, false);
+});
+
+test('snapshot content is detached from the caller mutable strategy object', () => {
+  const source = structuredClone(strategy);
+  const result = createApprovedStrategySnapshot({ ...valid, strategy: source });
+  source.name = 'Mutated after approval';
+  assert.equal(result.ready && result.snapshot.strategyName, 'Breakout');
+});
