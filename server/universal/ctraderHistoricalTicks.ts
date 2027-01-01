@@ -6,9 +6,10 @@ export type CTraderQuoteTick = { timeMs: number; price: number };
 export type CTraderQuoteSide = 'BID' | 'ASK';
 
 /**
- * cTrader encodes the first tick as absolute milliseconds/price units and
- * subsequent entries as deltas from the previous entry. Prices are in
- * 1/100000 units. Reject malformed or non-monotonic data rather than guessing.
+ * cTrader returns historical ticks newest-first. The first row contains
+ * absolute milliseconds/price units; later timestamp and price fields are
+ * signed deltas from the preceding (newer) row. Normalize to ascending time
+ * for downstream processing. Prices are in 1/100000 units.
  */
 export function normalizeCTraderHistoricalTickRows(value: unknown): unknown[] {
   if (value == null) return [];
@@ -31,7 +32,7 @@ export function decodeCTraderHistoricalTicks(rows: unknown, digits: number): CTr
   if (!rows.length) return [];
   let timestampMs = 0;
   let rawPrice = 0;
-  const decoded: CTraderQuoteTick[] = [];
+  const newestFirst: CTraderQuoteTick[] = [];
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index] && typeof rows[index] === 'object' ? rows[index] as CTraderRawTick : null;
     const timestamp = Number(row?.timestamp);
@@ -43,21 +44,21 @@ export function decodeCTraderHistoricalTicks(rows: unknown, digits: number): CTr
       timestampMs = timestamp;
       rawPrice = tick;
     } else {
-      if (timestamp <= 0) throw new Error('cTrader historical tick timestamp delta must be positive.');
+      if (timestamp >= 0) throw new Error('cTrader historical tick timestamp delta must be negative for newest-first data.');
       timestampMs += timestamp;
       rawPrice += tick;
     }
     if (!Number.isSafeInteger(timestampMs) || !Number.isSafeInteger(rawPrice) || timestampMs <= 0 || rawPrice <= 0) {
       throw new Error('cTrader historical tick reconstruction is outside the valid range.');
     }
-    if (index > 0 && timestampMs <= decoded[index - 1].timeMs) {
-      throw new Error('cTrader historical ticks are not strictly chronological after delta reconstruction.');
+    if (index > 0 && timestampMs >= newestFirst[index - 1].timeMs) {
+      throw new Error('cTrader historical ticks are not strictly newest-first after delta reconstruction.');
     }
     const price = Number((rawPrice / CTRADER_TICK_PRICE_SCALE).toFixed(digits));
     if (!Number.isFinite(price) || price <= 0) throw new Error('cTrader historical tick price is invalid.');
-    decoded.push({ timeMs: timestampMs, price });
+    newestFirst.push({ timeMs: timestampMs, price });
   }
-  return decoded;
+  return newestFirst.reverse();
 }
 
 /** Split a requested range into API-compliant windows no longer than seven days. */
