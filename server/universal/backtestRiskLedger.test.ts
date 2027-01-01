@@ -180,3 +180,19 @@ test('does not report zero profit factor for a flat no-loss ledger', () => {
   });
   assert.equal(result.ready && result.profitFactor, null);
 });
+
+
+test('labels profit factor as net of modeled transaction costs', () => {
+  const result = calculateBacktestPerformance({
+    initialCapital: 1000,
+    trades: [
+      { exitTime: 1, grossPnl: 110, spreadCost: 5, commissionCost: 3, slippageCost: 2 },
+      { exitTime: 2, grossPnl: -50, spreadCost: 5, commissionCost: 3, slippageCost: 2 }
+    ]
+  });
+  assert.equal(result.ready, true);
+  if (result.ready) {
+    assert.equal(result.profitFactor, 2);
+    assert.equal(result.profitFactorBasis, 'NET_OF_SPREAD_COMMISSION_SLIPPAGE');
+  }
+});

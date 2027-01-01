@@ -73,8 +73,8 @@ export function calculateBacktestPerformance(input: { initialCapital: number; tr
   let equity = initialCapital;
   let peak = initialCapital;
   let maxDrawdown = 0;
-  let grossProfit = 0;
-  let grossLoss = 0;
+  let netWinningTrades = 0;
+  let netLosingTrades = 0;
   let wins = 0;
   let totalNet = 0;
   const equityCurve: Array<{ time: number; equity: number; drawdownPercent: number }> = [];
@@ -82,11 +82,11 @@ export function calculateBacktestPerformance(input: { initialCapital: number; tr
     const net = trade.grossPnl - trade.spreadCost - trade.commissionCost - trade.slippageCost;
     equity += net;
     totalNet += net;
-    if (net > 0) { wins++; grossProfit += net; }
-    if (net < 0) grossLoss += Math.abs(net);
+    if (net > 0) { wins++; netWinningTrades += net; }
+    if (net < 0) netLosingTrades += Math.abs(net);
     peak = Math.max(peak, equity);
     const drawdown = peak > 0 ? (peak - equity) / peak * 100 : 100;
-    if (![net, equity, totalNet, grossProfit, grossLoss, peak, drawdown].every(Number.isFinite)) {
+    if (![net, equity, totalNet, netWinningTrades, netLosingTrades, peak, drawdown].every(Number.isFinite)) {
       return { ready: false as const, reason: 'Trade ledger arithmetic exceeded safe numeric precision.' };
     }
     if (equity <= 0) {
@@ -97,7 +97,7 @@ export function calculateBacktestPerformance(input: { initialCapital: number; tr
   }
   const count = trades.length;
   const returnPercent = totalNet / initialCapital * 100;
-  const profitFactor = grossLoss === 0 ? null : grossProfit / grossLoss;
+  const profitFactor = netLosingTrades === 0 ? null : netWinningTrades / netLosingTrades;
   const costs = trades.reduce((sum, trade) => sum + trade.spreadCost + trade.commissionCost + trade.slippageCost, 0);
   const expectancyPerTrade = totalNet / count;
   if (![returnPercent, expectancyPerTrade, costs].every(Number.isFinite) || (profitFactor !== null && !Number.isFinite(profitFactor))) {
@@ -112,6 +112,7 @@ export function calculateBacktestPerformance(input: { initialCapital: number; tr
     winRatePercent: wins / count * 100,
     expectancyPerTrade,
     profitFactor,
+    profitFactorBasis: 'NET_OF_SPREAD_COMMISSION_SLIPPAGE' as const,
     maxDrawdownPercent: maxDrawdown,
     costs,
     equityCurve,
