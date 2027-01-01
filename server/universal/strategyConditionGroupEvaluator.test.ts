@@ -31,6 +31,16 @@ test('unsupported condition blocks entire group instead of being ignored', () =>
   assert.equal(result.matched, false);
 });
 
+test('evaluates BOS conditions only when an explicit confirmed swing strength is supplied',()=>{
+  const highs=[11,12,13,14,15,13,12.5,13,14,14.5,14.2,16];
+  const sequence=highs.map((high,index)=>({time:100+index*100,open:high-0.5,high,low:high-1,close:index===11?15.8:high-0.2}));
+  const missing=evaluateConditionGroup({conditions:[{kind:'BOS_UP',side:'LONG'}],matchMode:'ALL',candles:sequence,index:11});
+  assert.equal(missing.supported,false);
+  const valid=evaluateConditionGroup({conditions:[{kind:'BOS_UP',side:'LONG',swingStrength:2}],matchMode:'ALL',candles:sequence,index:11});
+  assert.equal(valid.supported,true);
+  assert.equal(valid.matched,true);
+});
+
 test('rejects empty and oversized groups', () => {
   assert.equal(evaluateConditionGroup({ conditions: [], matchMode: 'ALL', candles, index: 1 }).supported, false);
   const many = Array.from({ length: 51 }, () => ({ kind: 'CLOSE_ABOVE_PREVIOUS_HIGH' as const, side: 'LONG' as const }));
