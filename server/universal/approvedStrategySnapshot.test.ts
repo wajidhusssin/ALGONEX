@@ -62,3 +62,15 @@ test('detects changed strategy content, approval identity and unsafe capability 
   enabled.executionEnabled = true;
   assert.equal(verifyApprovedStrategySnapshot(enabled).valid, false);
 });
+
+
+test('detects tampering with approval timestamp and rejects snapshots bound to another owner', () => {
+  const result = createApprovedStrategySnapshot(valid);
+  assert.equal(result.ready, true);
+  if (!result.ready) return;
+  const alteredApproval = structuredClone(result.snapshot);
+  alteredApproval.approval.approvedAtUtc = '2027-01-01T13:00:00.000Z';
+  assert.equal(verifyApprovedStrategySnapshot(alteredApproval, 'owner-123').valid, false);
+  assert.equal(verifyApprovedStrategySnapshot(result.snapshot, 'different-owner').valid, false);
+  assert.equal(verifyApprovedStrategySnapshot(result.snapshot, 'owner-123').valid, true);
+});
