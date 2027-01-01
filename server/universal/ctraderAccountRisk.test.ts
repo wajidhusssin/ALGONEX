@@ -231,6 +231,14 @@ test('respects broker opposite stop trigger and short-side ask/bid semantics', (
   assert.equal(short.ready, true);
   if (short.ready) assert.ok(Math.abs(short.riskAtStop - 100) < 1e-8);
 });
+test('blocks double-tick stop triggers because a single quote cannot verify two-tick confirmation', () => {
+  for (const stopLossTriggerMethod of [3, 4]) {
+    const result = calculateCTraderOpenForexPositionRisk({ ...openPositionRiskInput, stopLossTriggerMethod });
+    assert.equal(result.ready, false);
+    assert.match(result.reason, /double-tick stop trigger/);
+  }
+});
+
 test('blocks unprotected, crossed-stop, unsupported or mismatched-currency positions', () => {
   assert.equal(calculateCTraderOpenForexPositionRisk({ ...openPositionRiskInput, stopLoss: null }).ready, false);
   assert.equal(calculateCTraderOpenForexPositionRisk({ ...openPositionRiskInput, stopLoss: 1.101 }).ready, false);
