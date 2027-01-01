@@ -81,6 +81,7 @@ export interface StrategyCondition {
   id: string;
   kind: StrategyConditionKind;
   side: 'LONG' | 'SHORT' | 'ANY';
+  pivotStrength?: number;
   provenance: 'SOURCE' | 'MANUAL';
   sourceEvidenceRef?: string | null;
 }
