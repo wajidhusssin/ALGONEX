@@ -5,6 +5,7 @@ import type { MT5GatewayService } from '../mt5/gateway.ts';
 import { discoverCTraderAccounts, getCTraderCurrencyConversionQuote, getCTraderForexPipValue, getCTraderForexPositionSize, getCTraderOpenPositions, getCTraderMarketData, listCTraderSymbols, streamCTraderSpot } from './ctraderOpenApi.ts';
 import { normalizeClientIp } from '../mt5/accessControl.ts';
 import { runOfflineForexBacktest } from './offlineForexBacktest.ts';
+import { prepareConservativeBacktestHistory } from './backtestDataReadiness.ts';
 import { verifyApprovedStrategySnapshot } from './approvedStrategySnapshot.ts';
 import { validateBacktestHistoryRequest } from './backtestHistoryRequest.ts';
 import { createOwnerApprovedBacktestCostRecord, verifyOwnerApprovedBacktestCostRecord } from './backtestCostRecord.ts';
@@ -442,14 +443,34 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       ]);
       const volumeReady = Boolean(instrument.volumeLimits?.ready && instrument.volumeLimits.rawCents);
       const valuationReady = Boolean(instrument.valuation?.ready && instrument.valuation.valuePerLot > 0);
-      const historyReady = marketData.historyComplete === true && Array.isArray(marketData.candles) && marketData.candles.length >= 2;
+      const historyReadiness = prepareConservativeBacktestHistory({
+        source: marketData.source,
+        environment: marketData.environment,
+        symbol: marketData.symbol,
+        timeframe: marketData.timeframe,
+        historyStart: marketData.historyStart,
+        historyEnd: marketData.historyEnd,
+        historyComplete: marketData.historyComplete,
+        requestedStart: range.startMs,
+        requestedEnd: range.endMs,
+        asOfMs: Date.now(),
+        candles: marketData.candles.map(candle => ({
+          time: candle.time, open: candle.open, high: candle.high, low: candle.low, close: candle.close
+        }))
+      });
+      const historyReady = historyReadiness.ready;
       return res.json({
         ready: historyReady && volumeReady && valuationReady,
         history: {
           source: marketData.source, symbol: marketData.symbol, timeframe: marketData.timeframe,
           requestedStart: range.startMs, requestedEnd: range.endMs,
           historyStart: marketData.historyStart, historyEnd: marketData.historyEnd,
-          historyComplete: marketData.historyComplete, candleCount: marketData.candles.length
+          historyComplete: marketData.historyComplete,
+          candleCount: historyReadiness.receivedCandleCount,
+          completedCandleCount: historyReadiness.completedCandleCount,
+          excludedFormingCandleCount: historyReadiness.excludedFormingCandleCount,
+          pagesUsed: marketData.historyPages, pageLimit: marketData.historyPageLimit,
+          firstCandleTime: marketData.historyFirstCandle, lastCandleTime: marketData.historyLastCandle
         },
         instrument: {
           instrumentType: instrument.instrumentType,
@@ -461,7 +482,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
           symbolMetadataSource: instrument.symbolMetadataSource,
           valuationSource: instrument.valuationSource
         },
-        checks: { historyReady, valuationReady, volumeReady },
+        checks: { historyReady, historyErrors: historyReadiness.errors, valuationReady, volumeReady },
         backtestingEnabled: false, executionEnabled: false, readOnly: true
       });
     } catch (error) {
