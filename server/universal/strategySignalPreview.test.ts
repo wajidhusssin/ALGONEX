@@ -53,8 +53,8 @@ test('blocks snapshots belonging to another owner or strategy version',()=>{
 
 test('blocks a signal when the latest completed broker candles are not consecutive',()=>{
   const gap=[...candles.slice(0,2),{...candles[2],time:candles[2].time+600}];
-  assert.equal(run({candles:gap}).ready,false);
-  assert.equal(run({candles:gap}).signal,'BLOCKED');
+  assert.equal(run({candles:gap,nowMs:nowMs+600000}).ready,false);
+  assert.equal(run({candles:gap,nowMs:nowMs+600000}).signal,'BLOCKED');
 });
 
 test('blocks malformed and out-of-order candles instead of silently reordering them',()=>{
