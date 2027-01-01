@@ -5,7 +5,7 @@ import { validateBacktestHistoryRequest } from './backtestHistoryRequest.ts';
 import { isCTraderHistoryRangeComplete } from './historyPagination.ts';
 import { assessCTraderSymbolSpecification, classifyCTraderInstrument, deriveCTraderPipSize, extractCTraderSymbolSpecification, normalizeCTraderVolumeLimits, resolveCTraderAsset, resolveCTraderSymbolAssets, assessCTraderForexSizingReadiness } from './ctraderSymbolSpecification.ts';
 import { calculateCTraderForexPipValue, selectCTraderConversionSymbol } from './ctraderForexValuation.ts';
-import { decodeCTraderHistoricalTicks, planCTraderHistoricalTickWindows, mergeCTraderBidAskTicks, assertCTraderTickWindowComplete } from './ctraderHistoricalTicks.ts';
+import { decodeCTraderHistoricalTicks, planCTraderHistoricalTickWindows, mergeCTraderBidAskTicks, assertCTraderTickWindowComplete, summarizeCTraderTickCadence } from './ctraderHistoricalTicks.ts';
 import { assessCTraderPortfolioRiskCapacity, calculateCTraderForexPositionSize, calculateCTraderSizingCapital, calculateCTraderOpenForexPositionRisk, verifyCTraderOpenPositionInventory } from './ctraderAccountRisk.ts';
 
 type CTraderEnvironment = 'DEMO' | 'REAL';
@@ -493,6 +493,8 @@ export async function getCTraderHistoricalBidAskQuotes(
       priceScale: 100_000,
       bidTickCount: bidTicks.length, askTickCount: askTicks.length,
       quoteCount: quotes.length, requestCount,
+      bidTickCadence: summarizeCTraderTickCadence(bidTicks),
+      askTickCadence: summarizeCTraderTickCadence(askTicks),
       firstQuoteTimestamp: quotes[0]?.timeMs ?? null,
       lastQuoteTimestamp: quotes[quotes.length - 1]?.timeMs ?? null,
       maxSideSkewMs, quotes,

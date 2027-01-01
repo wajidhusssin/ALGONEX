@@ -120,6 +120,35 @@ export function assertCTraderTickWindowComplete(hasMore: unknown) {
 }
 
 
+/** Describe raw one-sided tick cadence; intervals are event observations, not continuous coverage. */
+export function summarizeCTraderTickCadence(ticks: Array<{ timeMs: number }>) {
+  if (!Array.isArray(ticks)) throw new Error('Historical tick series is invalid.');
+  let previous = 0;
+  for (const tick of ticks) {
+    if (!Number.isSafeInteger(tick.timeMs) || tick.timeMs <= previous) {
+      throw new Error('Historical tick series is invalid or not strictly chronological.');
+    }
+    previous = tick.timeMs;
+  }
+  const intervals = ticks.slice(1).map((tick, index) => tick.timeMs - ticks[index].timeMs).sort((a, b) => a - b);
+  const percentile = (p: number) => intervals.length ? intervals[Math.max(0, Math.ceil(p * intervals.length) - 1)] : null;
+  const sum = intervals.reduce((total, value) => total + value, 0);
+  return {
+    tickCount: ticks.length,
+    firstTickTimestamp: ticks.length ? ticks[0].timeMs : null,
+    lastTickTimestamp: ticks.length ? ticks[ticks.length - 1].timeMs : null,
+    observationSpanMs: ticks.length > 1 ? ticks[ticks.length - 1].timeMs - ticks[0].timeMs : 0,
+    intervalMs: {
+      median: percentile(0.5),
+      p90: percentile(0.9),
+      maximum: intervals.length ? intervals[intervals.length - 1] : null,
+      mean: intervals.length ? Number((sum / intervals.length).toFixed(2)) : null
+    },
+    method: 'RAW_SIDE_EVENT_INTERVALS_NOT_TIME_WEIGHTED',
+    note: 'Raw one-sided tick intervals describe observed event cadence only. They do not prove continuous quote coverage, expected trading hours, or executable liquidity.'
+  };
+}
+
 /** Summarize observed historical quote spreads without returning or persisting raw ticks. */
 export function summarizeCTraderHistoricalSpreads(
   quotes: Array<{ timeMs: number; bid: number; ask: number; spread: number; sideSkewMs: number; olderSide: 'BID' | 'ASK' | 'SAME_TIMESTAMP' }>

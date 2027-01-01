@@ -8,6 +8,7 @@ import {
   assertCTraderTickWindowComplete,
   summarizeCTraderHistoricalSpreads,
   summarizeCTraderSpreadsByUtcBand,
+  summarizeCTraderTickCadence,
   convertCTraderSpreadPriceUnitsToPips
 } from './ctraderHistoricalTicks.ts';
 
@@ -152,4 +153,18 @@ test('groups historical spread observations into fixed UTC proxy bands without D
     { timeMs: Date.UTC(2027, 0, 1, 12, 0), spread: 0.0001 }
   ]).bands.map(band => band.quoteCount), [0, 1, 0, 0]);
   assert.throws(() => summarizeCTraderSpreadsByUtcBand([]), /required/);
+});
+
+
+test('summarizes raw one-sided bid and ask tick cadence independently', () => {
+  const result = summarizeCTraderTickCadence([
+    { timeMs: 1_000 }, { timeMs: 1_100 }, { timeMs: 1_500 }, { timeMs: 3_000 }
+  ]);
+  assert.equal(result.tickCount, 4);
+  assert.equal(result.observationSpanMs, 2_000);
+  assert.deepEqual(result.intervalMs, { median: 400, p90: 1_500, maximum: 1_500, mean: 666.67 });
+  assert.equal(result.method, 'RAW_SIDE_EVENT_INTERVALS_NOT_TIME_WEIGHTED');
+  assert.deepEqual(summarizeCTraderTickCadence([]).intervalMs, { median: null, p90: null, maximum: null, mean: null });
+  assert.deepEqual(summarizeCTraderTickCadence([{ timeMs: 1_000 }]).intervalMs, { median: null, p90: null, maximum: null, mean: null });
+  assert.throws(() => summarizeCTraderTickCadence([{ timeMs: 1_000 }, { timeMs: 1_000 }]), /chronological/);
 });
