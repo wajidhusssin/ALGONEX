@@ -46,7 +46,14 @@ export interface CTraderDealHistoryResult {
 }
 
 function int64String(value: unknown): string | null {
-  if (typeof value === 'string' && /^-?\d+$/.test(value)) return value;
+  if (typeof value === 'string' && value.length <= 20 && /^-?\d+$/.test(value)) {
+    try {
+      const parsed = BigInt(value);
+      const maximum = 9_223_372_036_854_775_807n;
+      const minimum = -9_223_372_036_854_775_808n;
+      if (parsed >= minimum && parsed <= maximum) return value;
+    } catch { return null; }
+  }
   if (typeof value === 'number' && Number.isSafeInteger(value)) return String(value);
   return null;
 }
@@ -132,8 +139,8 @@ export function normalizeCTraderDealHistory(input: {
     const side = sideFor(deal.tradeSide);
     const status = statusFor(deal.dealStatus);
     if (side === 'UNKNOWN' || status === 'UNKNOWN') return blocked('A broker deal contains an unsupported side or status value.');
-    const dealDigits = deal.moneyDigits === undefined ? null : moneyDigits(deal.moneyDigits);
-    if (deal.moneyDigits !== undefined && dealDigits === null) return blocked('A broker deal contains invalid monetary precision metadata.');
+    const dealDigits = deal.moneyDigits == null ? null : moneyDigits(deal.moneyDigits);
+    if (deal.moneyDigits != null && dealDigits === null) return blocked('A broker deal contains invalid monetary precision metadata.');
     const dealCommissionRaw = deal.commission === undefined ? null : int64String(deal.commission);
     if (deal.commission !== undefined && dealCommissionRaw === null) return blocked('A broker deal contains an invalid commission amount.');
     const closeRaw = deal.closePositionDetail;
@@ -146,11 +153,11 @@ export function normalizeCTraderDealHistory(input: {
       const swapRaw = int64String(detail.swap);
       const commissionRaw = int64String(detail.commission);
       const balanceRaw = int64String(detail.balance);
-      const detailDigits = detail.moneyDigits === undefined ? null : moneyDigits(detail.moneyDigits);
+      const detailDigits = detail.moneyDigits == null ? null : moneyDigits(detail.moneyDigits);
       const pnlConversionFeeRaw = detail.pnlConversionFee === undefined ? null : int64String(detail.pnlConversionFee);
       const closedVolumeProtocolCents = detail.closedVolume === undefined ? null : int64String(detail.closedVolume);
       if (entryPrice === null || entryPrice <= 0 || !grossProfitRaw || !swapRaw || !commissionRaw || !balanceRaw ||
-          (detail.moneyDigits !== undefined && detailDigits === null) ||
+          (detail.moneyDigits != null && detailDigits === null) ||
           (detail.pnlConversionFee !== undefined && pnlConversionFeeRaw === null) ||
           (detail.closedVolume !== undefined && closedVolumeProtocolCents === null)) {
         return blocked('A closing deal contains incomplete or invalid realized-close details.');
