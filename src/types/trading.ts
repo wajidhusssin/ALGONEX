@@ -83,7 +83,9 @@ export type StrategyConditionKind =
   | 'RSI_ABOVE'
   | 'RSI_BELOW'
   | 'RSI_CROSS_ABOVE'
-  | 'RSI_CROSS_BELOW';
+  | 'RSI_CROSS_BELOW'
+  | 'MACD_CROSS_ABOVE'
+  | 'MACD_CROSS_BELOW';
 
 export interface StrategyCondition {
   id: string;
@@ -97,6 +99,7 @@ export interface StrategyCondition {
   slowPeriod?: number;
   indicatorPeriod?: number;
   threshold?: number;
+  signalPeriod?: number;
 }
 
 export interface StrategyExecutionSpec {
