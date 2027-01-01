@@ -69,7 +69,7 @@ test('missing persisted strategy identity is blocked', () => {
 });
 
 test('unknown lifecycle values fail closed', () => {
-  const result = assessStrategyBotLifecycle({ id: 'strategy-a', state: 'ARMED', botSettings: settings });
+  const result = assessStrategyBotLifecycle({ id: 'strategy-a', state: 'ARMED', rules: { riskPercent: 0.5 }, botSettings: settings });
   assert.equal(result.state, 'BLOCKED');
   assert.ok(result.errors.some((error) => error.includes('Unknown strategy lifecycle')));
 });
