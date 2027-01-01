@@ -72,6 +72,20 @@ export function diagnoseStagedBotJob(
   return { jobId: record.job_id, state: 'PENDING_STAGED', reason: null, workerRuntimeEnabled: false, executionEnabled: false };
 }
 
+/** Applies an explicit bounded page and reports truncation only when extra records exist. */
+export function pageStagedBotJobDiagnostics(
+  records: StagedJobDiagnosticInput[],
+  limit = 100
+) {
+  if (!Array.isArray(records) || !Number.isSafeInteger(limit) || limit < 1 || limit > 1000) {
+    throw new Error('A valid staged-job diagnostic page and limit are required.');
+  }
+  return {
+    records: records.slice(0, limit),
+    truncated: records.length > limit
+  };
+}
+
 /** Produces aggregate diagnostics without changing any database state. */
 export function summarizeStagedBotJobs(records: StagedJobDiagnosticInput[], nowMs = Date.now()) {
   const jobs = records.map(record => diagnoseStagedBotJob(record, nowMs));
