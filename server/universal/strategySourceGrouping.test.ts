@@ -73,3 +73,15 @@ test('explicit exit wording takes priority over indicator crossover keywords',()
   assert.deepEqual(result.buckets.exitRules,[lines[0].text,lines[2].text]);
 });
 
+
+test('retains maximum-position and risk-reward statements as source evidence',()=>{
+  const lines=[
+    {text:'Max open positions: 1.',locator:'page 7'},
+    {text:'Risk reward ratio 1:2.',locator:'page 8'}
+  ];
+  const result=groupStrategySourceLines(lines);
+  assert.ok(result.buckets.riskControls.includes(lines[0].text));
+  assert.ok(result.buckets.managementRules.includes(lines[1].text));
+  assert.equal(result.evidence.length,2);
+});
+
