@@ -21,15 +21,15 @@ test('retains explicit exit, stop, target, position sizing and management statem
     {text:'Exit when price closes below the 20 EMA.',locator:'00:08:20'},
     {text:'Use a stop loss of 2 ATR.',locator:'page 12'},
     {text:'Take profit at 2R.',locator:'page 13'},
-    {text:'Risk 1% per trade and use fixed lot sizing only when specified.',locator:'page 14'},
+    {text:'Risk 1% per trade and use position sizing only when specified.',locator:'page 14'},
     {text:'Move the stop to break even after 1R.',locator:'00:11:45'}
   ];
   const result=groupStrategySourceLines(lines);
   assert.equal(result.buckets.exitRules[0],lines[0].text);
   assert.equal(result.stopLoss,lines[1].text);
   assert.equal(result.takeProfit,lines[2].text);
-  assert.equal(result.positionSizing,null);
-  assert.ok(result.buckets.riskControls.includes(lines[3].text)===false);
+  assert.equal(result.positionSizing,lines[3].text);
+  assert.ok(result.buckets.riskControls.includes(lines[3].text));
   assert.ok(result.buckets.managementRules.includes(lines[4].text));
 });
 
