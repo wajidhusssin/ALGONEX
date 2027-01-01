@@ -1185,6 +1185,12 @@ app.post('/api/ai/generate-strategy', (_req, res) => res.status(410).json({ erro
 
 // Extract strategy rules only from original source material supplied by the owner.
 app.post('/api/ai/extract-source-strategy', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const sourceOwner = getStrategyWorkspaceUser(req);
+  if (!sourceOwner || sourceOwner.role !== 'OWNER') return res.status(403).json({
+    error: 'Verified ALGONEX Owner access is required to extract strategy source material.',
+    code: 'OWNER_REQUIRED'
+  });
   const body = req.body || {};
   const kind = ['youtube', 'document', 'transcript', 'custom'].includes(body.sourceKind) ? body.sourceKind : null;
   let source = typeof body.sourceText === 'string' ? body.sourceText.trim() : '';
