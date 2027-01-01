@@ -142,6 +142,9 @@ export function summarizeCTraderHistoricalSpreads(
   const intervals = quotes.slice(1).map((quote, index) => quote.timeMs - quotes[index].timeMs).sort((a, b) => a - b);
   const intervalSum = intervals.reduce((total, value) => total + value, 0);
   const intervalPercentile = (p: number) => intervals.length ? intervals[Math.max(0, Math.ceil(p * intervals.length) - 1)] : null;
+  const sideSkews = quotes.map(quote => quote.sideSkewMs).sort((a, b) => a - b);
+  const sideSkewPercentile = (p: number) => sideSkews[Math.max(0, Math.ceil(p * sideSkews.length) - 1)];
+  const sideSkewSum = sideSkews.reduce((total, value) => total + value, 0);
   return {
     quoteCount: quotes.length,
     firstQuoteTimestamp: quotes[0].timeMs,
@@ -162,7 +165,13 @@ export function summarizeCTraderHistoricalSpreads(
       p95: percentile(0.95),
       maximum: spreads[spreads.length - 1]
     },
-    maxObservedSideSkewMs: quotes.reduce((maximum, quote) => Math.max(maximum, quote.sideSkewMs), 0),
+    sideSkewMs: {
+      median: sideSkewPercentile(0.5),
+      p90: sideSkewPercentile(0.9),
+      maximum: sideSkews[sideSkews.length - 1],
+      mean: Number((sideSkewSum / sideSkews.length).toFixed(2))
+    },
+    maxObservedSideSkewMs: sideSkews[sideSkews.length - 1],
     statisticMethod: 'NEAREST_RANK_PERCENTILES',
     note: 'Spread values are ask minus bid in broker symbol price units, not pips. Statistics are event-weighted synchronized quote observations, not time-weighted spread exposure. Quote frequency and gaps are descriptive diagnostics only; they do not establish continuous market coverage or executable fills, and do not model latency, liquidity, market impact, or broker fill rules.'
   };
