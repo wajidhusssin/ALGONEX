@@ -100,6 +100,9 @@ export interface StrategyEvidence {
 }
 
 export interface Strategy {
+  sourceKind?: 'youtube' | 'document' | 'transcript' | 'custom';
+  sourceUrl?: string;
+  sourceTitle?: string;
   id: string;
   name: string;
   description: string;
