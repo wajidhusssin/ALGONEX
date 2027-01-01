@@ -6,7 +6,7 @@ import {
   normalizeCTraderHistoricalTickRows,
   decodeCTraderHistoricalTicks,
   planCTraderHistoricalTickWindows,
-  splitCTraderHistoricalTickWindow,
+  prepareCTraderHistoricalTickPage,
   mergeCTraderBidAskTicks,
   assertCTraderTickWindowComplete,
   summarizeCTraderHistoricalSpreads,
@@ -15,6 +15,31 @@ import {
   summarizeCTraderTickCadence,
   convertCTraderSpreadPriceUnitsToPips
 } from './ctraderHistoricalTicks.ts';
+
+test('paginates newest-first tick pages using the oldest timestamp and removes inclusive boundary duplicates', () => {
+  const newestPage = prepareCTraderHistoricalTickPage([
+    { timestamp: 1_800_000_000_030, tick: 1_100_003 },
+    { timestamp: -20, tick: -2 },
+    { timestamp: -10, tick: 5 }
+  ], 5, 1_800_000_000_000, 1_800_000_000_030);
+  assert.equal(newestPage.oldestTimestamp, 1_800_000_000_000);
+  assert.deepEqual(newestPage.ticks.map(t => t.timeMs), [
+    1_800_000_000_000, 1_800_000_000_010, 1_800_000_000_030
+  ]);
+
+  const olderPage = prepareCTraderHistoricalTickPage([
+    { timestamp: 1_800_000_000_000, tick: 1_100_006 },
+    { timestamp: -10, tick: -1 },
+    { timestamp: -10, tick: 2 }
+  ], 5, 1_799_999_999_900, 1_800_000_000_000, 1_800_000_000_000);
+  assert.equal(olderPage.oldestTimestamp, 1_799_999_999_980);
+  assert.deepEqual(olderPage.ticks.map(t => t.timeMs), [
+    1_799_999_999_980, 1_799_999_999_990
+  ]);
+  assert.throws(() => prepareCTraderHistoricalTickPage([
+    { timestamp: 1_800_000_000_100, tick: 1_100_000 }
+  ], 5, 1_800_000_000_000, 1_800_000_000_050), /outside the requested time window/);
+});
 
 test('accepts empty tick payloads but rejects malformed non-array payloads', () => {
   assert.deepEqual(normalizeCTraderHistoricalTickRows(undefined), []);
@@ -94,23 +119,6 @@ test('covers exact tick-window boundaries without overlap or millisecond gaps', 
   for (let index = 1; index < oneMillisecondBeyond.length; index += 1) {
     assert.equal(oneMillisecondBeyond[index - 1].toTimestamp + 1, oneMillisecondBeyond[index].fromTimestamp);
   }
-});
-
-test('splits inclusive recursive tick windows without overlap or omitted milliseconds', () => {
-  assert.deepEqual(splitCTraderHistoricalTickWindow(100, 101), [
-    { fromTimestamp: 100, toTimestamp: 100 },
-    { fromTimestamp: 101, toTimestamp: 101 }
-  ]);
-  assert.deepEqual(splitCTraderHistoricalTickWindow(100, 105), [
-    { fromTimestamp: 100, toTimestamp: 102 },
-    { fromTimestamp: 103, toTimestamp: 105 }
-  ]);
-  const [left, right] = splitCTraderHistoricalTickWindow(1_800_000_000_000, 1_800_000_000_009);
-  assert.equal(left.fromTimestamp, 1_800_000_000_000);
-  assert.equal(left.toTimestamp + 1, right.fromTimestamp);
-  assert.equal(right.toTimestamp, 1_800_000_000_009);
-  assert.throws(() => splitCTraderHistoricalTickWindow(10, 10));
-  assert.throws(() => splitCTraderHistoricalTickWindow(-1, 10));
 });
 
 test('merges large chronological bid and ask histories in linear time', () => {
