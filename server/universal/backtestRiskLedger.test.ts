@@ -74,3 +74,55 @@ test('does not invent profit factor when no losses exist', () => {
   });
   assert.equal(result.ready && result.profitFactor, null);
 });
+
+
+import { calculateForexVolumeFromPipRisk } from './backtestRiskLedger.ts';
+
+test('sizes Forex standard lots from pip distance and account-currency pip value', () => {
+  const result = calculateForexVolumeFromPipRisk({
+    equity: 10000, accountCurrency: 'USD', pipValueCurrency: 'USD',
+    riskPercent: 1, stopDistancePips: 20, pipValuePerLot: 10,
+    minLots: 0.01, maxLots: 10, lotStep: 0.01
+  });
+  assert.equal(result.ready, true);
+  if (result.ready) {
+    assert.equal(result.unit, 'STANDARD_LOTS');
+    assert.equal(result.riskBudget, 100);
+    assert.equal(result.volume, 0.5);
+    assert.equal(result.modeledStopRisk, 100);
+    assert.equal(result.executionEnabled, false);
+  }
+});
+
+test('blocks mismatched currencies, invalid risk, missing pip values and broker minimum violations', () => {
+  const base = {
+    equity: 10000, accountCurrency: 'USD', pipValueCurrency: 'USD',
+    riskPercent: 1, stopDistancePips: 20, pipValuePerLot: 10,
+    minLots: 0.01, maxLots: 10, lotStep: 0.01
+  };
+  assert.equal(calculateForexVolumeFromPipRisk({ ...base, pipValueCurrency: 'EUR' }).ready, false);
+  assert.equal(calculateForexVolumeFromPipRisk({ ...base, riskPercent: 2.01 }).ready, false);
+  assert.equal(calculateForexVolumeFromPipRisk({ ...base, pipValuePerLot: 0 }).ready, false);
+  assert.equal(calculateForexVolumeFromPipRisk({ ...base, equity: 100, riskPercent: 0.1, stopDistancePips: 100, minLots: 0.1, maxLots: 10, lotStep: 0.1 }).ready, false);
+});
+
+test('rounds Forex size down to broker lot step and caps at broker maximum', () => {
+  const rounded = calculateForexVolumeFromPipRisk({
+    equity: 10000, accountCurrency: 'USD', pipValueCurrency: 'USD',
+    riskPercent: 1, stopDistancePips: 30, pipValuePerLot: 7,
+    minLots: 0.01, maxLots: 10, lotStep: 0.01
+  });
+  assert.equal(rounded.ready, true);
+  if (rounded.ready) {
+    assert.equal(rounded.volume, 0.47);
+    assert.ok(rounded.modeledStopRisk <= rounded.riskBudget);
+  }
+  const capped = calculateForexVolumeFromPipRisk({
+    equity: 100000, accountCurrency: 'USD', pipValueCurrency: 'USD',
+    riskPercent: 2, stopDistancePips: 1, pipValuePerLot: 1,
+    minLots: 0.01, maxLots: 5, lotStep: 0.01
+  });
+  assert.equal(capped.ready && capped.volume, 5);
+  assert.equal(capped.ready && capped.cappedByBrokerMaximum, true);
+  if (capped.ready) assert.ok(capped.modeledStopRisk <= capped.riskBudget);
+});
