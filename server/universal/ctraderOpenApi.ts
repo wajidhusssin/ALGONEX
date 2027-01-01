@@ -1,3 +1,4 @@
+import { calculateForexVolumeFromPipRisk } from './backtestRiskLedger.ts';
 import WebSocket from 'ws';
 import { randomUUID } from 'crypto';
 import { inspectBrokerCandles } from './candleIntegrity.ts';
@@ -657,7 +658,48 @@ export async function getCTraderForexPipValue(
     symbol: requestedSymbol,
     environment,
     valuation,
+    volumeLimits: selected.normalizedVolumeLimits,
     source: 'cTrader Open API broker symbol/account metadata and live spot quote',
+    tradingEnabled: false,
+    backtestingEnabled: false
+  };
+}
+
+
+/** Read-only sizing preview from explicit owner equity, risk and stop distance. */
+export async function getCTraderForexPositionSizePreview(
+  accessToken: string,
+  accountId: string,
+  environment: CTraderEnvironment,
+  symbolName: string,
+  input: { equity: number; riskPercent: number; stopDistancePips: number }
+) {
+  const pipResult = await getCTraderForexPipValue(accessToken, accountId, environment, symbolName);
+  const limits = pipResult.volumeLimits;
+  if (!limits?.ready || !Number.isFinite(limits.minLots) || !Number.isFinite(limits.maxLots) || !Number.isFinite(limits.stepLots)) {
+    throw new Error('Broker standard-lot minimum, maximum and step are not fully verified.');
+  }
+  const accountCurrency = pipResult.valuation.accountCurrency;
+  const sizing = calculateForexVolumeFromPipRisk({
+    equity: input.equity,
+    accountCurrency,
+    pipValueCurrency: accountCurrency,
+    riskPercent: input.riskPercent,
+    stopDistancePips: input.stopDistancePips,
+    pipValuePerLot: pipResult.valuation.valuePerLot,
+    minLots: limits.minLots,
+    maxLots: limits.maxLots,
+    lotStep: limits.stepLots
+  });
+  if (!sizing.ready) throw new Error(sizing.reason);
+  return {
+    symbol: pipResult.symbol,
+    environment,
+    valuation: pipResult.valuation,
+    brokerVolumeLimits: limits,
+    sizing,
+    source: 'Owner-entered equity/risk/stop distance + cTrader broker metadata and fresh quote',
+    advisoryOnly: true,
     tradingEnabled: false,
     backtestingEnabled: false
   };
