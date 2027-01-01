@@ -167,13 +167,17 @@ test('groups historical spread observations into fixed UTC proxy bands without D
   const result = summarizeCTraderSpreadsByUtcBand([
     { timeMs: Date.UTC(2027, 0, 1, 6, 59), spread: 0.0001 },
     { timeMs: Date.UTC(2027, 0, 1, 7, 0), spread: 0.0002 },
+    { timeMs: Date.UTC(2027, 0, 2, 7, 0), spread: 0.0002 },
     { timeMs: Date.UTC(2027, 0, 1, 13, 0), spread: 0.0003 },
     { timeMs: Date.UTC(2027, 0, 1, 21, 0), spread: 0.0004 }
   ]);
   assert.equal(result.timezone, 'UTC');
   assert.equal(result.method, 'FIXED_UTC_CLOCK_BANDS_EVENT_WEIGHTED_NOT_TIME_WEIGHTED');
-  assert.deepEqual(result.bands.map(band => band.quoteCount), [1, 1, 1, 1]);
+  assert.deepEqual(result.bands.map(band => band.quoteCount), [1, 2, 1, 1]);
+  assert.deepEqual(result.bands.map(band => band.observedUtcDateCount), [1, 2, 1, 1]);
   assert.deepEqual(result.bands.map(band => band.spreadPriceUnits?.median), [0.0001, 0.0002, 0.0003, 0.0004]);
+  assert.equal(result.bands[1].firstQuoteTimestamp, Date.UTC(2027, 0, 1, 7, 0));
+  assert.equal(result.bands[1].lastQuoteTimestamp, Date.UTC(2027, 0, 2, 7, 0));
   assert.match(result.note, /daylight-saving/);
   assert.deepEqual(summarizeCTraderSpreadsByUtcBand([
     { timeMs: Date.UTC(2027, 0, 1, 12, 0), spread: 0.0001 }
