@@ -1,0 +1,83 @@
+export interface CurrencyConversionQuote {
+  baseCurrency: string;
+  quoteCurrency: string;
+  bid: number;
+  ask: number;
+  observedAt: number;
+  source: string;
+}
+
+export type CurrencyConversionResult =
+  | { ready: true; rate: number; direction: 'DIRECT_BID' | 'INVERSE_ASK'; fromCurrency: string; toCurrency: string; observedAt: number; source: string; reason: string }
+  | { ready: false; rate: null; fromCurrency: string; toCurrency: string; reason: string };
+
+/**
+ * Converts a positive amount from quote/contract currency into account currency.
+ * Uses bid for direct conversion and reciprocal ask for inverse conversion so
+ * the conversion is conservative. No triangulation, stale quotes, or guessed
+ * rates are accepted.
+ */
+export function resolveConservativeCurrencyConversion(input: {
+  fromCurrency: string;
+  toCurrency: string;
+  quote: CurrencyConversionQuote | null | undefined;
+  now: number;
+  maxAgeMs?: number;
+}): CurrencyConversionResult {
+  const from = input.fromCurrency.trim().toUpperCase();
+  const to = input.toCurrency.trim().toUpperCase();
+  const blocked = (reason: string): CurrencyConversionResult => ({
+    ready: false, rate: null, fromCurrency: from, toCurrency: to, reason
+  });
+  if (!/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to)) return blocked('Valid three-letter source and account currencies are required.');
+  if (from === to) return {
+    ready: true, rate: 1, direction: 'DIRECT_BID', fromCurrency: from, toCurrency: to,
+    observedAt: input.now, source: 'Same-currency identity', reason: 'No currency conversion is required.'
+  };
+  const quote = input.quote;
+  if (!quote) return blocked('A live, explicit broker FX conversion quote is required.');
+  const base = quote.baseCurrency.trim().toUpperCase();
+  const counter = quote.quoteCurrency.trim().toUpperCase();
+  if (!/^[A-Z]{3}$/.test(base) || !/^[A-Z]{3}$/.test(counter) || base === counter) return blocked('Broker FX quote currency metadata is invalid.');
+  if (!Number.isFinite(quote.bid) || !Number.isFinite(quote.ask) || quote.bid <= 0 || quote.ask < quote.bid) return blocked('Broker FX bid/ask quote is invalid.');
+  if (!Number.isSafeInteger(quote.observedAt) || !Number.isFinite(input.now) || quote.observedAt > input.now) return blocked('Broker FX quote timestamp is invalid or in the future.');
+  const maxAgeMs = input.maxAgeMs ?? 60_000;
+  if (!Number.isFinite(maxAgeMs) || maxAgeMs <= 0 || input.now - quote.observedAt > maxAgeMs) return blocked('Broker FX conversion quote is stale.');
+  if (typeof quote.source !== 'string' || !quote.source.trim()) return blocked('Broker FX quote source is missing.');
+  if (base === from && counter === to) return {
+    ready: true, rate: quote.bid, direction: 'DIRECT_BID', fromCurrency: from, toCurrency: to,
+    observedAt: quote.observedAt, source: quote.source, reason: 'Direct broker conversion uses bid.'
+  };
+  if (base === to && counter === from) return {
+    ready: true, rate: 1 / quote.ask, direction: 'INVERSE_ASK', fromCurrency: from, toCurrency: to,
+    observedAt: quote.observedAt, source: quote.source, reason: 'Inverse broker conversion uses reciprocal ask.'
+  };
+  return blocked('No direct or inverse broker FX pair connects the contract currency to the account currency; triangulation is not inferred.');
+}
+
+export function calculateConservativePriceValuePerLot(input: {
+  contractSize: number;
+  pipSize: number;
+  conversion: CurrencyConversionResult;
+}) {
+  if (!Number.isFinite(input.contractSize) || input.contractSize <= 0 ||
+      !Number.isFinite(input.pipSize) || input.pipSize <= 0 ||
+      !input.conversion.ready || !Number.isFinite(input.conversion.rate) || input.conversion.rate <= 0) {
+    return { ready: false as const, valuePerLot: null, reason: 'Valid broker contract size, pip size and verified account-currency conversion are required.' };
+  }
+  const quoteCurrencyValue = input.contractSize * input.pipSize;
+  const valuePerLot = quoteCurrencyValue * input.conversion.rate;
+  if (!Number.isFinite(valuePerLot) || valuePerLot <= 0) return {
+    ready: false as const, valuePerLot: null, reason: 'Calculated account-currency pip value is invalid.'
+  };
+  return {
+    ready: true as const, valuePerLot,
+    quoteCurrencyValue,
+    accountCurrency: input.conversion.toCurrency,
+    conversionRate: input.conversion.rate,
+    conversionDirection: input.conversion.direction,
+    conversionObservedAt: input.conversion.observedAt,
+    conversionSource: input.conversion.source,
+    reason: 'Account-currency pip value calculated from explicit broker contract and conservative FX conversion metadata.'
+  };
+}
