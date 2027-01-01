@@ -6,6 +6,7 @@ import { isValidYouTubeVideoUrl } from '../../utils/youtubeSourceUrl';
 import { parseSubtitleText } from '../../utils/subtitleText';
 import { youtubeTimestampUrl } from '../../utils/youtubeTimestamp';
 import { buildStrategySourceEvidence } from '../../utils/strategySourceEvidence';
+import { parseStrategyRiskPercent } from '../../utils/strategyRiskPercent';
 import { useTrading } from '../../context/TradingContext';
 import { BookOpen, Youtube, FileUp, ShieldCheck, AlertTriangle, Save, Trash2, Loader2, Link2, FileText } from 'lucide-react';
 import { Strategy, StrategyCondition, StrategyConditionKind } from '../../types/trading';
@@ -153,6 +154,8 @@ export const StrategyBuilderView: React.FC = () => {
     event.preventDefault();
     setError('');
     if (!sourceReady) { setError(sourceKind === 'custom' ? 'Describe your strategy in at least 30 characters.' : 'Add the original source text or transcript before extraction. A video URL alone is not evidence.'); return; }
+    let validatedRiskPercent: number;
+    try { validatedRiskPercent = parseStrategyRiskPercent(riskPercent); } catch (riskError) { setError(riskError instanceof Error ? riskError.message : 'Enter a valid risk ceiling.'); return; }
     setLoading(true);
     try {
       const response = await fetch('/api/ai/extract-source-strategy', {
@@ -165,7 +168,7 @@ export const StrategyBuilderView: React.FC = () => {
           sourceText,
           instrument: instrument || null,
           timeframe: timeframe || null,
-          riskPercent: Number(riskPercent)
+          riskPercent: validatedRiskPercent
         })
       });
       const data = await response.json();
@@ -187,6 +190,8 @@ export const StrategyBuilderView: React.FC = () => {
 
   const checkReadiness = async () => {
     if (!draft) return;
+    let validatedRiskPercent: number;
+    try { validatedRiskPercent = parseStrategyRiskPercent(riskPercent); } catch (riskError) { setError(riskError instanceof Error ? riskError.message : 'Enter a valid risk ceiling.'); setReadiness(null); return; }
     setReadinessLoading(true);
     setError('');
     try {
@@ -208,7 +213,7 @@ export const StrategyBuilderView: React.FC = () => {
         instrument: instrument || draft.instrument || 'Not specified',
         timeframe: timeframe || draft.timeframe || 'Not specified',
         state: 'Draft',
-        rules: { entry: (draft.entryRules || []).map((rule) => ({ indicator: rule })), exit: (draft.exitRules || []).map((rule) => ({ indicator: rule })), riskPercent: Math.min(2, Math.max(0.1, Number(riskPercent) || 1)) },
+        rules: { entry: (draft.entryRules || []).map((rule) => ({ indicator: rule })), exit: (draft.exitRules || []).map((rule) => ({ indicator: rule })), riskPercent: validatedRiskPercent },
         executionSpec: { version: 1, status: 'INCOMPLETE', entryConditions: structuredEntry, exitConditions: structuredExit, entryMatchMode, exitMatchMode },
         sourceKind,
       sourceUrl: sourceKind === 'youtube' ? youtubeUrl : undefined,
@@ -255,6 +260,8 @@ export const StrategyBuilderView: React.FC = () => {
 
   const saveDraft = async () => {
     if (!draft || !reviewed) return;
+    let validatedRiskPercent: number;
+    try { validatedRiskPercent = parseStrategyRiskPercent(riskPercent); } catch (riskError) { setError(riskError instanceof Error ? riskError.message : 'Enter a valid risk ceiling.'); return; }
     if (unverifiedRuleCount > 0 && !unverifiedEvidenceAcknowledged) {
       setError('Acknowledge the unverified rules before saving this draft.');
       return;
@@ -283,7 +290,7 @@ export const StrategyBuilderView: React.FC = () => {
       sourceKind,
       sourceUrl: sourceKind === 'youtube' ? youtubeUrl : undefined,
       sourceTitle: sourceTitle || (sourceKind === 'youtube' ? youtubeUrl : fileName || 'Provided source'),
-      rules: { entry: (draft.entryRules || []).map((rule) => ({ indicator: rule })), exit: (draft.exitRules || []).map((rule) => ({ indicator: rule })), riskPercent: Math.min(2, Math.max(0.1, Number(riskPercent) || 1)) },
+      rules: { entry: (draft.entryRules || []).map((rule) => ({ indicator: rule })), exit: (draft.exitRules || []).map((rule) => ({ indicator: rule })), riskPercent: validatedRiskPercent },
       executionSpec: { version: 1, status: 'INCOMPLETE', entryConditions: structuredEntry, exitConditions: structuredExit, entryMatchMode, exitMatchMode },
       sourceEvidence: buildStrategySourceEvidence(draft.evidence),
       performance: { netProfit: 0, winRate: 0, totalTrades: 0, profitFactor: 0, maxDrawdown: 0 },
