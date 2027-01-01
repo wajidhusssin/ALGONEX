@@ -1,4 +1,5 @@
 import type { CTraderDealHistoryRecord } from './ctraderDealHistory.ts';
+import { resolveCTraderBotAttribution } from './ctraderPositionAttribution.ts';
 
 export interface CTraderPositionHistorySummary {
   positionId: string;
@@ -74,7 +75,6 @@ function uniqueMetadata(values: Array<string | null>, field: string, issues: str
   return unique[0] || null;
 }
 
-import { buildCTraderBotOrderLabel, resolveCTraderBotAttribution } from './ctraderPositionAttribution.ts';
 
 /**
  * Reconciles deal volume by cTrader position ID, including partial closes.
