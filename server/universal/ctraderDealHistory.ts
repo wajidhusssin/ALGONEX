@@ -46,7 +46,7 @@ export interface CTraderDealHistoryResult {
 }
 
 function int64String(value: unknown): string | null {
-  if (typeof value === 'string' && /^-?\\d+$/.test(value)) return value;
+  if (typeof value === 'string' && /^-?\d+$/.test(value)) return value;
   if (typeof value === 'number' && Number.isSafeInteger(value)) return String(value);
   return null;
 }
@@ -97,7 +97,7 @@ export function normalizeCTraderDealHistory(input: {
     source: 'cTrader Open API ProtoOADealListRes', analyticsReady: false,
     note: 'Read-only broker history; analytics are not derived from ungrouped deal records.', error
   });
-  if (!/^\\d{1,24}$/.test(input.accountId)) return blocked('A valid cTrader account ID is required.');
+  if (!/^\d{1,24}$/.test(input.accountId)) return blocked('A valid cTrader account ID is required.');
   if (!input.response || typeof input.response !== 'object' || Array.isArray(input.response)) {
     return blocked('The cTrader deal-history response is malformed.');
   }
