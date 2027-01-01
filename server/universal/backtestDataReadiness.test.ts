@@ -147,3 +147,13 @@ test('allows the normal Friday-to-Monday gap in daily Forex candles', () => {
   assert.equal(result.ready, true);
   assert.equal(result.candles.length, 2);
 });
+
+
+test('blocks invalid fixed simulation clock timestamps', () => {
+  for (const invalidClock of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, 'not-a-time']) {
+    const result = prepareConservativeBacktestHistory({ ...base, asOfMs: invalidClock as number });
+    assert.equal(result.ready, false);
+    assert.ok(result.errors.some(error => error.includes('fixed simulation clock')));
+    assert.deepEqual(result.candles, []);
+  }
+});
