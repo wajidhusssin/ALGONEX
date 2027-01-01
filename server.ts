@@ -548,7 +548,7 @@ app.post('/api/strategies/:id/approve-snapshot', async (req, res) => {
     );
     if (!persistedRows.length) throw new Error('Approved strategy snapshot was not persisted.');
     const persistedSnapshot = persistedRows[0].payload;
-    const persistedIntegrity = verifyApprovedStrategySnapshot(persistedSnapshot, user.userId);
+    const persistedIntegrity = verifyApprovedStrategySnapshot(persistedSnapshot, user.userId, strategy.id);
     if (!persistedIntegrity.valid) {
       return res.status(409).json({ error: 'Stored approved strategy snapshot failed its integrity check.', details: persistedIntegrity.reason });
     }
@@ -582,7 +582,7 @@ app.get('/api/strategies/:id/snapshots', async (req, res) => {
     const currentStrategy = validateSavedStrategy(strategyRows[0].payload);
     if (!currentStrategy) return res.status(409).json({ error: 'Current saved strategy failed validation.' });
     const snapshots = snapshotRows.map((row: any) => row.payload);
-    const invalid = snapshots.find((snapshot: unknown) => !verifyApprovedStrategySnapshot(snapshot, user.userId).valid);
+    const invalid = snapshots.find((snapshot: unknown) => !verifyApprovedStrategySnapshot(snapshot, user.userId, req.params.id).valid);
     if (invalid) return res.status(409).json({ error: 'A stored strategy snapshot failed its integrity check.' });
     const currentStrategyHash = hashStrategyDefinition(currentStrategy);
     const latestSnapshot = snapshots[0] || null;
@@ -613,7 +613,7 @@ app.get('/api/strategies/:id/snapshots/:snapshotId', async (req, res) => {
     );
     if (!rows.length) return res.status(404).json({ error: 'Approved strategy snapshot was not found.' });
     const snapshot = rows[0].payload;
-    const integrity = verifyApprovedStrategySnapshot(snapshot, user.userId);
+    const integrity = verifyApprovedStrategySnapshot(snapshot, user.userId, req.params.id);
     if (!integrity.valid) return res.status(409).json({ error: 'Stored strategy snapshot failed its integrity check.', details: integrity.reason });
     return res.json({ snapshot, integrity, backtestingEnabled: false, executionEnabled: false });
   } catch (error) {
