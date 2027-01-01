@@ -77,7 +77,13 @@ export type StrategyConditionKind =
   | 'BOS_UP'
   | 'BOS_DOWN'
   | 'CHOCH_UP'
-  | 'CHOCH_DOWN';
+  | 'CHOCH_DOWN'
+  | 'EMA_CROSS_ABOVE'
+  | 'EMA_CROSS_BELOW'
+  | 'RSI_ABOVE'
+  | 'RSI_BELOW'
+  | 'RSI_CROSS_ABOVE'
+  | 'RSI_CROSS_BELOW';
 
 export interface StrategyCondition {
   id: string;
@@ -87,6 +93,10 @@ export interface StrategyCondition {
   sourceEvidenceRef?: string | null;
   /** Required only for BOS_UP/BOS_DOWN/CHOCH_UP/CHOCH_DOWN; confirms the swing using right-side candles. */
   swingStrength?: number;
+  fastPeriod?: number;
+  slowPeriod?: number;
+  indicatorPeriod?: number;
+  threshold?: number;
 }
 
 export interface StrategyExecutionSpec {

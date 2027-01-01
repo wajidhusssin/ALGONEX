@@ -257,6 +257,25 @@ test('CHOCH conditions require explicit swing strength and remain non-executable
   assert.equal(valid.executionEnabled,false);
 });
 
+test('EMA and RSI readiness requires explicit valid indicator parameters',()=>{
+  const missing=assessStrategyReadiness({
+    ...completeLooking,
+    executionSpec:{entryConditions:[{kind:'EMA_CROSS_ABOVE',side:'LONG',provenance:'MANUAL'}],
+      exitConditions:[{kind:'RSI_BELOW',side:'SHORT',provenance:'MANUAL'}],entryMatchMode:'ALL',exitMatchMode:'ALL'}
+  });
+  assert.ok(missing.unsupportedRules.some(item=>item.includes('EMA crossover requires')));
+  assert.ok(missing.unsupportedRules.some(item=>item.includes('RSI rules require')));
+  const valid=assessStrategyReadiness({
+    ...completeLooking,
+    executionSpec:{entryConditions:[{kind:'EMA_CROSS_ABOVE',side:'LONG',provenance:'MANUAL',fastPeriod:9,slowPeriod:21}],
+      exitConditions:[{kind:'RSI_BELOW',side:'SHORT',provenance:'MANUAL',indicatorPeriod:14,threshold:30}],
+      entryMatchMode:'ALL',exitMatchMode:'ALL'}
+  });
+  assert.equal(valid.status,'RULES_REVIEW_REQUIRED');
+  assert.equal(valid.eligibleForBacktest,false);
+  assert.equal(valid.executionEnabled,false);
+});
+
 test('three-candle FVG conditions pass supported-condition validation without enabling execution', () => {
   const report = assessStrategyReadiness({
     ...completeLooking,

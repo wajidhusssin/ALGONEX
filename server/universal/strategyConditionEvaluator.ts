@@ -10,10 +10,16 @@ export type StrategyConditionKind =
   | 'BOS_UP'
   | 'BOS_DOWN'
   | 'CHOCH_UP'
-  | 'CHOCH_DOWN';
+  | 'CHOCH_DOWN'
+  | 'EMA_CROSS_ABOVE'
+  | 'EMA_CROSS_BELOW'
+  | 'RSI_ABOVE'
+  | 'RSI_BELOW'
+  | 'RSI_CROSS_ABOVE'
+  | 'RSI_CROSS_BELOW';
 
 export type StrategyConditionSide = 'LONG' | 'SHORT' | 'ANY';
-export type StrategyConditionOptions = { swingStrength?: number };
+export type StrategyConditionOptions = { swingStrength?: number; fastPeriod?: number; slowPeriod?: number; indicatorPeriod?: number; threshold?: number };
 
 export type StrategyConditionCandle = {
   time: number;
@@ -22,6 +28,52 @@ export type StrategyConditionCandle = {
   low: number;
   close: number;
 };
+
+const indicatorSeriesCache = new WeakMap<StrategyConditionCandle[], Map<string, number[]>>();
+
+function cachedIndicatorSeries(candles: StrategyConditionCandle[], key: string, build: () => number[]) {
+  let cache = indicatorSeriesCache.get(candles);
+  if (!cache) { cache = new Map(); indicatorSeriesCache.set(candles, cache); }
+  let series = cache.get(key);
+  if (!series) { series = build(); cache.set(key, series); }
+  return series;
+}
+
+function emaSeries(candles: StrategyConditionCandle[], period: number) {
+  return cachedIndicatorSeries(candles, 'EMA:' + period, () => {
+    const values = Array(candles.length).fill(Number.NaN);
+    if (candles.length < period) return values;
+    let total = 0;
+    for (let i=0;i<period;i++) total += candles[i].close;
+    values[period-1] = total / period;
+    const alpha = 2 / (period + 1);
+    for (let i=period;i<candles.length;i++) values[i] = alpha*candles[i].close + (1-alpha)*values[i-1];
+    return values;
+  });
+}
+
+function rsiSeries(candles: StrategyConditionCandle[], period: number) {
+  return cachedIndicatorSeries(candles, 'RSI:' + period, () => {
+    const values = Array(candles.length).fill(Number.NaN);
+    if (candles.length <= period) return values;
+    let averageGain=0, averageLoss=0;
+    for (let i=1;i<=period;i++) {
+      const change=candles[i].close-candles[i-1].close;
+      averageGain += Math.max(change,0);
+      averageLoss += Math.max(-change,0);
+    }
+    averageGain /= period; averageLoss /= period;
+    const calculate = () => averageLoss===0 ? (averageGain===0?50:100) : 100 - 100/(1+averageGain/averageLoss);
+    values[period]=calculate();
+    for (let i=period+1;i<candles.length;i++) {
+      const change=candles[i].close-candles[i-1].close;
+      averageGain=(averageGain*(period-1)+Math.max(change,0))/period;
+      averageLoss=(averageLoss*(period-1)+Math.max(-change,0))/period;
+      values[i]=calculate();
+    }
+    return values;
+  });
+}
 
 const expectedTypeLabel = (kind: StrategyConditionKind) => kind.startsWith('CHOCH_') ? 'CHoCH' : 'BOS';
 
@@ -75,7 +127,7 @@ export function evaluateStrategyCondition(
   const allowedKinds = new Set<StrategyConditionKind>([
     'CLOSE_ABOVE_PREVIOUS_HIGH', 'CLOSE_BELOW_PREVIOUS_LOW',
     'BULLISH_ENGULFING', 'BEARISH_ENGULFING',
-    'BULLISH_FVG', 'BEARISH_FVG', 'BOS_UP', 'BOS_DOWN', 'CHOCH_UP', 'CHOCH_DOWN'
+    'BULLISH_FVG', 'BEARISH_FVG', 'BOS_UP', 'BOS_DOWN', 'CHOCH_UP', 'CHOCH_DOWN', 'EMA_CROSS_ABOVE', 'EMA_CROSS_BELOW', 'RSI_ABOVE', 'RSI_BELOW', 'RSI_CROSS_ABOVE', 'RSI_CROSS_BELOW'
   ]);
   if (!allowedKinds.has(kind) || !['LONG', 'SHORT', 'ANY'].includes(side)) {
     return { supported: false, matched: false, reason: 'Condition kind or direction is invalid.' };
@@ -100,12 +152,59 @@ export function evaluateStrategyCondition(
     return { supported: false, matched: false, reason: 'All three candles must contain valid OHLC values and timestamps.' };
   }
 
+  const isEma = kind === 'EMA_CROSS_ABOVE' || kind === 'EMA_CROSS_BELOW';
+  const isRsi = kind === 'RSI_ABOVE' || kind === 'RSI_BELOW' || kind === 'RSI_CROSS_ABOVE' || kind === 'RSI_CROSS_BELOW';
+  if (isEma || isRsi) {
+    const prefix = candles.slice(0,index+1);
+    if (!prefix.every(validCandle) || prefix.some((candle,i)=>i>0 && candle.time<=prefix[i-1].time)) {
+      return { supported:false, matched:false, reason:'Indicator rules require valid, strictly chronological OHLC candles.' };
+    }
+    let matched=false;
+    if (isEma) {
+      const fast=options.fastPeriod, slow=options.slowPeriod;
+      if (!Number.isInteger(fast) || (fast as number)<2 || (fast as number)>50 ||
+          !Number.isInteger(slow) || (slow as number)<3 || (slow as number)>200 || (fast as number)>=(slow as number) ||
+          options.indicatorPeriod!==undefined || options.threshold!==undefined || options.swingStrength!==undefined) {
+        return { supported:false, matched:false, reason:'EMA crossover requires fast period 2–50, slow period 3–200, fast below slow, and no RSI parameters.' };
+      }
+      const fastValues=emaSeries(candles,fast as number), slowValues=emaSeries(candles,slow as number);
+      if (index<1 || !Number.isFinite(fastValues[index]) || !Number.isFinite(slowValues[index]) ||
+          !Number.isFinite(fastValues[index-1]) || !Number.isFinite(slowValues[index-1])) {
+        return { supported:true, matched:false, reason:'Waiting for enough closed candles to initialize both EMA periods.' };
+      }
+      matched = kind==='EMA_CROSS_ABOVE'
+        ? fastValues[index-1] <= slowValues[index-1] && fastValues[index] > slowValues[index]
+        : fastValues[index-1] >= slowValues[index-1] && fastValues[index] < slowValues[index];
+      const expectedSide = kind==='EMA_CROSS_ABOVE' ? 'LONG' : 'SHORT';
+      if (side!=='ANY' && side!==expectedSide) return { supported:false, matched:false, reason:'EMA crossover direction conflicts with the selected ' + side + ' side.' };
+    } else {
+      const period=options.indicatorPeriod, threshold=options.threshold;
+      if (!Number.isInteger(period) || (period as number)<2 || (period as number)>100 ||
+          !Number.isFinite(threshold) || (threshold as number)<=0 || (threshold as number)>=100 ||
+          options.fastPeriod!==undefined || options.slowPeriod!==undefined || options.swingStrength!==undefined || side==='ANY') {
+        return { supported:false, matched:false, reason:'RSI rules require period 2–100, threshold 1–99, a LONG or SHORT side, and no EMA parameters.' };
+      }
+      const values=rsiSeries(candles,period as number);
+      if (!Number.isFinite(values[index]) || (kind.startsWith('RSI_CROSS_') && !Number.isFinite(values[index-1]))) {
+        return { supported:true, matched:false, reason:'Waiting for enough closed candles to initialize the RSI period.' };
+      }
+      const level=threshold as number, current=values[index], previousRsi=values[index-1];
+      if (kind==='RSI_ABOVE') matched=current>level;
+      else if (kind==='RSI_BELOW') matched=current<level;
+      else if (kind==='RSI_CROSS_ABOVE') matched=previousRsi<=level && current>level;
+      else matched=previousRsi>=level && current<level;
+    }
+    return { supported:true, matched, reason:matched
+      ? (isEma ? 'The configured EMA crossover occurred on the latest candle close.' : 'The configured Wilder RSI threshold condition matched on the latest candle close.')
+      : (isEma ? 'No configured EMA crossover occurred on the latest candle close.' : 'The configured Wilder RSI threshold condition did not match on the latest candle close.') };
+  }
+
   if (kind === 'BOS_UP' || kind === 'BOS_DOWN' || kind === 'CHOCH_UP' || kind === 'CHOCH_DOWN') {
     const isUp = kind === 'BOS_UP' || kind === 'CHOCH_UP';
     const expectedSide = isUp ? 'LONG' : 'SHORT';
     if (side !== 'ANY' && side !== expectedSide) return { supported:false, matched:false, reason:(expectedTypeLabel(kind) + ' direction conflicts with the selected ' + side + ' side.') };
     const strength = options.swingStrength;
-    if (!Number.isInteger(strength) || (strength as number) < 2 || (strength as number) > 8) {
+    if (!Number.isInteger(strength) || (strength as number) < 2 || (strength as number) > 8 || options.fastPeriod!==undefined || options.slowPeriod!==undefined || options.indicatorPeriod!==undefined || options.threshold!==undefined) {
       return { supported:false, matched:false, reason:'Structure evaluation requires an explicit swing confirmation strength from 2 to 8 candles.' };
     }
     if (index + 1 < 12) {
@@ -113,7 +212,7 @@ export function evaluateStrategyCondition(
     }
     try {
       const events = confirmedStructureEvents(candles, strength as number, index);
-      if (events.length > 1) return { supported:false, matched:false, reason:'The latest candle breaks multiple confirmed structure levels; BOS direction is ambiguous.' };
+      if (events.length > 1) return { supported:false, matched:false, reason:'The latest candle breaks multiple confirmed structure levels; the structure event is ambiguous.' };
       const event = events[0];
       const expectedType = kind === 'CHOCH_UP' || kind === 'CHOCH_DOWN' ? 'CHoCH' : 'BOS';
       if (event && event.type !== expectedType) return { supported:true, matched:false, reason:'The latest confirmed structure event is ' + event.type + ', not ' + expectedType + '.' };

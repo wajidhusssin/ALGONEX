@@ -64,6 +64,17 @@ test('evaluates CHoCH as a distinct confirmed structure condition',()=>{
   assert.equal(result.matched,true);
 });
 
+test('evaluates EMA and RSI conditions inside deterministic condition groups',()=>{
+  const closes=[5,4,3,4,6];
+  const candles=closes.map((close,index)=>({time:100+index*60,open:close,high:close+0.5,low:close-0.5,close}));
+  const result=evaluateConditionGroup({
+    conditions:[{kind:'EMA_CROSS_ABOVE',side:'LONG',fastPeriod:2,slowPeriod:3}],
+    matchMode:'ALL',candles,index:4
+  });
+  assert.equal(result.supported,true);
+  assert.equal(result.matched,true);
+});
+
 test('rejects empty and oversized groups', () => {
   assert.equal(evaluateConditionGroup({ conditions: [], matchMode: 'ALL', candles, index: 1 }).supported, false);
   const many = Array.from({ length: 51 }, () => ({ kind: 'CLOSE_ABOVE_PREVIOUS_HIGH' as const, side: 'LONG' as const }));

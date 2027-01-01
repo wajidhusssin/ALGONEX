@@ -45,9 +45,10 @@ type OpenTrade = {
   entrySlippageCost: number;
 };
 
-const directionForKind = (kind: string): TradeDirection | null => {
-  if (kind === 'CLOSE_ABOVE_PREVIOUS_HIGH' || kind === 'BULLISH_ENGULFING' || kind === 'BULLISH_FVG' || kind === 'BOS_UP' || kind === 'CHOCH_UP') return 'LONG';
-  if (kind === 'CLOSE_BELOW_PREVIOUS_LOW' || kind === 'BEARISH_ENGULFING' || kind === 'BEARISH_FVG' || kind === 'BOS_DOWN' || kind === 'CHOCH_DOWN') return 'SHORT';
+const directionForKind = (kind: string, side?: 'LONG'|'SHORT'|'ANY'): TradeDirection | null => {
+  if (kind === 'CLOSE_ABOVE_PREVIOUS_HIGH' || kind === 'BULLISH_ENGULFING' || kind === 'BULLISH_FVG' || kind === 'BOS_UP' || kind === 'CHOCH_UP' || kind === 'EMA_CROSS_ABOVE') return 'LONG';
+  if (kind === 'CLOSE_BELOW_PREVIOUS_LOW' || kind === 'BEARISH_ENGULFING' || kind === 'BEARISH_FVG' || kind === 'BOS_DOWN' || kind === 'CHOCH_DOWN' || kind === 'EMA_CROSS_BELOW') return 'SHORT';
+  if (kind.startsWith('RSI_') && (side === 'LONG' || side === 'SHORT')) return side;
   return null;
 };
 
@@ -147,7 +148,7 @@ export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
   if (!costValidation.ready || !costValidation.assumptions) return blocked(costValidation.missing);
   if (!spec.entryConditions.length || !spec.exitConditions.length) return blocked(['Entry and exit condition groups cannot be empty.']);
 
-  const directions = [...new Set(spec.entryConditions.map((condition: any) => directionForKind(condition?.kind)))];
+  const directions = [...new Set(spec.entryConditions.map((condition: any) => directionForKind(condition?.kind, condition?.side)))];
   if (directions.length !== 1 || directions[0] === null) {
     return blocked(['Entry conditions must resolve to one supported direction; mixed or ambiguous long/short groups are blocked.']);
   }
