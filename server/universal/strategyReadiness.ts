@@ -66,7 +66,12 @@ export function assessStrategyReadiness(input: StrategyReadinessInput) {
     if (!item || typeof item.id !== 'string' || typeof item.quote !== 'string' ||
         typeof item.locator !== 'string' || typeof item.rule !== 'string' ||
         !item.id.trim() || !item.quote.trim() || !item.locator.trim() || !item.rule.trim()) continue;
-    evidenceById.set(item.id, { quote: item.quote, locator: item.locator, rule: item.rule });
+    const evidenceId = item.id.trim();
+    if (evidenceById.has(evidenceId)) {
+      unsupported.push('Duplicate source evidence identifiers are ambiguous and cannot support SOURCE conditions');
+      continue;
+    }
+    evidenceById.set(evidenceId, { quote: item.quote, locator: item.locator, rule: item.rule });
   }
   const spec = input.executionSpec;
   const entryConditions = Array.isArray(spec?.entryConditions) ? spec.entryConditions : [];
