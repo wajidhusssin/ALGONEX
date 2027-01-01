@@ -8,7 +8,7 @@ import { runOfflineForexBacktest } from './offlineForexBacktest.ts';
 import { prepareConservativeBacktestHistory } from './backtestDataReadiness.ts';
 import { validateApprovedBacktestBinding } from './approvedBacktestBinding.ts';
 import { validateBacktestHistoryRequest } from './backtestHistoryRequest.ts';
-import { summarizeCTraderHistoricalSpreads, convertCTraderSpreadPriceUnitsToPips } from './ctraderHistoricalTicks.ts';
+import { summarizeAndReleaseCTraderHistoricalQuotes, convertCTraderSpreadPriceUnitsToPips } from './ctraderHistoricalTicks.ts';
 import { createOwnerApprovedBacktestCostRecord, verifyOwnerApprovedBacktestCostRecord, compareObservedSpreadWithApprovedAssumption } from './backtestCostRecord.ts';
 
 const DEFAULT_REDIRECT_URI = 'https://algonex-21df.onrender.com/api/ctrader/oauth/callback';
@@ -390,7 +390,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       const history = await getCTraderHistoricalBidAskQuotes(
         accessToken, accountId, symbol, environment, fromTimestamp, toTimestamp
       );
-      const summary = summarizeCTraderHistoricalSpreads(history.quotes);
+      const summary = summarizeAndReleaseCTraderHistoricalQuotes(history.quotes);
       const valuation = await getCTraderForexPipValue(accessToken, accountId, environment, symbol);
       const pipSize = valuation.valuation.pipSize;
       if (!Number.isFinite(pipSize) || pipSize <= 0) throw new Error('Broker pip-size metadata is unresolved; spread comparison in pips is unavailable.');
