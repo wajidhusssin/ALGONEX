@@ -5,6 +5,7 @@ import { extractDocxText } from '../../utils/docxText';
 import { isValidYouTubeVideoUrl } from '../../utils/youtubeSourceUrl';
 import { parseSubtitleText } from '../../utils/subtitleText';
 import { youtubeTimestampUrl } from '../../utils/youtubeTimestamp';
+import { buildStrategySourceEvidence } from '../../utils/strategySourceEvidence';
 import { useTrading } from '../../context/TradingContext';
 import { BookOpen, Youtube, FileUp, ShieldCheck, AlertTriangle, Save, Trash2, Loader2, Link2, FileText } from 'lucide-react';
 import { Strategy, StrategyCondition, StrategyConditionKind } from '../../types/trading';
@@ -169,6 +170,7 @@ export const StrategyBuilderView: React.FC = () => {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Source analysis failed.');
+      buildStrategySourceEvidence(data.strategy?.evidence);
       setDraft(data.strategy);
       setReviewed(false);
       setUnverifiedEvidenceAcknowledged(false);
@@ -211,7 +213,7 @@ export const StrategyBuilderView: React.FC = () => {
         sourceKind,
       sourceUrl: sourceKind === 'youtube' ? youtubeUrl : undefined,
       sourceTitle: sourceTitle || (sourceKind === 'youtube' ? youtubeUrl : fileName || 'Provided source'),
-      sourceEvidence: (draft.evidence || []).slice(0, 100).map((item, index) => ({ id: 'source-evidence-' + (index + 1), rule: item.rule.slice(0, 1000), quote: item.quote.slice(0, 2000), locator: item.locator.slice(0, 300) })),
+      sourceEvidence: buildStrategySourceEvidence(draft.evidence),
         performance: { netProfit: 0, winRate: 0, totalTrades: 0, profitFactor: 0, maxDrawdown: 0 },
         createdAt: new Date().toISOString()
       };
@@ -283,7 +285,7 @@ export const StrategyBuilderView: React.FC = () => {
       sourceTitle: sourceTitle || (sourceKind === 'youtube' ? youtubeUrl : fileName || 'Provided source'),
       rules: { entry: (draft.entryRules || []).map((rule) => ({ indicator: rule })), exit: (draft.exitRules || []).map((rule) => ({ indicator: rule })), riskPercent: Math.min(2, Math.max(0.1, Number(riskPercent) || 1)) },
       executionSpec: { version: 1, status: 'INCOMPLETE', entryConditions: structuredEntry, exitConditions: structuredExit, entryMatchMode, exitMatchMode },
-      sourceEvidence: (draft.evidence || []).slice(0, 100).map((item, index) => ({ id: 'source-evidence-' + (index + 1), rule: item.rule.slice(0, 1000), quote: item.quote.slice(0, 2000), locator: item.locator.slice(0, 300) })),
+      sourceEvidence: buildStrategySourceEvidence(draft.evidence),
       performance: { netProfit: 0, winRate: 0, totalTrades: 0, profitFactor: 0, maxDrawdown: 0 },
       createdAt: new Date().toISOString()
     };
