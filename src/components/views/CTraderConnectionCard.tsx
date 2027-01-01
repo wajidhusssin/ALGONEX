@@ -36,6 +36,8 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
   const [sizingError, setSizingError] = useState<string | null>(null);
   const [dealHistory, setDealHistory] = useState<any>(null);
   const [dealHistoryError, setDealHistoryError] = useState('');
+  const selectedAccount = accounts.find(account => account.accountId === sizingAccountId);
+  const selectedCurrencyCode = selectedAccount?.accountCurrency?.ready && selectedAccount.accountCurrency.currencyCode ? selectedAccount.accountCurrency.currencyCode : null;
 
   const request = useCallback(async (path: string, method = 'GET', body?: Record<string, unknown>) => {
     let token = await mt5Client.ensureSession(role);
@@ -342,17 +344,17 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
                 <div className="rounded-lg bg-slate-50 p-2 dark:bg-slate-800"><p className="text-[10px] text-slate-500">Incomplete / invalid</p><b className="text-sm">{(dealHistory.positionHistory?.incompletePositionCount ?? 0) + (dealHistory.positionHistory?.invalidPositionCount ?? 0)}</b></div>
               </div>
               {dealHistory.positionHistory?.botPerformance?.some((summary: any) => summary.positionCount > 0) && <div className="space-y-2">
-                <div><h4 className="text-xs font-bold text-slate-900 dark:text-white">Exact-label bot broker totals</h4><p className="text-[10px] text-slate-500">Only positions whose opening-deal label exactly matches a saved strategy are included. Money components are shown separately.</p></div>
+                <div><h4 className="text-xs font-bold text-slate-900 dark:text-white">Exact-label bot broker totals</h4><p className="text-[10px] text-slate-500">Only positions whose opening-deal label exactly matches a saved strategy are included. Money components are shown separately in {selectedCurrencyCode || 'the unresolved account currency'}.</p></div>
                 {dealHistory.positionHistory.botPerformance.filter((summary: any) => summary.positionCount > 0).map((summary: any) => <article key={summary.strategyId} className="rounded-lg border border-sky-200 bg-sky-50/40 p-3 text-xs dark:border-sky-900/50 dark:bg-sky-950/10">
                   <div className="flex flex-wrap items-center justify-between gap-2"><b className="text-slate-900 dark:text-white">Strategy {summary.strategyId}</b><span className="rounded bg-slate-100 px-2 py-1 text-[10px] font-semibold dark:bg-slate-800">{summary.positionCount} attributed positions</span></div>
                   <p className="mt-1 text-[10px] text-slate-500">Closed {summary.closedPositionCount} · Open {summary.openPositionCount} · Incomplete {summary.incompletePositionCount} · Invalid {summary.invalidPositionCount}</p>
                   <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-6">
-                    <div><p className="text-[10px] text-slate-500">Realized gross</p><b>{summary.realizedGrossProfit === null ? 'Unavailable' : summary.realizedGrossProfit.toFixed(2)}</b></div>
-                    <div><p className="text-[10px] text-slate-500">cTrader net before conversion fee</p><b>{summary.netProfitBeforeConversionFee === null ? 'Unavailable' : summary.netProfitBeforeConversionFee.toFixed(2)}</b></div>
-                    <div><p className="text-[10px] text-slate-500">Swap</p><b>{summary.realizedSwap === null ? 'Unavailable' : summary.realizedSwap.toFixed(2)}</b></div>
-                    <div><p className="text-[10px] text-slate-500">Close commission</p><b>{summary.closeCommission === null ? 'Unavailable' : summary.closeCommission.toFixed(2)}</b></div>
-                    <div><p className="text-[10px] text-slate-500">Conversion fee</p><b>{summary.pnlConversionFee === null ? 'Unavailable' : summary.pnlConversionFee.toFixed(2)}</b></div>
-                    <div><p className="text-[10px] text-slate-500">Deal commission</p><b>{summary.dealCommission === null ? 'Unavailable' : summary.dealCommission.toFixed(2)}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Realized gross</p><b>{summary.realizedGrossProfit === null || !selectedCurrencyCode ? 'Unavailable' : summary.realizedGrossProfit.toFixed(2) + ' ' + selectedCurrencyCode}</b></div>
+                    <div><p className="text-[10px] text-slate-500">cTrader net before conversion fee</p><b>{summary.netProfitBeforeConversionFee === null || !selectedCurrencyCode ? 'Unavailable' : summary.netProfitBeforeConversionFee.toFixed(2) + ' ' + selectedCurrencyCode}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Swap</p><b>{summary.realizedSwap === null || !selectedCurrencyCode ? 'Unavailable' : summary.realizedSwap.toFixed(2) + ' ' + selectedCurrencyCode}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Close commission</p><b>{summary.closeCommission === null || !selectedCurrencyCode ? 'Unavailable' : summary.closeCommission.toFixed(2) + ' ' + selectedCurrencyCode}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Conversion fee</p><b>{summary.pnlConversionFee === null || !selectedCurrencyCode ? 'Unavailable' : summary.pnlConversionFee.toFixed(2) + ' ' + selectedCurrencyCode}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Deal commission</p><b>{summary.dealCommission === null || !selectedCurrencyCode ? 'Unavailable' : summary.dealCommission.toFixed(2) + ' ' + selectedCurrencyCode}</b></div>
                   </div>
                   <p className="mt-2 text-[10px] text-slate-500">cTrader net before conversion fee is shown separately; after-conversion net P/L, win rate and profit factor remain withheld until conversion-fee treatment is verified.</p>
                 </article>)}
@@ -367,11 +369,11 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
                     <div><p className="text-[10px] text-slate-500">Closed volume (protocol)</p><b>{position.closedVolumeProtocolCents}</b></div>
                     <div><p className="text-[10px] text-slate-500">Remaining volume</p><b>{position.remainingVolumeProtocolCents ?? 'Unavailable'}</b></div>
                     <div><p className="text-[10px] text-slate-500">Avg entry / exit</p><b>{position.averageEntryPrice ?? '—'} / {position.averageExitPrice ?? '—'}</b></div>
-                    <div><p className="text-[10px] text-slate-500">Realized gross</p><b>{position.realizedGrossProfit === null ? 'Precision unavailable' : position.realizedGrossProfit.toFixed(2)}</b></div>
-                    <div><p className="text-[10px] text-slate-500">cTrader net before conversion fee</p><b>{position.realizedNetProfitBeforeConversionFee === null ? 'Unavailable' : position.realizedNetProfitBeforeConversionFee.toFixed(2)}</b></div>
-                    <div><p className="text-[10px] text-slate-500">Swap</p><b>{position.realizedSwap === null ? '—' : position.realizedSwap.toFixed(2)}</b></div>
-                    <div><p className="text-[10px] text-slate-500">Close commission</p><b>{position.closeCommission === null ? '—' : position.closeCommission.toFixed(2)}</b></div>
-                    <div><p className="text-[10px] text-slate-500">Deal commission (separate)</p><b>{position.dealCommission === null ? '—' : position.dealCommission.toFixed(2)}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Realized gross</p><b>{position.realizedGrossProfit === null || !selectedCurrencyCode ? 'Unavailable' : position.realizedGrossProfit.toFixed(2) + ' ' + selectedCurrencyCode}</b></div>
+                    <div><p className="text-[10px] text-slate-500">cTrader net before conversion fee</p><b>{position.realizedNetProfitBeforeConversionFee === null || !selectedCurrencyCode ? 'Unavailable' : position.realizedNetProfitBeforeConversionFee.toFixed(2) + ' ' + selectedCurrencyCode}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Swap</p><b>{position.realizedSwap === null || !selectedCurrencyCode ? '—' : position.realizedSwap.toFixed(2) + ' ' + selectedCurrencyCode}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Close commission</p><b>{position.closeCommission === null || !selectedCurrencyCode ? '—' : position.closeCommission.toFixed(2) + ' ' + selectedCurrencyCode}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Deal commission (separate)</p><b>{position.dealCommission === null || !selectedCurrencyCode ? '—' : position.dealCommission.toFixed(2) + ' ' + selectedCurrencyCode}</b></div>
                   </div>
                   {position.issues.length > 0 && <ul className="mt-2 list-disc pl-4 text-[10px] text-amber-700 dark:text-amber-300">{position.issues.map((issue: string) => <li key={issue}>{issue}</li>)}</ul>}
                   {<p className="mt-2 break-words text-[10px] text-slate-500">Bot attribution: {position.botAttributionStatus === 'MATCHED' ? 'Matched strategy ' + position.botStrategyId : position.botAttributionStatus === 'AMBIGUOUS' ? 'Ambiguous label match' : 'Unattributed'}{position.label ? ' · Label: ' + position.label : ''}{position.comment ? ' · Comment: ' + position.comment : ''}</p>}
@@ -387,11 +389,11 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
                   <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
                     <div><p className="text-[10px] text-slate-500">Execution price</p><b>{record.executionPrice ?? 'Unavailable'}</b></div>
                     <div><p className="text-[10px] text-slate-500">Entry reference</p><b>{record.close?.entryPrice ?? '—'}</b></div>
-                    <div><p className="text-[10px] text-slate-500">Realized gross</p><b>{record.close?.grossProfit === null || record.close?.grossProfit === undefined ? 'Precision unavailable' : record.close.grossProfit.toFixed(2) + ' ' + (accounts.find(account => account.accountId === sizingAccountId)?.accountCurrency?.currencyCode || '')}</b></div>
-                    <div><p className="text-[10px] text-slate-500">Close swap</p><b>{record.close?.swap === null || record.close?.swap === undefined ? '—' : record.close.swap.toFixed(2)}</b></div>
-                    <div><p className="text-[10px] text-slate-500">Close commission</p><b>{record.close?.commission === null || record.close?.commission === undefined ? '—' : record.close.commission.toFixed(2)}</b></div>
-                    <div><p className="text-[10px] text-slate-500">Conversion fee</p><b>{record.close?.pnlConversionFee === null || record.close?.pnlConversionFee === undefined ? '—' : record.close.pnlConversionFee.toFixed(2)}</b></div>
-                    <div><p className="text-[10px] text-slate-500">Deal commission</p><b>{record.dealCommission === null ? '—' : record.dealCommission.toFixed(2)}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Realized gross</p><b>{record.close?.grossProfit === null || record.close?.grossProfit === undefined || !selectedCurrencyCode ? 'Unavailable' : record.close.grossProfit.toFixed(2) + ' ' + selectedCurrencyCode}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Close swap</p><b>{record.close?.swap === null || record.close?.swap === undefined || !selectedCurrencyCode ? '—' : record.close.swap.toFixed(2) + ' ' + selectedCurrencyCode}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Close commission</p><b>{record.close?.commission === null || record.close?.commission === undefined || !selectedCurrencyCode ? '—' : record.close.commission.toFixed(2) + ' ' + selectedCurrencyCode}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Conversion fee</p><b>{record.close?.pnlConversionFee === null || record.close?.pnlConversionFee === undefined || !selectedCurrencyCode ? '—' : record.close.pnlConversionFee.toFixed(2) + ' ' + selectedCurrencyCode}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Deal commission</p><b>{record.dealCommission === null || !selectedCurrencyCode ? '—' : record.dealCommission.toFixed(2) + ' ' + selectedCurrencyCode}</b></div>
                     <div><p className="text-[10px] text-slate-500">Filled protocol volume</p><b>{record.filledVolumeProtocolCents}</b></div>
                   </div>
                   {(record.label || record.comment) && <p className="mt-2 break-words text-[10px] text-slate-500">Label: {record.label || '—'} · Comment: {record.comment || '—'}</p>}
