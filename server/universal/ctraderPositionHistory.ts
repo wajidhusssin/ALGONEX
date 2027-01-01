@@ -1,0 +1,162 @@
+export interface CTraderPositionHistorySummary {
+  positionId: string;
+  symbolId: string;
+  symbol: string | null;
+  side: 'BUY' | 'SELL' | 'UNKNOWN';
+  status: 'OPEN' | 'CLOSED' | 'INCOMPLETE' | 'INVALID';
+  openedAtMs: number | null;
+  closedAtMs: number | null;
+  openedVolumeProtocolCents: string;
+  closedVolumeProtocolCents: string;
+  remainingVolumeProtocolCents: string | null;
+  averageEntryPrice: number | null;
+  averageExitPrice: number | null;
+  realizedGrossProfit: number | null;
+  realizedSwap: number | null;
+  closeCommission: number | null;
+  pnlConversionFee: number | null;
+  dealCommission: number | null;
+  label: string | null;
+  comment: string | null;
+  historyComplete: boolean;
+  issues: string[];
+}
+
+export interface CTraderPositionHistoryAggregation {
+  positions: CTraderPositionHistorySummary[];
+  positionCount: number;
+  closedPositionCount: number;
+  openPositionCount: number;
+  incompletePositionCount: number;
+  invalidPositionCount: number;
+  analyticsReady: false;
+  note: string;
+}
+
+function sumProtocolVolumes(values: string[]): bigint {
+  return values.reduce((sum, value) => sum + BigInt(value), 0n);
+}
+
+function weightedExecutionPrice(records: CTraderDealHistoryRecord[], volumeFor: (record: CTraderDealHistoryRecord) => string | null): number | null {
+  let totalVolume = 0n;
+  let weightedPrice = 0;
+  for (const record of records) {
+    const rawVolume = volumeFor(record);
+    if (rawVolume === null || record.executionPrice === null) return null;
+    const volume = BigInt(rawVolume);
+    const numericVolume = Number(volume);
+    if (!Number.isSafeInteger(numericVolume)) return null;
+    totalVolume += volume;
+    weightedPrice += record.executionPrice * numericVolume;
+  }
+  const denominator = Number(totalVolume);
+  if (denominator <= 0 || !Number.isSafeInteger(denominator) || !Number.isFinite(weightedPrice)) return null;
+  const average = weightedPrice / denominator;
+  return Number.isFinite(average) && average > 0 ? average : null;
+}
+
+function sumKnownMoney(values: Array<number | null>): number | null {
+  if (values.length === 0 || values.some(value => value === null)) return null;
+  const total = values.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+  return Number.isFinite(total) ? total : null;
+}
+
+function uniqueMetadata(values: Array<string | null>, field: string, issues: string[]): string | null {
+  const unique = [...new Set(values.filter((value): value is string => Boolean(value)))];
+  if (unique.length > 1) {
+    issues.push(`Conflicting ${field} values exist across entry deals.`);
+    return null;
+  }
+  return unique[0] || null;
+}
+
+/**
+ * Reconciles deal volume by cTrader position ID, including partial closes.
+ * It deliberately keeps broker money fields separate and never derives net
+ * P/L or win-rate statistics from potentially overlapping commission fields.
+ */
+export function aggregateCTraderPositionDeals(
+  records: CTraderDealHistoryRecord[],
+  hasMore: boolean
+): CTraderPositionHistoryAggregation {
+  const groups = new Map<string, CTraderDealHistoryRecord[]>();
+  for (const record of records) {
+    const group = groups.get(record.positionId) || [];
+    group.push(record);
+    groups.set(record.positionId, group);
+  }
+  const positions: CTraderPositionHistorySummary[] = [];
+  for (const [positionId, group] of groups) {
+    const ordered = [...group].sort((a, b) => a.executionTimestampMs - b.executionTimestampMs || a.dealId.localeCompare(b.dealId));
+    const executed = ordered.filter(record =>
+      (record.status === 'FILLED' || record.status === 'PARTIALLY_FILLED') &&
+      BigInt(record.filledVolumeProtocolCents) > 0n
+    );
+    const entryDeals = executed.filter(record => record.close === null);
+    const closeDeals = executed.filter(record => record.close !== null);
+    const issues: string[] = [];
+    if (executed.length === 0) issues.push('No filled execution volume is available for this position.');
+    if (entryDeals.length === 0) issues.push('The entry deals for this position are missing from the returned history.');
+    const symbols = [...new Set(ordered.map(record => record.symbolId))];
+    if (symbols.length !== 1) issues.push('The position contains inconsistent broker symbol IDs.');
+    const entrySides = [...new Set(entryDeals.map(record => record.tradeSide))];
+    if (entrySides.length !== 1) issues.push('The position contains inconsistent entry directions.');
+    const side = entrySides.length === 1 ? entrySides[0] : 'UNKNOWN';
+    if (side !== 'UNKNOWN' && closeDeals.some(record => record.tradeSide === side)) {
+      issues.push('A closing deal does not have the opposite side to its entry position.');
+    }
+    const openedVolume = sumProtocolVolumes(entryDeals.map(record => record.filledVolumeProtocolCents));
+    const closeVolumeValues = closeDeals.map(record => record.close?.closedVolumeProtocolCents || record.filledVolumeProtocolCents);
+    const closedVolume = sumProtocolVolumes(closeVolumeValues);
+    if (closeDeals.some(record => record.close?.closedVolumeProtocolCents &&
+        record.close.closedVolumeProtocolCents !== record.filledVolumeProtocolCents)) {
+      issues.push('Broker close-volume detail does not match the filled deal volume.');
+    }
+    if (closedVolume > openedVolume) issues.push('Reconciled closing volume exceeds the recorded entry volume.');
+    const remainingVolume = closedVolume <= openedVolume ? openedVolume - closedVolume : null;
+    const labels = uniqueMetadata(entryDeals.map(record => record.label), 'label', issues);
+    const comments = uniqueMetadata(entryDeals.map(record => record.comment), 'comment', issues);
+    const historyComplete = !hasMore;
+    let status: CTraderPositionHistorySummary['status'];
+    if (issues.length > 0) status = 'INVALID';
+    else if (!historyComplete) status = 'INCOMPLETE';
+    else if (remainingVolume === 0n) status = 'CLOSED';
+    else status = 'OPEN';
+    const closeDetails = closeDeals.map(record => record.close!);
+    positions.push({
+      positionId,
+      symbolId: symbols.length === 1 ? symbols[0] : '',
+      symbol: ordered.every(record => record.symbol === ordered[0]?.symbol) ? ordered[0]?.symbol ?? null : null,
+      side,
+      status,
+      openedAtMs: entryDeals.length ? Math.min(...entryDeals.map(record => record.executionTimestampMs)) : null,
+      closedAtMs: closeDeals.length ? Math.max(...closeDeals.map(record => record.executionTimestampMs)) : null,
+      openedVolumeProtocolCents: openedVolume.toString(),
+      closedVolumeProtocolCents: closedVolume.toString(),
+      remainingVolumeProtocolCents: remainingVolume?.toString() ?? null,
+      averageEntryPrice: weightedExecutionPrice(entryDeals, record => record.filledVolumeProtocolCents),
+      averageExitPrice: weightedExecutionPrice(closeDeals, record => record.close?.closedVolumeProtocolCents || record.filledVolumeProtocolCents),
+      realizedGrossProfit: sumKnownMoney(closeDetails.map(detail => detail.grossProfit)),
+      realizedSwap: sumKnownMoney(closeDetails.map(detail => detail.swap)),
+      closeCommission: sumKnownMoney(closeDetails.map(detail => detail.commission)),
+      pnlConversionFee: sumKnownMoney(closeDetails.map(detail => detail.pnlConversionFee)),
+      dealCommission: sumKnownMoney(executed.map(record => record.dealCommission)),
+      label: labels,
+      comment: comments,
+      historyComplete,
+      issues
+    });
+  }
+  positions.sort((a, b) => (b.closedAtMs ?? b.openedAtMs ?? 0) - (a.closedAtMs ?? a.openedAtMs ?? 0));
+  const count = (status: CTraderPositionHistorySummary['status']) => positions.filter(position => position.status === status).length;
+  return {
+    positions,
+    positionCount: positions.length,
+    closedPositionCount: count('CLOSED'),
+    openPositionCount: count('OPEN'),
+    incompletePositionCount: count('INCOMPLETE'),
+    invalidPositionCount: count('INVALID'),
+    analyticsReady: false,
+    note: 'Position volume is reconciled by broker position ID, including partial closes. Gross profit, swap, close commission, conversion fee and deal commission remain separate; net P/L and per-bot performance are withheld until fee semantics and complete history are independently verified.'
+  };
+}
