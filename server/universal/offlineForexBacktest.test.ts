@@ -253,3 +253,26 @@ test('blocks a short trade when adverse intrabar excursion breaches daily risk b
   assert.equal(result.ready, false);
   assert.ok(result.errors.some(error => error.includes('adverse excursion breaches')));
 });
+
+test('charges spread once and applies entry plus exit slippage exactly once', () => {
+  const result = runOfflineForexBacktest(input());
+  assert.equal(result.ready, true, JSON.stringify(result.errors));
+  if (result.ready) {
+    const trade = result.trades[0];
+    assert.ok(Math.abs(trade.spreadCost - costs.spreadPips * metadata.pipValuePerLot * trade.volumeLots) < 1e-8);
+    assert.ok(Math.abs(trade.slippageCost - (2 * costs.slippagePips * metadata.pipValuePerLot * trade.volumeLots)) < 1e-8);
+  }
+});
+
+test('PER_SIDE commission is doubled while ROUND_TURN commission is charged once', () => {
+  const roundTurnCosts = { ...costs, commissionPerLot: 0.01, commissionBasis: 'ROUND_TURN' as const };
+  const perSideCosts = { ...roundTurnCosts, commissionBasis: 'PER_SIDE' as const };
+  const roundTurn = runOfflineForexBacktest({ ...input(), costs: roundTurnCosts });
+  const perSide = runOfflineForexBacktest({ ...input(), costs: perSideCosts });
+  assert.equal(roundTurn.ready, true, JSON.stringify(roundTurn.errors));
+  assert.equal(perSide.ready, true, JSON.stringify(perSide.errors));
+  if (roundTurn.ready && perSide.ready) {
+    assert.equal(roundTurn.trades[0].volumeLots, perSide.trades[0].volumeLots);
+    assert.ok(Math.abs(perSide.trades[0].commissionCost - 2 * roundTurn.trades[0].commissionCost) < 1e-8);
+  }
+});
