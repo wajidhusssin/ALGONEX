@@ -87,7 +87,7 @@ export function mergeCTraderBidAskTicks(
   ].sort((a, b) => a.timeMs - b.timeMs || (a.side === 'BID' ? -1 : 1));
   let bid: CTraderQuoteTick | null = null;
   let ask: CTraderQuoteTick | null = null;
-  const quotes: Array<{ timeMs: number; bid: number; ask: number; spread: number; sideSkewMs: number }> = [];
+  const quotes: Array<{ timeMs: number; bid: number; ask: number; spread: number; sideSkewMs: number; olderSide: 'BID' | 'ASK' | 'SAME_TIMESTAMP' }> = [];
   for (const event of events) {
     if (event.side === 'BID') bid = event;
     else ask = event;
@@ -100,11 +100,13 @@ export function mergeCTraderBidAskTicks(
       prior.ask = ask.price;
       prior.spread = Number((ask.price - bid.price).toFixed(8));
       prior.sideSkewMs = Math.abs(bid.timeMs - ask.timeMs);
+      prior.olderSide = bid.timeMs < ask.timeMs ? 'BID' : ask.timeMs < bid.timeMs ? 'ASK' : 'SAME_TIMESTAMP';
     } else {
       quotes.push({
         timeMs, bid: bid.price, ask: ask.price,
         spread: Number((ask.price - bid.price).toFixed(8)),
-        sideSkewMs: Math.abs(bid.timeMs - ask.timeMs)
+        sideSkewMs: Math.abs(bid.timeMs - ask.timeMs),
+        olderSide: bid.timeMs < ask.timeMs ? 'BID' : ask.timeMs < bid.timeMs ? 'ASK' : 'SAME_TIMESTAMP'
       });
     }
   }
@@ -165,6 +167,7 @@ export function summarizeCTraderHistoricalSpreads(
       p95: percentile(0.95),
       maximum: spreads[spreads.length - 1]
     },
+    olderSideCounts: quotes.reduce((counts, quote) => { counts[quote.olderSide] += 1; return counts; }, { BID: 0, ASK: 0, SAME_TIMESTAMP: 0 }),
     sideSkewMs: {
       median: sideSkewPercentile(0.5),
       p90: sideSkewPercentile(0.9),
