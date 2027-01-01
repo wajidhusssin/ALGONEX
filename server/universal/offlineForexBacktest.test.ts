@@ -20,7 +20,7 @@ const history = {
   candles: [
     { time: 1735689600, open: 1.1000, high: 1.1005, low: 1.0995, close: 1.1001 },
     { time: 1735689900, open: 1.1001, high: 1.1008, low: 1.1000, close: 1.1007 },
-    { time: 1735690200, open: 1.1007, high: 1.1009, low: 1.1002, close: 1.1006 },
+    { time: 1735690200, open: 1.1007, high: 1.1012, low: 1.1002, close: 1.1006 },
     { time: 1735690500, open: 1.1006, high: 1.1007, low: 1.1000, close: 1.1001 },
     { time: 1735690800, open: 1.1001, high: 1.1002, low: 1.0997, close: 1.0998 },
     { time: 1735691100, open: 1.0998, high: 1.1000, low: 1.0990, close: 1.0994 }
@@ -53,7 +53,9 @@ test('runs a deterministic Forex simulation only from approved snapshots and ver
     assert.deepEqual(first.trades, second.trades);
     assert.deepEqual(first.metrics, second.metrics);
     assert.equal(first.trades[0].exitReason, 'STOP_LOSS');
+    assert.equal(first.trades[0].entryTime, history.candles[2].time);
     assert.equal(first.trades[0].entryTime, first.trades[0].exitTime);
+    assert.equal(first.trades[0].conservativeCollision, true);
     assert.ok(first.trades[0].slippageCost > 0);
     assert.equal(first.backtestingEnabled, false);
     assert.equal(first.executionEnabled, false);
