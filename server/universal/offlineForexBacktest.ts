@@ -18,9 +18,14 @@ export interface OfflineForexBacktestInput {
     accountCurrency: string;
     pipSize: number;
     pipValuePerLot: number;
-    minLots: number;
-    maxLots: number;
-    stepLots: number;
+    volumeLimits: {
+      ready: boolean;
+      minLots: number;
+      maxLots: number;
+      stepLots: number;
+      source: string;
+      rawCents: { lotSize: number; minVolume: number; maxVolume: number; stepVolume: number };
+    };
     observedAtUtc: string;
     symbolMetadataSource: string;
     valuationSource: string;
@@ -101,10 +106,24 @@ export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
       metadata.valuationSource !== 'cTrader Open API Forex valuation') errors.push('Instrument metadata must carry the supported cTrader provenance.');
   if (!metadata || !/^[A-Z]{3}$/.test(metadata.accountCurrency) ||
       metadata.accountCurrency !== input.initialCapitalCurrency) errors.push('Account currency must match the initial capital currency.');
-  if (metadata && ![metadata.pipSize, metadata.pipValuePerLot, metadata.minLots, metadata.maxLots, metadata.stepLots].every(value => Number.isFinite(value) && value > 0)) {
-    errors.push('Broker pip valuation and normalized standard-lot limits must all be positive.');
+  if (metadata && ![metadata.pipSize, metadata.pipValuePerLot].every(value => Number.isFinite(value) && value > 0)) {
+    errors.push('Broker pip size and account-currency pip value must be positive.');
   }
-  if (metadata && metadata.maxLots < metadata.minLots) errors.push('Broker standard-lot limits are inverted.');
+  const volumeLimits = metadata?.volumeLimits;
+  const rawVolume = volumeLimits?.rawCents;
+  if (!volumeLimits || volumeLimits.ready !== true || volumeLimits.source !== 'cTrader Open API symbol metadata' ||
+      !rawVolume || ![rawVolume.lotSize, rawVolume.minVolume, rawVolume.maxVolume, rawVolume.stepVolume].every(value => Number.isSafeInteger(value) && value > 0)) {
+    errors.push('Broker volume limits must be normalized from the original cTrader cent values and broker lotSize.');
+  } else {
+    const expectedMin = rawVolume.minVolume / rawVolume.lotSize;
+    const expectedMax = rawVolume.maxVolume / rawVolume.lotSize;
+    const expectedStep = rawVolume.stepVolume / rawVolume.lotSize;
+    const closeEnough = (a: number, b: number) => Number.isFinite(a) && Math.abs(a - b) <= 1e-10;
+    if (!closeEnough(volumeLimits.minLots, expectedMin) || !closeEnough(volumeLimits.maxLots, expectedMax) ||
+        !closeEnough(volumeLimits.stepLots, expectedStep) || expectedMin > expectedMax) {
+      errors.push('Normalized standard-lot limits do not match the broker-reported cTrader cent values.');
+    }
+  }
   const observedAt = metadata && typeof metadata.observedAtUtc === 'string' ? Date.parse(metadata.observedAtUtc) : NaN;
   if (!Number.isFinite(observedAt) || !metadata.observedAtUtc.endsWith('Z') ||
       observedAt > input.nowMs || input.nowMs - observedAt > 24 * 60 * 60 * 1000) {
@@ -194,7 +213,7 @@ export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
         const sized = calculateForexVolumeFromPipRisk({
           equity, accountCurrency: metadata.accountCurrency, pipValueCurrency: metadata.accountCurrency,
           riskPercent: settings.riskPercent, stopDistancePips: settings.stopLossPips,
-          pipValuePerLot, minLots: metadata.minLots, maxLots: metadata.maxLots, lotStep: metadata.stepLots
+          pipValuePerLot, minLots: metadata.volumeLimits.minLots, maxLots: metadata.volumeLimits.maxLots, lotStep: metadata.volumeLimits.stepLots
         });
         if (!sized.ready) return blocked([sized.reason]);
         const entryPrice = candle.open;
