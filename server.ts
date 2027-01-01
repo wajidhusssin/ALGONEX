@@ -1262,7 +1262,7 @@ app.post('/api/ai/extract-source-strategy', async (req, res) => {
     structuredRuleAmbiguities: structuredSuggestions.ambiguities,
     pineScript: '//@version=6\nstrategy("Source-derived draft - manual rules required", overlay=true, pyramiding=0)\n// No entry or exit orders are implemented.\n// Review the verbatim source evidence and manually implement validated rules before backtesting.'
   };
-  return res.json({ strategy, source: { kind, title, url, charactersRead: source.length, extractionMethod: 'deterministic-verbatim-lines', transcriptFetched: Boolean(transcriptMetadata), transcript: transcriptMetadata, transcriptText: transcriptMetadata ? source : null }, status: 'DRAFT_REQUIRES_OWNER_REVIEW' });
+  return res.json({ strategy, source: { kind, title, url, charactersRead: source.length, extractionMethod: 'deterministic-grouping-with-exact-pattern-suggestions', transcriptFetched: Boolean(transcriptMetadata), transcript: transcriptMetadata, transcriptText: transcriptMetadata ? source : null }, status: 'DRAFT_REQUIRES_OWNER_REVIEW' });
 });
 // Performance analysis must use broker-confirmed records and an approved provider.
 app.post('/api/ai/analyze-performance', (_req, res) => res.status(503).json({
