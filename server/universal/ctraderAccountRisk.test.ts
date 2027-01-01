@@ -205,3 +205,36 @@ test('accepts an explicitly empty reconciliation position inventory', () => {
   assert.equal(result.ready, true);
   if (result.ready) assert.equal(result.positions.length, 0);
 });
+
+
+import { calculateCTraderOpenForexPositionRisk } from './ctraderAccountRisk.ts';
+const openPositionRiskInput = {
+  positionId: '77', instrumentType: 'FOREX', tradeSide: 1, stopLoss: 1.099,
+  stopLossTriggerMethod: 1, bid: 1.1, ask: 1.1002, volumeCents: 10_000_000,
+  lotSizeCents: 10_000_000, pipSize: 0.0001, pipValuePerLot: 10,
+  accountCurrency: 'USD', valuationCurrency: 'USD'
+};
+test('calculates existing long Forex stop risk using broker bid trigger', () => {
+  const result = calculateCTraderOpenForexPositionRisk(openPositionRiskInput);
+  assert.equal(result.ready, true);
+  if (result.ready) {
+    assert.equal(result.volumeLots, 1);
+    assert.ok(Math.abs(result.stopDistancePips - 10) < 1e-9);
+    assert.ok(Math.abs(result.riskAtStop - 100) < 1e-8);
+  }
+});
+test('respects broker opposite stop trigger and short-side ask/bid semantics', () => {
+  const longOpposite = calculateCTraderOpenForexPositionRisk({ ...openPositionRiskInput, stopLossTriggerMethod: 2 });
+  assert.equal(longOpposite.ready, true);
+  if (longOpposite.ready) assert.ok(Math.abs(longOpposite.riskAtStop - 120) < 1e-8);
+  const short = calculateCTraderOpenForexPositionRisk({ ...openPositionRiskInput, tradeSide: 2, stopLoss: 1.1012 });
+  assert.equal(short.ready, true);
+  if (short.ready) assert.ok(Math.abs(short.riskAtStop - 100) < 1e-8);
+});
+test('blocks unprotected, crossed-stop, unsupported or mismatched-currency positions', () => {
+  assert.equal(calculateCTraderOpenForexPositionRisk({ ...openPositionRiskInput, stopLoss: null }).ready, false);
+  assert.equal(calculateCTraderOpenForexPositionRisk({ ...openPositionRiskInput, stopLoss: 1.101 }).ready, false);
+  assert.equal(calculateCTraderOpenForexPositionRisk({ ...openPositionRiskInput, instrumentType: 'CFD' }).ready, false);
+  assert.equal(calculateCTraderOpenForexPositionRisk({ ...openPositionRiskInput, valuationCurrency: 'EUR' }).ready, false);
+  assert.equal(calculateCTraderOpenForexPositionRisk({ ...openPositionRiskInput, volumeCents: Number.MAX_SAFE_INTEGER + 1 }).ready, false);
+});

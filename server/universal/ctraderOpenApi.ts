@@ -4,7 +4,7 @@ import { inspectBrokerCandles } from './candleIntegrity.ts';
 import { isCTraderHistoryRangeComplete } from './historyPagination.ts';
 import { assessCTraderSymbolSpecification, classifyCTraderInstrument, deriveCTraderPipSize, extractCTraderSymbolSpecification, normalizeCTraderVolumeLimits, resolveCTraderAsset, resolveCTraderSymbolAssets, assessCTraderForexSizingReadiness } from './ctraderSymbolSpecification.ts';
 import { calculateCTraderForexPipValue, selectCTraderConversionSymbol } from './ctraderForexValuation.ts';
-import { assessCTraderPortfolioRiskCapacity, calculateCTraderForexPositionSize, calculateCTraderSizingCapital, verifyCTraderOpenPositionInventory } from './ctraderAccountRisk.ts';
+import { assessCTraderPortfolioRiskCapacity, calculateCTraderForexPositionSize, calculateCTraderSizingCapital, calculateCTraderOpenForexPositionRisk, verifyCTraderOpenPositionInventory } from './ctraderAccountRisk.ts';
 
 type CTraderEnvironment = 'DEMO' | 'REAL';
 function getWsUrl(environment: CTraderEnvironment) {
@@ -696,24 +696,69 @@ export async function getCTraderForexPositionSize(
     stepLots: limits.stepLots
   });
   if (!sizing.ready) throw new Error(sizing.reason);
+  const symbols = await listCTraderSymbols(accessToken, accountId, environment);
+  if (capital.openPositions.length > 20) throw new Error('More than 20 open positions require a smaller, staged risk review.');
+  const positionSymbolById = new Map(symbols.map((item) => [item.symbolId, item]));
+  const resolvedPositions = capital.openPositions.map((rawPosition) => {
+    if (!rawPosition || typeof rawPosition !== 'object') throw new Error('Broker returned a malformed open position.');
+    const position = rawPosition as Record<string, any>;
+    const tradeData = position.tradeData && typeof position.tradeData === 'object' ? position.tradeData as Record<string, any> : {};
+    const symbolId = typeof tradeData.symbolId === 'string' && /^\d{1,24}$/.test(tradeData.symbolId)
+      ? tradeData.symbolId
+      : (typeof tradeData.symbolId === 'number' && Number.isSafeInteger(tradeData.symbolId) && tradeData.symbolId >= 0 ? String(tradeData.symbolId) : '');
+    const positionSymbol = positionSymbolById.get(symbolId);
+    if (!symbolId || !positionSymbol) throw new Error('An open position has no unique broker symbol mapping.');
+    return { position, tradeData, positionSymbol };
+  });
+  const positionMarketData = new Map<string, { valuation: Awaited<ReturnType<typeof getCTraderForexPipValue>>; quote: Awaited<ReturnType<typeof getCTraderSymbolSpotQuote>> }>();
+  const uniquePositionSymbols = Array.from(new Map(resolvedPositions.map((item) => [item.positionSymbol.name, item.positionSymbol])).values());
+  await Promise.all(uniquePositionSymbols.map(async (positionSymbol) => {
+    const [valuation, quote] = await Promise.all([
+      getCTraderForexPipValue(accessToken, accountId, environment, positionSymbol.name),
+      getCTraderSymbolSpotQuote(accessToken, accountId, environment, positionSymbol.name)
+    ]);
+    positionMarketData.set(positionSymbol.name, { valuation, quote });
+  }));
+  const existingPositions = resolvedPositions.map(({ position, tradeData, positionSymbol }) => {
+    const marketData = positionMarketData.get(positionSymbol.name);
+    if (!marketData) throw new Error('Fresh broker valuation and quote are unavailable for an open position.');
+    const risk = calculateCTraderOpenForexPositionRisk({
+      positionId: position.positionId,
+      instrumentType: positionSymbol.instrumentClassification?.instrumentType,
+      tradeSide: tradeData.tradeSide,
+      stopLoss: position.stopLoss,
+      stopLossTriggerMethod: position.stopLossTriggerMethod,
+      bid: marketData.quote.bid,
+      ask: marketData.quote.ask,
+      volumeCents: tradeData.volume,
+      lotSizeCents: marketData.valuation.volumeLimits?.rawCents?.lotSize,
+      pipSize: marketData.valuation.valuation.pipSize,
+      pipValuePerLot: marketData.valuation.valuation.valuePerLot,
+      accountCurrency: capital.accountCurrency,
+      valuationCurrency: marketData.valuation.valuation.accountCurrency
+    });
+    if (!risk.ready || !risk.positionId) throw new Error(risk.reason);
+    return { positionId: risk.positionId, stopLossVerified: true, metadataVerified: true, accountCurrency: risk.accountCurrency, riskAtStop: risk.riskAtStop };
+  });
   const portfolioRisk = assessCTraderPortfolioRiskCapacity({
     sizingCapital: capital.sizingCapital,
     accountCurrency: capital.accountCurrency,
     maxPortfolioRiskPercent,
     proposedPositionRisk: sizing.estimatedRisk,
-    existingPositions: capital.openPositionIds.map((positionId) => ({ positionId, stopLossVerified: false, metadataVerified: false }))
+    existingPositions
   });
   if (!portfolioRisk.ready) throw new Error(portfolioRisk.reason);
+  const { openPositions: _openPositions, ...accountCapital } = capital;
   return {
     symbol: instrument.symbol,
     environment,
-    accountCapital: capital,
+    accountCapital,
     pipValuation: instrument.valuation,
     sizing,
     portfolioRisk,
     tradingEnabled: false,
     backtestingEnabled: false,
-    note: 'Advisory sizing result only. No order has been created or submitted.'
+    note: 'Advisory sizing only. Verified existing Forex stop risk is included; unsupported or unprotected positions and pending orders block the calculation. Closing commission, slippage and gap risk are not included. No order is submitted.'
   };
 }
 
@@ -781,7 +826,7 @@ export async function getCTraderAccountSizingCapital(
       capturedAt: Date.now()
     });
     if (!snapshot.ready) return snapshot;
-    return { ...snapshot, openPositionCount: inventory.positionIds.length, openPositionIds: inventory.positionIds, pendingOrderCount: inventory.pendingOrderCount };
+    return { ...snapshot, openPositionCount: inventory.positionIds.length, openPositionIds: inventory.positionIds, pendingOrderCount: inventory.pendingOrderCount, openPositions: reconcileResponse.position === undefined ? [] : reconcileResponse.position };
   } finally {
     if (socket.readyState === WebSocket.OPEN) socket.close();
     else if (socket.readyState === WebSocket.CONNECTING) socket.terminate();
@@ -817,4 +862,30 @@ export async function getCTraderOpenPositions(accessToken: string, accountId: st
     if (socket.readyState === WebSocket.OPEN) socket.close();
     else if (socket.readyState === WebSocket.CONNECTING) socket.terminate();
   }
+}
+
+
+/** Read one complete fresh quote for an exact broker-listed symbol. */
+export async function getCTraderSymbolSpotQuote(accessToken: string, accountId: string, environment: CTraderEnvironment, symbolName: string) {
+  const controller = new AbortController();
+  return new Promise<{ bid: number; ask: number; observedAt: number }>((resolve, reject) => {
+    let settled = false;
+    const finish = (error?: Error, quote?: { bid: number; ask: number; timestamp: number }) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      controller.abort();
+      if (error) reject(error);
+      else if (quote) resolve({ bid: quote.bid, ask: quote.ask, observedAt: quote.timestamp });
+      else reject(new Error('No complete broker spot quote was received.'));
+    };
+    const timeout = setTimeout(() => finish(new Error('Timed out waiting for a fresh cTrader spot quote.')), 20_000);
+    streamCTraderSpot(accessToken, accountId, symbolName, environment, (quote) => {
+      const now = Date.now();
+      if (!Number.isSafeInteger(quote.timestamp) || quote.timestamp! <= 0 || quote.timestamp! > now ||
+          now - quote.timestamp! > 60_000 || !Number.isFinite(quote.bid) || !Number.isFinite(quote.ask) ||
+          quote.bid! <= 0 || quote.ask! < quote.bid!) return;
+      finish(undefined, { bid: quote.bid!, ask: quote.ask!, timestamp: quote.timestamp! });
+    }, controller.signal).catch((error) => finish(error instanceof Error ? error : new Error('cTrader spot quote request failed.')));
+  });
 }
