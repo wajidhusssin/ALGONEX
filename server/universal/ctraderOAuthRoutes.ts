@@ -397,14 +397,10 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       const spreadInPips = convertCTraderSpreadPriceUnitsToPips(summary.spreadPriceUnits, pipSize);
       const utcBandSpreadPips = summary.utcBandSpread.bands.map(band => ({
         ...band,
-        spreadPips: band.spreadPriceUnits ? convertCTraderSpreadPriceUnitsToPips({
-          minimum: band.spreadPriceUnits.minimum,
-          mean: band.spreadPriceUnits.median,
-          median: band.spreadPriceUnits.median,
-          p90: band.spreadPriceUnits.p90,
-          p95: band.spreadPriceUnits.p95,
-          maximum: band.spreadPriceUnits.maximum
-        }, pipSize) : null
+        spreadPips: band.spreadPriceUnits ? {
+          median: Number((band.spreadPriceUnits.median / pipSize).toFixed(4)),
+          p90: Number((band.spreadPriceUnits.p90 / pipSize).toFixed(4))
+        } : null
       }));
       const costRows = await database().unsafe(
         'SELECT payload FROM ctrader_backtest_cost_assumptions WHERE user_id = $1 AND account_id = $2 AND environment = $3 AND symbol = $4',
