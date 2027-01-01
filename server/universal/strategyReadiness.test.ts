@@ -201,19 +201,36 @@ test('invalid condition group match modes are rejected', () => {
 });
 
 
-test('BOS remains blocked until the deterministic evaluator has explicit swing parameters', () => {
+test('BOS requires explicit swing confirmation strength and passes completeness when configured', () => {
   for (const kind of ['BOS_UP', 'BOS_DOWN']) {
     const report = assessStrategyReadiness({
       ...completeLooking,
       executionSpec: {
-        entryConditions: [{ kind, side: 'LONG', provenance: 'MANUAL' }],
+        entryConditions: [{ kind, side: kind === 'BOS_UP' ? 'LONG' : 'SHORT', provenance: 'MANUAL' }],
         exitConditions: [{ kind: 'CLOSE_BELOW_PREVIOUS_LOW', side: 'SHORT', provenance: 'MANUAL' }],
         entryMatchMode: 'ALL',
         exitMatchMode: 'ALL'
       }
     });
-    assert.ok(report.unsupportedRules.some(item => item.includes('Unsupported structured condition: ' + kind)));
+    assert.ok(report.unsupportedRules.some(item => item.includes('BOS conditions require an explicit confirmed swing strength')));
     assert.equal(report.eligibleForBacktest, false);
+  }
+});
+
+test('BOS conditions with swing strength from 2 to 8 pass supported-condition validation',()=>{
+  for (const kind of ['BOS_UP','BOS_DOWN']) {
+    const report=assessStrategyReadiness({
+      ...completeLooking,
+      executionSpec:{
+        entryConditions:[{kind,side:kind==='BOS_UP'?'LONG':'SHORT',provenance:'MANUAL',swingStrength:3}],
+        exitConditions:[{kind:'CLOSE_BELOW_PREVIOUS_LOW',side:'SHORT',provenance:'MANUAL'}],
+        entryMatchMode:'ALL',exitMatchMode:'ALL'
+      }
+    });
+    assert.equal(report.status,'RULES_REVIEW_REQUIRED');
+    assert.ok(!report.unsupportedRules.some(item=>item.includes('BOS conditions require')));
+    assert.equal(report.eligibleForBacktest,false);
+    assert.equal(report.executionEnabled,false);
   }
 });
 
