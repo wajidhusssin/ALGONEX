@@ -49,7 +49,7 @@ export function calculateCTraderSizingCapital(input: {
   let pnlRawTotal = 0;
   const seen = new Set<string>();
   for (const [index, row] of input.positionUnrealizedPnL.entries()) {
-    if (!row || typeof row !== 'object') return blocked(\`Broker unrealized PnL row \${index + 1} is malformed.\`);
+    if (!row || typeof row !== 'object') return blocked('Broker unrealized PnL row ' + (index + 1) + ' is malformed.');
     const position = row as Record<string, unknown>;
     const positionId = typeof position.positionId === 'string' && /^\d{1,24}$/.test(position.positionId)
       ? position.positionId
