@@ -749,7 +749,7 @@ export async function getCTraderAccountSizingCapital(
     const traderResponse = await sendRequest(socket, 2121, { ctidTraderAccountId: Number(accountId) }, 2122);
     const trader = traderResponse.trader && typeof traderResponse.trader === 'object'
       ? traderResponse.trader as Record<string, unknown> : {};
-    if (trader.ctidTraderAccountId != null && String(trader.ctidTraderAccountId) !== accountId) {
+    if (trader.ctidTraderAccountId == null || String(trader.ctidTraderAccountId) !== accountId) {
       throw new Error('cTrader returned account metadata for a different account.');
     }
     const assetResponse = await sendRequest(socket, 2112, { ctidTraderAccountId: Number(accountId) }, 2113);
@@ -759,23 +759,23 @@ export async function getCTraderAccountSizingCapital(
       throw new Error('Broker account deposit currency is unresolved.');
     }
     const reconcileResponse = await sendRequest(socket, 2124, { ctidTraderAccountId: Number(accountId), returnProtectionOrders: false }, 2125);
-    if (reconcileResponse.ctidTraderAccountId != null && String(reconcileResponse.ctidTraderAccountId) !== accountId) {
+    if (reconcileResponse.ctidTraderAccountId == null || String(reconcileResponse.ctidTraderAccountId) !== accountId) {
       throw new Error('cTrader returned a position inventory for a different account.');
     }
     const pnlResponse = await sendRequest(socket, 2187, { ctidTraderAccountId: Number(accountId) }, 2188);
-    if (pnlResponse.ctidTraderAccountId != null && String(pnlResponse.ctidTraderAccountId) !== accountId) {
+    if (pnlResponse.ctidTraderAccountId == null || String(pnlResponse.ctidTraderAccountId) !== accountId) {
       throw new Error('cTrader returned unrealized PnL for a different account.');
     }
     const inventory = verifyCTraderOpenPositionInventory({
-      reconcilePositions: reconcileResponse.position,
-      pnlPositions: pnlResponse.positionUnrealizedPnL,
-      pendingOrders: reconcileResponse.order
+      reconcilePositions: reconcileResponse.position === undefined ? [] : reconcileResponse.position,
+      pnlPositions: pnlResponse.positionUnrealizedPnL === undefined ? [] : pnlResponse.positionUnrealizedPnL,
+      pendingOrders: reconcileResponse.order === undefined ? [] : reconcileResponse.order
     });
     if (!inventory.ready) throw new Error(inventory.reason);
     const snapshot = calculateCTraderSizingCapital({
       balance: trader.balance,
       balanceMoneyDigits: trader.moneyDigits,
-      positionUnrealizedPnL: pnlResponse.positionUnrealizedPnL,
+      positionUnrealizedPnL: pnlResponse.positionUnrealizedPnL === undefined ? [] : pnlResponse.positionUnrealizedPnL,
       pnlMoneyDigits: pnlResponse.moneyDigits,
       accountCurrency: accountCurrency.currencyCode,
       capturedAt: Date.now()
