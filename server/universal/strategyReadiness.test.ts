@@ -12,7 +12,7 @@ const completeLooking = {
     'RISK CONTROLS: 1% max risk per trade; stop after 3% daily loss; 8% max drawdown'
   ].join('\n'),
   rules: { entry: [{ indicator: 'Close above previous high' }], exit: [{ indicator: 'Close below previous low' }], riskPercent: 1 },
-  botSettings: { riskMode: 'MANUAL', manualRiskPerTradePercent: 0.5, maxRiskPerTradePercent: 1, dailyLossLimitPercent: 2, maxDrawdownPercent: 5, maxOpenPositions: 1, executionTimeframe: 'M15', takeProfitMode: 'AUTO', autoRiskRewardRatio: 2, manualStopLossPips: 20, manualTakeProfitPips: null }
+  botSettings: { riskMode: 'MANUAL', manualRiskPerTradePercent: 1, maxRiskPerTradePercent: 1, dailyLossLimitPercent: 2, maxDrawdownPercent: 5, maxOpenPositions: 1, executionTimeframe: 'M15', takeProfitMode: 'AUTO', autoRiskRewardRatio: 2, manualStopLossPips: 20, manualTakeProfitPips: null }
 };
 
 test('incomplete strategy lists missing essential rules and controls', () => {
@@ -291,4 +291,23 @@ test('malformed source evidence records still participate in duplicate-ID detect
   assert.ok(report.unsupportedRules.some(x => x.includes('Duplicate source evidence identifiers')));
   assert.equal(report.eligibleForBacktest, false);
   assert.equal(report.executionEnabled, false);
+});
+
+
+test('top-level strategy risk must match the effective structured bot risk setting', () => {
+  const mismatch = assessStrategyReadiness({
+    ...completeLooking,
+    rules: { ...completeLooking.rules, riskPercent: 2 },
+    botSettings: { ...completeLooking.botSettings, manualRiskPerTradePercent: 0.5, maxRiskPerTradePercent: 1 }
+  });
+  assert.ok(mismatch.unsupportedRules.some(x => x.includes('must match the effective structured bot risk setting')));
+  assert.equal(mismatch.eligibleForBacktest, false);
+  assert.equal(mismatch.executionEnabled, false);
+
+  const botManagedMismatch = assessStrategyReadiness({
+    ...completeLooking,
+    rules: { ...completeLooking.rules, riskPercent: 0.5 },
+    botSettings: { ...completeLooking.botSettings, riskMode: 'BOT_MANAGED', manualRiskPerTradePercent: 0.5, maxRiskPerTradePercent: 1 }
+  });
+  assert.ok(botManagedMismatch.unsupportedRules.some(x => x.includes('must match the effective structured bot risk setting')));
 });
