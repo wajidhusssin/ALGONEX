@@ -3,6 +3,7 @@ import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { extractDocxText } from '../../utils/docxText';
 import { parseSubtitleText } from '../../utils/subtitleText';
+import { youtubeTimestampUrl } from '../../utils/youtubeTimestamp';
 import { useTrading } from '../../context/TradingContext';
 import { BookOpen, Youtube, FileUp, ShieldCheck, AlertTriangle, Save, Trash2, Loader2, Link2, FileText } from 'lucide-react';
 import { Strategy, StrategyCondition, StrategyConditionKind } from '../../types/trading';
@@ -13,21 +14,8 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 type SourceKind = 'youtube' | 'document' | 'transcript' | 'custom';
 
-const youtubeEvidenceUrl = (videoUrl: string, locator: string): string | null => {
-  const match = locator.match(/^(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(?:\.(\d+))?$/);
-  if (!match) return null;
-  try {
-    const url = new URL(videoUrl);
-    const host = url.hostname.toLowerCase().replace(/^www\./, '');
-    if (!['youtube.com', 'youtu.be', 'm.youtube.com'].includes(host)) return null;
-    const seconds = Number(match[1] || 0) * 3600 + Number(match[2]) * 60 + Number(match[3]);
-    const id = host === 'youtu.be' ? url.pathname.split('/').filter(Boolean)[0] : url.searchParams.get('v') || url.pathname.split('/').filter(Boolean).pop();
-    if (!id || !/^[A-Za-z0-9_-]{6,20}$/.test(id)) return null;
-    return 'https://www.youtube.com/watch?v=' + encodeURIComponent(id) + '&t=' + seconds + 's';
-  } catch {
-    return null;
-  }
-};
+const youtubeEvidenceUrl = youtubeTimestampUrl;
+
 type ExtractedStrategy = {
   name?: string;
   summary?: string;
