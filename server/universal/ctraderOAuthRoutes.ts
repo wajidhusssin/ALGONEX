@@ -2,6 +2,7 @@ import express, { type Request, type Response, type NextFunction } from 'express
 import postgres from 'postgres';
 import { createCipheriv, createDecipheriv, randomBytes, createHash } from 'crypto';
 import type { MT5GatewayService } from '../mt5/gateway.ts';
+import { analyzeMarketStructure } from './marketResearch.ts';
 import { discoverCTraderAccounts, getCTraderCurrencyConversionQuote, getCTraderForexPipValue, getCTraderForexPositionSize, getCTraderOpenPositions, getCTraderMarketData, getCTraderHistoricalBidAskQuotes, listCTraderSymbols, streamCTraderSpot } from './ctraderOpenApi.ts';
 import { normalizeClientIp } from '../mt5/accessControl.ts';
 import { runOfflineForexBacktest } from './offlineForexBacktest.ts';
@@ -362,6 +363,52 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
     }
   });
 
+
+  router.post('/research/market-structure', requireWorkspaceUser, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      await ensureSchema();
+      const session = (req as Request & { workspaceUser?: { userId: string } }).workspaceUser!;
+      const accountId = typeof req.body?.accountId === 'string' ? req.body.accountId : '';
+      const environment = req.body?.environment === 'REAL' ? 'REAL' : req.body?.environment === 'DEMO' ? 'DEMO' : '';
+      const symbol = typeof req.body?.symbol === 'string' ? req.body.symbol.trim().toUpperCase() : '';
+      const timeframe = typeof req.body?.timeframe === 'string' ? req.body.timeframe : '';
+      if (!/^\\d{1,24}$/.test(accountId) || !environment || !/^[A-Z0-9._/-]{2,32}$/.test(symbol) ||
+          !['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 'W1'].includes(timeframe)) {
+        return res.status(400).json({ error: 'Select a valid authorized cTrader account, symbol and timeframe.', code: 'MARKET_RESEARCH_PARAMS_INVALID' });
+      }
+      const rows = await database().unsafe('SELECT access_token_encrypted FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId]);
+      if (rows.length !== 1) return res.status(409).json({ error: 'Connect cTrader before running broker-backed market research.', code: 'CTRADER_NOT_CONNECTED' });
+      const accessToken = decryptSecret(String((rows[0] as { access_token_encrypted: string }).access_token_encrypted));
+      const marketData = await getCTraderMarketData(accessToken, accountId, symbol, timeframe, environment, 500);
+      if (marketData.source !== 'cTrader Open API' || marketData.environment !== environment ||
+          marketData.symbol !== symbol || marketData.timeframe !== timeframe) {
+        return res.status(409).json({ error: 'Broker market data did not match the requested account selection.', code: 'MARKET_RESEARCH_SOURCE_MISMATCH' });
+      }
+      const candles = marketData.candles.map((candle) => ({
+        time: candle.time, open: candle.open, high: candle.high, low: candle.low,
+        close: candle.close, volume: candle.volume
+      }));
+      const report = analyzeMarketStructure(candles);
+      return res.json({
+        report,
+        source: {
+          provider: marketData.source, symbol: marketData.symbol, timeframe: marketData.timeframe,
+          environment: marketData.environment, brokerName: marketData.brokerName,
+          receivedAt: marketData.receivedAt, candleCount: candles.length,
+          historyComplete: marketData.historyComplete,
+          volumeMeaning: marketData.candleIntegrity?.volumeMeaning || 'BROKER_TICK_VOLUME'
+        },
+        readOnly: true, backtestingEnabled: false, executionEnabled: false
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Broker-backed market research is unavailable.';
+      const safeMessage = message.startsWith('cTrader Open API error:') ||
+        /not authorized|not available|unsupported|invalid|timed out|historical|between 12 and 10,000/i.test(message)
+        ? message : 'Could not run research on verified cTrader market data.';
+      return res.status(503).json({ error: safeMessage, code: 'MARKET_RESEARCH_UNAVAILABLE', readOnly: true, executionEnabled: false });
+    }
+  });
 
   router.post('/market/historical-spread', requireWorkspaceUser, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
