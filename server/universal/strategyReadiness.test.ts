@@ -277,3 +277,18 @@ test('duplicate source evidence identifiers are rejected as ambiguous', () => {
   assert.equal(report.eligibleForBacktest, false);
   assert.equal(report.executionEnabled, false);
 });
+
+
+test('malformed source evidence records still participate in duplicate-ID detection', () => {
+  const report = assessStrategyReadiness({
+    ...completeLooking,
+    executionSpec: { entryConditions: [{ kind: 'CLOSE_ABOVE_PREVIOUS_HIGH', side: 'LONG', provenance: 'SOURCE', sourceEvidenceRef: 'ev-1' }], exitConditions: [] },
+    sourceEvidence: [
+      { id: ' ev-1 ', rule: 'Close above previous high', quote: 'The candle closes above the previous high', locator: 'Page 4' },
+      { id: 'ev-1', rule: '', quote: '', locator: '' }
+    ]
+  });
+  assert.ok(report.unsupportedRules.some(x => x.includes('Duplicate source evidence identifiers')));
+  assert.equal(report.eligibleForBacktest, false);
+  assert.equal(report.executionEnabled, false);
+});

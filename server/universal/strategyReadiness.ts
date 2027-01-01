@@ -62,16 +62,24 @@ export function assessStrategyReadiness(input: StrategyReadinessInput) {
 
   const evidence = Array.isArray(input.sourceEvidence) ? input.sourceEvidence : [];
   const evidenceById = new Map<string, { quote: string; locator: string; rule: string }>();
+  const seenEvidenceIds = new Set<string>();
+  const duplicateEvidenceIds = new Set<string>();
   for (const item of evidence) {
-    if (!item || typeof item.id !== 'string' || typeof item.quote !== 'string' ||
-        typeof item.locator !== 'string' || typeof item.rule !== 'string' ||
-        !item.id.trim() || !item.quote.trim() || !item.locator.trim() || !item.rule.trim()) continue;
+    if (!item || typeof item.id !== 'string' || !item.id.trim()) continue;
     const evidenceId = item.id.trim();
-    if (evidenceById.has(evidenceId)) {
-      unsupported.push('Duplicate source evidence identifiers are ambiguous and cannot support SOURCE conditions');
+    if (seenEvidenceIds.has(evidenceId)) {
+      duplicateEvidenceIds.add(evidenceId);
+      evidenceById.delete(evidenceId);
       continue;
     }
+    seenEvidenceIds.add(evidenceId);
+    if (typeof item.quote !== 'string' || typeof item.locator !== 'string' ||
+        typeof item.rule !== 'string' || !item.quote.trim() ||
+        !item.locator.trim() || !item.rule.trim()) continue;
     evidenceById.set(evidenceId, { quote: item.quote, locator: item.locator, rule: item.rule });
+  }
+  if (duplicateEvidenceIds.size > 0) {
+    unsupported.push('Duplicate source evidence identifiers are ambiguous and cannot support SOURCE conditions');
   }
   const spec = input.executionSpec;
   const entryConditions = Array.isArray(spec?.entryConditions) ? spec.entryConditions : [];
