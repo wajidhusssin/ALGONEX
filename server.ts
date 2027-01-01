@@ -1,7 +1,7 @@
 import express from 'express';
 import http from 'http';
 import { timingSafeEqual, randomBytes, scryptSync } from 'node:crypto';
-import { createApprovedStrategySnapshot, verifyApprovedStrategySnapshot } from './server/universal/approvedStrategySnapshot.ts';
+import { createApprovedStrategySnapshot, verifyApprovedStrategySnapshot, hashStrategyDefinition } from './server/universal/approvedStrategySnapshot.ts';
 import { validateStrategyRiskSettings } from './server/universal/strategyRiskSettings.ts';
 import postgres from 'postgres';
 import path from 'path';
@@ -552,14 +552,32 @@ app.get('/api/strategies/:id/snapshots', async (req, res) => {
   if (!user || user.role !== 'OWNER') return res.status(403).json({ error: 'Verified ALGONEX Owner access is required.' });
   if (!webTerminalDb) return res.status(503).json({ error: 'Strategy snapshot storage is unavailable.' });
   try {
-    const rows = await webTerminalDb.unsafe(
-      'SELECT payload FROM algonex_strategy_snapshots WHERE user_id = $1 AND strategy_id = $2 ORDER BY created_at DESC',
-      [user.userId, req.params.id]
-    );
-    const snapshots = rows.map((row: any) => row.payload);
+    const [snapshotRows, strategyRows] = await Promise.all([
+      webTerminalDb.unsafe(
+        'SELECT payload FROM algonex_strategy_snapshots WHERE user_id = $1 AND strategy_id = $2 ORDER BY created_at DESC',
+        [user.userId, req.params.id]
+      ),
+      webTerminalDb.unsafe(
+        'SELECT payload FROM algonex_strategies WHERE user_id = $1 AND strategy_id = $2',
+        [user.userId, req.params.id]
+      )
+    ]);
+    if (!strategyRows.length) return res.status(404).json({ error: 'Saved strategy was not found in this workspace.' });
+    const currentStrategy = validateSavedStrategy(strategyRows[0].payload);
+    if (!currentStrategy) return res.status(409).json({ error: 'Current saved strategy failed validation.' });
+    const snapshots = snapshotRows.map((row: any) => row.payload);
     const invalid = snapshots.find((snapshot: unknown) => !verifyApprovedStrategySnapshot(snapshot, user.userId).valid);
     if (invalid) return res.status(409).json({ error: 'A stored strategy snapshot failed its integrity check.' });
-    return res.json({ snapshots, count: snapshots.length, backtestingEnabled: false, executionEnabled: false });
+    const currentStrategyHash = hashStrategyDefinition(currentStrategy);
+    const latestSnapshot = snapshots[0] || null;
+    return res.json({
+      snapshots,
+      count: snapshots.length,
+      currentStrategyHash,
+      latestSnapshotMatchesCurrent: Boolean(latestSnapshot && latestSnapshot.contentHash === currentStrategyHash),
+      backtestingEnabled: false,
+      executionEnabled: false
+    });
   } catch (error) {
     console.error('Strategy snapshot list failed:', error instanceof Error ? error.message : 'unknown');
     return res.status(503).json({ error: 'Strategy snapshots could not be loaded.' });

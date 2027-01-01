@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createApprovedStrategySnapshot } from './approvedStrategySnapshot.ts';
+import { createApprovedStrategySnapshot, hashStrategyDefinition } from './approvedStrategySnapshot.ts';
 
 const strategy = { id: 'strat-1', name: 'Breakout', instrument: 'EURUSD', rules: { riskPercent: 1 } };
 const valid = {
@@ -73,4 +73,12 @@ test('detects tampering with approval timestamp and rejects snapshots bound to a
   assert.equal(verifyApprovedStrategySnapshot(alteredApproval, 'owner-123').valid, false);
   assert.equal(verifyApprovedStrategySnapshot(result.snapshot, 'different-owner').valid, false);
   assert.equal(verifyApprovedStrategySnapshot(result.snapshot, 'owner-123').valid, true);
+});
+
+test('strategy version hash is stable across object key order and changes when a rule changes', () => {
+  const first = hashStrategyDefinition({ id: 's1', rules: { entry: 'breakout', risk: 1 } });
+  const reordered = hashStrategyDefinition({ rules: { risk: 1, entry: 'breakout' }, id: 's1' });
+  const changed = hashStrategyDefinition({ id: 's1', rules: { entry: 'breakout', risk: 2 } });
+  assert.equal(first, reordered);
+  assert.notEqual(first, changed);
 });

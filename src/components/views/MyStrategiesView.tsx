@@ -35,7 +35,7 @@ export const MyStrategiesView: React.FC = () => {
   const [filter, setFilter] = useState<'all' | 'draft'>('all');
   const [readinessById, setReadinessById] = useState<Record<string, ReadinessState>>({});
   const [refreshVersion, setRefreshVersion] = useState(0);
-  const [snapshotsById, setSnapshotsById] = useState<Record<string, any>>({});
+  const [snapshotsById, setSnapshotsById] = useState<Record<string, { snapshot: any; matchesCurrent: boolean }>>({});
   const [approvalLoadingId, setApprovalLoadingId] = useState<string | null>(null);
   const [approvalErrorById, setApprovalErrorById] = useState<Record<string, string>>({});
 
@@ -87,8 +87,8 @@ export const MyStrategiesView: React.FC = () => {
           ? await Promise.all(strategies.map(async (strategy) => {
               try {
                 const result = await mt5Client.getStrategySnapshots(strategy.id);
-                return { id: strategy.id, snapshot: result.snapshots?.[0] || null };
-              } catch { return { id: strategy.id, snapshot: null }; }
+                return { id: strategy.id, snapshot: result.snapshots?.[0] || null, matchesCurrent: result.latestSnapshotMatchesCurrent === true };
+              } catch { return { id: strategy.id, snapshot: null, matchesCurrent: false }; }
             }))
           : [];
         if (cancelled) return;
@@ -100,7 +100,7 @@ export const MyStrategiesView: React.FC = () => {
         if (role === 'OWNER') {
           setSnapshotsById((previous) => {
             const next = { ...previous };
-            snapshots.forEach(({ id, snapshot }) => { if (snapshot) next[id] = snapshot; else delete next[id]; });
+            snapshots.forEach(({ id, snapshot, matchesCurrent }) => { if (snapshot) next[id] = { snapshot, matchesCurrent }; else delete next[id]; });
             return next;
           });
         }
@@ -135,7 +135,7 @@ export const MyStrategiesView: React.FC = () => {
     setApprovalErrorById((previous) => ({ ...previous, [strategyId]: '' }));
     try {
       const result = await mt5Client.approveStrategySnapshot(strategyId);
-      setSnapshotsById((previous) => ({ ...previous, [strategyId]: result.snapshot }));
+      setSnapshotsById((previous) => ({ ...previous, [strategyId]: { snapshot: result.snapshot, matchesCurrent: true } }));
     } catch (error) {
       setApprovalErrorById((previous) => ({ ...previous, [strategyId]: error instanceof Error ? error.message : 'Owner approval failed.' }));
     } finally {
@@ -292,7 +292,7 @@ export const MyStrategiesView: React.FC = () => {
                   <div><div className="text-[11px] text-slate-500 dark:text-slate-400">Execution</div><div className="text-sm font-semibold text-slate-600 dark:text-slate-300 mt-0.5">Disabled</div></div>
                 </div>
 
-                {userRole === 'owner' && snapshotsById[s.id] && <p className="text-[11px] text-emerald-700 dark:text-emerald-400">Latest owner-approved snapshot: {String(snapshotsById[s.id].snapshotId).slice(0, 16)}… · immutable version (may predate this draft) · backtesting still disabled</p>}
+                {userRole === 'owner' && snapshotsById[s.id] && <p className={`text-[11px] ${snapshotsById[s.id].matchesCurrent ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>{snapshotsById[s.id].matchesCurrent ? 'Current saved version is owner-approved' : 'Latest approval is for an older strategy version; re-approval is required for this draft'} · snapshot {String(snapshotsById[s.id].snapshot.snapshotId).slice(0, 16)}… · backtesting and execution remain disabled</p>}
                 {userRole === 'owner' && readiness?.status === 'RULES_REVIEW_REQUIRED' && <div className="space-y-1">
                   <button type="button" onClick={() => approveSnapshot(s.id)} disabled={approvalLoadingId === s.id} className={btnSecondary}>
                     {approvalLoadingId === s.id ? 'Approving…' : 'Approve current saved version'}
