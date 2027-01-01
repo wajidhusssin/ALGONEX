@@ -6,7 +6,7 @@ import { discoverCTraderAccounts, getCTraderCurrencyConversionQuote, getCTraderF
 import { normalizeClientIp } from '../mt5/accessControl.ts';
 import { runOfflineForexBacktest } from './offlineForexBacktest.ts';
 import { prepareConservativeBacktestHistory } from './backtestDataReadiness.ts';
-import { verifyApprovedStrategySnapshot } from './approvedStrategySnapshot.ts';
+import { validateApprovedBacktestBinding } from './approvedBacktestBinding.ts';
 import { validateBacktestHistoryRequest } from './backtestHistoryRequest.ts';
 import { createOwnerApprovedBacktestCostRecord, verifyOwnerApprovedBacktestCostRecord } from './backtestCostRecord.ts';
 
@@ -545,8 +545,25 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       );
       if (snapshotRows.length !== 1) return res.status(404).json({ error: 'The approved strategy snapshot was not found in this Owner workspace.', code: 'STRATEGY_SNAPSHOT_NOT_FOUND' });
       const snapshot = snapshotRows[0].payload;
-      const integrity = verifyApprovedStrategySnapshot(snapshot, session.userId);
-      if (!integrity.valid) return res.status(409).json({ error: 'The approved strategy snapshot failed its integrity check.', code: 'STRATEGY_SNAPSHOT_INVALID', details: integrity.reason });
+      const currentStrategyRows = await database().unsafe(
+        'SELECT payload FROM algonex_strategies WHERE user_id = $1 AND strategy_id = $2',
+        [session.userId, strategyId]
+      );
+      if (currentStrategyRows.length !== 1) return res.status(404).json({ error: 'The current saved strategy was not found in this Owner workspace.', code: 'CURRENT_STRATEGY_NOT_FOUND' });
+      const binding = validateApprovedBacktestBinding({
+        ownerUserId: session.userId,
+        strategyId,
+        snapshotId,
+        snapshot,
+        currentStrategy: currentStrategyRows[0].payload
+      });
+      if (!binding.ready) return res.status(409).json({
+        error: 'The approved snapshot does not match the exact current saved strategy version. Re-approve the current version before backtest preparation.',
+        code: 'APPROVED_SNAPSHOT_BINDING_FAILED',
+        details: binding.errors,
+        backtestingEnabled: false,
+        executionEnabled: false
+      });
       const tokenRows = await database().unsafe('SELECT access_token_encrypted FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId]);
       if (tokenRows.length !== 1) return res.status(409).json({ error: 'Connect cTrader before requesting a broker-verified backtest.', code: 'CTRADER_NOT_CONNECTED' });
       const accessToken = decryptSecret(String((tokenRows[0] as { access_token_encrypted: string }).access_token_encrypted));
