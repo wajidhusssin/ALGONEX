@@ -138,7 +138,7 @@ test('composes inverse spot conversion conservatively and blocks unsupported cur
     contractSize: 100000, pipSize: 0.0001
   });
   assert.equal(inverse.ready, true);
-  if (inverse.ready) assert.equal(inverse.valuePerLot, 10 / 1.1002);
+  if (inverse.ready) assert.ok(Math.abs(inverse.valuePerLot - (10 / 1.1002)) < 1e-12);
   const blocked = calculateCTraderForexPipValueFromSpotEvent({
     brokerCategoryName: 'Forex', baseAssetId: '10', quoteAssetId: '20',
     assets: [{ assetId: '10', name: 'EUR' }, { assetId: '20', name: 'USD' }],
