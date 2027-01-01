@@ -51,10 +51,11 @@ export function evaluateStrategyCondition(
     return { supported: false, matched: false, reason: 'Condition kind or direction is invalid.' };
   }
   const requiresThreeCandles = kind === 'BULLISH_FVG' || kind === 'BEARISH_FVG';
-  if (!Array.isArray(candles) || !Number.isInteger(index) || index < (requiresThreeCandles ? 2 : 1) || index >= candles.length) {
-    return { supported: false, matched: false, reason: requiresThreeCandles
-      ? 'Three completed candles are required to evaluate a fair value gap.'
-      : 'Two completed candles are required at the requested index.' };
+  if (!Array.isArray(candles) || !Number.isInteger(index) || index < 1 || index >= candles.length) {
+    return { supported: false, matched: false, reason: 'The requested candle index is invalid.' };
+  }
+  if (requiresThreeCandles && index < 2) {
+    return { supported: true, matched: false, reason: 'Waiting for three completed candles before evaluating a fair value gap.' };
   }
   const previous = candles[index - 1];
   const current = candles[index];
