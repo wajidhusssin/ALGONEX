@@ -346,6 +346,17 @@ app.get('/api/bots', async (req, res) => {
   if (!user) return res.status(401).json({ error: 'A valid ALGONEX workspace session is required.' });
   if (!webTerminalDb) return res.status(503).json({ error: 'Bot registry storage is unavailable because DATABASE_URL is not configured.' });
   try {
+    // Lazily register strategies created before the bot registry existed.
+    await webTerminalDb.begin(async (tx) => {
+      const savedStrategies = await tx.unsafe(
+        'SELECT payload FROM algonex_strategies WHERE user_id = $1',
+        [user.userId]
+      );
+      for (const row of savedStrategies) {
+        const strategy = validateSavedStrategy(row.payload);
+        if (strategy) await persistStrategyBotRecord(tx, user.userId, strategy);
+      }
+    });
     const rows = await webTerminalDb.unsafe(
       'SELECT b.bot_id AS "botId", b.strategy_id AS "strategyId", b.lifecycle_state AS "lifecycleState", b.intended_environment AS "intendedEnvironment", b.backtesting_enabled AS "backtestingEnabled", b.execution_enabled AS "executionEnabled", b.created_at AS "createdAt", b.updated_at AS "updatedAt", s.payload AS strategy FROM algonex_strategy_bots b JOIN algonex_strategies s ON s.user_id = b.user_id AND s.strategy_id = b.strategy_id WHERE b.user_id = $1 ORDER BY b.updated_at DESC',
       [user.userId]
