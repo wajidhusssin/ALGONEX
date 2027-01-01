@@ -210,9 +210,11 @@ export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
         dailyHalt = false;
       }
       if (pendingEntry) {
+        const roundTurnCommission = costs.commissionPerLot * (costs.commissionBasis === 'PER_SIDE' ? 2 : 1);
+        const riskSizingDistancePips = settings.stopLossPips + costs.spreadPips + (2 * costs.slippagePips) + (roundTurnCommission / pipValuePerLot);
         const sized = calculateForexVolumeFromPipRisk({
           equity, accountCurrency: metadata.accountCurrency, pipValueCurrency: metadata.accountCurrency,
-          riskPercent: settings.riskPercent, stopDistancePips: settings.stopLossPips,
+          riskPercent: settings.riskPercent, stopDistancePips: riskSizingDistancePips,
           pipValuePerLot, minLots: metadata.volumeLimits.minLots, maxLots: metadata.volumeLimits.maxLots, lotStep: metadata.volumeLimits.stepLots
         });
         if (!sized.ready) return blocked([sized.reason]);
@@ -291,7 +293,7 @@ export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
       commissionCurrency: costs.commissionCurrency, commissionBasis: costs.commissionBasis,
       slippagePips: costs.slippagePips, costSource: costs.source,
       costObservedAtUtc: costs.observedAtUtc,
-      pipSize, pipValuePerLot, volumeUnit: 'STANDARD_LOTS',
+      pipSize, pipValuePerLot, riskSizingDistancePips: settings.stopLossPips + costs.spreadPips + (2 * costs.slippagePips) + ((costs.commissionPerLot * (costs.commissionBasis === 'PER_SIDE' ? 2 : 1)) / pipValuePerLot), volumeUnit: 'STANDARD_LOTS',
       metadataObservedAtUtc: metadata.observedAtUtc,
       entryTiming: 'Next completed candle open after a close-based signal',
       exitTiming: 'Bracket intrabar with stop-first collision; close-based exit at next candle open',
