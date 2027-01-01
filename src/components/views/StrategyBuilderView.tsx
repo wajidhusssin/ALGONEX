@@ -168,9 +168,10 @@ export const StrategyBuilderView: React.FC = () => {
     try { validatedRiskPercent = parseStrategyRiskPercent(riskPercent); } catch (riskError) { setError(riskError instanceof Error ? riskError.message : 'Enter a valid risk ceiling.'); return; }
     setLoading(true);
     try {
+      const token = await mt5Client.ensureSession(userRole);
       const response = await fetch('/api/ai/extract-source-strategy', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           sourceKind,
           sourceTitle: sourceTitle || (sourceKind === 'youtube' ? youtubeUrl : sourceKind === 'custom' ? 'Owner-described strategy' : fileName || 'Provided source'),
