@@ -108,3 +108,18 @@ test('rejects invalid close precision and preserves unavailable optional executi
     response: response({ ...closeDeal, executionPrice: 'not-a-price' })
   }).ready, true); // Optional execution price remains unavailable rather than fabricated.
 });
+
+
+test('accepts numeric-string enum values but rejects identities outside signed int64 bounds', () => {
+  const valid = normalizeCTraderDealHistory({
+    accountId: '123456',
+    response: response({ ...closeDeal, tradeSide: '1', dealStatus: '2' })
+  });
+  assert.equal(valid.ready, true);
+  if (valid.ready) assert.equal(valid.records[0].tradeSide, 'BUY');
+  const oversized = normalizeCTraderDealHistory({
+    accountId: '123456',
+    response: response({ ...closeDeal, dealId: '9223372036854775808' })
+  });
+  assert.equal(oversized.ready, false);
+});
