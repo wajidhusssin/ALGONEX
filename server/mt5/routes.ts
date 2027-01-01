@@ -17,6 +17,7 @@ import {
   OwnerLoginRequestSchema
 } from './schemas.ts';
 import { RateLimiter, verifyOwnerPassword } from './crypto.ts';
+import { createPublicTraderUserId } from './workspaceIdentity.ts';
 
 function extractBearer(req: Request): string | null {
   const header = req.headers.authorization;
@@ -127,7 +128,10 @@ export function createMT5Router(gateway: MT5GatewayService, ownerCredentials: {
     const parsed = SessionIssueRequestSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ error: 'Invalid session request.' });
     // Public issuance is restricted to the low-privilege TRADER role.
-    res.json(gateway.issueWorkspaceSession({ displayName: parsed.data.displayName, role: 'TRADER', ipAddress: req.ip || req.socket.remoteAddress, userAgent: req.get('user-agent') || 'Unknown browser' }));
+    res.setHeader('Cache-Control', 'no-store');
+    // Public sessions have no verified account identity. Give each session a distinct
+    // tenant so one visitor cannot read or mutate another visitor's workspace data.
+    res.json(gateway.issueWorkspaceSession({ userId: createPublicTraderUserId(), displayName: parsed.data.displayName, role: 'TRADER', ipAddress: req.ip || req.socket.remoteAddress, userAgent: req.get('user-agent') || 'Unknown browser' }));
   });
 
   router.post('/auth/owner-login', async (req, res) => {
