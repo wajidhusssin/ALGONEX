@@ -1,9 +1,12 @@
+import { validateStrategyRiskSettings } from './strategyRiskSettings.ts';
+
 export type StrategyReadinessInput = {
   instrument?: unknown;
   timeframe?: unknown;
   description?: unknown;
   rules?: { entry?: unknown[]; exit?: unknown[]; riskPercent?: unknown };
   sourceEvidence?: Array<{ id?: unknown; rule?: unknown; quote?: unknown; locator?: unknown }>;
+  botSettings?: unknown;
   executionSpec?: {
     entryConditions?: unknown[];
     exitConditions?: unknown[];
@@ -53,6 +56,8 @@ export function assessStrategyReadiness(input: StrategyReadinessInput) {
   if (!hasDefinedSection(description, 'POSITION SIZING')) missing.push('A defined position-sizing method');
   if (!hasDefinedSection(description, 'RISK CONTROLS')) missing.push('Explicit risk controls (for example daily loss and drawdown limits)');
   const risk = input.rules?.riskPercent;
+  const riskSettings = validateStrategyRiskSettings(input.botSettings);
+  if (!riskSettings.ready) missing.push('Structured bot risk settings including a numeric stop-loss distance and valid take-profit method');
   if (typeof risk !== 'number' || !Number.isFinite(risk) || risk < 0.1 || risk > 2) missing.push('A valid per-trade risk ceiling between 0.1% and 2%');
 
   const evidence = Array.isArray(input.sourceEvidence) ? input.sourceEvidence : [];
