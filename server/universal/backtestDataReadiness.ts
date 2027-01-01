@@ -19,6 +19,15 @@ export interface BacktestHistoryInput {
   asOfMs?: number;
 }
 
+function isKnownForexWeekendClosureGap(previousTime: number, nextTime: number, timeframe: string) {
+  const previous = new Date(previousTime * 1000);
+  const next = new Date(nextTime * 1000);
+  const gapSeconds = nextTime - previousTime;
+  if (previous.getUTCDay() !== 5 || next.getUTCDay() !== 1 || gapSeconds > 4 * 24 * 60 * 60) return false;
+  if (timeframe === 'D1') return true;
+  return previous.getUTCHours() >= 20 && next.getUTCHours() <= 2;
+}
+
 export function prepareConservativeBacktestHistory(input: BacktestHistoryInput) {
   const errors: string[] = [];
   const interval = TIMEFRAME_SECONDS[input.timeframe];
@@ -37,6 +46,15 @@ export function prepareConservativeBacktestHistory(input: BacktestHistoryInput) 
   const validation = validateBacktestCandles(input.candles);
   if (!validation.valid) errors.push(...validation.errors);
   const candles = Array.isArray(input.candles) ? input.candles : [];
+  if (interval && validation.valid && candles.length > 1) {
+    for (let index = 1; index < candles.length; index += 1) {
+      const previous = candles[index - 1].time;
+      const next = candles[index].time;
+      if (next - previous > interval * 1.5 && !isKnownForexWeekendClosureGap(previous, next, input.timeframe)) {
+        errors.push(`Broker candle history contains an unexplained gap between candles ${index} and ${index + 1}.`);
+      }
+    }
+  }
   if (interval && candles.length && Number.isFinite(asOfMs)) {
     const completedBefore = Math.floor(asOfMs / 1000);
     if (candles.some(candle => candle && Number.isSafeInteger(candle.time) && candle.time > completedBefore)) {

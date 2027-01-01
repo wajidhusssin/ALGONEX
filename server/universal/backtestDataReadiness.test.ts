@@ -84,3 +84,47 @@ test('blocks malformed OHLC and fewer than two completed bars', () => {
   const tooFew = prepareConservativeBacktestHistory({ ...base, candles: [candles[0]] });
   assert.equal(tooFew.ready, false);
 });
+
+test('blocks unexplained missing broker candles inside a requested trading session', () => {
+  const result = prepareConservativeBacktestHistory({
+    ...base,
+    candles: [candles[0], candles[1], candles[3]]
+  });
+  assert.equal(result.ready, false);
+  assert.ok(result.errors.some(error => error.includes('unexplained gap')));
+  assert.deepEqual(result.candles, []);
+});
+
+test('allows a bounded Friday-to-Monday Forex market closure gap', () => {
+  const friday = Date.UTC(2027, 0, 1, 20, 0, 0);
+  const monday = Date.UTC(2027, 0, 4, 2, 0, 0);
+  const weekendCandles = [
+    { time: friday / 1000, open: 10, high: 11, low: 9, close: 10.5 },
+    { time: monday / 1000, open: 10.5, high: 12, low: 10, close: 11 }
+  ];
+  const result = prepareConservativeBacktestHistory({
+    source: 'cTrader Open API', environment: 'DEMO', symbol: 'EURUSD', timeframe: 'M5',
+    historyStart: friday - 300_000, historyEnd: monday + 300_000, historyComplete: true,
+    candles: weekendCandles, requestedStart: friday, requestedEnd: monday,
+    asOfMs: Date.UTC(2027, 0, 4, 12, 0, 0)
+  });
+  assert.equal(result.ready, true);
+  assert.equal(result.candles.length, 2);
+});
+
+test('allows the normal Friday-to-Monday gap in daily Forex candles', () => {
+  const friday = Date.UTC(2027, 0, 1, 0, 0, 0);
+  const monday = Date.UTC(2027, 0, 4, 0, 0, 0);
+  const result = prepareConservativeBacktestHistory({
+    source: 'cTrader Open API', environment: 'DEMO', symbol: 'EURUSD', timeframe: 'D1',
+    historyStart: friday - 86_400_000, historyEnd: monday + 86_400_000, historyComplete: true,
+    candles: [
+      { time: friday / 1000, open: 10, high: 11, low: 9, close: 10.5 },
+      { time: monday / 1000, open: 10.5, high: 12, low: 10, close: 11 }
+    ],
+    requestedStart: friday, requestedEnd: monday,
+    asOfMs: Date.UTC(2027, 0, 5, 12, 0, 0)
+  });
+  assert.equal(result.ready, true);
+  assert.equal(result.candles.length, 2);
+});
