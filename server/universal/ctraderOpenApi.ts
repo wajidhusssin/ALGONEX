@@ -5,6 +5,7 @@ import { validateBacktestHistoryRequest } from './backtestHistoryRequest.ts';
 import { isCTraderHistoryRangeComplete } from './historyPagination.ts';
 import { assessCTraderSymbolSpecification, classifyCTraderInstrument, deriveCTraderPipSize, extractCTraderSymbolSpecification, normalizeCTraderVolumeLimits, resolveCTraderAsset, resolveCTraderSymbolAssets, assessCTraderForexSizingReadiness } from './ctraderSymbolSpecification.ts';
 import { calculateCTraderForexPipValue, selectCTraderConversionSymbol } from './ctraderForexValuation.ts';
+import { assessCTraderSpotQuoteFreshness } from './ctraderSpotQuote.ts';
 import { appendCTraderHistoricalTicks, appendCTraderHistoricalTickPages, decodeCTraderHistoricalTicks, normalizeCTraderHistoricalTickRows, planCTraderHistoricalTickWindows, prepareCTraderHistoricalTickPage, mergeCTraderBidAskTicks, assertCTraderTickWindowComplete, summarizeCTraderTickCadence } from './ctraderHistoricalTicks.ts';
 import { assessCTraderPortfolioRiskCapacity, calculateCTraderForexPositionSize, calculateCTraderSizingCapital, calculateCTraderOpenForexPositionRisk, verifyCTraderOpenPositionInventory } from './ctraderAccountRisk.ts';
 
@@ -643,7 +644,7 @@ export async function streamCTraderSpot(
   accountId: string,
   symbolName: string,
   environment: CTraderEnvironment,
-  onQuote: (quote: { symbol: string; bid: number | null; ask: number | null; timestamp: number | null; receivedAt: string }) => void,
+  onQuote: (quote: { symbol: string; bid: number | null; ask: number | null; timestamp: number | null; bidTimestamp: number | null; askTimestamp: number | null; receivedAt: string }) => void,
   signal: AbortSignal
 ) {
   if (!/^\d{1,24}$/.test(accountId)) throw new Error('Invalid cTrader account selection.');
@@ -687,6 +688,8 @@ export async function streamCTraderSpot(
     const digits = Math.max(0, Math.min(8, Number(selected.digits ?? 5)));
     let lastBid: number | null = null;
     let lastAsk: number | null = null;
+    let lastBidTimestamp: number | null = null;
+    let lastAskTimestamp: number | null = null;
     const onSpot = (data: WebSocket.RawData) => {
       try {
         const envelope = JSON.parse(data.toString()) as OpenApiEnvelope;
@@ -696,11 +699,19 @@ export async function streamCTraderSpot(
         // Carry the last known side forward and emit only a complete, non-crossed quote.
         if (p.bid != null) {
           const raw = Number(p.bid);
-          if (Number.isFinite(raw)) lastBid = Number((raw / 100000).toFixed(digits));
+          if (Number.isFinite(raw)) {
+            lastBid = Number((raw / 100000).toFixed(digits));
+            const timestamp = p.timestamp == null ? null : Number(p.timestamp);
+            lastBidTimestamp = Number.isSafeInteger(timestamp) && timestamp! > 0 ? timestamp : null;
+          }
         }
         if (p.ask != null) {
           const raw = Number(p.ask);
-          if (Number.isFinite(raw)) lastAsk = Number((raw / 100000).toFixed(digits));
+          if (Number.isFinite(raw)) {
+            lastAsk = Number((raw / 100000).toFixed(digits));
+            const timestamp = p.timestamp == null ? null : Number(p.timestamp);
+            lastAskTimestamp = Number.isSafeInteger(timestamp) && timestamp! > 0 ? timestamp : null;
+          }
         }
         if (lastBid == null || lastAsk == null || lastBid > lastAsk) return;
         onQuote({
@@ -708,6 +719,8 @@ export async function streamCTraderSpot(
           bid: lastBid,
           ask: lastAsk,
           timestamp: p.timestamp == null ? null : Number(p.timestamp),
+          bidTimestamp: lastBidTimestamp,
+          askTimestamp: lastAskTimestamp,
           receivedAt: new Date().toISOString()
         });
       } catch { /* Ignore unrelated protocol frames. */ }
@@ -768,11 +781,13 @@ export async function getCTraderCurrencyConversionQuote(
     const timeout = setTimeout(() => finish(new Error('Timed out waiting for a fresh cTrader conversion quote.')), 20_000);
     streamCTraderSpot(accessToken, accountId, selection.symbolName!, environment, (quote) => {
       const now = Date.now();
-      if (!Number.isSafeInteger(quote.timestamp) || quote.timestamp! <= 0 ||
-          quote.timestamp! > now || now - quote.timestamp! > 60_000 ||
-          !Number.isFinite(quote.bid) || !Number.isFinite(quote.ask) ||
+      const freshness = assessCTraderSpotQuoteFreshness({
+        bidTimestamp: quote.bidTimestamp, askTimestamp: quote.askTimestamp, now
+      });
+      if (!freshness.ready || !Number.isSafeInteger(quote.timestamp) || quote.timestamp! <= 0 ||
+          quote.timestamp! > now || !Number.isFinite(quote.bid) || !Number.isFinite(quote.ask) ||
           quote.bid! <= 0 || quote.ask! < quote.bid!) return;
-      finish(undefined, { bid: quote.bid!, ask: quote.ask!, timestamp: quote.timestamp! });
+      finish(undefined, { bid: quote.bid!, ask: quote.ask!, timestamp: freshness.latestTimestamp });
     }, controller.signal).catch((error) => finish(error instanceof Error ? error : new Error('cTrader conversion quote request failed.')));
   });
 }
@@ -1049,10 +1064,13 @@ export async function getCTraderSymbolSpotQuote(accessToken: string, accountId: 
     const timeout = setTimeout(() => finish(new Error('Timed out waiting for a fresh cTrader spot quote.')), 20_000);
     streamCTraderSpot(accessToken, accountId, symbolName, environment, (quote) => {
       const now = Date.now();
-      if (!Number.isSafeInteger(quote.timestamp) || quote.timestamp! <= 0 || quote.timestamp! > now ||
-          now - quote.timestamp! > 60_000 || !Number.isFinite(quote.bid) || !Number.isFinite(quote.ask) ||
+      const freshness = assessCTraderSpotQuoteFreshness({
+        bidTimestamp: quote.bidTimestamp, askTimestamp: quote.askTimestamp, now
+      });
+      if (!freshness.ready || !Number.isSafeInteger(quote.timestamp) || quote.timestamp! <= 0 ||
+          quote.timestamp! > now || !Number.isFinite(quote.bid) || !Number.isFinite(quote.ask) ||
           quote.bid! <= 0 || quote.ask! < quote.bid!) return;
-      finish(undefined, { bid: quote.bid!, ask: quote.ask!, timestamp: quote.timestamp! });
+      finish(undefined, { bid: quote.bid!, ask: quote.ask!, timestamp: freshness.latestTimestamp });
     }, controller.signal).catch((error) => finish(error instanceof Error ? error : new Error('cTrader spot quote request failed.')));
   });
 }
