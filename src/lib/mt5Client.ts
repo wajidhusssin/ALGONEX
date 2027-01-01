@@ -221,6 +221,30 @@ export interface BotJobDiagnostics {
   workerRuntimeEnabled: false; executionEnabled: false; readOnly: true; truncated: boolean;
   jobs: Array<{ jobId: string | null; state: 'PENDING_STAGED' | 'EXPIRED_STAGED' | 'INVALID_RECORD'; reason: string | null; workerRuntimeEnabled: false; executionEnabled: false }>;
 }
+
+export interface BotSchedulerReadinessResponse {
+  count: number;
+  eligibleCount: 0;
+  schedulerEnabled: false;
+  workerRuntimeEnabled: false;
+  executionEnabled: false;
+  readOnly: true;
+  bots: Array<{
+    botId: string;
+    strategyId: string;
+    lifecycleState: string;
+    status: 'BLOCKED' | 'PAUSED' | 'DORMANT' | 'STALE';
+    eligible: false;
+    blockers: string[];
+    workerHealth: 'DORMANT' | 'HEALTHY' | 'STALE' | 'PAUSED';
+    pendingStagedJobs: number;
+    expiredStagedJobs: number;
+    schedulerEnabled: false;
+    workerRuntimeEnabled: false;
+    executionEnabled: false;
+  }>;
+}
+
 class MT5Client {
   private sessionToken: string | null = null;
   private activeRole: 'TRADER' | 'OWNER' | null = null;
@@ -333,6 +357,10 @@ class MT5Client {
   async getStrategies(role: 'TRADER' | 'OWNER' = 'TRADER'): Promise<Strategy[]> {
     const result = await this.request<{ strategies: Strategy[] }>('/api/strategies', { method: 'GET' }, role);
     return result.strategies;
+  }
+
+  async getBotSchedulerReadiness(role: 'TRADER' | 'OWNER' = 'TRADER'): Promise<BotSchedulerReadinessResponse> {
+    return this.request<BotSchedulerReadinessResponse>('/api/bots/scheduler-readiness', { method: 'GET' }, role);
   }
 
   async getBotJobDiagnostics(role: 'TRADER' | 'OWNER' = 'TRADER'): Promise<BotJobDiagnostics> {
