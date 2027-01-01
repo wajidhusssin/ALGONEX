@@ -5,7 +5,7 @@ import { validateBacktestHistoryRequest } from './backtestHistoryRequest.ts';
 import { isCTraderHistoryRangeComplete } from './historyPagination.ts';
 import { assessCTraderSymbolSpecification, classifyCTraderInstrument, deriveCTraderPipSize, extractCTraderSymbolSpecification, normalizeCTraderVolumeLimits, resolveCTraderAsset, resolveCTraderSymbolAssets, assessCTraderForexSizingReadiness } from './ctraderSymbolSpecification.ts';
 import { calculateCTraderForexPipValue, selectCTraderConversionSymbol } from './ctraderForexValuation.ts';
-import { appendCTraderHistoricalTicks, decodeCTraderHistoricalTicks, normalizeCTraderHistoricalTickRows, planCTraderHistoricalTickWindows, splitCTraderHistoricalTickWindow, mergeCTraderBidAskTicks, assertCTraderTickWindowComplete, summarizeCTraderTickCadence } from './ctraderHistoricalTicks.ts';
+import { appendCTraderHistoricalTicks, decodeCTraderHistoricalTicks, normalizeCTraderHistoricalTickRows, planCTraderHistoricalTickWindows, prepareCTraderHistoricalTickPage, mergeCTraderBidAskTicks, assertCTraderTickWindowComplete, summarizeCTraderTickCadence } from './ctraderHistoricalTicks.ts';
 import { assessCTraderPortfolioRiskCapacity, calculateCTraderForexPositionSize, calculateCTraderSizingCapital, calculateCTraderOpenForexPositionRisk, verifyCTraderOpenPositionInventory } from './ctraderAccountRisk.ts';
 
 type CTraderEnvironment = 'DEMO' | 'REAL';
@@ -440,42 +440,60 @@ export async function getCTraderHistoricalBidAskQuotes(
       side: 'BID' | 'ASK',
       from: number,
       to: number,
-      target: Array<{ timeMs: number; price: number }>,
-      depth = 0
+      target: Array<{ timeMs: number; price: number }>
     ): Promise<void> => {
-      requestCount += 1;
-      if (requestCount > maxRequests) throw new Error('Historical tick retrieval exceeded its safe request budget.');
-      if (depth > 20) throw new Error('Historical tick response remains truncated after bounded range splitting.');
-      const waitMs = Math.max(0, 210 - (Date.now() - lastHistoricalRequestAt));
-      if (waitMs) await new Promise(resolve => setTimeout(resolve, waitMs));
-      const response = await sendRequest(socket, 2145, {
-        ctidTraderAccountId: Number(accountId),
-        symbolId,
-        type: side === 'BID' ? 1 : 2,
-        fromTimestamp: from,
-        toTimestamp: to
-      }, 2146);
-      lastHistoricalRequestAt = Date.now();
-      if (String(response.ctidTraderAccountId || '') !== accountId) {
-        throw new Error('cTrader historical tick response account binding did not match the requested account.');
+      const pages: Array<Array<{ timeMs: number; price: number }>> = [];
+      let cursorTo = to;
+      let previousCursor: number | undefined;
+      let pageTickCount = 0;
+
+      while (true) {
+        requestCount += 1;
+        if (requestCount > maxRequests) throw new Error('Historical tick retrieval exceeded its safe request budget.');
+        const waitMs = Math.max(0, 210 - (Date.now() - lastHistoricalRequestAt));
+        if (waitMs) await new Promise(resolve => setTimeout(resolve, waitMs));
+        const response = await sendRequest(socket, 2145, {
+          ctidTraderAccountId: Number(accountId),
+          symbolId,
+          type: side === 'BID' ? 1 : 2,
+          fromTimestamp: from,
+          toTimestamp: cursorTo
+        }, 2146);
+        lastHistoricalRequestAt = Date.now();
+        if (String(response.ctidTraderAccountId || '') !== accountId) {
+          throw new Error('cTrader historical tick response account binding did not match the requested account.');
+        }
+
+        const rawTicks = normalizeCTraderHistoricalTickRows(response.tickData);
+        if (rawTicks.length > maxTicksPerSide) throw new Error('Historical tick volume exceeds the safe per-side processing limit.');
+        const page = prepareCTraderHistoricalTickPage(rawTicks, digits, from, cursorTo, previousCursor);
+        if (target.length + pageTickCount + page.ticks.length > maxTicksPerSide) {
+          throw new Error('Historical tick volume exceeds the safe per-side processing limit.');
+        }
+        if (page.ticks.length) {
+          pages.push(page.ticks);
+          pageTickCount += page.ticks.length;
+        }
+
+        if (response.hasMore !== true) {
+          assertCTraderTickWindowComplete(response.hasMore);
+          break;
+        }
+        if (page.oldestTimestamp === null || page.oldestTimestamp <= from
+          || (previousCursor !== undefined && page.oldestTimestamp >= previousCursor)) {
+          throw new Error('cTrader historical tick pagination did not advance to an older timestamp.');
+        }
+        previousCursor = page.oldestTimestamp;
+        // cTrader's hasMore contract pages backward by setting toTimestamp to
+        // the oldest tick in the preceding (newer-first) response.
+        cursorTo = page.oldestTimestamp;
       }
-      if (response.hasMore === true) {
-        if (to - from <= 1) throw new Error('cTrader returned more ticks than fit in the smallest supported time window.');
-        const [left, right] = splitCTraderHistoricalTickWindow(from, to);
-        await fetchSideWindow(side, left.fromTimestamp, left.toTimestamp, target, depth + 1);
-        await fetchSideWindow(side, right.fromTimestamp, right.toTimestamp, target, depth + 1);
-        return;
+
+      // Responses arrive newest page first; append the saved pages oldest-first
+      // so the shared BID/ASK arrays remain strictly chronological.
+      for (let index = pages.length - 1; index >= 0; index -= 1) {
+        appendCTraderHistoricalTicks(target, pages[index], maxTicksPerSide);
       }
-      assertCTraderTickWindowComplete(response.hasMore);
-      const rawTicks = normalizeCTraderHistoricalTickRows(response.tickData);
-      // Enforce the per-side bound before decoding can allocate a second large array.
-      if (rawTicks.length > maxTicksPerSide) throw new Error('Historical tick volume exceeds the safe per-side processing limit.');
-      const ticks = decodeCTraderHistoricalTicks(rawTicks, digits);
-      if (ticks.some(tick => tick.timeMs < from || tick.timeMs > to)) {
-        throw new Error('cTrader returned historical ticks outside the requested time window.');
-      }
-      if (ticks.length > maxTicksPerSide) throw new Error('Historical tick volume exceeds the safe per-side processing limit.');
-      appendCTraderHistoricalTicks(target, ticks, maxTicksPerSide);
     };
 
     const bidTicks: Array<{ timeMs: number; price: number }> = [];
