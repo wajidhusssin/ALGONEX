@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Activity, BarChart3, CandlestickChart, Cpu, LockKeyhole, RadioTower, ShieldCheck, Workflow, BrainCircuit, Waves } from 'lucide-react';
 import { useTrading } from '../../context/TradingContext';
 import type { Strategy, StrategyBotSettings, TradeRecord } from '../../types/trading';
@@ -20,16 +20,36 @@ const DEFAULT_BOT_SETTINGS: StrategyBotSettings = { riskMode: 'MANUAL', manualRi
 const botInput = 'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white';
 const botLabel = 'block text-xs font-semibold text-slate-600 dark:text-slate-300';
 
-const StrategyBotConfigCard: React.FC<{ strategy: Strategy; trades: TradeRecord[]; onSave: (id: string, settings: StrategyBotSettings) => void }> = ({ strategy, trades, onSave }) => {
+const StrategyBotConfigCard: React.FC<{ strategy: Strategy; trades: TradeRecord[]; onSave: (id: string, settings: StrategyBotSettings) => Promise<void> | void }> = ({ strategy, trades, onSave }) => {
   const [settings, setSettings] = useState<StrategyBotSettings>(strategy.botSettings || DEFAULT_BOT_SETTINGS);
   const [saved, setSaved] = useState(false);
-  const update = (key: keyof StrategyBotSettings, value: any) => { setSettings((old) => ({ ...old, [key]: value })); setSaved(false); };
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  useEffect(() => {
+    setSettings(strategy.botSettings || DEFAULT_BOT_SETTINGS);
+    setSaved(false);
+    setSaveError('');
+  }, [strategy.id, strategy.botSettings]);
+  const update = (key: keyof StrategyBotSettings, value: any) => { setSettings((old) => ({ ...old, [key]: value })); setSaved(false); setSaveError(''); };
   const invalidRiskSettings = !(Number(settings.manualStopLossPips) > 0) || (settings.takeProfitMode === 'MANUAL' && !(Number(settings.manualTakeProfitPips) > 0));
   const wins = trades.filter((t) => t.pnl > 0).length;
   const net = trades.reduce((sum, t) => sum + t.pnl, 0);
   const grossProfit = trades.filter((t) => t.pnl > 0).reduce((sum, t) => sum + t.pnl, 0);
   const grossLoss = Math.abs(trades.filter((t) => t.pnl < 0).reduce((sum, t) => sum + t.pnl, 0));
-  const save = () => { if (!invalidRiskSettings) { onSave(strategy.id, settings); setSaved(true); } };
+  const save = async () => {
+    if (invalidRiskSettings || saving) return;
+    setSaving(true);
+    setSaved(false);
+    setSaveError('');
+    try {
+      await onSave(strategy.id, settings);
+      setSaved(true);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Bot settings could not be saved.');
+    } finally {
+      setSaving(false);
+    }
+  };
   return (
     <article className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900 space-y-4">
       <div><h3 className="font-bold text-slate-900 dark:text-white">{strategy.name}</h3><p className="text-xs text-slate-500">{strategy.instrument} · source timeframe {strategy.timeframe}</p></div>
@@ -53,8 +73,9 @@ const StrategyBotConfigCard: React.FC<{ strategy: Strategy; trades: TradeRecord[
         </div>
       </div>
       <p className="rounded-lg bg-amber-50 p-3 text-[11px] text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">Hard ceiling: 2% risk per trade. Bot-managed risk may reduce exposure but cannot exceed this cap. Saving does not start a bot.</p>
-      <div className="flex items-center justify-between"><span className="text-xs text-slate-500">DEMO execution first · REAL execution locked</span><button type="button" onClick={save} disabled={invalidRiskSettings} className="rounded-lg bg-sky-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">Save bot settings</button></div>
+      <div className="flex items-center justify-between"><span className="text-xs text-slate-500">DEMO execution first · REAL execution locked</span><button type="button" onClick={save} disabled={invalidRiskSettings || saving} className="rounded-lg bg-sky-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? 'Saving…' : 'Save bot settings'}</button></div>
       {invalidRiskSettings && <p className="text-xs text-rose-600">Enter a stop-loss distance; manual mode also requires a take-profit distance.</p>}
+      {saveError && <p role="alert" className="text-xs text-rose-600">{saveError}</p>}
       {saved && <p className="text-xs text-emerald-600">Saved to your persistent strategy record. Execution remains disabled.</p>}
     </article>
   );
