@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTrading } from '../../context/TradingContext';
 import { Layers, Trash2, Plus, Search, RefreshCw, ShieldCheck, AlertTriangle, Loader2 } from 'lucide-react';
 import { Strategy } from '../../types/trading';
+import { youtubeTimestampUrl } from '../../utils/youtubeTimestamp';
 import { mt5Client } from '../../lib/mt5Client';
 import {
   Card,
@@ -205,7 +206,7 @@ export const MyStrategiesView: React.FC = () => {
                       <div className="mt-3 space-y-3">
                         {s.sourceEvidence.map((item) => (
                           <article key={item.id} className="space-y-1 text-xs">
-                            <p className="font-semibold text-slate-700 dark:text-slate-200">{item.id} · {s.sourceKind === 'youtube' && s.sourceUrl && /^\d{1,2}:\d{2}(?::\d{2})?(?:\.\d+)?$/.test(item.locator) ? <a href={(() => { const parts=item.locator.split(':').map(Number); const seconds=parts.length===3?parts[0]*3600+parts[1]*60+parts[2]:parts[0]*60+parts[1]; const url=new URL(s.sourceUrl!); const id=url.hostname.replace(/^www\./,'')==='youtu.be'?url.pathname.split('/').filter(Boolean)[0]:url.searchParams.get('v'); return id ? 'https://www.youtube.com/watch?v='+encodeURIComponent(id)+'&t='+seconds+'s' : s.sourceUrl; })()} target="_blank" rel="noopener noreferrer" className="underline">{item.locator} · Open video ↗</a> : item.locator}</p>
+                            <p className="font-semibold text-slate-700 dark:text-slate-200">{item.id} · {s.sourceKind === 'youtube' && s.sourceUrl && youtubeTimestampUrl(s.sourceUrl, item.locator) ? <a href={youtubeTimestampUrl(s.sourceUrl, item.locator)!} target="_blank" rel="noopener noreferrer" className="underline">{item.locator} · Open video ↗</a> : item.locator}</p>
                             <p className="text-slate-600 dark:text-slate-300">Rule: {item.rule}</p>
                             <blockquote className="border-l-2 border-emerald-500 pl-2 text-slate-500 dark:text-slate-400">“{item.quote}”</blockquote>
                           </article>

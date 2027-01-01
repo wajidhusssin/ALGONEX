@@ -271,7 +271,7 @@ const validateSavedStrategy = (input: any) => {
   const sourceUrl = input.sourceUrl;
   const sourceTitle = input.sourceTitle;
   if (sourceKind !== undefined && !['youtube', 'document', 'transcript', 'custom'].includes(sourceKind)) return null;
-  if (sourceUrl !== undefined && (typeof sourceUrl !== 'string' || sourceUrl.length > 2048 || (sourceKind === 'youtube' && !/^https?:\/\/(www\.)?(youtube\.com|youtu\.be)\//i.test(sourceUrl)))) return null;
+  if (sourceUrl !== undefined && (typeof sourceUrl !== 'string' || sourceUrl.length > 2048 || (sourceKind === 'youtube' && !/^https?:\/\/(www\.)?(m\.)?(youtube\.com|youtu\.be)\//i.test(sourceUrl)))) return null;
   if (sourceTitle !== undefined && (typeof sourceTitle !== 'string' || sourceTitle.length > 300)) return null;
   if (sourceEvidence !== undefined && (!Array.isArray(sourceEvidence) || sourceEvidence.length > 100 ||
       !sourceEvidence.every((item: any) => item && typeof item.id === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(item.id) &&
@@ -912,7 +912,7 @@ app.post('/api/ai/extract-source-strategy', (req, res) => {
   const kind = ['youtube', 'document', 'transcript', 'custom'].includes(body.sourceKind) ? body.sourceKind : null;
   const source = typeof body.sourceText === 'string' ? body.sourceText.trim() : '';
   const title = typeof body.sourceTitle === 'string' ? body.sourceTitle.slice(0, 240) : 'Provided source';
-  const url = typeof body.sourceUrl === 'string' && /^https?:\/\/(www\.)?(youtube\.com|youtu\.be)\//i.test(body.sourceUrl) ? body.sourceUrl.slice(0, 1000) : '';
+  const url = typeof body.sourceUrl === 'string' && /^https?:\/\/(www\.)?(m\.)?(youtube\.com|youtu\.be)\//i.test(body.sourceUrl) ? body.sourceUrl.slice(0, 1000) : '';
   if (!kind || source.length < (kind === 'custom' ? 30 : 80)) return res.status(400).json({ error: kind === 'custom' ? 'Describe your strategy in at least 30 characters.' : 'At least 80 characters of source text are required.', code: 'SOURCE_TEXT_REQUIRED' });
   if (source.length > 50000) return res.status(413).json({ error: 'Split source into sections under 50,000 characters.', code: 'SOURCE_TOO_LONG' });
   if (kind === 'youtube' && !url) return res.status(400).json({ error: 'A valid YouTube URL is required.' });

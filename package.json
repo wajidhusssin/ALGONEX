@@ -5,12 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "tsx --test server/universal/candleIntegrity.test.ts server/universal/strategyReadiness.test.ts server/universal/sourceEvidence.test.ts src/utils/subtitleText.test.ts && vite build",
+    "build": "tsx --test server/universal/candleIntegrity.test.ts server/universal/strategyReadiness.test.ts server/universal/sourceEvidence.test.ts src/utils/subtitleText.test.ts src/utils/youtubeTimestamp.test.ts && vite build",
     "start": "node --import tsx server.ts",
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "test": "tsx --test server/universal/candleIntegrity.test.ts && tsx --test server/universal/strategyReadiness.test.ts && tsx --test server/universal/sourceEvidence.test.ts && tsx --test src/utils/subtitleText.test.ts"
+    "test": "tsx --test server/universal/candleIntegrity.test.ts && tsx --test server/universal/strategyReadiness.test.ts && tsx --test server/universal/sourceEvidence.test.ts && tsx --test src/utils/subtitleText.test.ts && tsx --test src/utils/youtubeTimestamp.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
