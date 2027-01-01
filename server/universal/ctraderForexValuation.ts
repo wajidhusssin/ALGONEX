@@ -106,6 +106,31 @@ export function assessCTraderForexValuationQuoteCoherence(input: {
   return { ready: true as const, skewMs, reason: 'Position-price and currency-conversion quotes are temporally coherent.' };
 }
 
+
+/** Recheck every quote used in one portfolio estimate at the final decision point. */
+export function assessCTraderPortfolioQuoteFreshness(input: {
+  observations: Array<{ label: string; observedAt: unknown }>;
+  now: number;
+  maxAgeMs?: number;
+}) {
+  const maxAgeMs = input.maxAgeMs ?? 58_000;
+  if (!Number.isSafeInteger(input.now) || input.now <= 0 ||
+      !Number.isSafeInteger(maxAgeMs) || maxAgeMs < 0 ||
+      !Array.isArray(input.observations) || input.observations.length === 0) {
+    return { ready: false as const, reason: 'A valid current time, quote freshness limit and non-empty quote observations are required.' };
+  }
+  for (const observation of input.observations) {
+    if (!observation || typeof observation.label !== 'string' || !observation.label.trim() ||
+        !Number.isSafeInteger(observation.observedAt) || (observation.observedAt as number) <= 0) {
+      return { ready: false as const, reason: 'A portfolio quote observation is missing a valid broker timestamp.' };
+    }
+    const ageMs = input.now - (observation.observedAt as number);
+    if (ageMs < 0) return { ready: false as const, reason: `${observation.label} quote timestamp is in the future.` };
+    if (ageMs > maxAgeMs) return { ready: false as const, reason: `${observation.label} quote became stale while portfolio valuations were gathered; refresh the sizing calculation.` };
+  }
+  return { ready: true as const, reason: 'All market quotes used in the portfolio estimate remain fresh at the final check.' };
+}
+
 /** Select one exact broker-listed Forex conversion pair; ambiguity fails closed. */
 export function selectCTraderConversionSymbol(symbols: unknown, fromCurrency: string, toCurrency: string) {
   const from = typeof fromCurrency === 'string' ? fromCurrency.trim().toUpperCase() : '';
