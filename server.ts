@@ -2,6 +2,7 @@ import express from 'express';
 import http from 'http';
 import { timingSafeEqual, randomBytes, scryptSync } from 'node:crypto';
 import { createApprovedStrategySnapshot, verifyApprovedStrategySnapshot } from './server/universal/approvedStrategySnapshot.ts';
+import { validateStrategyRiskSettings } from './server/universal/strategyRiskSettings.ts';
 import postgres from 'postgres';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -284,6 +285,8 @@ const validateSavedStrategy = (input: any) => {
         typeof item.quote === 'string' && item.quote.length > 0 && item.quote.length <= 2000 &&
         typeof item.locator === 'string' && item.locator.length > 0 && item.locator.length <= 300) ||
       new Set(sourceEvidence.map((item: any) => item.id)).size !== sourceEvidence.length)) return null;
+  const botSettings = input.botSettings;
+  if (botSettings !== undefined && !validateStrategyRiskSettings(botSettings).ready) return null;
   const executionSpec = input.executionSpec;
   if (executionSpec !== undefined) {
     if (!executionSpec || executionSpec.version !== 1 || executionSpec.status !== 'INCOMPLETE' ||
@@ -303,7 +306,7 @@ const validateSavedStrategy = (input: any) => {
   return {
     id: input.id, name: input.name.trim(), description: input.description,
     instrument: input.instrument, timeframe: input.timeframe, state: input.state,
-    rules: input.rules, botSettings: input.botSettings && typeof input.botSettings === 'object' ? input.botSettings : undefined,
+    rules: input.rules, botSettings: botSettings && typeof botSettings === 'object' ? botSettings : undefined,
     executionSpec: executionSpec ? { version: 1, status: 'INCOMPLETE', entryConditions: executionSpec.entryConditions, exitConditions: executionSpec.exitConditions, entryMatchMode: executionSpec.entryMatchMode, exitMatchMode: executionSpec.exitMatchMode } : undefined,
     sourceEvidence: sourceEvidence || [],
     ...(sourceKind ? { sourceKind } : {}),
