@@ -15,8 +15,8 @@ const strategy = {
 const snapshotResult = createApprovedStrategySnapshot({ strategy, ownerUserId: 'owner-1', approvedByOwner: true, approvedAtUtc: '2027-01-01T10:00:00.000Z', readinessStatus: 'RULES_REVIEW_REQUIRED' });
 const history = {
   source: 'cTrader Open API', environment: 'DEMO', symbol: 'EURUSD', timeframe: 'M5',
-  historyStart: 1_735_689_600_000, historyEnd: 1_735_689_900_000, historyComplete: true,
-  requestedStart: 1_735_689_600_000, requestedEnd: 1_735_689_900_000,
+  historyStart: 1_735_689_600_000, historyEnd: 1_735_691_100_000, historyComplete: true,
+  requestedStart: 1_735_689_600_000, requestedEnd: 1_735_691_100_000,
   candles: [
     { time: 1735689600, open: 1.1000, high: 1.1005, low: 1.0995, close: 1.1001 },
     { time: 1735689900, open: 1.1001, high: 1.1008, low: 1.1000, close: 1.1007 },
@@ -71,7 +71,14 @@ test('rejects timeframe mismatch, multi-position settings and overnight position
   const multi = { ...strategy, botSettings: { ...strategy.botSettings, maxOpenPositions: 2 } };
   const snap = createApprovedStrategySnapshot({ strategy: multi, ownerUserId: 'owner-1', approvedByOwner: true, approvedAtUtc: '2027-01-01T10:00:00.000Z', readinessStatus: 'RULES_REVIEW_REQUIRED' });
   assert.equal(runOfflineForexBacktest({ ...base, snapshot: snap.ready ? snap.snapshot : null }).ready, false);
-  const overnight = { ...history, candles: [...history.candles, { time: 1735776000, open: 1.0994, high: 1.1000, low: 1.0990, close: 1.0995 }] };
+  const overnight = { ...history,
+    historyEnd: 1_735_776_000_000, requestedEnd: 1_735_776_000_000,
+    candles: [...history.candles,
+      { time: 1735691400, open: 1.0994, high: 1.1005, low: 1.0993, close: 1.1004 },
+      { time: 1735691700, open: 1.1004, high: 1.1005, low: 1.1003, close: 1.1004 },
+      { time: 1735776000, open: 1.1004, high: 1.1005, low: 1.1003, close: 1.1004 }
+    ]
+  };
   assert.equal(runOfflineForexBacktest({ ...base, history: overnight }).ready, false);
 });
 
