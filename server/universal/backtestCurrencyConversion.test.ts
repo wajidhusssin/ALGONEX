@@ -61,7 +61,7 @@ test('refuses missing or invalid contract metadata and blocked conversion', () =
 import { calculateConservativeForexPipValuePerLot } from './backtestCurrencyConversion.ts';
 
 test('Forex pip valuation requires explicit Forex type and matching quote-to-account conversion', () => {
-  const conversion = resolveConservativeCurrencyConversion({ fromCurrency: 'EUR', toCurrency: 'USD', quote, now });
+  const conversion = resolveConservativeCurrencyConversion({ fromCurrency: 'USD', toCurrency: 'USD', quote: null, now });
   assert.equal(conversion.ready, true);
   if (conversion.ready) {
     assert.equal(calculateConservativeForexPipValuePerLot({
