@@ -467,6 +467,8 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
           requestedStart: range.startMs, requestedEnd: range.endMs,
           historyStart: marketData.historyStart, historyEnd: marketData.historyEnd,
           historyComplete: marketData.historyComplete,
+          volumeMeaning: marketData.candleIntegrity?.volumeMeaning || 'BROKER_TICK_VOLUME',
+          volumeSource: 'cTrader Open API trendbar volume field; not centralized exchange-traded volume',
           candleCount: historyReadiness.receivedCandleCount,
           completedCandleCount: historyReadiness.completedCandleCount,
           excludedFormingCandleCount: historyReadiness.excludedFormingCandleCount,
@@ -589,6 +591,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         snapshot, ownerUserId: session.userId,
         history: {
           source: marketData.source, environment: marketData.environment, symbol: marketData.symbol,
+          instrumentType: instrument.instrumentType,
           timeframe: marketData.timeframe, historyStart: marketData.historyStart, historyEnd: marketData.historyEnd,
           historyComplete: marketData.historyComplete,
           requestedStart: range.startMs, requestedEnd: range.endMs, asOfMs: nowMs,
