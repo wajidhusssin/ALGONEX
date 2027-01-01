@@ -5,7 +5,7 @@ import { validateBacktestHistoryRequest } from './backtestHistoryRequest.ts';
 import { isCTraderHistoryRangeComplete } from './historyPagination.ts';
 import { assessCTraderSymbolSpecification, classifyCTraderInstrument, deriveCTraderPipSize, extractCTraderSymbolSpecification, normalizeCTraderVolumeLimits, resolveCTraderAsset, resolveCTraderSymbolAssets, assessCTraderForexSizingReadiness } from './ctraderSymbolSpecification.ts';
 import { calculateCTraderForexPipValue, selectCTraderConversionSymbol } from './ctraderForexValuation.ts';
-import { appendCTraderHistoricalTicks, decodeCTraderHistoricalTicks, normalizeCTraderHistoricalTickRows, planCTraderHistoricalTickWindows, prepareCTraderHistoricalTickPage, mergeCTraderBidAskTicks, assertCTraderTickWindowComplete, summarizeCTraderTickCadence } from './ctraderHistoricalTicks.ts';
+import { appendCTraderHistoricalTicks, appendCTraderHistoricalTickPages, decodeCTraderHistoricalTicks, normalizeCTraderHistoricalTickRows, planCTraderHistoricalTickWindows, prepareCTraderHistoricalTickPage, mergeCTraderBidAskTicks, assertCTraderTickWindowComplete, summarizeCTraderTickCadence } from './ctraderHistoricalTicks.ts';
 import { assessCTraderPortfolioRiskCapacity, calculateCTraderForexPositionSize, calculateCTraderSizingCapital, calculateCTraderOpenForexPositionRisk, verifyCTraderOpenPositionInventory } from './ctraderAccountRisk.ts';
 
 type CTraderEnvironment = 'DEMO' | 'REAL';
@@ -489,11 +489,9 @@ export async function getCTraderHistoricalBidAskQuotes(
         cursorTo = page.oldestTimestamp;
       }
 
-      // Responses arrive newest page first; append the saved pages oldest-first
-      // so the shared BID/ASK arrays remain strictly chronological.
-      for (let index = pages.length - 1; index >= 0; index -= 1) {
-        appendCTraderHistoricalTicks(target, pages[index], maxTicksPerSide);
-      }
+      // Validate page ordering, append oldest-first, and release temporary
+      // page buffers immediately after their ticks enter the shared side array.
+      appendCTraderHistoricalTickPages(target, pages, maxTicksPerSide);
     };
 
     const bidTicks: Array<{ timeMs: number; price: number }> = [];
