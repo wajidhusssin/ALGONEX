@@ -36,6 +36,10 @@ export function assessStrategyBotLifecycle(input: StrategyBotLifecycleInput) {
   const botId = 'ALG-BOT-' + strategyId;
   const risk = validateStrategyRiskSettings(input.botSettings);
   const errors = risk.errors.map((field) => 'Invalid or missing bot setting: ' + field);
+  const strategyRisk = (input as StrategyBotLifecycleInput & { rules?: { riskPercent?: unknown } }).rules?.riskPercent;
+  const riskMismatch = risk.ready && (typeof strategyRisk !== 'number' ||
+    !Number.isFinite(strategyRisk) || strategyRisk !== risk.riskPercent);
+  if (riskMismatch) errors.push('Strategy riskPercent does not match the effective bot risk setting.');
   let state: StrategyBotLifecycleState;
 
   if (input.state === 'Failed' || input.state === 'REAL Locked' ||
@@ -45,6 +49,8 @@ export function assessStrategyBotLifecycle(input: StrategyBotLifecycleInput) {
     errors.push('This strategy state is not eligible for a bot runtime.');
   } else if (!risk.ready) {
     state = 'NEEDS_CONFIGURATION';
+  } else if (riskMismatch) {
+    state = 'BLOCKED';
   } else if (input.state === 'Paused') {
     state = 'PAUSED';
   } else if (input.state === 'Stopped') {

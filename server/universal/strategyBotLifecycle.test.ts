@@ -73,3 +73,38 @@ test('unknown lifecycle values fail closed', () => {
   assert.equal(result.state, 'BLOCKED');
   assert.ok(result.errors.some((error) => error.includes('Unknown strategy lifecycle')));
 });
+
+
+test('strategy bot registry blocks inconsistent strategy and effective bot risk', () => {
+  const manualMismatch = assessStrategyBotLifecycle({
+    id: 'strategy-risk-mismatch',
+    state: 'Draft',
+    rules: { riskPercent: 1 },
+    botSettings: settings
+  });
+  assert.equal(manualMismatch.state, 'BLOCKED');
+  assert.equal(manualMismatch.ready, false);
+  assert.ok(manualMismatch.errors.some(error => error.includes('does not match')));
+  assert.equal(manualMismatch.executionEnabled, false);
+  assert.equal(manualMismatch.backtestingEnabled, false);
+
+  const botManagedMismatch = assessStrategyBotLifecycle({
+    id: 'strategy-risk-mismatch-managed',
+    state: 'Draft',
+    rules: { riskPercent: 0.5 },
+    botSettings: { ...settings, riskMode: 'BOT_MANAGED', maxRiskPerTradePercent: 1 }
+  });
+  assert.equal(botManagedMismatch.state, 'BLOCKED');
+  assert.equal(botManagedMismatch.ready, false);
+});
+
+test('strategy bot registry accepts risk that matches the effective bot setting', () => {
+  const result = assessStrategyBotLifecycle({
+    id: 'strategy-risk-match',
+    state: 'Draft',
+    rules: { riskPercent: 0.5 },
+    botSettings: settings
+  });
+  assert.equal(result.state, 'CONFIGURED_DRAFT');
+  assert.equal(result.ready, true);
+});
