@@ -366,7 +366,12 @@ export class MT5GatewayService {
       usedAtUtc: null,
       terminalId: null
     };
-    const pairings = this.store.getPairings().filter((p) => !p.usedAtUtc || Date.parse(p.expiresAtUtc) > nowMs - 3600_000);
+    // Keep expired pairing records for one hour for operational diagnostics, then prune
+    // them whether used or unused. Unused expired codes can never become valid again.
+    const pairings = this.store.getPairings().filter((p) => {
+      const expiresAtMs = Date.parse(p.expiresAtUtc);
+      return Number.isFinite(expiresAtMs) && expiresAtMs > nowMs - 3600_000;
+    });
     pairings.push(record);
     this.store.savePairings(pairings);
 
