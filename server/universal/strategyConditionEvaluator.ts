@@ -23,6 +23,8 @@ export type StrategyConditionCandle = {
   close: number;
 };
 
+const expectedTypeLabel = (kind: StrategyConditionKind) => kind.startsWith('CHOCH_') ? 'CHoCH' : 'BOS';
+
 export type ConditionEvaluation =
   | { supported: true; matched: boolean; reason: string }
   | { supported: false; matched: false; reason: string };
@@ -61,7 +63,7 @@ function validCandle(candle: StrategyConditionCandle): boolean {
  * Evaluates explicit candle-close patterns. FVG means a newly formed
  * three-candle non-overlap gap (candle 3 low > candle 1 high for bullish,
  * candle 3 high < candle 1 low for bearish). Retest/mitigation rules are not
- * inferred. BOS is evaluated only with an explicit right-side swing confirmation strength.
+ * inferred. BOS and CHoCH are evaluated separately with explicit right-side swing confirmation strength.
  */
 export function evaluateStrategyCondition(
   kind: StrategyConditionKind,
@@ -101,10 +103,10 @@ export function evaluateStrategyCondition(
   if (kind === 'BOS_UP' || kind === 'BOS_DOWN' || kind === 'CHOCH_UP' || kind === 'CHOCH_DOWN') {
     const isUp = kind === 'BOS_UP' || kind === 'CHOCH_UP';
     const expectedSide = isUp ? 'LONG' : 'SHORT';
-    if (side !== 'ANY' && side !== expectedSide) return { supported:false, matched:false, reason:'BOS direction conflicts with the selected ' + side + ' side.' };
+    if (side !== 'ANY' && side !== expectedSide) return { supported:false, matched:false, reason:(expectedTypeLabel(kind) + ' direction conflicts with the selected ' + side + ' side.') };
     const strength = options.swingStrength;
     if (!Number.isInteger(strength) || (strength as number) < 2 || (strength as number) > 8) {
-      return { supported:false, matched:false, reason:'BOS evaluation requires an explicit swing confirmation strength from 2 to 8 candles.' };
+      return { supported:false, matched:false, reason:'Structure evaluation requires an explicit swing confirmation strength from 2 to 8 candles.' };
     }
     if (index + 1 < 12) {
       return { supported:true, matched:false, reason:'Waiting for at least 12 completed candles to confirm market structure.' };
