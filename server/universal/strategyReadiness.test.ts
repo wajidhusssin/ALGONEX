@@ -49,3 +49,39 @@ test('unknown structured condition is explicitly flagged', () => {
   assert.ok(report.unsupportedRules.some(x => x.includes('MAGIC_SIGNAL')));
   assert.equal(report.executionEnabled, false);
 });
+
+test('placeholder rules and sections do not count as explicit requirements', () => {
+  const report = assessStrategyReadiness({
+    ...completeLooking,
+    rules: {
+      entry: [{ indicator: 'TBD' }],
+      exit: [{ indicator: 'Not specified' }],
+      riskPercent: 1
+    },
+    description: [
+      'STOP LOSS: To be defined',
+      'TAKE PROFIT: N/A',
+      'POSITION SIZING: Pending',
+      'RISK CONTROLS: -'
+    ].join('\n')
+  });
+  assert.equal(report.status, 'INCOMPLETE');
+  assert.ok(report.missingRequirements.some(x => x.includes('entry rule')));
+  assert.ok(report.missingRequirements.some(x => x.includes('exit rule')));
+  assert.ok(report.missingRequirements.some(x => x.includes('stop-loss')));
+  assert.ok(report.missingRequirements.some(x => x.includes('take-profit')));
+  assert.ok(report.missingRequirements.some(x => x.includes('position-sizing')));
+  assert.ok(report.missingRequirements.some(x => x.includes('risk controls')));
+});
+
+test('malformed null structured conditions are reported instead of throwing', () => {
+  const report = assessStrategyReadiness({
+    ...completeLooking,
+    executionSpec: { entryConditions: [null, { kind: 'BOS_UP', provenance: 'SOURCE' }], exitConditions: [null] }
+  });
+  assert.equal(report.status, 'INCOMPLETE');
+  assert.equal(report.unsupportedRules.filter(x => x === 'Malformed structured condition').length, 2);
+  assert.ok(report.missingRequirements.some(x => x.includes('evidence reference')));
+  assert.equal(report.executionEnabled, false);
+  assert.equal(report.eligibleForBacktest, false);
+});
