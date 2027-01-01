@@ -7,7 +7,7 @@ const nowMs = Date.parse('2027-01-01T12:00:00.000Z');
 const strategy = {
   id: 's1', name: 'Close breakout', state: 'Draft', instrument: 'EURUSD', timeframe: 'M5',
   description: 'STOP LOSS: 2 pips\nTAKE PROFIT: 4 pips\nPOSITION SIZING: Fixed fractional\nRISK CONTROLS: Daily stop 2%, max drawdown 5%',
-  rules: { entry: [{ indicator: 'Close above previous high' }], exit: [{ indicator: 'Close below previous low' }], riskPercent: 1 },
+  rules: { entry: [{ indicator: 'Close above previous high' }], exit: [{ indicator: 'Close below previous low' }], riskPercent: 0.5 },
   botSettings: { riskMode: 'MANUAL', manualRiskPerTradePercent: 0.5, maxRiskPerTradePercent: 1, dailyLossLimitPercent: 2, maxDrawdownPercent: 5, maxOpenPositions: 1, executionTimeframe: 'M5', takeProfitMode: 'AUTO', autoRiskRewardRatio: 2, manualStopLossPips: 2, manualTakeProfitPips: null },
   executionSpec: { version: 1, status: 'INCOMPLETE', entryConditions: [{ id: 'e1', kind: 'CLOSE_ABOVE_PREVIOUS_HIGH', side: 'LONG', provenance: 'MANUAL' }], exitConditions: [{ id: 'x1', kind: 'CLOSE_BELOW_PREVIOUS_LOW', side: 'SHORT', provenance: 'MANUAL' }], entryMatchMode: 'ALL', exitMatchMode: 'ALL' },
   sourceEvidence: []
