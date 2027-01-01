@@ -76,6 +76,8 @@ export function calculateCTraderSizingCapital(input: {
     derivedEquity,
     sizingCapital,
     accountCurrency: input.accountCurrency,
+    openPositionCount: seen.size,
+    openPositionIds: Array.from(seen),
     capturedAt: input.capturedAt,
     source: 'cTrader ProtoOATraderRes.balance + ProtoOAGetPositionUnrealizedPnLRes.netUnrealizedPnL',
     method: 'Sizing capital is the lower of balance and balance plus net unrealized PnL.',
