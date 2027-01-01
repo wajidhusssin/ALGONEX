@@ -231,7 +231,7 @@ export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
         if (!exitGroup.supported) return blocked([exitGroup.reason]);
         if (exitGroup.matched) pendingExit = true;
       }
-      if (!position && !pendingEntry && !dailyHalt && !drawdownHalt) {
+      if (index >= 1 && !position && !pendingEntry && !dailyHalt && !drawdownHalt) {
         const entryGroup = evaluateConditionGroup({
           conditions: spec.entryConditions, matchMode: spec.entryMatchMode,
           candles, index
