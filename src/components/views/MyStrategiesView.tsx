@@ -35,6 +35,9 @@ export const MyStrategiesView: React.FC = () => {
   const [filter, setFilter] = useState<'all' | 'draft'>('all');
   const [readinessById, setReadinessById] = useState<Record<string, ReadinessState>>({});
   const [refreshVersion, setRefreshVersion] = useState(0);
+  const [snapshotsById, setSnapshotsById] = useState<Record<string, any>>({});
+  const [approvalLoadingId, setApprovalLoadingId] = useState<string | null>(null);
+  const [approvalErrorById, setApprovalErrorById] = useState<Record<string, string>>({});
 
   const checkReadiness = useCallback(async (strategy: Strategy, token: string): Promise<ReadinessState> => {
     try {
@@ -80,12 +83,27 @@ export const MyStrategiesView: React.FC = () => {
           id: strategy.id,
           state: await checkReadiness(strategy, token)
         })));
+        const snapshots = role === 'OWNER'
+          ? await Promise.all(strategies.map(async (strategy) => {
+              try {
+                const result = await mt5Client.getStrategySnapshots(strategy.id);
+                return { id: strategy.id, snapshot: result.snapshots?.[0] || null };
+              } catch { return { id: strategy.id, snapshot: null }; }
+            }))
+          : [];
         if (cancelled) return;
         setReadinessById((previous) => {
-        const next = { ...previous };
-        results.forEach(({ id, state }) => { next[id] = state; });
+          const next = { ...previous };
+          results.forEach(({ id, state }) => { next[id] = state; });
           return next;
         });
+        if (role === 'OWNER') {
+          setSnapshotsById((previous) => {
+            const next = { ...previous };
+            snapshots.forEach(({ id, snapshot }) => { if (snapshot) next[id] = snapshot; else delete next[id]; });
+            return next;
+          });
+        }
       } catch (error) {
         if (cancelled) return;
         const message = error instanceof Error ? error.message : 'Workspace authentication failed.';
@@ -111,6 +129,19 @@ export const MyStrategiesView: React.FC = () => {
   }), [strategies, search, filter]);
 
   const refreshReadiness = () => setRefreshVersion((version) => version + 1);
+
+  const approveSnapshot = async (strategyId: string) => {
+    setApprovalLoadingId(strategyId);
+    setApprovalErrorById((previous) => ({ ...previous, [strategyId]: '' }));
+    try {
+      const result = await mt5Client.approveStrategySnapshot(strategyId);
+      setSnapshotsById((previous) => ({ ...previous, [strategyId]: result.snapshot }));
+    } catch (error) {
+      setApprovalErrorById((previous) => ({ ...previous, [strategyId]: error instanceof Error ? error.message : 'Owner approval failed.' }));
+    } finally {
+      setApprovalLoadingId(null);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -261,6 +292,14 @@ export const MyStrategiesView: React.FC = () => {
                   <div><div className="text-[11px] text-slate-500 dark:text-slate-400">Execution</div><div className="text-sm font-semibold text-slate-600 dark:text-slate-300 mt-0.5">Disabled</div></div>
                 </div>
 
+                {userRole === 'owner' && snapshotsById[s.id] && <p className="text-[11px] text-emerald-700 dark:text-emerald-400">Owner-approved snapshot: {String(snapshotsById[s.id].snapshotId).slice(0, 16)}… · immutable version · backtesting still disabled</p>}
+                {userRole === 'owner' && readiness?.status === 'RULES_REVIEW_REQUIRED' && <div className="space-y-1">
+                  <button type="button" onClick={() => approveSnapshot(s.id)} disabled={approvalLoadingId === s.id} className={btnSecondary}>
+                    {approvalLoadingId === s.id ? 'Approving…' : 'Approve current saved version'}
+                  </button>
+                  <p className="text-[11px] text-slate-500">This records your approval of this exact strategy version only. It does not run a backtest or enable trading.</p>
+                  {approvalErrorById[s.id] && <p className="text-xs text-red-600 dark:text-red-400">{approvalErrorById[s.id]}</p>}
+                </div>}
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="inline-flex items-center rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs font-semibold text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-300">
