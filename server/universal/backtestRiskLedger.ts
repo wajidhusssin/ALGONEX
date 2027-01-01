@@ -164,7 +164,7 @@ export function calculateForexVolumeFromPipRisk(input: {
     accountCurrency
   };
   const modeledStopRisk = sized.volume * input.stopDistancePips * input.pipValuePerLot;
-  if (!Number.isFinite(modeledStopRisk) || modeledStopRisk > sized.riskBudget + Math.max(1e-8, sized.riskBudget * 1e-10)) {
+  if (!Number.isFinite(modeledStopRisk) || modeledStopRisk > sized.riskBudget + Number.EPSILON * Math.max(Math.abs(modeledStopRisk), Math.abs(sized.riskBudget)) * 8) {
     return { ready: false as const, volume: null, unit: 'STANDARD_LOTS' as const, reason: 'Rounded standard-lot size exceeds the risk budget or safe numeric precision.' };
   }
   return {

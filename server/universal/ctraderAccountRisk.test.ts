@@ -340,3 +340,16 @@ test('requires account capital snapshot to remain fresh while market valuations 
   assert.equal(assessCTraderAccountSnapshotFreshness({ capturedAt: now + 1, now }).ready, false);
   assert.equal(assessCTraderAccountSnapshotFreshness({ capturedAt: '1800000000000', now }).ready, false);
 });
+
+
+test('does not let an absolute floating-point tolerance exceed a tiny portfolio risk budget', () => {
+  const result = assessCTraderPortfolioRiskCapacity({
+    sizingCapital: 1e-12,
+    accountCurrency: 'USD',
+    maxPortfolioRiskPercent: 1,
+    proposedPositionRisk: 1e-9,
+    existingPositions: []
+  });
+  assert.equal(result.ready, false);
+  if (!result.ready) assert.ok(result.totalAfterProposal > result.portfolioRiskBudget);
+});

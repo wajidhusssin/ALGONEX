@@ -146,7 +146,7 @@ export function calculateCTraderForexPositionSize(input: {
     return { ready: false as const, volumeLots: null, riskBudget: sizing.riskBudget, estimatedRisk: null, reason: sizing.reason, tradingEnabled: false };
   }
   const estimatedRisk = sizing.volume * input.stopLossPips * input.pipValuePerLot;
-  if (!Number.isFinite(estimatedRisk) || estimatedRisk > sizing.riskBudget + Math.max(1e-8, sizing.riskBudget * 1e-10)) {
+  if (!Number.isFinite(estimatedRisk) || estimatedRisk > sizing.riskBudget + Number.EPSILON * Math.max(Math.abs(estimatedRisk), Math.abs(sizing.riskBudget)) * 8) {
     return { ready: false as const, volumeLots: null, riskBudget: sizing.riskBudget, estimatedRisk: null, reason: 'Rounded broker volume would exceed the requested risk budget.', tradingEnabled: false };
   }
   return {
@@ -221,7 +221,7 @@ export function assessCTraderPortfolioRiskCapacity(input: {
   const portfolioRiskBudget = input.sizingCapital * input.maxPortfolioRiskPercent / 100;
   const totalAfterProposal = totalExistingRisk + input.proposedPositionRisk;
   const remainingRiskCapacity = portfolioRiskBudget - totalExistingRisk;
-  if (!Number.isFinite(portfolioRiskBudget) || totalAfterProposal > portfolioRiskBudget + Math.max(1e-8, portfolioRiskBudget * 1e-10)) {
+  if (!Number.isFinite(portfolioRiskBudget) || totalAfterProposal > portfolioRiskBudget + Number.EPSILON * Math.max(Math.abs(totalAfterProposal), Math.abs(portfolioRiskBudget)) * 8) {
     return {
       ready: false as const, totalExistingRisk, proposedPositionRisk: input.proposedPositionRisk,
       totalAfterProposal, portfolioRiskBudget, remainingRiskCapacity: Math.max(0, remainingRiskCapacity),
