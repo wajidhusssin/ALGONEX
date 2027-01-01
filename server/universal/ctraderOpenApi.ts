@@ -6,6 +6,7 @@ import { isCTraderHistoryRangeComplete } from './historyPagination.ts';
 import { assessCTraderSymbolSpecification, classifyCTraderInstrument, deriveCTraderPipSize, extractCTraderSymbolSpecification, normalizeCTraderVolumeLimits, resolveCTraderAsset, resolveCTraderSymbolAssets, assessCTraderForexSizingReadiness } from './ctraderSymbolSpecification.ts';
 import { calculateCTraderForexPipValue, selectCTraderConversionSymbol, assessCTraderForexValuationQuoteCoherence, assessCTraderPortfolioQuoteFreshness } from './ctraderForexValuation.ts';
 import { assessCTraderSpotQuoteFreshness, normalizeCTraderSpotPrice } from './ctraderSpotQuote.ts';
+import { normalizeCTraderDealHistory } from './ctraderDealHistory.ts';
 import { appendCTraderHistoricalTicks, appendCTraderHistoricalTickPages, decodeCTraderHistoricalTicks, normalizeCTraderHistoricalTickRows, planCTraderHistoricalTickWindows, prepareCTraderHistoricalTickPage, mergeCTraderBidAskTicks, assertCTraderTickWindowComplete, summarizeCTraderTickCadence } from './ctraderHistoricalTicks.ts';
 import { assessCTraderPortfolioRiskCapacity, assessCTraderAccountSnapshotFreshness, calculateCTraderForexPositionSize, calculateCTraderSizingCapital, calculateCTraderOpenForexPositionRisk, verifyCTraderOpenPositionInventory, indexCTraderSymbolsById } from './ctraderAccountRisk.ts';
 
@@ -1078,6 +1079,72 @@ export async function getCTraderOpenPositions(accessToken: string, accountId: st
       source: 'cTrader Open API ProtoOAReconcileRes', readOnly: true, riskAssessmentReady: false,
       note: 'Broker position volume units and full instrument valuation must be verified before calculating stop risk.',
       tradingEnabled: false, backtestingEnabled: false };
+  } finally {
+    if (socket.readyState === WebSocket.OPEN) socket.close();
+    else if (socket.readyState === WebSocket.CONNECTING) socket.terminate();
+  }
+}
+
+
+/** Read-only cTrader execution-deal history for a single authorized account. */
+export async function getCTraderDealHistory(
+  accessToken: string,
+  accountId: string,
+  environment: CTraderEnvironment,
+  maxRows = 500
+) {
+  if (!/^\\d{1,24}$/.test(accountId) || !Number.isSafeInteger(Number(accountId))) {
+    throw new Error('The selected cTrader account ID is outside safe numeric precision.');
+  }
+  if (!Number.isSafeInteger(maxRows) || maxRows < 1 || maxRows > 500) {
+    throw new Error('Deal-history row limit must be between 1 and 500.');
+  }
+  const socket = new WebSocket(getWsUrl(environment), { handshakeTimeout: REQUEST_TIMEOUT_MS });
+  socket.on('error', () => undefined);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('cTrader connection timed out.')), REQUEST_TIMEOUT_MS);
+      socket.once('open', () => { clearTimeout(timer); resolve(); });
+      socket.once('error', () => { clearTimeout(timer); reject(new Error('Could not connect to the selected cTrader environment.')); });
+    });
+    await sendRequest(socket, 2100, {
+      clientId: process.env.CTRADER_CLIENT_ID || '',
+      clientSecret: process.env.CTRADER_CLIENT_SECRET || ''
+    }, 2101);
+    const accountList = await sendRequest(socket, 2149, { accessToken }, 2150);
+    const granted = Array.isArray(accountList.ctidTraderAccount)
+      ? accountList.ctidTraderAccount as Array<Record<string, unknown>>
+      : [];
+    if (!granted.some(item => String(item.ctidTraderAccountId || '') === accountId && accountMatchesEnvironment(item, environment))) {
+      throw new Error(`The selected account is not an authorized ${environment} account.`);
+    }
+    await sendRequest(socket, 2102, { ctidTraderAccountId: Number(accountId), accessToken }, 2103);
+    const response = await sendRequest(socket, 2133, {
+      ctidTraderAccountId: Number(accountId),
+      maxRows
+    }, 2134);
+    const symbolsResponse = await sendRequest(socket, 2114, {
+      ctidTraderAccountId: Number(accountId),
+      includeArchivedSymbols: false
+    }, 2115);
+    const symbols = Array.isArray(symbolsResponse.symbol)
+      ? (symbolsResponse.symbol as Array<Record<string, unknown>>)
+        .filter(item => item.symbolId != null && typeof item.symbolName === 'string')
+        .map(item => ({ symbolId: String(item.symbolId), name: String(item.symbolName).trim() }))
+      : [];
+    const normalized = normalizeCTraderDealHistory({
+      accountId, response, symbols, maxRows
+    });
+    if (!normalized.ready) throw new Error(normalized.error || 'cTrader deal history failed validation.');
+    return {
+      ...normalized,
+      environment,
+      capturedAt: Date.now(),
+      rowLimit: maxRows,
+      readOnly: true,
+      backtestingEnabled: false,
+      executionEnabled: false
+    };
   } finally {
     if (socket.readyState === WebSocket.OPEN) socket.close();
     else if (socket.readyState === WebSocket.CONNECTING) socket.terminate();
