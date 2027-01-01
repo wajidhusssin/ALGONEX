@@ -79,6 +79,7 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const historyRequestIdRef = useRef(0);
   const snapshotRequestIdRef = useRef(0);
   const symbolsRequestIdRef = useRef(0);
+  const accountsRequestIdRef = useRef(0);
 
   const request = useCallback(async (path: string, method = 'GET', body?: unknown, signal?: AbortSignal) => {
     let token = await mt5Client.ensureSession(role);
@@ -99,10 +100,12 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
   const [accountsLoading, setAccountsLoading] = useState(false);
 
   const loadAccounts = useCallback(async () => {
+    const requestId = ++accountsRequestIdRef.current;
     setAccountsLoading(true);
     setError('');
     try {
       const result = await request('/api/ctrader/oauth/accounts/discover', 'POST');
+      if (accountsRequestIdRef.current !== requestId) return;
       const discovered = Array.isArray(result.accounts) ? result.accounts as Account[] : [];
       const found = discovered.filter(isIcMarketsAccount);
       setAccounts(found);
@@ -117,13 +120,15 @@ export const CTraderMarketChart: React.FC<Props> = ({ role }) => {
         setError(discovered.length ? 'No IC Markets cTrader account was returned. This chart is restricted to IC Markets (Raw Trading Ltd).' : 'No cTrader accounts were returned. Confirm authorization, then refresh accounts.');
       }
     } catch (e) {
-      setAccounts([]);
-      setAccountId('');
-      setSymbols([]);
-      setSymbolCategories({});
-      setError(e instanceof Error ? e.message : 'Account discovery failed. Refresh accounts after authorization.');
+      if (accountsRequestIdRef.current === requestId) {
+        setAccounts([]);
+        setAccountId('');
+        setSymbols([]);
+        setSymbolCategories({});
+        setError(e instanceof Error ? e.message : 'Account discovery failed. Refresh accounts after authorization.');
+      }
     } finally {
-      setAccountsLoading(false);
+      if (accountsRequestIdRef.current === requestId) setAccountsLoading(false);
     }
   }, [request]);
 
