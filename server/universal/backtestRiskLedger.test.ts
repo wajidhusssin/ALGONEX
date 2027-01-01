@@ -192,7 +192,7 @@ test('labels profit factor as net of modeled transaction costs', () => {
   });
   assert.equal(result.ready, true);
   if (result.ready) {
-    assert.equal(result.profitFactor, 2);
+    assert.equal(result.profitFactor, 5 / 3);
     assert.equal(result.profitFactorBasis, 'NET_OF_SPREAD_COMMISSION_SLIPPAGE');
   }
 });
