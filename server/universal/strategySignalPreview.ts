@@ -1,13 +1,13 @@
 import { validateApprovedBacktestBinding } from './approvedBacktestBinding.ts';
 import { evaluateStrategyCondition, type StrategyConditionCandle, type StrategyConditionKind, type StrategyConditionSide } from './strategyConditionEvaluator.ts';
 
-type SignalCondition = { id?: unknown; kind: StrategyConditionKind; side: StrategyConditionSide };
+type SignalCondition = { id?: unknown; kind: StrategyConditionKind; side: StrategyConditionSide; swingStrength?: number };
 const TIMEFRAME_SECONDS: Record<string, number> = { M1:60, M5:300, M15:900, M30:1800, H1:3600, H4:14400, D1:86400, W1:604800 };
 
 function directionFor(condition: SignalCondition): 'LONG' | 'SHORT' | null {
   if (condition.side === 'LONG' || condition.side === 'SHORT') return condition.side;
-  if (['CLOSE_ABOVE_PREVIOUS_HIGH','BULLISH_ENGULFING','BULLISH_FVG'].includes(condition.kind)) return 'LONG';
-  if (['CLOSE_BELOW_PREVIOUS_LOW','BEARISH_ENGULFING','BEARISH_FVG'].includes(condition.kind)) return 'SHORT';
+  if (['CLOSE_ABOVE_PREVIOUS_HIGH','BULLISH_ENGULFING','BULLISH_FVG','BOS_UP'].includes(condition.kind)) return 'LONG';
+  if (['CLOSE_BELOW_PREVIOUS_LOW','BEARISH_ENGULFING','BEARISH_FVG','BOS_DOWN'].includes(condition.kind)) return 'SHORT';
   return null;
 }
 
@@ -65,7 +65,7 @@ export function previewApprovedStrategySignal(input: {
   const evaluate = (conditions: SignalCondition[], mode: 'ALL'|'ANY'|undefined, label: string) => {
     if (mode !== 'ALL' && mode !== 'ANY') return { supported:false as const, matched:false, reason: label + ' group must explicitly declare ALL or ANY.' , directions: [] as Array<'LONG'|'SHORT'>};
     if (!conditions.length || conditions.length > 50) return { supported:false as const, matched:false, reason: label + ' group must contain 1–50 conditions.', directions: [] as Array<'LONG'|'SHORT'>};
-    const results = conditions.map(condition => evaluateStrategyCondition(condition.kind, condition.side, completed, index));
+    const results = conditions.map(condition => evaluateStrategyCondition(condition.kind, condition.side, completed, index, { swingStrength: condition.swingStrength }));
     const unsupported = results.find(result => !result.supported);
     if (unsupported) return { supported:false as const, matched:false, reason: unsupported.reason, directions: [] as Array<'LONG'|'SHORT'>};
     const matched = mode === 'ALL' ? results.every(result => result.matched) : results.some(result => result.matched);

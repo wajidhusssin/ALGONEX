@@ -68,6 +68,43 @@ test('runs a deterministic Forex simulation only from approved snapshots and ver
   }
 });
 
+test('evaluates confirmed BOS entry rules in the offline simulator without enabling backtesting',()=>{
+  const bosStrategy={
+    ...strategy,
+    executionSpec:{
+      version:1,status:'INCOMPLETE',
+      entryConditions:[{id:'bos-entry',kind:'BOS_UP',side:'LONG',provenance:'MANUAL',swingStrength:2}],
+      exitConditions:[{id:'exit',kind:'CLOSE_BELOW_PREVIOUS_LOW',side:'SHORT',provenance:'MANUAL'}],
+      entryMatchMode:'ALL',exitMatchMode:'ALL'
+    }
+  };
+  const approved=createApprovedStrategySnapshot({strategy:bosStrategy,ownerUserId:'owner-1',approvedByOwner:true,approvedAtUtc:'2027-01-01T10:00:00.000Z',readinessStatus:'RULES_REVIEW_REQUIRED'});
+  assert.equal(approved.ready,true);
+  if(!approved.ready) return;
+  const highs=[1.1010,1.1020,1.1030,1.1040,1.1050,1.1030,1.1025,1.1030,1.1040,1.1045,1.1042,1.1060,1.1061,1.1058,1.1059];
+  const candles=highs.map((high,index)=>({
+    time:1735689600+index*300,
+    open:index===12?1.1059:high-0.0005,
+    high,
+    low:index===12?1.1056:high-0.0010,
+    close:index===11?1.1058:high-0.0002
+  }));
+  const startMs=candles[0].time*1000;
+  const endMs=candles[candles.length-1].time*1000;
+  const base=input();
+  const result=runOfflineForexBacktest({
+    ...base,
+    snapshot:approved.snapshot,
+    history:{...history,historyStart:startMs,historyEnd:endMs,requestedStart:startMs,requestedEnd:endMs,candles}
+  });
+  assert.equal(result.ready,true,JSON.stringify(result.errors));
+  if(result.ready){
+    assert.equal(result.trades[0].entryTime,candles[12].time);
+    assert.equal(result.backtestingEnabled,false);
+    assert.equal(result.executionEnabled,false);
+  }
+});
+
 test('rejects unapproved, altered, stale and mismatched input before simulation', () => {
   const base = input();
   assert.equal(runOfflineForexBacktest({ ...base, ownerUserId: 'other-owner' }).ready, false);

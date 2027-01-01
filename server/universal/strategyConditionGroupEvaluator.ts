@@ -3,6 +3,7 @@ import { evaluateStrategyCondition, type StrategyConditionCandle, type StrategyC
 export interface StrategyConditionInput {
   kind: StrategyConditionKind;
   side: StrategyConditionSide;
+  swingStrength?: number;
 }
 
 export type ConditionGroupResult =
@@ -29,7 +30,7 @@ export function evaluateConditionGroup(input: {
       !['LONG', 'SHORT', 'ANY'].includes(String(condition.side)))) {
     return { supported: false, matched: false, evaluated: 0, reason: 'Condition group contains a malformed or invalid condition.' };
   }
-  const results = conditions.map(condition => evaluateStrategyCondition(condition.kind, condition.side, candles, index));
+  const results = conditions.map(condition => evaluateStrategyCondition(condition.kind, condition.side, candles, index, { swingStrength: condition.swingStrength }));
   const unsupported = results.find(result => !result.supported);
   if (unsupported) return { supported: false, matched: false, evaluated: results.length, reason: unsupported.reason };
   const matched = matchMode === 'ALL'
