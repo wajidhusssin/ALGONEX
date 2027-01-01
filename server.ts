@@ -920,7 +920,7 @@ app.post('/api/ai/extract-source-strategy', (req, res) => {
   let positionSizing: string | null = null;
   const add = (bucket: string, line: string, locator: string) => {
     if (!buckets[bucket].includes(line)) buckets[bucket].push(line);
-    if (!evidence.some((item) => item.quote === line)) evidence.push({ rule: line, quote: line, locator });
+    if (!evidence.some((item) => item.quote === line && item.locator === locator)) evidence.push({ rule: line, quote: line, locator });
   };
   lines.forEach(({ text: line, locator }: { text: string; locator: string }) => {
     const lower = line.toLowerCase();
