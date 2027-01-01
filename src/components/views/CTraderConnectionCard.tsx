@@ -341,6 +341,21 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
                 <div className="rounded-lg bg-slate-50 p-2 dark:bg-slate-800"><p className="text-[10px] text-slate-500">Closed / open</p><b className="text-sm">{dealHistory.positionHistory?.closedPositionCount ?? 0} / {dealHistory.positionHistory?.openPositionCount ?? 0}</b></div>
                 <div className="rounded-lg bg-slate-50 p-2 dark:bg-slate-800"><p className="text-[10px] text-slate-500">Incomplete / invalid</p><b className="text-sm">{(dealHistory.positionHistory?.incompletePositionCount ?? 0) + (dealHistory.positionHistory?.invalidPositionCount ?? 0)}</b></div>
               </div>
+              {dealHistory.positionHistory?.botPerformance?.some((summary: any) => summary.positionCount > 0) && <div className="space-y-2">
+                <div><h4 className="text-xs font-bold text-slate-900 dark:text-white">Exact-label bot broker totals</h4><p className="text-[10px] text-slate-500">Only positions whose opening-deal label exactly matches a saved strategy are included. Money components are shown separately.</p></div>
+                {dealHistory.positionHistory.botPerformance.filter((summary: any) => summary.positionCount > 0).map((summary: any) => <article key={summary.strategyId} className="rounded-lg border border-sky-200 bg-sky-50/40 p-3 text-xs dark:border-sky-900/50 dark:bg-sky-950/10">
+                  <div className="flex flex-wrap items-center justify-between gap-2"><b className="text-slate-900 dark:text-white">Strategy {summary.strategyId}</b><span className="rounded bg-slate-100 px-2 py-1 text-[10px] font-semibold dark:bg-slate-800">{summary.positionCount} attributed positions</span></div>
+                  <p className="mt-1 text-[10px] text-slate-500">Closed {summary.closedPositionCount} · Open {summary.openPositionCount} · Incomplete {summary.incompletePositionCount} · Invalid {summary.invalidPositionCount}</p>
+                  <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
+                    <div><p className="text-[10px] text-slate-500">Realized gross</p><b>{summary.realizedGrossProfit === null ? 'Unavailable' : summary.realizedGrossProfit.toFixed(2)}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Swap</p><b>{summary.realizedSwap === null ? 'Unavailable' : summary.realizedSwap.toFixed(2)}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Close commission</p><b>{summary.closeCommission === null ? 'Unavailable' : summary.closeCommission.toFixed(2)}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Conversion fee</p><b>{summary.pnlConversionFee === null ? 'Unavailable' : summary.pnlConversionFee.toFixed(2)}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Deal commission</p><b>{summary.dealCommission === null ? 'Unavailable' : summary.dealCommission.toFixed(2)}</b></div>
+                  </div>
+                  <p className="mt-2 text-[10px] text-slate-500">Net P/L, win rate and profit factor remain withheld until broker fee overlap is resolved.</p>
+                </article>)}
+              </div>}
               {dealHistory.positionHistory?.positions?.length > 0 && <div className="space-y-2">
                 <div><h4 className="text-xs font-bold text-slate-900 dark:text-white">Position-level volume reconciliation</h4><p className="text-[10px] text-slate-500">Entry and partial-close deals grouped by broker position ID. Volumes remain in cTrader protocol units, not assumed standard lots.</p></div>
                 {dealHistory.positionHistory.positions.slice(0, 10).map((position: any) => <article key={position.positionId} className="rounded-lg border border-slate-200 p-3 text-xs dark:border-slate-700">
