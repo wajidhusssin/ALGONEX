@@ -88,6 +88,7 @@ test('summarizes observed spreads using nearest-rank percentiles and price units
   assert.equal(result.spreadPriceUnits.p95, 0.0004);
   assert.equal(result.spreadPriceUnits.maximum, 0.0004);
   assert.equal(result.maxObservedSideSkewMs, 20);
+  assert.deepEqual(result.sideSkewMs, { median: 15, p90: 20, maximum: 20, mean: 12.5 });
   assert.equal(result.observationSpanMs, 3_000);
   assert.equal(result.quoteIntervalMs.median, 1_000);
   assert.equal(result.quoteIntervalMs.p90, 1_000);
