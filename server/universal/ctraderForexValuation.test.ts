@@ -110,3 +110,35 @@ test('requires position and conversion quotes to be temporally coherent', () => 
     positionQuoteObservedAt: now, conversionQuoteObservedAt: now, maxSkewMs: 0
   }).ready, false);
 });
+
+
+import { assessCTraderPortfolioQuoteFreshness } from './ctraderForexValuation.ts';
+
+test('rechecks every portfolio market quote at the final sizing decision', () => {
+  const now = 1_800_000_000_000;
+  assert.equal(assessCTraderPortfolioQuoteFreshness({
+    now,
+    observations: [
+      { label: 'Proposed symbol', observedAt: now - 58_000 },
+      { label: 'Existing position EURUSD', observedAt: now - 30_000 }
+    ]
+  }).ready, true);
+  const stale = assessCTraderPortfolioQuoteFreshness({
+    now,
+    observations: [
+      { label: 'Proposed symbol', observedAt: now - 58_001 },
+      { label: 'Existing position EURUSD', observedAt: now - 30_000 }
+    ]
+  });
+  assert.equal(stale.ready, false);
+  assert.match(stale.reason, /Proposed symbol quote became stale/);
+});
+
+test('rejects future and missing portfolio quote timestamps', () => {
+  const now = 1_800_000_000_000;
+  for (const observedAt of [now + 1, null, '1800000000000']) {
+    assert.equal(assessCTraderPortfolioQuoteFreshness({
+      now, observations: [{ label: 'EURUSD', observedAt }]
+    }).ready, false);
+  }
+});

@@ -4,7 +4,7 @@ import { inspectBrokerCandles } from './candleIntegrity.ts';
 import { validateBacktestHistoryRequest } from './backtestHistoryRequest.ts';
 import { isCTraderHistoryRangeComplete } from './historyPagination.ts';
 import { assessCTraderSymbolSpecification, classifyCTraderInstrument, deriveCTraderPipSize, extractCTraderSymbolSpecification, normalizeCTraderVolumeLimits, resolveCTraderAsset, resolveCTraderSymbolAssets, assessCTraderForexSizingReadiness } from './ctraderSymbolSpecification.ts';
-import { calculateCTraderForexPipValue, selectCTraderConversionSymbol, assessCTraderForexValuationQuoteCoherence } from './ctraderForexValuation.ts';
+import { calculateCTraderForexPipValue, selectCTraderConversionSymbol, assessCTraderForexValuationQuoteCoherence, assessCTraderPortfolioQuoteFreshness } from './ctraderForexValuation.ts';
 import { assessCTraderSpotQuoteFreshness } from './ctraderSpotQuote.ts';
 import { appendCTraderHistoricalTicks, appendCTraderHistoricalTickPages, decodeCTraderHistoricalTicks, normalizeCTraderHistoricalTickRows, planCTraderHistoricalTickWindows, prepareCTraderHistoricalTickPage, mergeCTraderBidAskTicks, assertCTraderTickWindowComplete, summarizeCTraderTickCadence } from './ctraderHistoricalTicks.ts';
 import { assessCTraderPortfolioRiskCapacity, assessCTraderAccountSnapshotFreshness, calculateCTraderForexPositionSize, calculateCTraderSizingCapital, calculateCTraderOpenForexPositionRisk, verifyCTraderOpenPositionInventory, indexCTraderSymbolsById } from './ctraderAccountRisk.ts';
@@ -931,6 +931,20 @@ export async function getCTraderForexPositionSize(
     if (!risk.ready || !risk.positionId) throw new Error(risk.reason);
     return { positionId: risk.positionId, stopLossVerified: true, metadataVerified: true, accountCurrency: risk.accountCurrency, riskAtStop: risk.riskAtStop };
   });
+  const quoteObservations: Array<{ label: string; observedAt: unknown }> = [];
+  if (instrument.valuation.conversionObservedAt != null) {
+    quoteObservations.push({ label: `${instrument.symbol} account-currency conversion`, observedAt: instrument.valuation.conversionObservedAt });
+  }
+  for (const [symbol, marketData] of positionMarketData.entries()) {
+    quoteObservations.push({ label: `${symbol} position quote`, observedAt: marketData.quote.observedAt });
+    if (marketData.valuation.valuation.conversionObservedAt != null) {
+      quoteObservations.push({ label: `${symbol} account-currency conversion`, observedAt: marketData.valuation.valuation.conversionObservedAt });
+    }
+  }
+  if (quoteObservations.length) {
+    const quoteFreshness = assessCTraderPortfolioQuoteFreshness({ observations: quoteObservations, now: Date.now() });
+    if (!quoteFreshness.ready) throw new Error(quoteFreshness.reason);
+  }
   const capitalFreshness = assessCTraderAccountSnapshotFreshness({ capturedAt: capital.capturedAt, now: Date.now() });
   if (!capitalFreshness.ready) throw new Error(capitalFreshness.reason);
   const portfolioRisk = assessCTraderPortfolioRiskCapacity({
