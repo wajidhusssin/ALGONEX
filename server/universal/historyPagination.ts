@@ -6,7 +6,9 @@ export function isCTraderHistoryRangeComplete(input: {
   hasMore?: boolean;
 }): boolean {
   if (input.rowCount <= 0) return true;
-  if (input.hasMore === false) return true;
+  // An explicit end-of-history signal cannot prove the requested range was
+  // covered when the oldest returned candle is still newer than its start.
+  // Only reaching the requested boundary establishes coverage.
   return Number.isFinite(input.oldestCandleTimeSeconds)
     && input.oldestCandleTimeSeconds !== null
     && input.oldestCandleTimeSeconds > 0

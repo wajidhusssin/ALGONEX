@@ -15,9 +15,15 @@ test('continues paging when broker explicitly reports more history', () => {
     fromTimestampMs, hasMore: true
   }), false);
 });
-test('accepts broker explicit end-of-history signal', () => {
+test('does not accept end-of-history when the requested start boundary is still missing', () => {
   assert.equal(isCTraderHistoryRangeComplete({
     rowCount: 12, oldestCandleTimeSeconds: Date.UTC(2026, 11, 1) / 1000,
+    fromTimestampMs, hasMore: false
+  }), false);
+});
+test('accepts end-of-history when the oldest candle reaches the requested boundary', () => {
+  assert.equal(isCTraderHistoryRangeComplete({
+    rowCount: 12, oldestCandleTimeSeconds: fromTimestampMs / 1000,
     fromTimestampMs, hasMore: false
   }), true);
 });
