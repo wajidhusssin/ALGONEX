@@ -492,7 +492,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       const accountId = typeof req.body?.accountId === 'string' ? req.body.accountId : '';
       const environment = req.body?.environment === 'REAL' ? 'REAL' : req.body?.environment === 'DEMO' ? 'DEMO' : '';
       const maxRows = req.body?.maxRows === undefined ? 500 : req.body.maxRows;
-      if (!/^\\d{1,24}$/.test(accountId) || !environment ||
+      if (!/^\d{1,24}$/.test(accountId) || !environment ||
           !Number.isSafeInteger(maxRows) || maxRows < 1 || maxRows > 500) {
         return res.status(400).json({ error: 'Select a valid authorized cTrader account and a deal-history limit from 1 to 500.', code: 'CTRADER_DEAL_HISTORY_PARAMS_INVALID' });
       }
