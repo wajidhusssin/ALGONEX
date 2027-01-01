@@ -130,6 +130,13 @@ test('executes close-based exit signals at the following candle open, never at t
   }
 });
 
+test('produces identical results for identical fixed-clock historical inputs', () => {
+  const base = input();
+  const first = runOfflineForexBacktest(base);
+  const second = runOfflineForexBacktest(base);
+  assert.deepEqual(second, first);
+});
+
 test('blocks a stop-gap simulation when adverse OHLC excursion breaches daily loss', () => {
   const base = input();
   const candles = [
