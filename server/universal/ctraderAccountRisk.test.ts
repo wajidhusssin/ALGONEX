@@ -214,6 +214,17 @@ const openPositionRiskInput = {
   lotSizeCents: 10_000_000, pipSize: 0.0001, pipValuePerLot: 10,
   accountCurrency: 'USD', valuationCurrency: 'USD'
 };
+test('accepts broker reconciliation BUY and SELL enum strings', () => {
+  const buy = calculateCTraderOpenForexPositionRisk({ ...openPositionRiskInput, tradeSide: 'BUY' });
+  const sell = calculateCTraderOpenForexPositionRisk({
+    ...openPositionRiskInput, tradeSide: 'SELL', stopLoss: 1.101
+  });
+  assert.equal(buy.ready, true);
+  assert.equal(sell.ready, true);
+  if (buy.ready) assert.ok(Math.abs(buy.riskAtStop - 100) < 1e-8);
+  if (sell.ready) assert.ok(Math.abs(sell.riskAtStop - 100) < 1e-8);
+});
+
 test('calculates existing long Forex stop risk using broker bid trigger', () => {
   const result = calculateCTraderOpenForexPositionRisk(openPositionRiskInput);
   assert.equal(result.ready, true);
