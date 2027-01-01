@@ -86,7 +86,9 @@ export function verifyApprovedStrategySnapshot(input: unknown, expectedOwnerUser
   if (snapshot.contentHash !== hash || snapshot.snapshotId !== hash) {
     return { valid: false as const, reason: 'Snapshot content hash does not match the stored strategy definition.' };
   }
-  if (snapshot.strategyId !== snapshot.strategy.id || snapshot.strategyName !== snapshot.strategy.name) {
+  if (typeof snapshot.strategy.id !== 'string' || !snapshot.strategy.id.trim() ||
+      typeof snapshot.strategy.name !== 'string' || !snapshot.strategy.name.trim() ||
+      snapshot.strategyId !== snapshot.strategy.id || snapshot.strategyName !== snapshot.strategy.name) {
     return { valid: false as const, reason: 'Snapshot identity does not match its strategy definition.' };
   }
   const approval = snapshot.approval;

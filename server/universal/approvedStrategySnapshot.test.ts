@@ -89,6 +89,22 @@ test('detects tampering with approval timestamp and rejects snapshots bound to a
   assert.equal(verifyApprovedStrategySnapshot(result.snapshot, 'owner-123').valid, true);
 });
 
+test('rejects a self-consistent snapshot whose strategy identity is missing or blank', () => {
+  const result = createApprovedStrategySnapshot(valid);
+  assert.equal(result.ready, true);
+  if (!result.ready) return;
+  for (const field of ['id', 'name'] as const) {
+    const altered = structuredClone(result.snapshot);
+    altered.strategy[field] = ' ';
+    const hash = hashStrategyDefinition(altered.strategy);
+    altered.contentHash = hash;
+    altered.snapshotId = hash;
+    altered.strategyId = altered.strategy.id;
+    altered.strategyName = altered.strategy.name;
+    assert.equal(verifyApprovedStrategySnapshot(altered).valid, false);
+  }
+});
+
 test('strategy version hash is stable across object key order and changes when a rule changes', () => {
   const first = hashStrategyDefinition({ id: 's1', rules: { entry: 'breakout', risk: 1 } });
   const reordered = hashStrategyDefinition({ rules: { risk: 1, entry: 'breakout' }, id: 's1' });
