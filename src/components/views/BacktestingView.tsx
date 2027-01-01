@@ -435,6 +435,9 @@ export const BacktestingView: React.FC = () => {
           <InlineBanner tone="info" title="Execution remains disabled">
             These saved assumptions are only preparation data. The simulation feature flag is off; no backtest is run and no order is sent to cTrader.
           </InlineBanner>
+          <InlineBanner tone="warning" title="Historical price-side data is not identified">
+            Historical inputs are cTrader broker trendbar OHLC. The current adapter does not identify separate historical bid and ask candle series. Combined with fixed spread/slippage assumptions, this is not bid/ask-side execution replay or a reconstruction of historical fills.
+          </InlineBanner>
           <InlineBanner tone="warning" title="Flat spread and slippage assumptions">
             The current offline Forex model applies the single spread and slippage values entered above to each simulated trade. It does not replay historical bid/ask spreads, variable liquidity, market impact or tick-by-tick fills. Results using these inputs are cost-sensitivity estimates, not a reconstruction of historical execution.
           </InlineBanner>
