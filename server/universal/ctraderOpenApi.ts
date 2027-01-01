@@ -807,7 +807,7 @@ export async function getCTraderOpenPositions(accessToken: string, accountId: st
     await sendRequest(socket, 2102, { ctidTraderAccountId: Number(accountId), accessToken }, 2103);
     const response = await sendRequest(socket, 2124, { ctidTraderAccountId: Number(accountId) }, 2125);
     if (response.ctidTraderAccountId != null && String(response.ctidTraderAccountId) !== accountId) throw new Error('cTrader returned positions for a different account.');
-    const normalized = normalizeCTraderOpenPositions(response.position);
+    const normalized = normalizeCTraderOpenPositions(response.position ?? []);
     if (!normalized.ready) throw new Error(normalized.reason);
     return { accountId, environment, capturedAt: Date.now(), positions: normalized.positions, positionCount: normalized.positions.length,
       source: 'cTrader Open API ProtoOAReconcileRes', readOnly: true, riskAssessmentReady: false,
