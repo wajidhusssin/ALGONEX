@@ -132,6 +132,42 @@ test('executes close-based exit signals at the following candle open, never at t
   }
 });
 
+test('runs a three-candle FVG entry in the offline simulator without lookahead', () => {
+  const fvgStrategy = {
+    ...strategy,
+    executionSpec: {
+      version: 1, status: 'INCOMPLETE',
+      entryConditions: [{ id: 'fvg-entry', kind: 'BULLISH_FVG', side: 'LONG', provenance: 'MANUAL' }],
+      exitConditions: [{ id: 'engulf-exit', kind: 'BEARISH_ENGULFING', side: 'SHORT', provenance: 'MANUAL' }],
+      entryMatchMode: 'ALL', exitMatchMode: 'ALL'
+    }
+  };
+  const approved = createApprovedStrategySnapshot({
+    strategy: fvgStrategy, ownerUserId: 'owner-1', approvedByOwner: true,
+    approvedAtUtc: '2027-01-01T10:00:00.000Z', readinessStatus: 'RULES_REVIEW_REQUIRED'
+  });
+  assert.equal(approved.ready, true);
+  if (!approved.ready) return;
+  const candles = [
+    { time: 1735689600, open: 1.0995, high: 1.1000, low: 1.0990, close: 1.0998 },
+    { time: 1735689900, open: 1.0998, high: 1.1008, low: 1.0997, close: 1.1006 },
+    { time: 1735690200, open: 1.1006, high: 1.1012, low: 1.1002, close: 1.1010 },
+    { time: 1735690500, open: 1.1010, high: 1.1013, low: 1.1009, close: 1.1011 },
+    { time: 1735690800, open: 1.1012, high: 1.1013, low: 1.10088, close: 1.1009 },
+    { time: 1735691100, open: 1.1009, high: 1.10095, low: 1.1008, close: 1.10085 }
+  ];
+  const result = runOfflineForexBacktest({
+    ...input(), snapshot: approved.snapshot, history: { ...history, candles }
+  });
+  assert.equal(result.ready, true, JSON.stringify(result.errors));
+  if (result.ready) {
+    assert.equal(result.trades.length, 1);
+    assert.equal(result.trades[0].entryTime, candles[3].time);
+    assert.equal(result.trades[0].exitTime, candles[5].time);
+    assert.equal(result.trades[0].exitReason, 'CONDITION_NEXT_OPEN');
+  }
+});
+
 test('produces identical results for identical fixed-clock historical inputs', () => {
   const base = input();
   const first = runOfflineForexBacktest(base);

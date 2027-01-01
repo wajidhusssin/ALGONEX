@@ -31,9 +31,10 @@ function validCandle(candle: StrategyConditionCandle): boolean {
 }
 
 /**
- * Evaluates only parameter-free candle patterns with explicit definitions.
- * BOS/FVG are deliberately blocked because swing lookback, gap, and mitigation
- * semantics must be supplied by a reviewed strategy rather than guessed here.
+ * Evaluates explicit candle-close patterns. FVG means a newly formed
+ * three-candle non-overlap gap (candle 3 low > candle 1 high for bullish,
+ * candle 3 high < candle 1 low for bearish). Retest/mitigation rules are not
+ * inferred. BOS remains blocked until its swing parameters are explicit.
  */
 export function evaluateStrategyCondition(
   kind: StrategyConditionKind,
@@ -49,29 +50,36 @@ export function evaluateStrategyCondition(
   if (!allowedKinds.has(kind) || !['LONG', 'SHORT', 'ANY'].includes(side)) {
     return { supported: false, matched: false, reason: 'Condition kind or direction is invalid.' };
   }
-  if (!Array.isArray(candles) || !Number.isInteger(index) || index < 1 || index >= candles.length) {
-    return { supported: false, matched: false, reason: 'Two completed candles are required at the requested index.' };
+  const requiresThreeCandles = kind === 'BULLISH_FVG' || kind === 'BEARISH_FVG';
+  if (!Array.isArray(candles) || !Number.isInteger(index) || index < (requiresThreeCandles ? 2 : 1) || index >= candles.length) {
+    return { supported: false, matched: false, reason: requiresThreeCandles
+      ? 'Three completed candles are required to evaluate a fair value gap.'
+      : 'Two completed candles are required at the requested index.' };
   }
   const previous = candles[index - 1];
   const current = candles[index];
+  const first = requiresThreeCandles ? candles[index - 2] : null;
   if (!validCandle(previous) || !validCandle(current)) {
     return { supported: false, matched: false, reason: 'Both candles must contain valid OHLC values and timestamps.' };
   }
-  if (current.time <= previous.time) {
+  if (current.time <= previous.time || (first && previous.time <= first.time)) {
     return { supported: false, matched: false, reason: 'Candles must be strictly chronological; data is not reordered.' };
   }
+  if (first && !validCandle(first)) {
+    return { supported: false, matched: false, reason: 'All three candles must contain valid OHLC values and timestamps.' };
+  }
 
-  if (kind === 'BOS_UP' || kind === 'BOS_DOWN' || kind === 'BULLISH_FVG' || kind === 'BEARISH_FVG') {
+  if (kind === 'BOS_UP' || kind === 'BOS_DOWN') {
     return {
       supported: false,
       matched: false,
-      reason: 'This pattern needs explicit strategy parameters (swing definition or gap/mitigation rules) before it can be evaluated.'
+      reason: 'Break-of-structure evaluation requires an explicit swing definition and confirmation strength.'
     };
   }
 
   const requiredSide: StrategyConditionSide | null =
-    kind === 'CLOSE_ABOVE_PREVIOUS_HIGH' || kind === 'BULLISH_ENGULFING' ? 'LONG' :
-    kind === 'CLOSE_BELOW_PREVIOUS_LOW' || kind === 'BEARISH_ENGULFING' ? 'SHORT' : null;
+    kind === 'CLOSE_ABOVE_PREVIOUS_HIGH' || kind === 'BULLISH_ENGULFING' || kind === 'BULLISH_FVG' ? 'LONG' :
+    kind === 'CLOSE_BELOW_PREVIOUS_LOW' || kind === 'BEARISH_ENGULFING' || kind === 'BEARISH_FVG' ? 'SHORT' : null;
   if (requiredSide && side !== 'ANY' && side !== requiredSide) {
     return { supported: false, matched: false, reason: `Condition direction conflicts with the selected ${side} side.` };
   }
@@ -92,10 +100,18 @@ export function evaluateStrategyCondition(
       matched = previous.close > previous.open && current.close < current.open &&
         current.open >= previous.close && current.close <= previous.open;
       break;
+    case 'BULLISH_FVG':
+      matched = Boolean(first && current.low > first.high);
+      break;
+    case 'BEARISH_FVG':
+      matched = Boolean(first && current.high < first.low);
+      break;
   }
-  return {
-    supported: true,
-    matched,
-    reason: matched ? 'The completed candle pattern matched its documented definition.' : 'The completed candles did not match the documented pattern.'
-  };
+  const matchedReason = requiresThreeCandles
+    ? 'The completed three-candle sequence formed the documented fair value gap.'
+    : 'The completed candle pattern matched its documented definition.';
+  const unmatchedReason = requiresThreeCandles
+    ? 'The completed three-candle sequence did not form a fair value gap.'
+    : 'The completed candles did not match the documented pattern.';
+  return { supported: true, matched, reason: matched ? matchedReason : unmatchedReason };
 }

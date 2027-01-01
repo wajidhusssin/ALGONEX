@@ -28,12 +28,46 @@ test('evaluates bullish and bearish engulfing with explicit body rules', () => {
   assert.equal(evaluateStrategyCondition('BEARISH_ENGULFING', 'SHORT', bearish, 1).matched, true);
 });
 
-test('blocks ambiguous BOS and FVG semantics instead of guessing', () => {
-  for (const kind of ['BOS_UP', 'BOS_DOWN', 'BULLISH_FVG', 'BEARISH_FVG'] as const) {
+test('blocks BOS until an explicit swing confirmation definition is supplied', () => {
+  for (const kind of ['BOS_UP', 'BOS_DOWN'] as const) {
     const result = evaluateStrategyCondition(kind, 'ANY', candles, 1);
     assert.equal(result.supported, false);
-    assert.match(result.reason, /explicit strategy parameters/);
+    assert.match(result.reason, /explicit swing definition/);
   }
+});
+
+test('evaluates bullish and bearish fair value gaps using three completed candles', () => {
+  const bullish = [
+    { time: 100, open: 9.5, high: 10, low: 9, close: 9.8 },
+    { time: 200, open: 10, high: 11, low: 9.8, close: 10.8 },
+    { time: 300, open: 10.6, high: 11.2, low: 10.5, close: 10.9 }
+  ];
+  const bearish = [
+    { time: 100, open: 10.5, high: 11, low: 10, close: 10.2 },
+    { time: 200, open: 10.2, high: 10.5, low: 9, close: 9.2 },
+    { time: 300, open: 9.4, high: 9.5, low: 8.8, close: 9.0 }
+  ];
+  assert.equal(evaluateStrategyCondition('BULLISH_FVG', 'LONG', bullish, 2).matched, true);
+  assert.equal(evaluateStrategyCondition('BEARISH_FVG', 'SHORT', bearish, 2).matched, true);
+  assert.equal(evaluateStrategyCondition('BULLISH_FVG', 'SHORT', bullish, 2).supported, false);
+});
+
+test('FVG conditions require three valid chronological candles and only detect gap formation', () => {
+  const bullish = [
+    { time: 100, open: 9.5, high: 10, low: 9, close: 9.8 },
+    { time: 200, open: 10, high: 11, low: 9.8, close: 10.8 },
+    { time: 300, open: 10.6, high: 11.2, low: 10.5, close: 10.9 }
+  ];
+  assert.equal(evaluateStrategyCondition('BULLISH_FVG', 'LONG', bullish, 1).supported, false);
+  const noGap = [...bullish];
+  noGap[2] = { ...noGap[2], low: 9.9 };
+  assert.equal(evaluateStrategyCondition('BULLISH_FVG', 'LONG', noGap, 2).matched, false);
+  const invalid = [...bullish];
+  invalid[0] = { ...invalid[0], high: 8 };
+  assert.equal(evaluateStrategyCondition('BULLISH_FVG', 'LONG', invalid, 2).supported, false);
+  const reversed = [...bullish];
+  reversed[1] = { ...reversed[1], time: 90 };
+  assert.equal(evaluateStrategyCondition('BULLISH_FVG', 'LONG', reversed, 2).supported, false);
 });
 
 test('rejects direction conflicts, malformed candles, non-chronological data and invalid indexes', () => {

@@ -19,7 +19,8 @@ const ALLOWED_TIMEFRAMES = new Set(['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 
 const ALLOWED_CONDITIONS = new Set([
   'CLOSE_ABOVE_PREVIOUS_HIGH', 'CLOSE_BELOW_PREVIOUS_LOW',
   'BULLISH_ENGULFING', 'BEARISH_ENGULFING',
-  // Only parameter-free patterns currently implemented by the deterministic evaluator.
+  'BULLISH_FVG', 'BEARISH_FVG',
+  // BOS requires explicit swing confirmation parameters and remains blocked.
 ]);
 const PLACEHOLDER = /^(not specified|none|not applicable|unknown|tbd|to be defined|n\/a|na|pending|-)\s*[.! ]*$/i;
 
