@@ -94,6 +94,8 @@ export interface GatewayOptions {
   commandTimeoutMs?: number;
   accessTokenTtlSec?: number;
   enableSweepTimer?: boolean;
+  /** Test-only opt-in for exercising the legacy command lifecycle; production remains fail-closed. */
+  testOnlyEnableBrokerCommandExecution?: boolean;
 }
 
 const WS_MAX_PAYLOAD = 256 * 1024;
@@ -102,6 +104,7 @@ const WORKSPACE_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 export class MT5GatewayService {
   readonly store: GatewayStore;
   readonly accessControl: AccessControlStore;
+  private readonly brokerCommandExecutionEnabled: boolean;
   private readonly now: () => number;
   private readonly commandTimeoutMs: number;
   private readonly accessTokenTtlSec: number;
@@ -117,6 +120,7 @@ export class MT5GatewayService {
   constructor(options: GatewayOptions = {}) {
     this.store = options.store || new FileGatewayStore(options.dataDir);
     this.accessControl = new AccessControlStore(options.dataDir);
+    this.brokerCommandExecutionEnabled = options.testOnlyEnableBrokerCommandExecution === true;
     this.now = options.now || (() => Date.now());
     this.commandTimeoutMs = options.commandTimeoutMs ?? COMMAND_TIMEOUT_MS;
     this.accessTokenTtlSec = options.accessTokenTtlSec ?? ACCESS_TOKEN_TTL_SEC;
@@ -997,6 +1001,11 @@ export class MT5GatewayService {
       symbols,
       globalState
     });
+    if (!this.brokerCommandExecutionEnabled && riskEval.allowed) {
+      riskEval.allowed = false;
+      riskEval.reason = 'Broker command execution is disabled by the owner safety policy.';
+      riskEval.details.push('No DEMO or REAL broker commands may be dispatched in this deployment.');
+    }
 
     const nowMs = this.now();
     const nowIso = new Date(nowMs).toISOString();
@@ -1086,7 +1095,7 @@ export class MT5GatewayService {
   private markDispatched(commandId: string) {
     const commands = this.store.getCommands();
     const cmd = commands.find((c) => c.commandId === commandId);
-    if (!cmd || cmd.state !== 'AUTHORIZED') return;
+    if (!this.brokerCommandExecutionEnabled || !cmd || cmd.state !== 'AUTHORIZED') return;
     const nowIso = this.nowIso();
     cmd.state = 'DISPATCHED';
     cmd.dispatchedAtUtc = nowIso;
@@ -1113,6 +1122,13 @@ export class MT5GatewayService {
     for (const cmd of commands) {
       if (cmd.terminalId !== auth.terminal.terminalId) continue;
       if (cmd.state !== 'AUTHORIZED') continue;
+      if (!this.brokerCommandExecutionEnabled) {
+        cmd.state = 'CANCELLED';
+        cmd.brokerMessage = 'Cancelled before dispatch: broker command execution is disabled by the owner safety policy.';
+        cmd.updatedAtUtc = nowIso;
+        cmd.history.push({ state: 'CANCELLED', atUtc: nowIso, note: cmd.brokerMessage });
+        continue;
+      }
 
       // Re-check Emergency Stop at dispatch moment (highest priority)
       const isSafe = cmd.action === 'CLOSE_POSITION' || cmd.action === 'CANCEL_ORDER';
