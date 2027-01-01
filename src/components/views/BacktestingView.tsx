@@ -68,7 +68,8 @@ export const BacktestingView: React.FC = () => {
   const selectedAccount = accounts.find(account => account.accountId === selectedAccountId);
   const accountCurrency = selectedAccount?.accountCurrency?.ready ? selectedAccount.accountCurrency.currencyCode : null;
   const approvedSnapshot = snapshotsByStrategy[selectedStrategyId] || null;
-  const savedCostIsFresh = Boolean(savedCosts?.observedAtUtc && Date.now() - Date.parse(savedCosts.observedAtUtc) <= 24 * 60 * 60 * 1000);
+  const savedCostAgeMs = savedCosts?.observedAtUtc ? Date.now() - Date.parse(savedCosts.observedAtUtc) : NaN;
+  const savedCostIsFresh = Number.isFinite(savedCostAgeMs) && savedCostAgeMs >= 0 && savedCostAgeMs <= 24 * 60 * 60 * 1000;
   const strategyIds = useMemo(() => strategies.map(strategy => strategy.id).join('|'), [strategies]);
 
   const request = useCallback(async (path: string, method = 'GET', body?: Record<string, unknown>) => {
@@ -209,7 +210,9 @@ export const BacktestingView: React.FC = () => {
     }
   };
 
-  const validRange = Boolean(startDate && endDate && new Date(`${endDate}T23:59:59.999`).getTime() > new Date(`${startDate}T00:00:00`).getTime());
+  const requestedStartMs = startDate ? new Date(`${startDate}T00:00:00`).getTime() : NaN;
+  const requestedEndMs = endDate ? Math.min(new Date(`${endDate}T23:59:59.999`).getTime(), Date.now()) : NaN;
+  const validRange = Number.isFinite(requestedStartMs) && Number.isFinite(requestedEndMs) && requestedEndMs > requestedStartMs && requestedEndMs - requestedStartMs <= 180 * 24 * 60 * 60 * 1000;
   const canPrepare = Boolean(role === 'OWNER' && selectedAccount && accountCurrency && selectedStrategy && approvedSnapshot && savedCosts && savedCostIsFresh && validRange && Number(initialCapital) > 0);
   const currencyWarning = selectedAccount && !accountCurrency ? selectedAccount.accountCurrency?.reason || 'Broker account currency is unresolved.' : null;
 
@@ -258,7 +261,7 @@ export const BacktestingView: React.FC = () => {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className={labelBase} htmlFor="bt-symbol">Broker symbol</label>
-              <input id="bt-symbol" value={symbol} onChange={event => setSymbol(event.target.value.toUpperCase())} className={inputBase} />
+              <input id="bt-symbol" value={symbol} readOnly className={inputBase} />
             </div>
             <div>
               <label className={labelBase} htmlFor="bt-timeframe">Execution timeframe</label>
