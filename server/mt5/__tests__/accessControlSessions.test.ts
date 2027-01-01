@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { AccessControlError, AccessControlStore, type AccessSessionRecord } from '../accessControl.ts';
@@ -24,14 +24,28 @@ const makeSession = (sessionId: string, overrides: Partial<AccessSessionRecord> 
 test('registerSession prunes expired and revoked metadata while preserving active sessions', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'algonex-access-session-prune-'));
   try {
-    const store = new AccessControlStore(dir, 10);
-    store.registerSession(makeSession('active'));
-    store.registerSession(makeSession('expired', { expiresAtUtc: new Date(Date.now() - 1000).toISOString() }));
-    store.registerSession(makeSession('revoked', { revokedAtUtc: new Date().toISOString(), revokedReason: 'test revoke' }));
-    store.registerSession(makeSession('new-active'));
+    const activeStore = new AccessControlStore(dir, 10);
+    activeStore.registerSession(makeSession('active'));
+    activeStore.registerSession(makeSession('new-active'));
+    const activePersisted = JSON.parse(await readFile(path.join(dir, 'access-control.json'), 'utf8'));
+    assert.deepEqual(activePersisted.sessions.map((item: AccessSessionRecord) => item.sessionId), ['active', 'new-active']);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
 
+test('expired and revoked persisted session metadata is pruned on the next registration', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'algonex-access-session-prune-old-'));
+  try {
+    const expired = makeSession('expired', { expiresAtUtc: new Date(Date.now() - 1000).toISOString() });
+    const revoked = makeSession('revoked', { revokedAtUtc: new Date().toISOString(), revokedReason: 'test revoke' });
+    await writeFile(path.join(dir, 'access-control.json'), JSON.stringify({
+      blockedIps: [], trustedIps: [], trustedIpEnforcement: false, sessions: [expired, revoked]
+    }));
+    const store = new AccessControlStore(dir, 10);
+    store.registerSession(makeSession('new-active'));
     const persisted = JSON.parse(await readFile(path.join(dir, 'access-control.json'), 'utf8'));
-    assert.deepEqual(persisted.sessions.map((item: AccessSessionRecord) => item.sessionId), ['active', 'new-active']);
+    assert.deepEqual(persisted.sessions.map((item: AccessSessionRecord) => item.sessionId), ['new-active']);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
