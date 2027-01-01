@@ -91,3 +91,60 @@ export function calculateBacktestPerformance(input: { initialCapital: number; tr
     note: 'Offline historical simulation metrics only. Results depend on supplied trade ledger and assumptions; they are not live performance or a forecast.'
   };
 }
+
+
+/**
+ * Forex-specific sizing adapter. Stop distance is expressed in pips and
+ * pipValuePerLot is expressed in the account currency per standard lot.
+ * Broker volume limits must already be normalized into standard lots.
+ */
+export function calculateForexVolumeFromPipRisk(input: {
+  equity: number;
+  accountCurrency: string;
+  pipValueCurrency: string;
+  riskPercent: number;
+  stopDistancePips: number;
+  pipValuePerLot: number;
+  minLots: number;
+  maxLots: number;
+  lotStep: number;
+}) {
+  const accountCurrency = input.accountCurrency.trim().toUpperCase();
+  const pipValueCurrency = input.pipValueCurrency.trim().toUpperCase();
+  if (!/^[A-Z]{3}$/.test(accountCurrency) || accountCurrency !== pipValueCurrency) {
+    return {
+      ready: false as const,
+      volume: null,
+      unit: 'STANDARD_LOTS' as const,
+      reason: 'Pip value currency must exactly match the broker account currency.'
+    };
+  }
+  const sized = calculateConservativeVolume({
+    equity: input.equity,
+    riskPercent: input.riskPercent,
+    stopDistancePrice: input.stopDistancePips,
+    priceValuePerLot: input.pipValuePerLot,
+    minVolume: input.minLots,
+    maxVolume: input.maxLots,
+    volumeStep: input.lotStep
+  });
+  if (!sized.ready) return {
+    ...sized,
+    unit: 'STANDARD_LOTS' as const,
+    stopDistancePips: input.stopDistancePips,
+    pipValuePerLot: input.pipValuePerLot,
+    accountCurrency
+  };
+  return {
+    ...sized,
+    unit: 'STANDARD_LOTS' as const,
+    stopDistancePips: input.stopDistancePips,
+    pipValuePerLot: input.pipValuePerLot,
+    accountCurrency,
+    modeledStopRisk: sized.volume * input.stopDistancePips * input.pipValuePerLot,
+    riskPercent: input.riskPercent,
+    reason: sized.reason,
+    executionEnabled: false,
+    backtestingEnabled: false
+  };
+}
