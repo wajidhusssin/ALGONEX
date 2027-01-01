@@ -77,3 +77,17 @@ test('requires commission currency to match the account currency when supplied',
   const match = validateBacktestCostAssumptions(valid, { nowMs: Date.parse('2027-01-01T13:00:00.000Z'), accountCurrency: 'USD' });
   assert.equal(match.ready, true);
 });
+
+
+test('rejects non-canonical UTC timestamps and impossible calendar dates', () => {
+  for (const observedAtUtc of [
+    '2027-01-01T12:00:00Z',
+    '2027-01-01T12:00:00+00:00',
+    '2027-02-30T12:00:00.000Z',
+    'January 1, 2027 12:00:00Z'
+  ]) {
+    const result = validateBacktestCostAssumptions({ ...valid, observedAtUtc });
+    assert.equal(result.ready, false, observedAtUtc);
+    assert.ok(result.missing.includes('observedAtUtc'));
+  }
+});
