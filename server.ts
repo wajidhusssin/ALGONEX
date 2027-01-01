@@ -537,10 +537,23 @@ app.post('/api/strategies/:id/approve-snapshot', async (req, res) => {
       'INSERT INTO algonex_strategy_snapshots (user_id, strategy_id, snapshot_id, payload) VALUES ($1, $2, $3, $4::jsonb) ON CONFLICT (user_id, strategy_id, snapshot_id) DO NOTHING',
       [user.userId, strategy.id, snapshot.snapshotId, JSON.stringify(snapshot)]
     );
+    // A content-addressed snapshot may already exist. Return the immutable record
+    // actually stored, rather than a newly generated approval timestamp that was
+    // discarded by ON CONFLICT DO NOTHING.
+    const persistedRows = await webTerminalDb.unsafe(
+      'SELECT payload FROM algonex_strategy_snapshots WHERE user_id = $1 AND strategy_id = $2 AND snapshot_id = $3',
+      [user.userId, strategy.id, snapshot.snapshotId]
+    );
+    if (!persistedRows.length) throw new Error('Approved strategy snapshot was not persisted.');
+    const persistedSnapshot = persistedRows[0].payload;
+    const persistedIntegrity = verifyApprovedStrategySnapshot(persistedSnapshot, user.userId);
+    if (!persistedIntegrity.valid) {
+      return res.status(409).json({ error: 'Stored approved strategy snapshot failed its integrity check.', details: persistedIntegrity.reason });
+    }
     mt5Gateway.audit('WARN', 'STRATEGY_SNAPSHOT_OWNER_APPROVED', 'Owner approved an immutable strategy definition snapshot; backtesting and execution remain disabled.', {
-      userId: user.userId, meta: { strategyId: strategy.id, snapshotId: snapshot.snapshotId }
+      userId: user.userId, meta: { strategyId: strategy.id, snapshotId: persistedSnapshot.snapshotId }
     });
-    return res.status(201).json({ snapshot, readiness, backtestingEnabled: false, executionEnabled: false });
+    return res.status(201).json({ snapshot: persistedSnapshot, readiness, backtestingEnabled: false, executionEnabled: false });
   } catch (error) {
     console.error('Strategy snapshot approval failed:', error instanceof Error ? error.message : 'unknown');
     return res.status(503).json({ error: 'Strategy approval snapshot could not be stored.' });
