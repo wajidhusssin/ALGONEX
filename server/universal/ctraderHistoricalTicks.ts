@@ -243,6 +243,18 @@ export function summarizeCTraderHistoricalSpreads(
 }
 
 /** Fixed UTC clock bands are broad session proxies, not DST-aware exchange sessions. */
+/**
+ * Summarize reconstructed quotes and release the large temporary quote buffer.
+ * The caller must not use the input array after this call.
+ */
+export function summarizeAndReleaseCTraderHistoricalQuotes(
+  quotes: Parameters<typeof summarizeCTraderHistoricalSpreads>[0]
+) {
+  const summary = summarizeCTraderHistoricalSpreads(quotes);
+  quotes.length = 0;
+  return summary;
+}
+
 export function summarizeCTraderSpreadsByUtcBand(
   quotes: Array<{ timeMs: number; spread: number }>
 ) {
