@@ -35,9 +35,14 @@ export function assessBotSchedulerReadiness(input: BotSchedulerReadinessInput): 
     heartbeatAt: input.heartbeatAt,
     nowMs: input.nowMs
   });
-  const pending = Number.isFinite(input.pendingStagedJobs) ? Math.max(0, Math.floor(input.pendingStagedJobs)) : 0;
-  const expired = Number.isFinite(input.expiredStagedJobs) ? Math.max(0, Math.floor(input.expiredStagedJobs)) : 0;
+  const pendingCountValid = Number.isSafeInteger(input.pendingStagedJobs) && input.pendingStagedJobs >= 0;
+  const expiredCountValid = Number.isSafeInteger(input.expiredStagedJobs) && input.expiredStagedJobs >= 0;
+  const pending = pendingCountValid ? input.pendingStagedJobs : 0;
+  const expired = expiredCountValid ? input.expiredStagedJobs : 0;
   const blockers: string[] = [];
+  if (!pendingCountValid || !expiredCountValid) {
+    blockers.push('Staged job diagnostic counts are invalid and cannot be trusted.');
+  }
 
   if (input.lifecycleState !== 'APPROVED') blockers.push('Strategy has no approved execution snapshot.');
   if (health.state === 'PAUSED') blockers.push('Worker is paused.');
