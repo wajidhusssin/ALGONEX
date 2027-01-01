@@ -2,7 +2,7 @@ import WebSocket from 'ws';
 import { randomUUID } from 'crypto';
 import { inspectBrokerCandles } from './candleIntegrity.ts';
 import { isCTraderHistoryRangeComplete } from './historyPagination.ts';
-import { assessCTraderSymbolSpecification, deriveCTraderPipSize, extractCTraderSymbolSpecification, normalizeCTraderVolumeLimits, resolveCTraderAsset, resolveCTraderSymbolAssets } from './ctraderSymbolSpecification.ts';
+import { assessCTraderSymbolSpecification, deriveCTraderPipSize, extractCTraderSymbolSpecification, normalizeCTraderVolumeLimits, resolveCTraderAsset, resolveCTraderSymbolAssets, assessCTraderForexSizingReadiness } from './ctraderSymbolSpecification.ts';
 
 type CTraderEnvironment = 'DEMO' | 'REAL';
 function getWsUrl(environment: CTraderEnvironment) {
@@ -418,6 +418,7 @@ export async function listCTraderSymbols(accessToken: string, accountId: string,
         categoryName: item.symbolCategoryId == null ? 'Other' : (categoryNames.get(String(item.symbolCategoryId)) || 'Other'),
         brokerSpecification: extractCTraderSymbolSpecification(item),
         assetMetadata: resolveCTraderSymbolAssets(extractCTraderSymbolSpecification(item), assets),
+        forexSizingReadiness: assessCTraderForexSizingReadiness({ instrumentType: item.instrumentType, accountCurrency: null, spec: extractCTraderSymbolSpecification(item), assets }),
         normalizedVolumeLimits: normalizeCTraderVolumeLimits(extractCTraderSymbolSpecification(item)),
         pipSizeAssessment: deriveCTraderPipSize(extractCTraderSymbolSpecification(item)),
         specificationAssessment: assessCTraderSymbolSpecification(extractCTraderSymbolSpecification(item))
