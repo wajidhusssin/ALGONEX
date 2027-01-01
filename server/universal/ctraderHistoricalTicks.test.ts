@@ -88,6 +88,12 @@ test('summarizes observed spreads using nearest-rank percentiles and price units
   assert.equal(result.spreadPriceUnits.p95, 0.0004);
   assert.equal(result.spreadPriceUnits.maximum, 0.0004);
   assert.equal(result.maxObservedSideSkewMs, 20);
+  assert.equal(result.observationSpanMs, 3_000);
+  assert.equal(result.quoteIntervalMs.median, 1_000);
+  assert.equal(result.quoteIntervalMs.p90, 1_000);
+  assert.equal(result.quoteIntervalMs.maximum, 1_000);
+  assert.equal(result.quoteIntervalMs.mean, 1_000);
+  assert.equal(result.samplingMethod, 'EVENT_WEIGHTED_QUOTE_OBSERVATIONS_NOT_TIME_WEIGHTED');
 });
 
 test('rejects empty, crossed, inconsistent and unordered quote series for spread summary', () => {
@@ -115,4 +121,13 @@ test('converts observed spread price units to pips only with valid broker pip si
   assert.throws(() => convertCTraderSpreadPriceUnitsToPips({
     minimum: 0, mean: 0, median: 0, p90: 0, p95: 0, maximum: -1
   }, 0.0001), /statistics are invalid/);
+});
+
+
+test('reports one-observation spread coverage without inventing quote intervals', () => {
+  const result = summarizeCTraderHistoricalSpreads([
+    { timeMs: 1_000, bid: 1.1, ask: 1.1001, spread: 0.0001, sideSkewMs: 0 }
+  ]);
+  assert.equal(result.observationSpanMs, 0);
+  assert.deepEqual(result.quoteIntervalMs, { median: null, p90: null, maximum: null, mean: null });
 });
