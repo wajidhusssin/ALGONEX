@@ -38,7 +38,7 @@ test('unsupported timeframe and source condition without evidence are blocked', 
   });
   assert.equal(report.status, 'INCOMPLETE');
   assert.ok(report.missingRequirements.some(x => x.includes('timeframe')));
-  assert.ok(report.missingRequirements.some(x => x.includes('evidence reference')));
+  assert.ok(report.missingRequirements.some(x => x.includes('valid source evidence record')));
 });
 
 test('unknown structured condition is explicitly flagged', () => {
@@ -81,7 +81,7 @@ test('malformed null structured conditions are reported instead of throwing', ()
   });
   assert.equal(report.status, 'INCOMPLETE');
   assert.equal(report.unsupportedRules.filter(x => x === 'Malformed structured condition').length, 1);
-  assert.ok(report.missingRequirements.some(x => x.includes('evidence reference')));
+  assert.ok(report.missingRequirements.some(x => x.includes('valid source evidence record')));
   assert.equal(report.executionEnabled, false);
   assert.equal(report.eligibleForBacktest, false);
 });
