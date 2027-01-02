@@ -155,6 +155,10 @@ test('aggregates only exact-label broker positions into separate per-bot money c
   assert.equal(summary.netPnl, null);
   assert.equal(summary.winRate, null);
   assert.equal(summary.profitFactor, null);
+  assert.equal(summary.preConversionFeeWinRatePercent, 100);
+  assert.equal(summary.preConversionFeeProfitFactor, null);
+  assert.equal(summary.preConversionFeeAnalyticsReady, true);
+  assert.equal(summary.analyticsBasis, 'CLOSED_POSITION_NET_BEFORE_CONVERSION_FEE_EXCLUDING_SEPARATE_DEAL_COMMISSION');
   assert.equal(summary.analyticsReady, false);
 });
 
@@ -182,4 +186,55 @@ test('reports zero realized net on an open position with no closing deals', () =
   assert.equal(result.positions[0].realizedNetProfitBeforeConversionFee, 0);
   const summary = aggregateCTraderBotPositionPerformance(result.positions, ['strategy-1'])[0];
   assert.equal(summary.netProfitBeforeConversionFee, null);
+});
+
+
+test('calculates explicitly pre-conversion win rate and profit factor from fully reconciled closed positions', () => {
+  const label = buildCTraderBotOrderLabel('strategy-1')!;
+  const losingClose = makeClose({
+    dealId: '4', positionId: '7002', executionTimestampMs: 4000,
+    close: {
+      entryPrice: 1.2, grossProfitRaw: '-6000', grossProfit: -60,
+      swapRaw: '0', swap: 0, commissionRaw: '-300', commission: -3,
+      pnlConversionFeeRaw: '0', pnlConversionFee: 0,
+      balanceRaw: '900000', balance: 9000, closedVolumeProtocolCents: '100000', moneyDigits: 2
+    }
+  });
+  const positions = aggregateCTraderPositionDeals([
+    makeDeal({ label, dealId: '1', positionId: '7001' }),
+    makeClose({ label, dealId: '2', positionId: '7001' }),
+    makeDeal({ label, dealId: '3', positionId: '7002', executionTimestampMs: 2500 }),
+    losingClose
+  ], false, ['strategy-1']).positions;
+  const summary = aggregateCTraderBotPositionPerformance(positions, ['strategy-1'])[0];
+  assert.equal(summary.closedPositionCount, 2);
+  assert.equal(summary.netProfitBeforeConversionFee, 56.45);
+  assert.equal(summary.preConversionFeeWinRatePercent, 50);
+  assert.ok(Math.abs((summary.preConversionFeeProfitFactor ?? 0) - (119.45 / 63)) < 1e-10);
+  assert.equal(summary.preConversionFeeAnalyticsReady, true);
+  assert.equal(summary.analyticsReady, false);
+  assert.equal(summary.netPnl, null);
+});
+
+test('withholds pre-conversion performance ratios when any attributed position is incomplete or monetary data is missing', () => {
+  const label = buildCTraderBotOrderLabel('strategy-1')!;
+  const incompletePositions = aggregateCTraderPositionDeals([
+    makeDeal({ label }), makeClose({ label })
+  ], true, ['strategy-1']).positions;
+  const incomplete = aggregateCTraderBotPositionPerformance(incompletePositions, ['strategy-1'])[0];
+  assert.equal(incomplete.preConversionFeeAnalyticsReady, false);
+  assert.equal(incomplete.preConversionFeeWinRatePercent, null);
+  assert.equal(incomplete.preConversionFeeProfitFactor, null);
+
+  const missingMoneyClose = makeClose({ label, close: {
+    entryPrice: 1.1, grossProfitRaw: '12345', grossProfit: null,
+    swapRaw: '-100', swap: null, commissionRaw: '-300', commission: null,
+    pnlConversionFeeRaw: null, pnlConversionFee: null, balanceRaw: '1000000',
+    balance: null, closedVolumeProtocolCents: '100000', moneyDigits: null
+  } });
+  const missingMoneyPositions = aggregateCTraderPositionDeals([makeDeal({ label }), missingMoneyClose], false, ['strategy-1']).positions;
+  const missingMoney = aggregateCTraderBotPositionPerformance(missingMoneyPositions, ['strategy-1'])[0];
+  assert.equal(missingMoney.preConversionFeeAnalyticsReady, false);
+  assert.equal(missingMoney.preConversionFeeWinRatePercent, null);
+  assert.equal(missingMoney.preConversionFeeProfitFactor, null);
 });
