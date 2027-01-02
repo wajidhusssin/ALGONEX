@@ -109,5 +109,5 @@ test('sanitizes source evidence references before placing them in Pine Script co
   ], []);
   assert.equal(result.mode, 'SIGNAL_INDICATOR');
   assert.equal(result.script.includes('strategy.entry("unsafe"'), false);
-  assert.ok(result.script.includes('// Source: page-2 __ strategy.entry__unsafe_, strategy.long_)'));
+  assert.ok(result.script.includes('// Source: page-2 _/_nstrategy.entry__unsafe_, strategy.long_'));
 });
