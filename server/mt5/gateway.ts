@@ -1002,6 +1002,7 @@ export class MT5GatewayService {
       volume: input.volume,
       price: input.price,
       stopLoss: input.stopLoss,
+      ticket: input.ticket,
       positions,
       orders,
       symbols,
