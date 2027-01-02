@@ -157,3 +157,27 @@ test('rejects direction conflicts, malformed candles, non-chronological data and
   assert.equal(evaluateStrategyCondition('CLOSE_ABOVE_PREVIOUS_HIGH', 'LONG', reversed, 1).supported, false);
   assert.equal(evaluateStrategyCondition('CLOSE_ABOVE_PREVIOUS_HIGH', 'LONG', candles, 0).supported, false);
 });
+
+
+test('recomputes EMA signals when an existing candle in a mutable history is revised', () => {
+  const closes = [5, 4, 3, 6, 6];
+  const mutableCandles = closes.map((close, index) => ({
+    time: 500 + index * 60,
+    open: close,
+    high: close + 0.5,
+    low: close - 0.5,
+    close
+  }));
+  const beforeRevision = evaluateStrategyCondition(
+    'EMA_CROSS_BELOW', 'SHORT', mutableCandles, 4, { fastPeriod: 2, slowPeriod: 3 }
+  );
+  assert.equal(beforeRevision.supported, true);
+  assert.equal(beforeRevision.matched, false);
+
+  mutableCandles[4] = { ...mutableCandles[4], open: 2, high: 2.5, low: 1.5, close: 2 };
+  const afterRevision = evaluateStrategyCondition(
+    'EMA_CROSS_BELOW', 'SHORT', mutableCandles, 4, { fastPeriod: 2, slowPeriod: 3 }
+  );
+  assert.equal(afterRevision.supported, true);
+  assert.equal(afterRevision.matched, true);
+});
