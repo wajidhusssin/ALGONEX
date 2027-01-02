@@ -56,6 +56,13 @@ export function reconcileBotJobOutcomeDiagnostics(
     if (outcome.leaseGeneration! > job.leaseGeneration) {
       return invalid('INCONSISTENT', 'Outcome lease generation is ahead of the parent job generation.');
     }
+    if (!Number.isSafeInteger(outcome.attemptCount) || (outcome.attemptCount as number) < 1 ||
+        (outcome.attemptCount as number) > job.attemptCount) {
+      return invalid('INCONSISTENT', 'Outcome attempt count is ahead of or inconsistent with the parent job attempt history.');
+    }
+    if (outcome.leaseGeneration === job.leaseGeneration && outcome.attemptCount !== job.attemptCount) {
+      return invalid('INCONSISTENT', 'Current-generation outcome attempt does not match the current parent job attempt.');
+    }
     if (job.state === 'CANCELLED_STAGED') {
       return invalid('INCONSISTENT', 'A terminal outcome is associated with a cancelled staged job.');
     }
