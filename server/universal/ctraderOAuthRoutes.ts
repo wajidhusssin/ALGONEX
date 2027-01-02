@@ -451,7 +451,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       const account = accounts.accounts.find(item => String(item.accountId) === accountId && item.environment === environment);
       const [marketData, symbols] = await Promise.all([
         getCTraderMarketData(accessToken, accountId, symbol, timeframe, environment, 500),
-        listCTraderSymbols(accessToken, accountId, environment)
+        listCTraderSymbols(accessToken, accountId, environment, true)
       ]);
       const symbolRecord = symbols.find((item: any) => String(item.symbolName || '').toUpperCase() === symbol && item.enabled !== false);
       const integrity = marketData.candleIntegrity;
@@ -481,10 +481,10 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         approvedSnapshot: snapshot,
         broker: {
           accountConnected: Boolean(account),
-          accountFresh: Boolean(account && !accounts.environmentErrors?.length),
+          accountFresh: Boolean(account && accounts.environmentErrors?.[environment] === null),
           symbolMapped: Boolean(symbolRecord?.symbolId && marketData.symbolId === Number(symbolRecord.symbolId)),
-          // cTrader symbol cache has no exposed observation timestamp; never assert freshness without evidence.
-          symbolMetadataFresh: false,
+          // The forced symbol-list request above bypasses cached metadata and refreshes it from cTrader.
+          symbolMetadataFresh: Boolean(symbolRecord?.symbolId),
           quoteFresh: Boolean(quote),
           historyReady
         },
