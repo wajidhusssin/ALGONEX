@@ -1,6 +1,29 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { calculateCTraderForexPositionSize, calculateCTraderSizingCapital } from './ctraderAccountRisk.ts';
+import { assessCTraderCurrencyRiskConcentration, calculateCTraderForexPositionSize, calculateCTraderSizingCapital } from './ctraderAccountRisk.ts';
+
+test('aggregates gross stop-risk concentration across shared Forex currency legs without netting', () => {
+  const result = assessCTraderCurrencyRiskConcentration({ exposures: [
+    { id: '1', symbol: 'EURUSD', tradeSide: 'BUY', riskAtStop: 100 },
+    { id: '2', symbol: 'GBPUSD', tradeSide: 'BUY', riskAtStop: 75 },
+    { id: '3', symbol: 'USDJPY', tradeSide: 'SELL', riskAtStop: 50 }
+  ] });
+  assert.equal(result.ready, true);
+  if (result.ready) {
+    assert.equal(result.exposureCount, 3);
+    assert.equal(result.currencyCount, 4);
+    const usd = result.currencies.find((row) => row.currency === 'USD');
+    assert.deepEqual(usd, { currency: 'USD', grossStopRisk: 225, exposureCount: 3, buyRisk: 50, sellRisk: 175 });
+    assert.equal(result.nettingApplied, false);
+  }
+});
+
+test('blocks malformed and duplicate currency-risk exposure evidence', () => {
+  assert.equal(assessCTraderCurrencyRiskConcentration({ exposures: [{ id: '1', symbol: 'EURUSD', tradeSide: 'BUY', riskAtStop: 10 }, { id: '1', symbol: 'GBPUSD', tradeSide: 'SELL', riskAtStop: 10 }] }).ready, false);
+  assert.equal(assessCTraderCurrencyRiskConcentration({ exposures: [{ id: '2', symbol: 'EUR/USD', tradeSide: 'BUY', riskAtStop: 10 }] }).ready, false);
+  assert.equal(assessCTraderCurrencyRiskConcentration({ exposures: [{ id: '3', symbol: 'EURUSD', tradeSide: 'BUY', riskAtStop: 0 }] }).ready, false);
+  assert.equal(assessCTraderCurrencyRiskConcentration({ exposures: 'not-an-array' }).ready, false);
+});
 
 test('derives conservative sizing capital from broker balance and net unrealized PnL', () => {
   const result = calculateCTraderSizingCapital({
