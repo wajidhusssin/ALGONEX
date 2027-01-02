@@ -1,5 +1,4 @@
 type Provider = 'MT5' | 'CTRADER';
-type Exposure = { kind: 'POSITION' | 'ORDER'; id: string; symbol: string; side: 'BUY' | 'SELL'; riskAtStop: number };
 type Snapshot = {
   provider: Provider;
   ownerUserId: string;
