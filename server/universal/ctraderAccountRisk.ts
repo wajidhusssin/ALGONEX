@@ -221,7 +221,7 @@ export function assessCTraderPortfolioRiskCapacity(input: {
   const portfolioRiskBudget = input.sizingCapital * input.maxPortfolioRiskPercent / 100;
   const totalAfterProposal = totalExistingRisk + input.proposedPositionRisk;
   const remainingRiskCapacity = portfolioRiskBudget - totalExistingRisk;
-  if (!Number.isFinite(portfolioRiskBudget) || totalAfterProposal > portfolioRiskBudget + Number.EPSILON * Math.max(Math.abs(totalAfterProposal), Math.abs(portfolioRiskBudget)) * 8) {
+  if (!Number.isFinite(portfolioRiskBudget) || totalAfterProposal > portfolioRiskBudget) {
     return {
       ready: false as const, totalExistingRisk, proposedPositionRisk: input.proposedPositionRisk,
       totalAfterProposal, portfolioRiskBudget, remainingRiskCapacity: Math.max(0, remainingRiskCapacity),
