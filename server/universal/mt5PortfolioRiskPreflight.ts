@@ -33,6 +33,7 @@ export function assessMt5PortfolioRiskPreflight(input: {
   positions: unknown;
   orders: unknown;
   symbols: unknown;
+  capitalCoherence?: { ready: boolean; reason: string; balanceDriftPercent: number | null; equityDriftPercent: number | null } | null;
   equityHistory?: { dailyLossVerified: boolean; maxDrawdownVerified: boolean; dailyLossPercent: number | null; observedMaxDrawdownPercent: number | null; snapshotCount: number; maxObservedGapMs: number | null; hashChainIntegrity?: string; hashChainVerifiedRows?: number; hashChainLegacyRows?: number; hashChainInvalidRows?: number; blockers: string[] } | null;
   nowMs?: number;
 }) {
@@ -135,6 +136,8 @@ export function assessMt5PortfolioRiskPreflight(input: {
     positions.length + orders.length < settingsResult.settings.maxOpenPositions);
   if (settingsResult.ready && positionsKnown && ordersKnown && !positionCountWithinLimit) blockers.push('Existing positions and pending orders already meet the strategy maximum-open-position limit.');
   const equityHistory = input.equityHistory ?? null;
+  const capitalCoherence = input.capitalCoherence ?? null;
+  if (!capitalCoherence?.ready) blockers.push(capitalCoherence?.reason || 'Live MT5 account capital has not been reconciled with a prior durable sample.');
   const dailyLossLimitVerified = Boolean(equityHistory?.dailyLossVerified && settingsResult.ready &&
     equityHistory.dailyLossPercent !== null && equityHistory.dailyLossPercent <= settingsResult.settings.dailyLossLimitPercent);
   const maxDrawdownVerified = Boolean(equityHistory?.maxDrawdownVerified && settingsResult.ready &&
@@ -158,6 +161,7 @@ export function assessMt5PortfolioRiskPreflight(input: {
     maxCombinedRiskPercent: MAX_COMBINED_RISK_PCT,
     checks: {
       accountCapitalFresh,
+      accountCapitalCoherent: capitalCoherence?.ready === true,
       strategyRiskSettingsValid: settingsResult.ready,
       existingPositionsRiskKnown: positionsKnown,
       pendingOrdersRiskKnown: ordersKnown,
@@ -177,7 +181,7 @@ export function assessMt5PortfolioRiskPreflight(input: {
     equityHistoryHashVerifiedRows: equityHistory?.hashChainVerifiedRows ?? 0,
     equityHistoryHashLegacyRows: equityHistory?.hashChainLegacyRows ?? 0,
     equityHistoryHashInvalidRows: equityHistory?.hashChainInvalidRows ?? 0,
-    portfolioRiskReady: Boolean(exposureKnown && withinCombinedRiskCeiling && positionCountWithinLimit && dailyLossLimitVerified && maxDrawdownVerified),
+    portfolioRiskReady: Boolean(capitalCoherence?.ready === true && exposureKnown && withinCombinedRiskCeiling && positionCountWithinLimit && dailyLossLimitVerified && maxDrawdownVerified),
     blockers,
     readOnly: true as const,
     brokerRequestsMade: false as const,
