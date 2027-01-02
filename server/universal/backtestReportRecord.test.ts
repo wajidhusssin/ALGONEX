@@ -80,12 +80,13 @@ test('persists validated reports with owner-scoped idempotency and confirms the 
   const db = {
     async unsafe(query: string, parameters?: unknown[]) {
       calls.push({ query, parameters });
-      if (calls.length === 1) return [];
+      if (calls.length === 1) return [{ run_id: 42 }];
       return [{ run_id: 42, strategy_id: 'strategy_1', snapshot_id: snapshotId, strategy_content_hash: contentHash, same_payload: true }];
     }
   };
   const stored = await persistValidatedBacktestReport(db, input);
   assert.equal(stored.stored, true);
+  assert.equal(stored.reused, false);
   assert.equal(stored.runId, '42');
   assert.equal(calls.length, 2);
   assert.match(calls[0].query, /ON CONFLICT \(user_id, idempotency_key\) DO NOTHING/);
