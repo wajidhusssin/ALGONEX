@@ -15,6 +15,7 @@ export interface StrategyBotReadinessInput {
     symbolMetadataFresh: unknown;
     quoteFresh: unknown;
     historyReady: unknown;
+    portfolioRiskReady: unknown;
   };
   worker?: {
     workerEnabled?: unknown;
@@ -36,7 +37,7 @@ export function assessStrategyBotReadiness(input: StrategyBotReadinessInput) {
       status: 'BLOCKED' as const,
       preflightReady: false,
       blockers: ['Readiness request must be an object.'],
-      checks: { strategyRulesReady: false, strategyBotConfigured: false, approvedSnapshotBound: false, brokerAccountConnected: false, brokerAccountFresh: false, symbolMappingVerified: false, symbolMetadataFresh: false, quoteFresh: false, historicalDataReady: false, workerHealth: 'DORMANT' as const },
+      checks: { strategyRulesReady: false, strategyBotConfigured: false, approvedSnapshotBound: false, brokerAccountConnected: false, brokerAccountFresh: false, symbolMappingVerified: false, symbolMetadataFresh: false, quoteFresh: false, historicalDataReady: false, portfolioRiskReady: false, workerHealth: 'DORMANT' as const },
       botId: null,
       snapshotId: null,
       workerRuntimeEnabled: false as const,
@@ -79,7 +80,8 @@ export function assessStrategyBotReadiness(input: StrategyBotReadinessInput) {
     ['symbolMapped', 'Strategy instrument has no verified broker symbol mapping.'],
     ['symbolMetadataFresh', 'Broker symbol metadata is missing or stale.'],
     ['quoteFresh', 'A fresh broker quote is unavailable.'],
-    ['historyReady', 'Required historical market data is incomplete or unavailable.']
+    ['historyReady', 'Required historical market data is incomplete or unavailable.'],
+    ['portfolioRiskReady', 'Account capital or existing-position portfolio risk could not be verified within the strategy risk limits.']
   ];
   const brokerBlockers = brokerLabels
     .filter(([key]) => input.broker?.[key] !== true)
@@ -115,6 +117,7 @@ export function assessStrategyBotReadiness(input: StrategyBotReadinessInput) {
       symbolMetadataFresh: input.broker?.symbolMetadataFresh === true,
       quoteFresh: input.broker?.quoteFresh === true,
       historicalDataReady: input.broker?.historyReady === true,
+      portfolioRiskReady: input.broker?.portfolioRiskReady === true,
       workerHealth: workerHealth.state
     },
     botId: lifecycle.botId,
