@@ -257,9 +257,14 @@ export const BacktestingView: React.FC = () => {
       }
       const nextCursor = result.nextCursor;
       if (nextCursor !== null && nextCursor !== undefined &&
-          (typeof nextCursor.createdAtUtc !== 'string' || typeof nextCursor.runId !== 'string' ||
-           !/^[1-9][0-9]{0,18}$/.test(nextCursor.runId))) {
+          (typeof nextCursor.createdAtUtc !== 'string' ||
+           !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$/.test(nextCursor.createdAtUtc) ||
+           new Date(nextCursor.createdAtUtc).toISOString() !== nextCursor.createdAtUtc ||
+           typeof nextCursor.runId !== 'string' || !/^[1-9][0-9]{0,18}$/.test(nextCursor.runId))) {
         throw new Error('Report history returned an invalid continuation cursor.');
+      }
+      if (typeof result.truncated !== 'boolean' || (result.truncated && !nextCursor) || (!result.truncated && nextCursor)) {
+        throw new Error('Report history continuation state is inconsistent.');
       }
       setReportHistory(previous => cursor === null
         ? result.reports
