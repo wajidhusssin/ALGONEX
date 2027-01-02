@@ -681,4 +681,42 @@ describe('CABNEXA Proprietary MT5 Broker Gateway', () => {
     const after = gw.store.getTerminals().find((item) => item.terminalId === registered.terminalId);
     assert.equal(after?.status, 'CONNECTED');
   });
+
+  it('does not treat token refresh as proof of broker connectivity', () => {
+    const user = createSession('usr_refresh_offline', 'TRADER');
+    const pairing = gw.createPairingCode(user, 'Refresh offline test');
+    const registered = gw.registerTerminal({
+      pairingCode: pairing.pairingCode,
+      broker: 'Generic MT5 Broker Ltd',
+      server: 'Generic-Demo01',
+      login: '65432109',
+      accountMode: 'DEMO',
+      currency: 'USD',
+      leverage: 100,
+      terminalCompany: 'MetaQuotes',
+      terminalBuild: 4620,
+      connectorVersion: '1.0.0',
+      protocolVersion: PROTOCOL_VERSION
+    });
+
+    const terminals = gw.store.getTerminals();
+    const terminal = terminals.find((item) => item.terminalId === registered.terminalId);
+    assert.ok(terminal);
+    terminal.status = 'DISCONNECTED';
+    terminal.transport = 'NONE';
+    terminal.terminalConnected = false;
+    const priorHeartbeat = terminal.lastHeartbeatUtc;
+    gw.store.saveTerminals(terminals);
+
+    gw.refreshTerminalSession({
+      terminalId: registered.terminalId,
+      refreshToken: registered.refreshToken
+    });
+
+    const after = gw.store.getTerminals().find((item) => item.terminalId === registered.terminalId);
+    assert.equal(after?.status, 'DISCONNECTED');
+    assert.equal(after?.terminalConnected, false);
+    assert.equal(after?.lastHeartbeatUtc, priorHeartbeat);
+  });
+
 });
