@@ -23,3 +23,12 @@ ALGONEX can create short-lived, owner-scoped records for three non-trading job t
 - The endpoint does not claim, dispatch, execute, retry, delete or process a job.
 - Scheduler, backtesting, broker commands and order execution remain disabled.
 - Staged records expire for diagnostics only; no automatic worker or cleanup process is running.
+
+## Explicit cancellation
+- Owners can cancel a pending staged record through `POST /api/bots/:strategyId/jobs/:jobId/cancel`.
+- The strategy, bot and job rows are locked in a consistent order; cancellation is owner-scoped and idempotent.
+- Cancellation changes only the database record from `STAGED` to `CANCELLED` and records a canonical UTC `cancelled_at` timestamp.
+- The cancellation event is appended to the owner lifecycle audit in the same transaction.
+- Cancelled jobs remain stored for audit/diagnostics and are counted separately from pending and expired jobs.
+- Expired staged jobs may still be cancelled for record hygiene.
+- Cancellation never cancels broker orders, closes positions, claims jobs, dispatches work or starts a worker.
