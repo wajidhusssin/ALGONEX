@@ -43,6 +43,7 @@ import {
 import { FileGatewayStore, type GatewayStore } from './store.ts';
 import { evaluateCommandRisk } from './riskEngine.ts';
 import { AccessControlStore, normalizeClientIp } from './accessControl.ts';
+import { assessTerminalHeartbeatState } from './terminalHeartbeatState.ts';
 import { z } from 'zod';
 
 export interface WorkspaceUserSession {
@@ -1246,17 +1247,16 @@ export class MT5GatewayService {
     const terminals = this.store.getTerminals();
     let tChanged = false;
     for (const t of terminals) {
-      if (t.status === 'CONNECTED' && t.lastHeartbeatUtc) {
-        const age = nowMs - Date.parse(t.lastHeartbeatUtc);
-        if (age > HEARTBEAT_STALE_MS * 2) {
-          t.status = 'DISCONNECTED';
+      if (t.status !== 'CONNECTED' && t.status !== 'DEGRADED') continue;
+      const nextStatus = assessTerminalHeartbeatState(t.status, t.lastHeartbeatUtc, nowMs);
+      if (nextStatus !== t.status) {
+        t.status = nextStatus;
+        if (nextStatus === 'DISCONNECTED') {
           t.transport = 'NONE';
           t.terminalConnected = false;
-          tChanged = true;
-        } else if (age > HEARTBEAT_STALE_MS) {
-          t.status = 'DEGRADED';
-          tChanged = true;
+          t.disconnectedAtUtc = nowIso;
         }
+        tChanged = true;
       }
     }
     if (tChanged) this.store.saveTerminals(terminals);
