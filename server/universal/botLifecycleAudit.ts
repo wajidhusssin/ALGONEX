@@ -92,9 +92,11 @@ export function validateBotLifecycleAuditEvent(input: BotLifecycleAuditEventInpu
 
 
 /** Expands the event allowlist on databases created before operator controls existed. */
-export const BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_SQL = `
+export const BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_DROP_SQL = `
 ALTER TABLE algonex_bot_lifecycle_audit
-DROP CONSTRAINT IF EXISTS algonex_bot_lifecycle_audit_event_type_check;
+DROP CONSTRAINT IF EXISTS algonex_bot_lifecycle_audit_event_type_check
+`;
+export const BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_ADD_SQL = `
 ALTER TABLE algonex_bot_lifecycle_audit
 ADD CONSTRAINT algonex_bot_lifecycle_audit_event_type_check
 CHECK (event_type IN ('STRATEGY_DRAFT_SAVED', 'STRATEGY_DRAFT_UPDATED', 'STRATEGY_SNAPSHOT_APPROVED', 'BOT_PAUSED', 'BOT_STOPPED', 'BOT_RETURNED_TO_DRAFT'))
