@@ -1,0 +1,49 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { assessMt5PortfolioRiskPreflight } from './mt5PortfolioRiskPreflight.ts';
+const now = Date.parse('2027-01-02T12:00:00.000Z');
+const recent = '2027-01-02T11:59:30.000Z';
+const account = { userId: 'owner-1', accountId: 'acct-1', terminalId: 'term-1', source: 'MT5_AUTHENTICATED', currency: 'USD', equity: 10000, updatedAtUtc: recent };
+const settings = { riskMode: 'MANUAL', manualRiskPerTradePercent: 0.5, maxRiskPerTradePercent: 1, dailyLossLimitPercent: 2, maxDrawdownPercent: 5, maxOpenPositions: 3, executionTimeframe: 'M15', takeProfitMode: 'AUTO', autoRiskRewardRatio: 2, manualStopLossPips: 20, manualTakeProfitPips: null };
+const symbol = { userId: 'owner-1', accountId: 'acct-1', terminalId: 'term-1', source: 'MT5_AUTHENTICATED', symbol: 'EURUSD', updatedAtUtc: recent, tickSize: 0.0001, tickValue: 10 };
+const base = { ownerUserId: 'owner-1', account, strategyRiskSettings: settings, positions: [], orders: [], symbols: [symbol], nowMs: now };
+const position = { userId: 'owner-1', accountId: 'acct-1', terminalId: 'term-1', ticket: '1', symbol: 'EURUSD', side: 'BUY', volume: 0.1, openPrice: 1.1, stopLoss: 1.09, currentPrice: 1.1, updatedAtUtc: recent };
+const order = { userId: 'owner-1', accountId: 'acct-1', terminalId: 'term-1', ticket: '2', symbol: 'EURUSD', orderType: 'SELL_LIMIT', volume: 0.1, openPrice: 1.11, stopLoss: 1.12, state: 'PENDING', updatedAtUtc: recent };
+test('calculates existing and proposed risk under the immutable combined ceiling', () => {
+  const result = assessMt5PortfolioRiskPreflight({ ...base, positions: [position] });
+  assert.equal(result.exposureKnown, true);
+  assert.equal(result.existingRiskPercent, 1);
+  assert.equal(result.proposedRiskPercent, 0.5);
+  assert.equal(result.projectedCombinedRiskPercent, 1.5);
+  assert.equal(result.checks.withinCombinedRiskCeiling, true);
+  assert.equal(result.portfolioRiskReady, false);
+  assert.equal(result.executionEnabled, false);
+});
+test('blocks a combined risk budget above the immutable 2 percent ceiling', () => {
+  const result = assessMt5PortfolioRiskPreflight({ ...base, positions: [position, { ...position, ticket: '3' }] });
+  assert.equal(result.checks.withinCombinedRiskCeiling, false);
+  assert.ok(result.blockers.some(x => x.includes('immutable 2%')));
+});
+test('blocks missing stop loss or missing authenticated valuation metadata', () => {
+  assert.equal(assessMt5PortfolioRiskPreflight({ ...base, positions: [{ ...position, stopLoss: 0 }] }).checks.existingPositionsRiskKnown, false);
+  assert.equal(assessMt5PortfolioRiskPreflight({ ...base, positions: [position], symbols: [] }).checks.existingPositionsRiskKnown, false);
+});
+test('validates pending-order risk and stop direction', () => {
+  assert.equal(assessMt5PortfolioRiskPreflight({ ...base, orders: [order] }).checks.pendingOrdersRiskKnown, true);
+  assert.equal(assessMt5PortfolioRiskPreflight({ ...base, orders: [{ ...order, stopLoss: 1.1 }] }).checks.pendingOrdersRiskKnown, false);
+});
+test('fails closed for cross-owner, stale or invalid account capital', () => {
+  assert.equal(assessMt5PortfolioRiskPreflight({ ...base, account: { ...account, userId: 'other' } }).checks.accountCapitalFresh, false);
+  assert.equal(assessMt5PortfolioRiskPreflight({ ...base, account: { ...account, updatedAtUtc: '2027-01-02T11:00:00.000Z' } }).checks.accountCapitalFresh, false);
+});
+test('enforces strategy open-position cap and blocks unknown risk settings', () => {
+  assert.equal(assessMt5PortfolioRiskPreflight({ ...base, positions: [position, { ...position, ticket: '3' }, { ...position, ticket: '4' }] }).checks.positionCountWithinLimit, false);
+  assert.equal(assessMt5PortfolioRiskPreflight({ ...base, strategyRiskSettings: null }).checks.strategyRiskSettingsValid, false);
+});
+test('daily loss and drawdown remain blocked without complete ledgers', () => {
+  const result = assessMt5PortfolioRiskPreflight(base);
+  assert.equal(result.checks.dailyLossLimitVerified, false);
+  assert.equal(result.checks.maxDrawdownVerified, false);
+  assert.equal(result.portfolioRiskReady, false);
+  assert.equal(result.tradingReady, false);
+});
