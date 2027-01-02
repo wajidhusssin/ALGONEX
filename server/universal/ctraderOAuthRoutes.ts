@@ -444,11 +444,11 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         value !== null && value <= decisionNowMs && decisionNowMs - value <= 15_000
       );
       const mt5InventorySkewMs = mt5TimesValid
-        ? Math.max(...mt5ObservationTimes as number[]) - Math.min(...mt5ObservationTimes as number[])
+        ? Math.max(...(mt5ObservationTimes as number[])) - Math.min(...(mt5ObservationTimes as number[]))
         : null;
       const mt5InventoryFresh = mt5TimesValid && mt5InventorySkewMs !== null && mt5InventorySkewMs <= 5_000;
       const mt5SnapshotCapturedAtUtc = mt5TimesValid
-        ? new Date(Math.min(...mt5ObservationTimes as number[])).toISOString()
+        ? new Date(Math.min(...(mt5ObservationTimes as number[]))).toISOString()
         : mt5Account.updatedAtUtc;
       const combined = assessCrossBrokerCurrencyRiskConcentration({
         left: { provider: 'MT5', ownerUserId: session.userId, portfolioRef, accountId: mt5Account.accountId, accountCurrency: mt5Account.currency, capturedAtUtc: mt5SnapshotCapturedAtUtc, exposures: mt5Risk.currencyRiskExposures },
@@ -468,9 +468,9 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
           MT5: { ready: mt5RiskReady, inventoryFreshness: { ready: mt5InventoryFresh, maxAgeMs: 15_000, maxSkewMs: 5_000, observedCount: mt5ObservationTimes.length, snapshotSkewMs: mt5InventorySkewMs }, portfolioRisk: mt5Risk, capitalCoherence: mt5CapitalCoherence, equityHistory: mt5EquityHistory },
           CTRADER: { ready: ctraderRiskReady, inventoryFreshness: { ready: ctraderQuotesFresh, maxAgeMs: 15_000, maxSkewMs: 5_000, observedCount: ctraderObservationTimes.length, snapshotSkewMs: ctraderInventorySkewMs, quoteFreshness: ctraderQuoteFreshness }, portfolioRisk: ctraderRisk, capitalCoherence: ctraderCapitalCoherence, equityHistory: ctraderEquityHistory }
         },
-        ready, blockers, ...unifiedReadiness,
+        ...unifiedReadiness,
       });
-    } catch (error) {
+    } catch {
       return res.status(503).json({ error: 'Combined portfolio-risk assessment could not be completed safely.', code: 'CROSS_BROKER_RISK_ASSESSMENT_FAILED', readOnly: true, tradingEnabled: false, executionEnabled: false });
     }
   });
