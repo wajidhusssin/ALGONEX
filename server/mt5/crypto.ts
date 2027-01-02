@@ -90,11 +90,26 @@ export class ReplayGuard {
   private readonly windowMs: number;
 
   constructor(maxEntries = 10_000, windowMs = REPLAY_WINDOW_MS) {
+    if (!Number.isSafeInteger(maxEntries) || maxEntries < 1 || maxEntries > 1_000_000) {
+      throw new Error('Replay guard capacity must be a safe integer between 1 and 1000000.');
+    }
+    if (!Number.isSafeInteger(windowMs) || windowMs < 1 || windowMs > 24 * 60 * 60 * 1000) {
+      throw new Error('Replay guard window must be a safe integer between 1ms and 24 hours.');
+    }
     this.maxEntries = maxEntries;
     this.windowMs = windowMs;
   }
 
   checkAndRecord(scopeKey: string, messageId: string, timestampUtc: string, nowMs = Date.now()): { ok: true } | { ok: false; reason: string } {
+    if (
+      typeof scopeKey !== 'string' || scopeKey.length === 0 || scopeKey.length > 256 ||
+      typeof messageId !== 'string' || messageId.length === 0 || messageId.length > 256 ||
+      typeof timestampUtc !== 'string' || timestampUtc.length > 64 ||
+      !Number.isSafeInteger(nowMs) || nowMs < 0 ||
+      nowMs > Number.MAX_SAFE_INTEGER - this.windowMs
+    ) {
+      return { ok: false, reason: 'Invalid replay guard input.' };
+    }
     const parsedTs = Date.parse(timestampUtc);
     if (Number.isNaN(parsedTs)) {
       return { ok: false, reason: 'Invalid UTC timestamp format.' };
