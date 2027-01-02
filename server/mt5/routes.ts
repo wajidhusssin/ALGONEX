@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { MAX_COMBINED_RISK_PCT, PROTOCOL_VERSION } from './types.ts';
+import { MAX_COMBINED_RISK_PCT, PROTOCOL_VERSION, type AccountSnapshotRecord, type TerminalRecord } from './types.ts';
 import { GatewayError, MT5GatewayService, type WorkspaceUserSession } from './gateway.ts';
 import {
   AuthenticateTerminalSchema,
@@ -40,7 +40,9 @@ function handleError(res: Response, err: unknown) {
 export function createMT5Router(gateway: MT5GatewayService, ownerCredentials: {
   getOwnerPasswordHash: () => Promise<string>;
   setOwnerPasswordHash: (hash: string, updatedBy: string) => Promise<void>;
-}) {
+}, hooks: {
+  onAuthenticatedStateSync?: (snapshot: AccountSnapshotRecord, terminal: TerminalRecord) => Promise<void> | void;
+} = {}) {
   const router = express.Router();
   const ownerLoginLimiter = new RateLimiter();
   const workspaceSessionLimiter = new RateLimiter();
@@ -333,9 +335,23 @@ export function createMT5Router(gateway: MT5GatewayService, ownerCredentials: {
     }
   });
 
-  router.post('/connector/sync', requireTerminal, (req, res) => {
+  router.post('/connector/sync', requireTerminal, async (req, res) => {
     try {
-      res.json(gateway.handleStateSync(getTerminalAuth(req), req.body, 'HTTPS_WEBREQUEST'));
+      const auth = getTerminalAuth(req);
+      const result = gateway.handleStateSync(auth, req.body, 'HTTPS_WEBREQUEST');
+      const snapshot = gateway.store.getAccounts().find((item) =>
+        item.accountId === auth.session.accountId && item.terminalId === auth.terminal.terminalId &&
+        item.userId === auth.terminal.userId
+      );
+      if (snapshot && hooks.onAuthenticatedStateSync) {
+        try {
+          await hooks.onAuthenticatedStateSync(snapshot, auth.terminal);
+        } catch {
+          // Do not fail the broker sync response; the risk-history gate remains blocked
+          // until durable persistence succeeds on a later authenticated sync.
+        }
+      }
+      res.json(result);
     } catch (err) {
       handleError(res, err);
     }
