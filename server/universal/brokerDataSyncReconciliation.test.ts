@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { reconcileBrokerDataSnapshots } from './brokerDataSyncReconciliation.ts';
+import { reconcileBrokerDataSnapshots, reconcileBrokerAccountCapital } from './brokerDataSyncReconciliation.ts';
 const now=Date.UTC(2027,0,2,12);
 const at=new Date(now-1000).toISOString();
 const left={provider:'MT5' as const,canonicalAccountRef:'owner-account-1',capturedAtUtc:at,records:[
@@ -39,4 +39,63 @@ test('warns when snapshots are too far apart in time',()=>{
  const later=new Date(now+300000).toISOString();
  const r=reconcileBrokerDataSnapshots({left,right:{...right,capturedAtUtc:later},nowMs:now,maxSnapshotSkewMs:60000});
  assert.ok(r.issues.some(x=>x.code==='SNAPSHOT_TIME_SKEW'));
+});
+
+
+const mt5Capital = {
+ provider: 'MT5' as const, canonicalAccountRef: 'owner-account-1', capturedAtUtc: at,
+ currency: 'USD', balance: 10_000, equity: 9_950
+};
+const ctraderCapital = {
+ provider: 'CTRADER' as const, canonicalAccountRef: 'owner-account-1', capturedAtUtc: at,
+ currency: 'USD', balance: 10_000.005, equity: 9_950.005
+};
+
+test('accepts fresh temporally coherent account capital within numeric tolerance', () => {
+ const r = reconcileBrokerAccountCapital({ left: mt5Capital, right: ctraderCapital, nowMs: now });
+ assert.equal(r.status, 'CONSISTENT');
+ assert.equal(r.ready, true);
+ assert.equal(r.currency, 'USD');
+ assert.equal(r.reconciliationApplied, false);
+ assert.equal(r.tradingReady, false);
+ assert.equal(r.executionEnabled, false);
+});
+
+test('blocks balance and equity discrepancies independently', () => {
+ const r = reconcileBrokerAccountCapital({
+  left: mt5Capital, right: { ...ctraderCapital, balance: 10_100, equity: 9_700 }, nowMs: now
+ });
+ assert.equal(r.status, 'DIVERGENT');
+ assert.equal(r.ready, false);
+ assert.deepEqual(r.mismatches.map(x => x.field), ['balance', 'equity']);
+});
+
+test('fails closed for currency and canonical account mismatches', () => {
+ assert.equal(reconcileBrokerAccountCapital({
+  left: mt5Capital, right: { ...ctraderCapital, currency: 'EUR' }, nowMs: now
+ }).status, 'INVALID');
+ assert.equal(reconcileBrokerAccountCapital({
+  left: mt5Capital, right: { ...ctraderCapital, canonicalAccountRef: 'other' }, nowMs: now
+ }).status, 'INVALID');
+});
+
+test('rejects future, stale and excessively skewed account capital snapshots', () => {
+ assert.equal(reconcileBrokerAccountCapital({
+  left: mt5Capital, right: { ...ctraderCapital, capturedAtUtc: new Date(now + 1).toISOString() }, nowMs: now
+ }).status, 'INVALID');
+ assert.equal(reconcileBrokerAccountCapital({
+  left: mt5Capital, right: { ...ctraderCapital, capturedAtUtc: new Date(now - 60_001).toISOString() }, nowMs: now
+ }).status, 'INVALID');
+ assert.equal(reconcileBrokerAccountCapital({
+  left: mt5Capital, right: { ...ctraderCapital, capturedAtUtc: new Date(now - 6_001).toISOString() }, nowMs: now
+ }).status, 'INVALID');
+});
+
+test('rejects invalid capital values and same-provider comparisons', () => {
+ assert.equal(reconcileBrokerAccountCapital({
+  left: mt5Capital, right: { ...ctraderCapital, equity: 0 }, nowMs: now
+ }).status, 'INVALID');
+ assert.equal(reconcileBrokerAccountCapital({
+  left: mt5Capital, right: { ...ctraderCapital, provider: 'MT5' }, nowMs: now
+ }).status, 'INVALID');
 });
