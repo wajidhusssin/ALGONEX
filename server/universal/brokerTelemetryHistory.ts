@@ -71,7 +71,13 @@ export function validateBrokerTelemetryBatch(input: unknown, nowMs = Date.now())
   return { valid: true as const, reason: null, samples };
 }
 
-/** SQL retention is deliberately limited to one owner/provider/account/stream scope. */
+/** Opportunistic expiry sweep removes only the authenticated owner's expired telemetry. */
+export const BROKER_TELEMETRY_PRUNE_OWNER_EXPIRED_SQL = `
+DELETE FROM algonex_broker_sync_telemetry
+WHERE user_id = $1 AND observed_at < NOW() - INTERVAL '30 days'
+`;
+
+/** SQL row-cap retention is deliberately limited to one owner/provider/account/stream scope. */
 export const BROKER_TELEMETRY_PRUNE_EXPIRED_SQL = `
 DELETE FROM algonex_broker_sync_telemetry
 WHERE user_id = $1 AND provider = $2 AND canonical_account_ref = $3 AND stream = $4
