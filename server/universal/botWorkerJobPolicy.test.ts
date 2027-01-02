@@ -59,3 +59,12 @@ test('prevents cross-owner, cross-bot and cross-strategy job access', () => {
   assert.equal(matchesBotJobScope({ ...validJob, botId: 'ALG-BOT-2' }, scope), false);
   assert.equal(matchesBotJobScope({ ...validJob, strategyId: 'strategy_2' }, scope), false);
 });
+
+test('rejects malformed or incomplete expected job scopes', () => {
+  assert.equal(matchesBotJobScope(validJob, { ownerId: '', botId: 'ALG-BOT-1', strategyId: 'strategy_1' }), false);
+  assert.equal(matchesBotJobScope(validJob, { ownerId: 'owner_1', botId: '../other', strategyId: 'strategy_1' }), false);
+  assert.equal(matchesBotJobScope(validJob, { ownerId: 'owner_1', botId: 'ALG-BOT-1', strategyId: undefined as unknown as string }), false);
+  assert.equal(matchesBotJobScope({ ownerId: undefined, botId: undefined, strategyId: undefined }, {} as any), false);
+  assert.equal(matchesBotJobScope(validJob, null as any), false);
+  assert.equal(matchesBotJobScope(null, { ownerId: 'owner_1', botId: 'ALG-BOT-1', strategyId: 'strategy_1' }), false);
+});
