@@ -1534,7 +1534,7 @@ export class MT5GatewayService {
         if (url.pathname === '/ws/mt5') {
           this.wssMt5!.handleUpgrade(req, socket, head, (ws) => this.handleMt5Socket(ws, req));
         } else if (url.pathname === '/ws/ui') {
-          this.wssUi!.handleUpgrade(req, socket, head, (ws) => this.handleUiSocket(ws, req, url));
+          this.wssUi!.handleUpgrade(req, socket, head, (ws) => this.handleUiSocket(ws, req));
         } else {
           // Leave other upgrade paths (e.g. unrelated middleware) closed safely
           socket.destroy();
@@ -1612,14 +1612,15 @@ export class MT5GatewayService {
     });
   }
 
-  private handleUiSocket(ws: WebSocket, req: IncomingMessage, url: URL) {
-    // Allow same-origin / missing-origin (non-browser) check
+  private handleUiSocket(ws: WebSocket, req: IncomingMessage) {
+    // Browser clients authenticate in the first frame so bearer tokens never appear
+    // in request URLs, reverse-proxy access logs, or copied WebSocket links.
     const origin = req.headers.origin;
     const host = req.headers.host;
     if (origin && host) {
       try {
-        const originHost = new URL(origin).host;
-        if (originHost !== host) {
+        const parsedOrigin = new URL(origin);
+        if (parsedOrigin.host !== host || !['http:', 'https:'].includes(parsedOrigin.protocol)) {
           ws.close(4003, 'Origin mismatch');
           return;
         }
@@ -1629,27 +1630,47 @@ export class MT5GatewayService {
       }
     }
 
-    const token = url.searchParams.get('token');
-    let user: WorkspaceUserSession;
+    const clientIp = this.socketClientIp(req);
     try {
-      user = this.verifyWorkspaceToken(token, this.socketClientIp(req));
+      this.assertAccessIp(clientIp);
     } catch {
-      ws.close(4001, 'Unauthorized');
+      ws.close(4003, 'IP access denied');
       return;
     }
 
-    (ws as WebSocket & { __sessionId?: string; __ipAddress?: string }).__sessionId = user.sessionId;
-    (ws as WebSocket & { __ipAddress?: string }).__ipAddress = user.ipAddress;
-    if (!this.uiSockets.has(user.userId)) this.uiSockets.set(user.userId, new Set());
-    this.uiSockets.get(user.userId)!.add(ws);
+    let authenticated = false;
+    const authTimeout = setTimeout(() => {
+      if (!authenticated) ws.close(4001, 'Authentication timeout');
+    }, 5000);
+    authTimeout.unref();
+    ws.once('close', () => clearTimeout(authTimeout));
 
-    ws.send(JSON.stringify({ type: 'gateway.snapshot', data: this.buildUiSnapshot(user) }));
+    ws.once('message', (data) => {
+      clearTimeout(authTimeout);
+      try {
+        const frame = JSON.parse(data.toString('utf8')) as Record<string, unknown>;
+        if (!frame || frame.type !== 'auth' || typeof frame.accessToken !== 'string' ||
+            frame.accessToken.length < 20 || frame.accessToken.length > 4096) {
+          ws.close(4001, 'Authentication required');
+          return;
+        }
+        const user = this.verifyWorkspaceToken(frame.accessToken, clientIp);
+        authenticated = true;
+        (ws as WebSocket & { __sessionId?: string; __ipAddress?: string }).__sessionId = user.sessionId;
+        (ws as WebSocket & { __ipAddress?: string }).__ipAddress = clientIp;
+        if (!this.uiSockets.has(user.userId)) this.uiSockets.set(user.userId, new Set());
+        this.uiSockets.get(user.userId)!.add(ws);
+        ws.send(JSON.stringify({ type: 'gateway.snapshot', data: this.buildUiSnapshot(user) }));
 
-    ws.on('close', () => {
-      const set = this.uiSockets.get(user.userId);
-      if (set) {
-        set.delete(ws);
-        if (set.size === 0) this.uiSockets.delete(user.userId);
+        ws.on('close', () => {
+          const set = this.uiSockets.get(user.userId);
+          if (set) {
+            set.delete(ws);
+            if (set.size === 0) this.uiSockets.delete(user.userId);
+          }
+        });
+      } catch {
+        ws.close(4001, 'Unauthorized');
       }
     });
   }
