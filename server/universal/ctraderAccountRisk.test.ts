@@ -245,6 +245,67 @@ test('accepts an explicitly empty reconciliation position inventory', () => {
 });
 
 
+import { calculateCTraderPendingForexOrderRisk } from './ctraderAccountRisk.ts';
+
+const pendingForexOrderInput = {
+  orderId: '900', orderType: 'LIMIT', tradeSide: 'BUY', instrumentType: 'FOREX',
+  orderPrice: 1.099, stopLoss: 1.098, stopLossTriggerMethod: 1,
+  bid: 1.1, ask: 1.1002, quoteCapturedAt: 1_800_000_000_000,
+  now: 1_800_000_000_005, volumeCents: 10_000_000, lotSizeCents: 10_000_000,
+  pipSize: 0.0001, pipValuePerLot: 10, accountCurrency: 'USD', valuationCurrency: 'USD'
+};
+
+test('calculates contingent risk for a verified pending Forex limit order', () => {
+  const result = calculateCTraderPendingForexOrderRisk(pendingForexOrderInput);
+  assert.equal(result.ready, true);
+  if (result.ready) {
+    assert.equal(result.orderId, '900');
+    assert.equal(result.volumeLots, 1);
+    assert.ok(Math.abs(result.stopDistancePips - 10) < 1e-9);
+    assert.ok(Math.abs(result.riskAtStop - 100) < 1e-8);
+    assert.equal(result.accountCurrency, 'USD');
+  }
+});
+
+test('supports pending stop orders and both trade directions', () => {
+  const buyStop = calculateCTraderPendingForexOrderRisk({
+    ...pendingForexOrderInput, orderType: 'STOP', tradeSide: 'BUY', orderPrice: 1.101, stopLoss: 1.1
+  });
+  const sellLimit = calculateCTraderPendingForexOrderRisk({
+    ...pendingForexOrderInput, tradeSide: 'SELL', orderPrice: 1.102, stopLoss: 1.103
+  });
+  const sellStop = calculateCTraderPendingForexOrderRisk({
+    ...pendingForexOrderInput, orderType: 'STOP', tradeSide: 'SELL', orderPrice: 1.099, stopLoss: 1.1
+  });
+  assert.equal(buyStop.ready, true);
+  assert.equal(sellLimit.ready, true);
+  assert.equal(sellStop.ready, true);
+});
+
+test('blocks stale, future, invalid, marketable or unprotected pending orders', () => {
+  assert.equal(calculateCTraderPendingForexOrderRisk({
+    ...pendingForexOrderInput, quoteCapturedAt: pendingForexOrderInput.now - 15_001
+  }).ready, false);
+  assert.equal(calculateCTraderPendingForexOrderRisk({
+    ...pendingForexOrderInput, quoteCapturedAt: pendingForexOrderInput.now + 1
+  }).ready, false);
+  assert.equal(calculateCTraderPendingForexOrderRisk({
+    ...pendingForexOrderInput, orderPrice: 1.101
+  }).ready, false);
+  assert.equal(calculateCTraderPendingForexOrderRisk({
+    ...pendingForexOrderInput, stopLoss: 1.1
+  }).ready, false);
+  assert.equal(calculateCTraderPendingForexOrderRisk({
+    ...pendingForexOrderInput, stopLoss: null
+  }).ready, false);
+  assert.equal(calculateCTraderPendingForexOrderRisk({
+    ...pendingForexOrderInput, valuationCurrency: 'EUR'
+  }).ready, false);
+  assert.equal(calculateCTraderPendingForexOrderRisk({
+    ...pendingForexOrderInput, orderType: 'STOP_LIMIT'
+  }).ready, false);
+});
+
 import { calculateCTraderOpenForexPositionRisk } from './ctraderAccountRisk.ts';
 const openPositionRiskInput = {
   positionId: '77', instrumentType: 'FOREX', tradeSide: 1, stopLoss: 1.099,
