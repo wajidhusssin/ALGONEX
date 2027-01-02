@@ -28,6 +28,32 @@ test('blocks missing stop loss or missing authenticated valuation metadata', () 
   assert.equal(assessMt5PortfolioRiskPreflight({ ...base, positions: [{ ...position, stopLoss: 0 }] }).checks.existingPositionsRiskKnown, false);
   assert.equal(assessMt5PortfolioRiskPreflight({ ...base, positions: [position], symbols: [] }).checks.existingPositionsRiskKnown, false);
 });
+
+test('blocks an open position whose current market price has crossed its stop', () => {
+  const breachedBuy = assessMt5PortfolioRiskPreflight({
+    ...base, positions: [{ ...position, currentPrice: 1.085 }]
+  });
+  assert.equal(breachedBuy.checks.existingPositionsRiskKnown, false);
+  assert.equal(breachedBuy.exposureKnown, false);
+  assert.equal(breachedBuy.portfolioRiskReady, false);
+  assert.ok(breachedBuy.blockers.some(message => message.includes('Existing position stop risk is unknown')));
+
+  const breachedSell = assessMt5PortfolioRiskPreflight({
+    ...base, positions: [{ ...position, side: 'SELL', openPrice: 1.1, stopLoss: 1.11, currentPrice: 1.12 }]
+  });
+  assert.equal(breachedSell.checks.existingPositionsRiskKnown, false);
+  assert.equal(breachedSell.portfolioRiskReady, false);
+});
+
+test('blocks an open position when its current market price is missing or invalid', () => {
+  assert.equal(assessMt5PortfolioRiskPreflight({
+    ...base, positions: [{ ...position, currentPrice: 0 }]
+  }).checks.existingPositionsRiskKnown, false);
+  const { currentPrice: _ignored, ...withoutPrice } = position;
+  assert.equal(assessMt5PortfolioRiskPreflight({
+    ...base, positions: [withoutPrice]
+  }).checks.existingPositionsRiskKnown, false);
+});
 test('validates pending-order risk and stop direction', () => {
   assert.equal(assessMt5PortfolioRiskPreflight({ ...base, orders: [order] }).checks.pendingOrdersRiskKnown, true);
   assert.equal(assessMt5PortfolioRiskPreflight({ ...base, orders: [{ ...order, stopLoss: 1.1 }] }).checks.pendingOrdersRiskKnown, false);
