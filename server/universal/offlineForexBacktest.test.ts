@@ -461,3 +461,31 @@ test('rejects non-canonical UTC broker metadata timestamps', () => {
   assert.equal(invalid.ready, false);
   assert.ok(invalid.errors.some(error => error.includes('metadata timestamp is invalid')));
 });
+
+
+test('fails closed on malformed top-level backtest requests without throwing', () => {
+  for (const malformed of [null, [], 'request', 42]) {
+    const result = runOfflineForexBacktest(malformed as any);
+    assert.equal(result.ready, false);
+    assert.equal(result.backtestingEnabled, false);
+    assert.equal(result.executionEnabled, false);
+    assert.deepEqual(result.trades, []);
+  }
+});
+
+test('fails closed when required history or instrument metadata objects are missing or malformed', () => {
+  const valid = input();
+  for (const malformed of [
+    { ...valid, history: null },
+    { ...valid, history: [] },
+    { ...valid, instrumentMetadata: null },
+    { ...valid, instrumentMetadata: [] },
+    { ...valid, ownerUserId: '' }
+  ]) {
+    const result = runOfflineForexBacktest(malformed as any);
+    assert.equal(result.ready, false);
+    assert.equal(result.backtestingEnabled, false);
+    assert.equal(result.executionEnabled, false);
+    assert.deepEqual(result.trades, []);
+  }
+});
