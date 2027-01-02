@@ -26,6 +26,7 @@ import { assessCrossBrokerPortfolioReadiness } from './crossBrokerPortfolioReadi
 import { assessCrossBrokerInventoryFreshness } from './crossBrokerInventoryFreshness.ts';
 import { assessCrossBrokerMappingSessionContinuity } from './crossBrokerMappingSessionContinuity.ts';
 import { assessCrossBrokerSnapshotContinuity } from './crossBrokerSnapshotContinuity.ts';
+import { assessDurableEquityHistoryContinuity } from './durableEquityHistoryContinuity.ts';
 
 const DEFAULT_REDIRECT_URI = 'https://algonex-21df.onrender.com/api/ctrader/oauth/callback';
 const AUTHORIZATION_ENDPOINT = 'https://id.ctrader.com/my/settings/openapi/grantingaccess/';
@@ -503,6 +504,34 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         }
       });
       if (!snapshotContinuity.ready) return res.status(409).json({ error: snapshotContinuity.reason, code: 'CROSS_BROKER_SNAPSHOT_CHANGED', readOnly: true, tradingEnabled: false, executionEnabled: false });
+      const [finalMt5HistoryHeadRows, finalCTraderHistoryHeadRows] = await Promise.all([
+        database().unsafe('SELECT COUNT(*)::text AS row_count, MAX(captured_at) AS latest_captured_at, (ARRAY_AGG(record_hash ORDER BY captured_at DESC))[1] AS latest_record_hash FROM algonex_account_equity_history WHERE user_id = $1 AND account_id = $2 AND terminal_id = $3', [session.userId, mt5Account.accountId, mt5Terminal.terminalId]),
+        database().unsafe('SELECT COUNT(*)::text AS row_count, MAX(captured_at) AS latest_captured_at, (ARRAY_AGG(record_hash ORDER BY captured_at DESC))[1] AS latest_record_hash FROM algonex_account_equity_history WHERE user_id = $1 AND account_id = $2 AND terminal_id = $3', [session.userId, String(mapping.ctrader_account_id), 'CTRADER_' + environment])
+      ]);
+      const toHistoryHead = (rows: any[]) => ({
+        rowCount: Number(rows[0]?.row_count),
+        latestCapturedAt: rows[0]?.latest_captured_at ? new Date(rows[0].latest_captured_at).toISOString() : null,
+        latestRecordHash: rows[0]?.latest_record_hash ?? null
+      });
+      const durableHistoryContinuity = assessDurableEquityHistoryContinuity({
+        initial: {
+          mt5: {
+            rowCount: mt5HistoryRows.length >= 100000 ? -1 : mt5HistoryRows.length,
+            latestCapturedAt: mt5HistoryRows[0]?.captured_at ? new Date(mt5HistoryRows[0].captured_at).toISOString() : null,
+            latestRecordHash: mt5HistoryRows[0]?.record_hash ?? null
+          },
+          ctrader: {
+            rowCount: ctraderHistoryRows.length >= 100000 ? -1 : ctraderHistoryRows.length,
+            latestCapturedAt: ctraderHistoryRows[0]?.captured_at ? new Date(ctraderHistoryRows[0].captured_at).toISOString() : null,
+            latestRecordHash: ctraderHistoryRows[0]?.record_hash ?? null
+          }
+        },
+        current: { mt5: toHistoryHead(finalMt5HistoryHeadRows), ctrader: toHistoryHead(finalCTraderHistoryHeadRows) }
+      });
+      if (!durableHistoryContinuity.ready) return res.status(409).json({
+        error: durableHistoryContinuity.reason, code: 'CROSS_BROKER_DURABLE_HISTORY_CHANGED',
+        readOnly: true, tradingEnabled: false, executionEnabled: false
+      });
       return res.json({
         portfolioRef, strategyId, accountCurrency: mapping.account_currency,
         combinedRisk: { ...combined, tradingReady: false, executionEnabled: false },
