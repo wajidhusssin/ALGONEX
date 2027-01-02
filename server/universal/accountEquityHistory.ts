@@ -111,6 +111,16 @@ export function assessAccountEquityHistory(input: {
   const maxGapMs = input.maxGapMs ?? 60_000;
   const maxRows = input.maxRows ?? 100_000;
   const expectedSource = input.source ?? 'MT5_AUTHENTICATED';
+  const integrity = input.integrity ?? null;
+  const integrityDetails = {
+    hashChainIntegrity: !integrity ? 'UNAVAILABLE' as const :
+      integrity.invalid > 0 ? 'TAMPER_OR_GAP_DETECTED' as const :
+      integrity.legacyUnverified > 0 ? 'PARTIALLY_VERIFIABLE' as const :
+      integrity.verified > 0 ? 'VERIFIED' as const : 'UNVERIFIED' as const,
+    hashChainVerifiedRows: integrity?.verified ?? 0,
+    hashChainLegacyRows: integrity?.legacyUnverified ?? 0,
+    hashChainInvalidRows: integrity?.invalid ?? 0
+  };
   const blocked = (reason: string) => ({
     dailyLossVerified: false as const,
     maxDrawdownVerified: false as const,
@@ -121,6 +131,7 @@ export function assessAccountEquityHistory(input: {
     dailyLossLimitPercent: null,
     maxDrawdownLimitPercent: null,
     blockers: [reason],
+    ...integrityDetails,
     source: (expectedSource + '_EQUITY_HISTORY') as 'MT5_AUTHENTICATED_EQUITY_HISTORY' | 'CTRADER_OAUTH_AUTHENTICATED_EQUITY_HISTORY'
   });
   if (!Number.isSafeInteger(nowMs) || nowMs <= 0 || !Number.isSafeInteger(maxGapMs) || maxGapMs < 1000 ||
@@ -130,7 +141,6 @@ export function assessAccountEquityHistory(input: {
   const registeredAt = parseUtc(input.terminalRegisteredAtUtc);
   const accountUpdatedAt = parseUtc(input.accountUpdatedAtUtc);
   if (registeredAt === null || accountUpdatedAt === null) return blocked('Terminal registration or current account snapshot timestamp is invalid.');
-  const integrity = input.integrity;
   if (!integrity || integrity.total !== input.snapshots.length || integrity.invalid > 0) {
     return blocked('Durable equity history hash verification is missing or detected tampering.');
   }
@@ -175,8 +185,9 @@ export function assessAccountEquityHistory(input: {
       maxObservedGapMs,
       dailyLossLimitPercent: null,
       maxDrawdownLimitPercent: null,
-      blockers: ['Maximum drawdown cannot be verified because durable equity history does not begin at terminal registration.'],
-      source: 'MT5_AUTHENTICATED_EQUITY_HISTORY' as const
+      blockers: ['Maximum drawdown cannot be verified because durable equity history does not begin at terminal registration or contains a legacy prefix.'],
+      ...integrityDetails,
+      source: (expectedSource + '_EQUITY_HISTORY') as 'MT5_AUTHENTICATED_EQUITY_HISTORY' | 'CTRADER_OAUTH_AUTHENTICATED_EQUITY_HISTORY'
     };
   }
   let peak = points[0].equity;
@@ -195,6 +206,7 @@ export function assessAccountEquityHistory(input: {
     dailyLossLimitPercent: null,
     maxDrawdownLimitPercent: null,
     blockers: [],
-    source: 'MT5_AUTHENTICATED_EQUITY_HISTORY' as const
+    ...integrityDetails,
+    source: (expectedSource + '_EQUITY_HISTORY') as 'MT5_AUTHENTICATED_EQUITY_HISTORY' | 'CTRADER_OAUTH_AUTHENTICATED_EQUITY_HISTORY'
   };
 }
