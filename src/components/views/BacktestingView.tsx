@@ -73,6 +73,8 @@ export const BacktestingView: React.FC = () => {
   const [checkingIntegrity, setCheckingIntegrity] = useState(false);
   const [reportHistory, setReportHistory] = useState<any[]>([]);
   const [reportHistoryTruncated, setReportHistoryTruncated] = useState(false);
+  const [nextReportHistoryOffset, setNextReportHistoryOffset] = useState<number | null>(null);
+  const [reportHistoryLimitReached, setReportHistoryLimitReached] = useState(false);
   const [loadingReportHistory, setLoadingReportHistory] = useState(false);
   const [reportHistoryError, setReportHistoryError] = useState('');
   const [checkingSnapshotBinding, setCheckingSnapshotBinding] = useState(false);
@@ -146,7 +148,7 @@ export const BacktestingView: React.FC = () => {
   useEffect(() => { setHistoryCheck(null); setSpreadAnalysis(null); setSpreadError(''); }, [selectedAccountId, symbol, timeframe, startDate, endDate]);
   useEffect(() => { setSnapshotBindingCheck(null); }, [selectedStrategyId, approvedSnapshot?.snapshotId]);
   useEffect(() => { setIntegrityCheck(null); }, [selectedStrategyId, role]);
-  useEffect(() => { setReportHistory([]); setReportHistoryTruncated(false); setReportHistoryError(''); }, [selectedStrategyId, role]);
+  useEffect(() => { setReportHistory([]); setReportHistoryTruncated(false); setNextReportHistoryOffset(null); setReportHistoryLimitReached(false); setReportHistoryError(''); }, [selectedStrategyId, role]);
 
   useEffect(() => {
     if (!selectedStrategy) return;
@@ -212,7 +214,7 @@ export const BacktestingView: React.FC = () => {
     }
   };
 
-  const loadPersistedReportHistory = async () => {
+  const loadPersistedReportHistory = async (offset = 0) => {
     if (role !== 'OWNER' || !selectedStrategyId) {
       setReportHistoryError('Owner access and a selected strategy are required.');
       return;
@@ -220,16 +222,20 @@ export const BacktestingView: React.FC = () => {
     setLoadingReportHistory(true);
     setReportHistoryError('');
     try {
-      const result = await request('/api/strategies/' + encodeURIComponent(selectedStrategyId) + '/backtest-reports?limit=20');
+      const result = await request('/api/strategies/' + encodeURIComponent(selectedStrategyId) + '/backtest-reports?limit=20&offset=' + String(offset));
       if (activeRoleRef.current !== 'OWNER' || activeStrategyIdRef.current !== selectedStrategyId) return;
       if (result.readOnly !== true || result.executionEnabled !== false || result.backtestingEnabled !== false || !Array.isArray(result.reports)) {
         throw new Error('Report history response did not satisfy the read-only safety contract.');
       }
-      setReportHistory(result.reports);
+      setReportHistory(previous => offset === 0
+        ? result.reports
+        : [...previous, ...result.reports.filter((report: any) => !previous.some(existing => existing.runId === report.runId))]);
       setReportHistoryTruncated(result.truncated === true);
+      setNextReportHistoryOffset(Number.isSafeInteger(result.nextOffset) ? result.nextOffset : null);
+      setReportHistoryLimitReached(result.paginationLimitReached === true);
     } catch (error) {
       if (activeRoleRef.current !== 'OWNER' || activeStrategyIdRef.current !== selectedStrategyId) return;
-      setReportHistory([]);
+      if (offset === 0) setReportHistory([]);
       setReportHistoryError(error instanceof Error ? error.message : 'Persisted report history could not be loaded.');
     } finally {
       setLoadingReportHistory(false);
@@ -610,7 +616,7 @@ export const BacktestingView: React.FC = () => {
             Load saved reports
           </button>
         </div>
-        <p className="text-xs leading-5 text-slate-500">Read the latest 20 persisted reports for the selected strategy. Reports are not generated here; this screen does not start a simulation or place orders.</p>
+        <p className="text-xs leading-5 text-slate-500">Browse saved reports for the selected strategy in pages of 20. Reports are not generated here; this screen does not start a simulation or place orders.</p>
         {role === 'OWNER' && reportHistoryError && <InlineBanner tone="warning" title="Report history unavailable">{reportHistoryError}</InlineBanner>}
         {role === 'OWNER' && !reportHistoryError && reportHistory.length === 0 && <p className="rounded-lg border border-dashed border-slate-300 p-4 text-xs text-slate-500 dark:border-[#26364B]">No saved reports loaded. Select “Load saved reports” to check the owner-only report archive.</p>}
         {role === 'OWNER' && reportHistory.length > 0 && <div className="space-y-3">
@@ -640,7 +646,11 @@ export const BacktestingView: React.FC = () => {
               <p className="mt-2 break-all text-[10px] text-slate-500">Approved snapshot: {report.snapshotId} · Strategy content: {report.strategyContentHash}</p>
             </div>;
           })}
-          {reportHistoryTruncated && <p className="text-[11px] text-slate-500">Showing the latest 20 reports. Older reports are not included in this view.</p>}
+          {role === 'OWNER' && reportHistoryLimitReached && <p className="text-[11px] text-amber-700 dark:text-amber-300">The bounded archive view has reached its pagination limit; older reports are not available in this screen.</p>}
+          {reportHistoryTruncated && nextReportHistoryOffset !== null && <button type="button" onClick={() => void loadPersistedReportHistory(nextReportHistoryOffset)} disabled={loadingReportHistory} className={`${btnSecondary} w-full disabled:opacity-50`}>
+            {loadingReportHistory ? <RefreshCw className="h-4 w-4 animate-spin" /> : null}
+            Load older reports
+          </button>}
         </div>}
         <p className="text-[11px] text-slate-500">Stored metrics are historical report data, not a forecast or a guarantee of future performance.</p>
       </Card>

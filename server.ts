@@ -43,6 +43,7 @@ import { reconcileBotJobOutcomeDiagnostics } from './server/universal/botWorkerJ
 import { validateBotBackgroundJob } from './server/universal/botWorkerJobPolicy.ts';
 import { BACKTEST_REPORTS_OWNER_INDEX_SQL, BACKTEST_REPORTS_TABLE_SQL } from './server/universal/backtestReportRecord.ts';
 import { BACKTEST_REPORT_INTEGRITY_IMMUTABILITY_FUNCTION_SQL, BACKTEST_REPORT_INTEGRITY_IMMUTABILITY_TRIGGER_SQL, BACKTEST_REPORT_INTEGRITY_OWNER_INDEX_SQL, BACKTEST_REPORT_INTEGRITY_TABLE_SQL, verifyPersistedBacktestReportRows } from './server/universal/persistedBacktestReportIntegrity.ts';
+import { parseBacktestReportHistoryPagination } from './server/universal/backtestReportHistoryPagination.ts';
 import { analyzeBrokerSyncHealth } from './server/universal/brokerSyncHealthTrends.ts';
 import { validateBrokerTelemetryAgainstSnapshot } from './server/universal/brokerTelemetrySnapshotValidation.ts';
 import { BROKER_TELEMETRY_HISTORY_INDEX_SQL, BROKER_TELEMETRY_PRUNE_EXPIRED_SQL, BROKER_TELEMETRY_PRUNE_OWNER_EXPIRED_SQL, BROKER_TELEMETRY_TABLE_SQL, BROKER_TELEMETRY_TRIM_SCOPE_SQL, validateBrokerTelemetryBatch } from './server/universal/brokerTelemetryHistory.ts';
@@ -2036,17 +2037,16 @@ app.get('/api/strategies/:id/backtest-reports', async (req, res) => {
   if (!user || user.role !== 'OWNER') return res.status(403).json({ error: 'Verified ALGONEX Owner access is required.' });
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(req.params.id)) return res.status(400).json({ error: 'Invalid strategy ID.' });
   if (!webTerminalDb) return res.status(503).json({ error: 'Backtest report storage is unavailable.' });
-  const rawLimit = req.query.limit === undefined ? 20 : Number(req.query.limit);
-  if (!Number.isInteger(rawLimit) || rawLimit < 1 || rawLimit > 50) {
-    return res.status(400).json({ error: 'Report history limit must be an integer between 1 and 50.' });
-  }
+  const pagination = parseBacktestReportHistoryPagination(req.query.limit, req.query.offset);
+  if (!pagination.valid) return res.status(400).json({ error: pagination.error });
+  const { limit, offset } = pagination.value;
   try {
     const rows = await webTerminalDb.unsafe(
-      'SELECT run_id, strategy_id, snapshot_id, strategy_content_hash, symbol, timeframe, environment, account_currency, initial_capital, result_payload, created_at FROM algonex_backtest_reports WHERE user_id = $1 AND strategy_id = $2 ORDER BY created_at DESC, run_id DESC LIMIT $3',
-      [user.userId, req.params.id, rawLimit + 1]
+      'SELECT run_id, strategy_id, snapshot_id, strategy_content_hash, symbol, timeframe, environment, account_currency, initial_capital, result_payload, created_at FROM algonex_backtest_reports WHERE user_id = $1 AND strategy_id = $2 ORDER BY created_at DESC, run_id DESC LIMIT $3 OFFSET $4',
+      [user.userId, req.params.id, limit + 1, offset]
     );
-    const truncated = rows.length > rawLimit;
-    const reports = rows.slice(0, rawLimit).map((row: any) => ({
+    const truncated = rows.length > limit;
+    const reports = rows.slice(0, limit).map((row: any) => ({
       runId: String(row.run_id),
       strategyId: row.strategy_id,
       snapshotId: row.snapshot_id,
@@ -2060,7 +2060,7 @@ app.get('/api/strategies/:id/backtest-reports', async (req, res) => {
       createdAtUtc: row.created_at instanceof Date ? row.created_at.toISOString() : new Date(row.created_at).toISOString()
     }));
     return res.json({
-      reports, count: reports.length, truncated, readOnly: true,
+      reports, count: reports.length, truncated, nextOffset: truncated && offset + limit <= 5000 ? offset + limit : null, paginationLimitReached: truncated && offset + limit > 5000, readOnly: true,
       simulationEnabled: false, backtestingEnabled: false, executionEnabled: false
     });
   } catch (error) {
