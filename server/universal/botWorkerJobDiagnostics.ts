@@ -1,3 +1,5 @@
+import { assessBotJobLease } from './botWorkerJobLease.ts';
+
 export type StagedJobDiagnosticState = 'PENDING_STAGED' | 'EXPIRED_STAGED' | 'CANCELLED_STAGED' | 'INVALID_RECORD';
 
 export interface StagedJobDiagnosticInput {
@@ -7,6 +9,11 @@ export interface StagedJobDiagnosticInput {
   bot_id?: unknown;
   record_state?: unknown;
   cancelled_at?: unknown;
+  lease_owner_id?: unknown;
+  lease_token_hash?: unknown;
+  lease_expires_at?: unknown;
+  attempt_count?: unknown;
+  max_attempts?: unknown;
   worker_runtime_enabled?: unknown;
   execution_enabled?: unknown;
   created_at?: unknown;
@@ -20,6 +27,9 @@ export interface StagedJobDiagnostic {
   strategyId: string | null;
   botId: string | null;
   cancelledAtUtc: string | null;
+  leaseState: 'UNLEASED' | 'ACTIVE' | 'EXPIRED' | 'INVALID';
+  leaseRecoverable: boolean;
+  attemptCount: number;
   state: StagedJobDiagnosticState;
   reason: string | null;
   workerRuntimeEnabled: false;
@@ -40,6 +50,7 @@ export function diagnoseStagedBotJob(
     strategyId: typeof record?.strategy_id === 'string' ? record.strategy_id : null,
     botId: typeof record?.bot_id === 'string' ? record.bot_id : null,
     cancelledAtUtc: null,
+    leaseState: 'INVALID', leaseRecoverable: false, attemptCount: 0,
     state: 'INVALID_RECORD',
     reason,
     workerRuntimeEnabled: false,
@@ -86,12 +97,26 @@ export function diagnoseStagedBotJob(
     }
   }
 
+  const lease = record.record_state === 'STAGED'
+    ? assessBotJobLease({
+        jobId: record.job_id, recordState: record.record_state,
+        workerRuntimeEnabled: record.worker_runtime_enabled, executionEnabled: record.execution_enabled,
+        leaseOwnerId: record.lease_owner_id, leaseTokenHash: record.lease_token_hash,
+        leaseExpiresAt: record.lease_expires_at, attemptCount: record.attempt_count,
+        maxAttempts: record.max_attempts, createdAt: record.created_at, nowMs
+      })
+    : { valid: record.lease_owner_id == null && record.lease_token_hash == null && record.lease_expires_at == null,
+        state: 'UNLEASED' as const, recoverable: false, attemptCount: 0, errors: ['Cancelled jobs cannot retain a lease.'] };
+  if (!lease.valid) return invalid(lease.errors.join(' '));
+  const leaseState = lease.state;
+  const leaseRecoverable = lease.recoverable;
+  const attemptCount = lease.attemptCount;
   const identity = { jobId: record.job_id, kind: record.job_kind as string, strategyId: typeof record.strategy_id === 'string' ? record.strategy_id : null, botId: typeof record.bot_id === 'string' ? record.bot_id : null };
-  if (record.record_state === 'CANCELLED') return { ...identity, cancelledAtUtc: new Date(cancelledAt as number).toISOString(), state: 'CANCELLED_STAGED' as const, reason: 'Cancelled by the Owner; no worker or broker action was performed.', workerRuntimeEnabled: false as const, executionEnabled: false as const };
+  if (record.record_state === 'CANCELLED') return { ...identity, cancelledAtUtc: new Date(cancelledAt as number).toISOString(), leaseState: 'UNLEASED' as const, leaseRecoverable: false, attemptCount: 0, state: 'CANCELLED_STAGED' as const, reason: 'Cancelled by the Owner; no worker or broker action was performed.', workerRuntimeEnabled: false as const, executionEnabled: false as const };
   if (expiresAt <= nowMs) {
-    return { ...identity, cancelledAtUtc: null, state: 'EXPIRED_STAGED' as const, reason: 'Record expired; it remains staged and is not automatically retried or deleted.', workerRuntimeEnabled: false as const, executionEnabled: false as const };
+    return { ...identity, cancelledAtUtc: null, leaseState, leaseRecoverable, attemptCount, state: 'EXPIRED_STAGED' as const, reason: 'Record expired; it remains staged and is not automatically retried or deleted.', workerRuntimeEnabled: false as const, executionEnabled: false as const };
   }
-  return { ...identity, cancelledAtUtc: null, state: 'PENDING_STAGED' as const, reason: null, workerRuntimeEnabled: false as const, executionEnabled: false as const };
+  return { ...identity, cancelledAtUtc: null, leaseState, leaseRecoverable, attemptCount, state: 'PENDING_STAGED' as const, reason: null, workerRuntimeEnabled: false as const, executionEnabled: false as const };
 }
 
 /** Applies an explicit bounded page and reports truncation only when extra records exist. */
