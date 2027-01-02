@@ -1,12 +1,43 @@
 import { createHash } from 'node:crypto';
 
-function stableValue(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(stableValue);
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.keys(value as Record<string, unknown>).sort()
-      .map(key => [key, stableValue((value as Record<string, unknown>)[key])]));
+function stableValue(value: unknown, ancestors = new Set<object>()): unknown {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value !== 'object') throw new Error('Strategy definitions must contain only JSON-safe values.');
+
+  if (ancestors.has(value)) throw new Error('Strategy definitions cannot contain circular references.');
+  ancestors.add(value);
+  try {
+    if (Array.isArray(value)) {
+      for (let index = 0; index < value.length; index += 1) {
+        if (!Object.prototype.hasOwnProperty.call(value, index)) {
+          throw new Error('Strategy definitions cannot contain sparse arrays.');
+        }
+      }
+      if (Object.keys(value).some(key => !/^(0|[1-9]\\d*)$/.test(key) || Number(key) >= value.length)) {
+        throw new Error('Strategy arrays cannot contain extra enumerable properties.');
+      }
+      return value.map(item => stableValue(item, ancestors));
+    }
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) {
+      throw new Error('Strategy definitions must use plain JSON objects.');
+    }
+    if (Object.getOwnPropertySymbols(value).length > 0) {
+      throw new Error('Strategy definitions cannot contain symbol keys.');
+    }
+    const record = value as Record<string, unknown>;
+    const keys = Object.keys(record).sort();
+    for (const key of keys) {
+      const descriptor = Object.getOwnPropertyDescriptor(record, key);
+      if (!descriptor || !('value' in descriptor)) {
+        throw new Error('Strategy definitions cannot contain accessor properties.');
+      }
+    }
+    return Object.fromEntries(keys.map(key => [key, stableValue(record[key], ancestors)]));
+  } finally {
+    ancestors.delete(value);
   }
-  return value;
 }
 
 export function hashStrategyDefinition(strategy: unknown): string {
@@ -47,7 +78,13 @@ export function createApprovedStrategySnapshot(input: ApprovedStrategySnapshotIn
   }
   if (errors.length) return { ready: false as const, errors, snapshot: null };
 
-  const strategy = JSON.parse(JSON.stringify(input.strategy));
+  let canonicalStrategy: unknown;
+  try {
+    canonicalStrategy = stableValue(input.strategy);
+  } catch (error) {
+    return { ready: false as const, errors: [error instanceof Error ? error.message : 'Strategy definition is not JSON-safe.'], snapshot: null };
+  }
+  const strategy = canonicalStrategy;
   const contentHash = hashStrategyDefinition(strategy);
   const approval = {
       approvedByOwner: true as const,
