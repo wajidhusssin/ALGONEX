@@ -52,5 +52,15 @@ export function validateStrategyRiskSettings(input: unknown) {
   const takeProfitPips = settings.takeProfitMode === 'MANUAL'
     ? settings.manualTakeProfitPips as number
     : stopLossPips * settings.autoRiskRewardRatio;
+  if (!Number.isFinite(takeProfitPips) || takeProfitPips <= 0 || takeProfitPips > 100000) {
+    return {
+      ready: false as const,
+      errors: ['derivedTakeProfitPips'],
+      settings: null,
+      riskPercent: null,
+      stopLossPips: null,
+      takeProfitPips: null
+    };
+  }
   return { ready: true as const, errors: [], settings, riskPercent, stopLossPips, takeProfitPips, executionEnabled: false, backtestingEnabled: false };
 }
