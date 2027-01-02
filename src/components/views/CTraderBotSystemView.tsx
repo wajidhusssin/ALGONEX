@@ -213,6 +213,15 @@ export const CTraderBotSystemView: React.FC = () => {
   const role: 'TRADER' | 'OWNER' = userRole === 'owner' ? 'OWNER' : 'TRADER';
   const [botRecords, setBotRecords] = useState<Record<string, { botId: string; lifecycleState: StrategyBotLifecycleState; workerHealth: { state: 'DORMANT' | 'HEALTHY' | 'STALE' | 'PAUSED'; heartbeatAgeMs: number | null; workerRuntimeEnabled: false }; restartCount: 0; heartbeatAt: string | null }>>({});
   const [botRegistryError, setBotRegistryError] = useState('');
+  const [lifecycleEvents, setLifecycleEvents] = useState<Awaited<ReturnType<typeof mt5Client.getBotLifecycleEvents>> | null>(null);
+  const [lifecycleEventsError, setLifecycleEventsError] = useState('');
+  const [lifecycleEventsLoading, setLifecycleEventsLoading] = useState(false);
+  const refreshLifecycleEvents = async () => {
+    setLifecycleEventsLoading(true); setLifecycleEventsError('');
+    try { setLifecycleEvents(await mt5Client.getBotLifecycleEvents(50)); }
+    catch (error) { setLifecycleEventsError(error instanceof Error ? error.message : 'Lifecycle history could not be loaded.'); }
+    finally { setLifecycleEventsLoading(false); }
+  };
   const [fleetDiagnostics, setFleetDiagnostics] = useState<Awaited<ReturnType<typeof mt5Client.getBotFleetDiagnostics>> | null>(null);
   const [fleetDiagnosticsError, setFleetDiagnosticsError] = useState('');
   const [fleetDiagnosticsLoading, setFleetDiagnosticsLoading] = useState(false);
@@ -261,6 +270,7 @@ export const CTraderBotSystemView: React.FC = () => {
 
   useEffect(() => { void refreshJobDiagnostics(); void refreshSchedulerReadiness(); }, [role]);
   useEffect(() => { if (role === 'OWNER') void refreshFleetDiagnostics(); else setFleetDiagnostics(null); }, [role]);
+  useEffect(() => { if (role === 'OWNER') void refreshLifecycleEvents(); else setLifecycleEvents(null); }, [role]);
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6">
@@ -335,6 +345,21 @@ export const CTraderBotSystemView: React.FC = () => {
           {fleetDiagnostics.blockers.length > 0 && <ul className="list-disc space-y-1 pl-4 text-[10px] text-amber-800 dark:text-amber-200">{fleetDiagnostics.blockers.slice(0, 12).map((blocker, i) => <li key={i}>{blocker}</li>)}</ul>}
           {fleetDiagnostics.truncated && <p className="text-[10px] font-semibold text-amber-700 dark:text-amber-300">Fleet exceeds the diagnostic page limit. Results are blocked until the dataset is reviewed in smaller bounded pages.</p>}
           <p className="text-[10px] text-slate-500">Read-only database scan · Scheduler disabled · Worker runtime disabled · Backtesting disabled · Broker execution disabled</p>
+        </>}
+      </section>}
+      {role === 'OWNER' && <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-[#26364B] dark:bg-[#111C2D] space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div><h2 className="text-sm font-bold text-slate-900 dark:text-white">Bot lifecycle audit history</h2><p className="text-xs text-slate-500 dark:text-slate-400">Append-only record of strategy saves, updates and owner snapshot approvals.</p></div>
+          <button type="button" onClick={() => void refreshLifecycleEvents()} disabled={lifecycleEventsLoading} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-50 dark:border-slate-600">{lifecycleEventsLoading ? 'Loading…' : 'Refresh history'}</button>
+        </div>
+        {lifecycleEventsError && <p role="status" className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">{lifecycleEventsError}</p>}
+        {lifecycleEvents && <>
+          {lifecycleEvents.events.length === 0 ? <p className="text-xs text-slate-500">No lifecycle events have been recorded yet.</p> :
+            <div className="space-y-2">{lifecycleEvents.events.map((event) => <div key={event.eventId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+              <div><p className="text-xs font-semibold">{event.eventType.replaceAll('_', ' ')}</p><p className="mt-1 font-mono text-[10px] text-slate-500">{event.botId} · {event.lifecycleState}</p>{typeof event.metadata.snapshotId === 'string' && <p className="mt-1 font-mono text-[10px] text-slate-500">Snapshot {event.metadata.snapshotId.slice(0, 16)}…</p>}</div>
+              <time className="text-[10px] text-slate-500">{new Date(event.occurredAt).toLocaleString()}</time>
+            </div>)}</div>}
+          <p className="text-[10px] text-slate-500">Owner-scoped · Read-only · {lifecycleEvents.count} recent events{lifecycleEvents.truncated ? ' · More events available' : ''} · Backtesting and execution disabled</p>
         </>}
       </section>}
       <CTraderConnectionCard role={role} />

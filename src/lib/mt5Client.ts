@@ -359,6 +359,26 @@ class MT5Client {
     return result.strategies;
   }
 
+  async getBotLifecycleEvents(limit = 50): Promise<{
+    events: Array<{
+      eventId: number;
+      strategyId: string;
+      botId: string;
+      eventType: 'STRATEGY_DRAFT_SAVED' | 'STRATEGY_DRAFT_UPDATED' | 'STRATEGY_SNAPSHOT_APPROVED';
+      lifecycleState: 'NEEDS_CONFIGURATION' | 'CONFIGURED_DRAFT' | 'PAUSED' | 'STOPPED' | 'BLOCKED';
+      occurredAt: string;
+      metadata: Record<string, unknown>;
+    }>;
+    count: number;
+    truncated: boolean;
+    readOnly: true;
+    executionEnabled: false;
+    backtestingEnabled: false;
+  }> {
+    const boundedLimit = Number.isSafeInteger(limit) && limit >= 1 && limit <= 100 ? limit : 50;
+    return this.request(`/api/bots/lifecycle-events?limit=${boundedLimit}`, { method: 'GET' }, 'OWNER');
+  }
+
   async getBotFleetDiagnostics(): Promise<{
     status: 'OBSERVABLE' | 'BLOCKED';
     totalBots: number;
