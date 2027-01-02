@@ -228,6 +228,7 @@ export const BacktestingView: React.FC = () => {
       setReportHistory(result.reports);
       setReportHistoryTruncated(result.truncated === true);
     } catch (error) {
+      if (activeRoleRef.current !== 'OWNER' || activeStrategyIdRef.current !== selectedStrategyId) return;
       setReportHistory([]);
       setReportHistoryError(error instanceof Error ? error.message : 'Persisted report history could not be loaded.');
     } finally {
@@ -249,6 +250,7 @@ export const BacktestingView: React.FC = () => {
       }
       setIntegrityCheck(result);
     } catch (error) {
+      if (activeRoleRef.current !== 'OWNER' || activeStrategyIdRef.current !== selectedStrategyId) return;
       setIntegrityCheck({ integrityValid: false, errors: [error instanceof Error ? error.message : 'Persisted report integrity verification failed.'] });
     } finally {
       setCheckingIntegrity(false);
@@ -609,9 +611,9 @@ export const BacktestingView: React.FC = () => {
           </button>
         </div>
         <p className="text-xs leading-5 text-slate-500">Read the latest 20 persisted reports for the selected strategy. Reports are not generated here; this screen does not start a simulation or place orders.</p>
-        {reportHistoryError && <InlineBanner tone="warning" title="Report history unavailable">{reportHistoryError}</InlineBanner>}
-        {!reportHistoryError && reportHistory.length === 0 && <p className="rounded-lg border border-dashed border-slate-300 p-4 text-xs text-slate-500 dark:border-[#26364B]">No saved reports loaded. Select “Load saved reports” to check the owner-only report archive.</p>}
-        {reportHistory.length > 0 && <div className="space-y-3">
+        {role === 'OWNER' && reportHistoryError && <InlineBanner tone="warning" title="Report history unavailable">{reportHistoryError}</InlineBanner>}
+        {role === 'OWNER' && !reportHistoryError && reportHistory.length === 0 && <p className="rounded-lg border border-dashed border-slate-300 p-4 text-xs text-slate-500 dark:border-[#26364B]">No saved reports loaded. Select “Load saved reports” to check the owner-only report archive.</p>}
+        {role === 'OWNER' && reportHistory.length > 0 && <div className="space-y-3">
           {reportHistory.map((report: any) => {
             const metrics = report.result?.metrics || {};
             const money = (value: unknown) => Number.isFinite(Number(value)) ? Number(value).toFixed(2) : "—";
@@ -654,7 +656,7 @@ export const BacktestingView: React.FC = () => {
           {checkingIntegrity ? <RefreshCw className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
           Verify persisted report integrity
         </button>
-        {integrityCheck && <div className={`rounded-xl border p-4 ${integrityCheck.integrityValid ? "border-emerald-200 bg-emerald-50 dark:border-emerald-900/50 dark:bg-emerald-950/20" : "border-amber-200 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/20"}`}>
+        {role === 'OWNER' && integrityCheck && <div className={`rounded-xl border p-4 ${integrityCheck.integrityValid ? "border-emerald-200 bg-emerald-50 dark:border-emerald-900/50 dark:bg-emerald-950/20" : "border-amber-200 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/20"}`}>
           <div className="flex items-center gap-2">
             {integrityCheck.integrityValid ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <LockKeyhole className="h-4 w-4 text-amber-600" />}
             <p className={`text-sm font-semibold ${integrityCheck.integrityValid ? "text-emerald-800 dark:text-emerald-300" : "text-amber-800 dark:text-amber-300"}`}>
