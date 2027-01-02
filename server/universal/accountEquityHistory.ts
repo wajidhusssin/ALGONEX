@@ -21,7 +21,7 @@ ON algonex_account_equity_history (user_id, account_id, terminal_id, captured_at
 export function buildAccountEquityHistoryRecord(snapshot: AccountSnapshotRecord, terminal: TerminalRecord) {
   const capturedAtMs = Date.parse(snapshot.updatedAtUtc);
   if (snapshot.source !== 'MT5_AUTHENTICATED' || snapshot.userId !== terminal.userId ||
-      snapshot.terminalId !== terminal.terminalId || snapshot.accountId !== terminal.accountId ||
+      snapshot.terminalId !== terminal.terminalId || (terminal.accountId !== null && snapshot.accountId !== terminal.accountId) ||
       !Number.isFinite(capturedAtMs) || new Date(capturedAtMs).toISOString() !== snapshot.updatedAtUtc ||
       !/^[A-Z]{3}$/.test(snapshot.currency) || !Number.isFinite(snapshot.balance) || snapshot.balance <= 0 ||
       !Number.isFinite(snapshot.equity) || snapshot.equity <= 0) return null;
