@@ -25,6 +25,8 @@ test('rejects malformed, partial and non-canonical cursors', () => {
   assert.equal(parseBacktestReportHistoryPagination('20', undefined, '2027-01-02T10:00:00.000Z', undefined).valid, false);
   assert.equal(parseBacktestReportHistoryPagination('20', undefined, '2027-02-30T10:00:00.000Z', '123').valid, false);
   assert.equal(parseBacktestReportHistoryPagination('20', undefined, '2027-01-02T10:00:00.000Z', '0').valid, false);
+  assert.equal(parseBacktestReportHistoryPagination('20', undefined, '2027-01-02T10:00:00.000Z', '9223372036854775807').valid, true);
+  assert.equal(parseBacktestReportHistoryPagination('20', undefined, '2027-01-02T10:00:00.000Z', '9223372036854775808').valid, false);
   assert.equal(parseBacktestReportHistoryPagination('20', '0', '2027-01-02T10:00:00.000Z', '123').valid, false);
 });
 
