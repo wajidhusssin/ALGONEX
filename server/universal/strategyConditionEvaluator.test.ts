@@ -157,3 +157,14 @@ test('rejects direction conflicts, malformed candles, non-chronological data and
   assert.equal(evaluateStrategyCondition('CLOSE_ABOVE_PREVIOUS_HIGH', 'LONG', reversed, 1).supported, false);
   assert.equal(evaluateStrategyCondition('CLOSE_ABOVE_PREVIOUS_HIGH', 'LONG', candles, 0).supported, false);
 });
+
+
+test('fails closed on sparse candle history for indicator calculations', () => {
+  const closes=[5,4,3,4,6];
+  const sparse=closes.map((close,index)=>({time:100+index*60,open:close,high:close+0.5,low:close-0.5,close}));
+  delete (sparse as any[])[1];
+  const result=evaluateStrategyCondition('EMA_CROSS_ABOVE','LONG',sparse,4,{fastPeriod:2,slowPeriod:3});
+  assert.equal(result.supported,false);
+  assert.equal(result.matched,false);
+  assert.match(result.reason,/dense/);
+});
