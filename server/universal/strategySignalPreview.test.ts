@@ -209,3 +209,35 @@ test('returns EXIT when only the approved exit group matches',()=>{
   assert.equal(result.direction,null);
 });
 
+
+
+test('blocks malformed runtime inputs and malformed approved conditions without throwing', () => {
+  const baseline = run();
+  assert.equal(baseline.ready, true);
+  assert.equal(previewApprovedStrategySignal(null as never).signal, 'BLOCKED');
+  assert.equal(run({ nowMs: 1.5 }).signal, 'BLOCKED');
+  assert.equal(run({ candles: [{ ...candles[0], time: 1.25 }, ...candles.slice(1)] }).signal, 'BLOCKED');
+
+  const malformed = {
+    ...strategy,
+    executionSpec: {
+      ...strategy.executionSpec,
+      entryConditions: [null]
+    }
+  };
+  const snap = createApprovedStrategySnapshot({
+    strategy: malformed,
+    ownerUserId,
+    approvedByOwner: true,
+    approvedAtUtc: '2027-01-01T10:00:00.000Z',
+    readinessStatus: 'RULES_REVIEW_REQUIRED'
+  });
+  if (snap.ready) {
+    const result = previewApprovedStrategySignal({
+      ownerUserId, strategyId: malformed.id, snapshotId: snap.snapshot.snapshotId,
+      snapshot: snap.snapshot, currentStrategy: malformed, candles, timeframe: 'M5', nowMs
+    });
+    assert.equal(result.ready, false);
+    assert.equal(result.signal, 'BLOCKED');
+  }
+});
