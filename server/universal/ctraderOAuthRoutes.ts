@@ -22,6 +22,7 @@ import { assessCTraderOpenSlotCapacity } from './ctraderAccountRisk.ts';
 import { validateCrossBrokerPortfolioMapping } from './crossBrokerPortfolioMapping.ts';
 import { assessCrossBrokerCurrencyRiskConcentration } from './crossBrokerCurrencyRisk.ts';
 import { assessMt5PortfolioRiskPreflight } from './mt5PortfolioRiskPreflight.ts';
+import { assessCrossBrokerPortfolioReadiness } from './crossBrokerPortfolioReadiness.ts';
 
 const DEFAULT_REDIRECT_URI = 'https://algonex-21df.onrender.com/api/ctrader/oauth/callback';
 const AUTHORIZATION_ENDPOINT = 'https://id.ctrader.com/my/settings/openapi/grantingaccess/';
@@ -421,12 +422,11 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         nowMs: Date.now(), maxAgeMs: 15_000, maxSnapshotSkewMs: 5_000
       });
       const mt5RiskReady = mt5Risk.portfolioRiskReady === true;
-      const ready = combined.ready && mt5RiskReady && ctraderRiskReady;
-      const blockers = [
-        ...(!mt5RiskReady ? ['MT5 portfolio risk or durable equity-history preflight is not ready.'] : []),
-        ...(!ctraderRiskReady ? ['cTrader portfolio risk, quote freshness or durable equity-history preflight is not ready.'] : []),
-        ...(!combined.ready ? [combined.reason] : [])
-      ];
+      const unifiedReadiness = assessCrossBrokerPortfolioReadiness({
+        combinedRisk: combined, mt5RiskReady, ctraderRiskReady
+      });
+      const ready = unifiedReadiness.ready;
+      const blockers = unifiedReadiness.blockers;
       return res.json({
         portfolioRef, strategyId, accountCurrency: mapping.account_currency,
         combinedRisk: { ...combined, tradingReady: false, executionEnabled: false },
