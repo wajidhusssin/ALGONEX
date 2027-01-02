@@ -96,6 +96,26 @@ test('blocks non-positive derived equity and unsafe numeric position IDs', () =>
 });
 
 
+import { assessCTraderOpenSlotCapacity } from './ctraderAccountRisk.ts';
+
+test('reserves broker position slots for both open positions and pending entries', () => {
+  const available = assessCTraderOpenSlotCapacity({ openPositionCount: 2, pendingOrderCount: 1, maxOpenPositions: 5 });
+  assert.equal(available.ready, true);
+  assert.equal(available.exposureCount, 3);
+  assert.equal(available.remainingSlots, 2);
+  const full = assessCTraderOpenSlotCapacity({ openPositionCount: 2, pendingOrderCount: 3, maxOpenPositions: 5 });
+  assert.equal(full.ready, false);
+  assert.equal(full.exposureCount, 5);
+  assert.equal(full.remainingSlots, 0);
+});
+
+test('blocks invalid or unsafe broker position slot counts', () => {
+  assert.equal(assessCTraderOpenSlotCapacity({ openPositionCount: -1, pendingOrderCount: 0, maxOpenPositions: 5 }).ready, false);
+  assert.equal(assessCTraderOpenSlotCapacity({ openPositionCount: 1, pendingOrderCount: null, maxOpenPositions: 5 }).ready, false);
+  assert.equal(assessCTraderOpenSlotCapacity({ openPositionCount: 1.5, pendingOrderCount: 0, maxOpenPositions: 5 }).ready, false);
+  assert.equal(assessCTraderOpenSlotCapacity({ openPositionCount: 1, pendingOrderCount: 0, maxOpenPositions: 101 }).ready, false);
+});
+
 import { assessCTraderPortfolioRiskCapacity } from './ctraderAccountRisk.ts';
 
 test('reserves existing verified stop risk before approving proposed portfolio risk', () => {
