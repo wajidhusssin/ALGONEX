@@ -353,3 +353,14 @@ test('does not let an absolute floating-point tolerance exceed a tiny portfolio 
   assert.equal(result.ready, false);
   if (!result.ready) assert.ok(result.totalAfterProposal > result.portfolioRiskBudget);
 });
+
+
+test('blocks any computed per-position risk amount above the exact sizing budget', () => {
+  const result = calculateCTraderForexPositionSize({
+    sizingCapital: 1e-12, accountCurrency: 'USD', riskPercent: 1,
+    stopLossPips: 1, pipValuePerLot: 1e-9,
+    minLots: 1e-9, maxLots: 1, stepLots: 1e-9
+  });
+  assert.equal(result.ready, false);
+  if (!result.ready) assert.match(result.reason, /risk budget/);
+});
