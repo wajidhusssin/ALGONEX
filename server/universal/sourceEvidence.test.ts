@@ -49,3 +49,24 @@ test('source parsing does not mark an input truncated when it fits the evidence 
   assert.equal(result.lines.length, 500);
   assert.equal(result.truncated, false);
 });
+
+
+test('fails closed for non-string source input without throwing', () => {
+  for (const source of [null, undefined, [], {}, 42, true]) {
+    assert.deepEqual(buildSourceEvidenceLines(source), { lines: [], truncated: false });
+  }
+});
+
+test('supports classic Mac carriage-return line endings', () => {
+  const { lines } = buildSourceEvidenceLines('Page 4\\rEnter after a bullish close.\\rPage 5\\rMove stop below support.');
+  assert.deepEqual(lines.map(line => line.locator), ['Page 4', 'Page 5']);
+  assert.equal(lines[1].text, 'Move stop below support.');
+});
+
+test('caps extremely large source text and reports truncation', () => {
+  const source = 'A'.repeat(2_000_001);
+  const result = buildSourceEvidenceLines(source);
+  assert.equal(result.truncated, true);
+  assert.equal(result.lines.length, 1);
+  assert.equal(result.lines[0].text.length, 2_000_000);
+});
