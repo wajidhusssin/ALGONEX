@@ -47,3 +47,26 @@ test('daily loss and drawdown remain blocked without complete ledgers', () => {
   assert.equal(result.portfolioRiskReady, false);
   assert.equal(result.tradingReady, false);
 });
+
+test('daily loss and drawdown gates pass only with verified continuous equity history', () => {
+ const equityHistory = {
+  dailyLossVerified: true, maxDrawdownVerified: true, dailyLossPercent: 1.25,
+  observedMaxDrawdownPercent: 3, snapshotCount: 100, maxObservedGapMs: 300000, blockers: []
+ };
+ const result = assessMt5PortfolioRiskPreflight({ ...base, equityHistory });
+ assert.equal(result.checks.dailyLossLimitVerified, true);
+ assert.equal(result.checks.maxDrawdownVerified, true);
+ assert.equal(result.dailyLossPercent, 1.25);
+ assert.equal(result.observedMaxDrawdownPercent, 3);
+ assert.equal(result.portfolioRiskReady, true);
+});
+test('blocks daily loss and drawdown when configured limits are exceeded', () => {
+ const equityHistory = {
+  dailyLossVerified: true, maxDrawdownVerified: true, dailyLossPercent: 2.5,
+  observedMaxDrawdownPercent: 6, snapshotCount: 100, maxObservedGapMs: 300000, blockers: []
+ };
+ const result = assessMt5PortfolioRiskPreflight({ ...base, equityHistory });
+ assert.equal(result.checks.dailyLossLimitVerified, false);
+ assert.equal(result.checks.maxDrawdownVerified, false);
+ assert.equal(result.portfolioRiskReady, false);
+});
