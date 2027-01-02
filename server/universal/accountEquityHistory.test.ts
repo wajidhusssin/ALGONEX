@@ -8,7 +8,8 @@ const rows = [
  { userId:'owner', accountId:'acct', terminalId:'term', currency:'USD', source:'MT5_AUTHENTICATED', capturedAt:'2027-01-02T00:01:00.000Z', equity:9900 },
  { userId:'owner', accountId:'acct', terminalId:'term', currency:'USD', source:'MT5_AUTHENTICATED', capturedAt:'2027-01-02T00:02:00.000Z', equity:9800 }
 ];
-const base = { ownerUserId:'owner', accountId:'acct', terminalId:'term', accountCurrency:'USD', accountUpdatedAtUtc:'2027-01-02T00:02:00.000Z', terminalRegisteredAtUtc:'2027-01-02T00:00:00.000Z', snapshots:rows, nowMs:now };
+const integrityFor = (snapshots: Array<{capturedAt:string}>) => ({ total:snapshots.length, verified:snapshots.length, legacyUnverified:0, invalid:0, verifiedCapturedAt:snapshots.map((row)=>row.capturedAt) });
+const base = { ownerUserId:'owner', accountId:'acct', terminalId:'term', accountCurrency:'USD', accountUpdatedAtUtc:'2027-01-02T00:02:00.000Z', terminalRegisteredAtUtc:'2027-01-02T00:00:00.000Z', snapshots:rows, nowMs:now, integrity:integrityFor(rows) };
 test('verifies daily loss and lifetime drawdown with continuous authenticated snapshots', () => {
  const result=assessAccountEquityHistory(base);
  assert.equal(result.dailyLossVerified,true);
@@ -30,16 +31,16 @@ test('blocks daily baseline when first UTC-day snapshot is late', () => {
   {...rows[1],capturedAt:'2027-01-02T00:02:30.000Z'},
   {...rows[2],capturedAt:'2027-01-02T00:03:30.000Z'}
  ];
- const result=assessAccountEquityHistory({...base,nowMs:Date.parse('2027-01-02T00:03:30.000Z'),accountUpdatedAtUtc:'2027-01-02T00:03:30.000Z',snapshots:lateRows});
+ const result=assessAccountEquityHistory({...base,nowMs:Date.parse('2027-01-02T00:03:30.000Z'),accountUpdatedAtUtc:'2027-01-02T00:03:30.000Z',snapshots:lateRows,integrity:integrityFor(lateRows)});
  assert.equal(result.dailyLossVerified,false);
 });
 test('blocks large sampling gaps and stale latest samples', () => {
- assert.equal(assessAccountEquityHistory({...base,snapshots:[rows[0],{...rows[2],capturedAt:'2027-01-02T00:02:00.000Z'}]}).dailyLossVerified,false);
+ assert.equal(assessAccountEquityHistory({...base,snapshots:[rows[0],{...rows[2],capturedAt:'2027-01-02T00:02:00.000Z'}],integrity:integrityFor([rows[0],{...rows[2],capturedAt:'2027-01-02T00:02:00.000Z'}])}).dailyLossVerified,false);
  assert.equal(assessAccountEquityHistory({...base,nowMs:now+180000}).dailyLossVerified,false);
 });
 test('blocks mismatched owner, account, source and currency', () => {
  for(const patch of [{userId:'other'},{accountId:'other'},{source:'OWNER_SUBMITTED'},{currency:'EUR'}]){
-  const result=assessAccountEquityHistory({...base,snapshots:rows.map((r,i)=>i===1?{...r,...patch}:r)});
+  const result=assessAccountEquityHistory({...base,snapshots:rows.map((r,i)=>i===1?{...r,...patch}:r),integrity:integrityFor(rows)});
   assert.equal(result.dailyLossVerified,false);
  }
 });
@@ -49,9 +50,9 @@ test('requires equity history to begin at terminal registration for drawdown', (
  assert.equal(result.maxDrawdownVerified,false);
 });
 test('rejects duplicate timestamps, invalid values and oversized history', () => {
- assert.equal(assessAccountEquityHistory({...base,snapshots:[rows[0],rows[0],rows[2]]}).dailyLossVerified,false);
- assert.equal(assessAccountEquityHistory({...base,snapshots:rows.map((r,i)=>i===1?{...r,equity:0}:r)}).dailyLossVerified,false);
- assert.equal(assessAccountEquityHistory({...base,snapshots:Array(100001).fill(rows[0])}).dailyLossVerified,false);
+ assert.equal(assessAccountEquityHistory({...base,snapshots:[rows[0],rows[0],rows[2]],integrity:integrityFor([rows[0],rows[0],rows[2]])}).dailyLossVerified,false);
+ assert.equal(assessAccountEquityHistory({...base,snapshots:rows.map((r,i)=>i===1?{...r,equity:0}:r),integrity:integrityFor(rows)}).dailyLossVerified,false);
+ assert.equal(assessAccountEquityHistory({...base,snapshots:Array(100001).fill(rows[0]),integrity:integrityFor(Array(100001).fill(rows[0]))}).dailyLossVerified,false);
 });
 test('builds cTrader equity records with owner, environment and authenticated provenance', () => {
  const record=buildCTraderAccountEquityHistoryRecord({
@@ -65,11 +66,11 @@ test('builds cTrader equity records with owner, environment and authenticated pr
 });
 test('assesses cTrader equity history only when the expected authenticated source matches', () => {
  const ctraderRows=rows.map((row)=>({...row,terminalId:'CTRADER_DEMO',source:'CTRADER_OAUTH_AUTHENTICATED'}));
- const result=assessAccountEquityHistory({...base,terminalId:'CTRADER_DEMO',snapshots:ctraderRows,source:'CTRADER_OAUTH_AUTHENTICATED'});
+ const result=assessAccountEquityHistory({...base,terminalId:'CTRADER_DEMO',snapshots:ctraderRows,source:'CTRADER_OAUTH_AUTHENTICATED',integrity:integrityFor(ctraderRows)});
  assert.equal(result.dailyLossVerified,true);
  assert.equal(result.maxDrawdownVerified,true);
  assert.equal(result.source,'CTRADER_OAUTH_AUTHENTICATED_EQUITY_HISTORY');
- assert.equal(assessAccountEquityHistory({...base,terminalId:'CTRADER_DEMO',snapshots:ctraderRows,source:'MT5_AUTHENTICATED'}).dailyLossVerified,false);
+ assert.equal(assessAccountEquityHistory({...base,terminalId:'CTRADER_DEMO',snapshots:ctraderRows,source:'MT5_AUTHENTICATED',integrity:integrityFor(ctraderRows)}).dailyLossVerified,false);
 });
 test('builds persistence records only from matching authenticated account snapshots', () => {
  const snapshot={accountId:'acct',terminalId:'term',userId:'owner',maskedLogin:'***',broker:'Broker',server:'Server',accountMode:'DEMO',currency:'USD',leverage:100,balance:10000,equity:9900,margin:1,freeMargin:9899,marginLevel:0,profit:-100,tradeAllowed:false,brokerOffsetSec:0,source:'MT5_AUTHENTICATED',updatedAtUtc:'2027-01-02T00:01:10.000Z'};
