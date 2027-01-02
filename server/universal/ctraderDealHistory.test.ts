@@ -123,3 +123,44 @@ test('accepts numeric-string enum values but rejects identities outside signed i
   });
   assert.equal(oversized.ready, false);
 });
+
+
+test('rejects malformed, invalid and duplicate supplied symbol metadata without throwing', () => {
+  const valid = { symbolId: '1', name: 'EURUSD' };
+  for (const symbols of [
+    {} as unknown as Array<{symbolId:string;name:string}>,
+    [null] as unknown as Array<{symbolId:string;name:string}>,
+    [{ symbolId: '0', name: 'EURUSD' }],
+    [{ symbolId: '1', name: '   ' }],
+    [valid, valid]
+  ]) {
+    const result = normalizeCTraderDealHistory({ accountId: '123456', response: response(), symbols });
+    assert.equal(result.ready, false);
+  }
+});
+
+test('trims valid symbol names before attaching broker metadata', () => {
+  const result = normalizeCTraderDealHistory({
+    accountId: '123456',
+    response: response(),
+    symbols: [{ symbolId: '1', name: ' EURUSD ' }]
+  });
+  assert.equal(result.ready, true);
+  if (result.ready) assert.equal(result.records[0].symbol, 'EURUSD');
+});
+
+
+test('enforces signed int64 symbol IDs and detects duplicates with leading zeros', () => {
+  const oversized = normalizeCTraderDealHistory({
+    accountId: '123456',
+    response: response(),
+    symbols: [{ symbolId: '9223372036854775808', name: 'EURUSD' }]
+  });
+  assert.equal(oversized.ready, false);
+  const duplicate = normalizeCTraderDealHistory({
+    accountId: '123456',
+    response: response(),
+    symbols: [{ symbolId: '1', name: 'EURUSD' }, { symbolId: '01', name: 'EURUSD' }]
+  });
+  assert.equal(duplicate.ready, false);
+});

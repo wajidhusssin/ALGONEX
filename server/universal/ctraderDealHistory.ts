@@ -117,7 +117,23 @@ export function normalizeCTraderDealHistory(input: {
   const maxRows = input.maxRows ?? 500;
   if (!Number.isSafeInteger(maxRows) || maxRows < 1 || maxRows > 500) return blocked('Deal-history row limit must be between 1 and 500.');
   if (response.deal.length > maxRows) return blocked('The broker returned more deals than the requested row limit.');
-  const symbolNames = new Map((input.symbols || []).map(item => [item.symbolId, item.name]));
+  if (input.symbols !== undefined && !Array.isArray(input.symbols)) {
+    return blocked('The supplied cTrader symbol metadata is malformed.');
+  }
+  const symbolNames = new Map<string, string>();
+  for (const item of input.symbols || []) {
+    if (!item || typeof item !== 'object' || typeof item.symbolId !== 'string' ||
+        !/^\d{1,20}$/.test(item.symbolId) || BigInt(item.symbolId) <= 0n ||
+        BigInt(item.symbolId) > 9_223_372_036_854_775_807n ||
+        typeof item.name !== 'string' || !item.name.trim() || item.name.trim().length > 100) {
+      return blocked('The supplied cTrader symbol metadata contains an invalid symbol identity.');
+    }
+    const canonicalSymbolId = BigInt(item.symbolId).toString();
+    if (symbolNames.has(canonicalSymbolId)) {
+      return blocked('The supplied cTrader symbol metadata contains a duplicate symbol identity.');
+    }
+    symbolNames.set(canonicalSymbolId, item.name.trim());
+  }
   const records: CTraderDealHistoryRecord[] = [];
   const seenDealIds = new Set<string>();
   for (const raw of response.deal) {
@@ -173,7 +189,7 @@ export function normalizeCTraderDealHistory(input: {
       };
     }
     records.push({
-      dealId, positionId, symbolId, symbol: symbolNames.get(symbolId) || null,
+      dealId, positionId, symbolId, symbol: symbolNames.get(BigInt(symbolId).toString()) || null,
       tradeSide: side, status, executionTimestampMs,
       executionPrice: finiteNumber(deal.executionPrice),
       volumeProtocolCents, filledVolumeProtocolCents,
