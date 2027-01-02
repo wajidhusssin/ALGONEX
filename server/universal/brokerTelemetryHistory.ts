@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS algonex_broker_sync_telemetry (
   latency_ms INTEGER CHECK (latency_ms IS NULL OR latency_ms BETWEEN 0 AND 3600000),
   record_count BIGINT CHECK (record_count IS NULL OR record_count BETWEEN 0 AND 1000000000),
   recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CHECK (observed_at <= recorded_at + INTERVAL '30 seconds'),
   UNIQUE (user_id, provider, canonical_account_ref, stream, observed_at)
 )`;
 
