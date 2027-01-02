@@ -148,3 +148,19 @@ test('trims valid symbol names before attaching broker metadata', () => {
   assert.equal(result.ready, true);
   if (result.ready) assert.equal(result.records[0].symbol, 'EURUSD');
 });
+
+
+test('enforces signed int64 symbol IDs and detects duplicates with leading zeros', () => {
+  const oversized = normalizeCTraderDealHistory({
+    accountId: '123456',
+    response: response(),
+    symbols: [{ symbolId: '9223372036854775808', name: 'EURUSD' }]
+  });
+  assert.equal(oversized.ready, false);
+  const duplicate = normalizeCTraderDealHistory({
+    accountId: '123456',
+    response: response(),
+    symbols: [{ symbolId: '1', name: 'EURUSD' }, { symbolId: '01', name: 'EURUSD' }]
+  });
+  assert.equal(duplicate.ready, false);
+});
