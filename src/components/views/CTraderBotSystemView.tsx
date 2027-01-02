@@ -22,7 +22,7 @@ const DEFAULT_BOT_SETTINGS: StrategyBotSettings = { riskMode: 'MANUAL', manualRi
 const botInput = 'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white';
 const botLabel = 'block text-xs font-semibold text-slate-600 dark:text-slate-300';
 
-const StrategyBotConfigCard: React.FC<{ strategy: Strategy; role: 'TRADER' | 'OWNER'; botRecord?: { botId: string; lifecycleState: StrategyBotLifecycleState; workerHealth: { state: 'DORMANT' | 'HEALTHY' | 'STALE' | 'PAUSED'; heartbeatAgeMs: number | null; workerRuntimeEnabled: false }; restartCount: 0; heartbeatAt: string | null }; onSave: (id: string, settings: StrategyBotSettings) => Promise<void> | void }> = ({ strategy, role, botRecord, onSave }) => {
+const StrategyBotConfigCard: React.FC<{ strategy: Strategy; role: 'TRADER' | 'OWNER'; botRecord?: { botId: string; lifecycleState: StrategyBotLifecycleState; workerHealth: { state: 'DORMANT' | 'HEALTHY' | 'STALE' | 'PAUSED'; heartbeatAgeMs: number | null; workerRuntimeEnabled: false }; restartCount: 0; heartbeatAt: string | null }; onSave: (id: string, settings: StrategyBotSettings) => Promise<void> | void; onControl: (id: string, action: 'PAUSE' | 'STOP' | 'RETURN_TO_DRAFT') => Promise<void> }> = ({ strategy, role, botRecord, onSave, onControl }) => {
   const lifecycle = assessStrategyBotLifecycle(strategy);
   const lifecycleLabels: Record<StrategyBotLifecycleState, string> = { NEEDS_CONFIGURATION: 'Needs configuration', CONFIGURED_DRAFT: 'Configured · draft', PAUSED: 'Paused', STOPPED: 'Stopped', BLOCKED: 'Blocked' };
   const lifecycleState = botRecord?.lifecycleState ?? lifecycle.state;
@@ -31,6 +31,8 @@ const StrategyBotConfigCard: React.FC<{ strategy: Strategy; role: 'TRADER' | 'OW
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [controlLoading, setControlLoading] = useState(false);
+  const [controlError, setControlError] = useState('');
   const [signalAccounts, setSignalAccounts] = useState<Array<{accountId:string;environment:'DEMO'|'REAL';brokerName:string|null;login:string|null}>>([]);
   const [signalAccountId, setSignalAccountId] = useState('');
   const [signalPreview, setSignalPreview] = useState<any>(null);
@@ -46,6 +48,17 @@ const StrategyBotConfigCard: React.FC<{ strategy: Strategy; role: 'TRADER' | 'OW
   }, [strategy.id, strategy.botSettings]);
   const update = (key: keyof StrategyBotSettings, value: any) => { setSettings((old) => ({ ...old, [key]: value })); setSaved(false); setSaveError(''); setSignalPreview(null); setPreflightResult(null); setSignalError(''); };
   const invalidRiskSettings = !(Number(settings.manualStopLossPips) > 0) || (settings.takeProfitMode === 'MANUAL' && !(Number(settings.manualTakeProfitPips) > 0));
+  const runLifecycleControl = async (action: 'PAUSE' | 'STOP' | 'RETURN_TO_DRAFT') => {
+    if (role !== 'OWNER' || controlLoading || !botRecord) return;
+    const prompt = action === 'PAUSE' ? 'Pause this bot configuration?' : action === 'STOP'
+      ? 'Stop this bot configuration? It will remain stopped until returned to draft.'
+      : 'Return this bot to a configured draft? This will not start a worker.';
+    if (!window.confirm(prompt)) return;
+    setControlLoading(true); setControlError('');
+    try { await onControl(strategy.id, action); }
+    catch (error) { setControlError(error instanceof Error ? error.message : 'Bot lifecycle control could not be saved.'); }
+    finally { setControlLoading(false); }
+  };
   const loadSignalAccounts = async () => {
     setSignalLoading(true); setSignalError(''); setSignalPreview(null);
     try {
@@ -142,6 +155,15 @@ const StrategyBotConfigCard: React.FC<{ strategy: Strategy; role: 'TRADER' | 'OW
           <span>Runtime disabled · no heartbeat process · restart count {botRecord?.restartCount ?? 0}</span>
         </div>
       </div>
+      {role === 'OWNER' && botRecord && lifecycleState !== 'BLOCKED' && <div className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+        <div><h4 className="text-xs font-bold text-slate-900 dark:text-white">Operator lifecycle controls</h4><p className="mt-1 text-[10px] text-slate-500">These controls change only the saved bot status. Worker runtime, scheduler, backtesting and broker execution stay disabled.</p></div>
+        <div className="flex flex-wrap gap-2">
+          {lifecycleState === 'CONFIGURED_DRAFT' && <button type="button" onClick={() => void runLifecycleControl('PAUSE')} disabled={controlLoading} className="rounded-lg border border-amber-500 px-3 py-2 text-xs font-semibold text-amber-700 disabled:opacity-50 dark:text-amber-300">{controlLoading ? 'Saving…' : 'Pause bot'}</button>}
+          {lifecycleState !== 'STOPPED' && <button type="button" onClick={() => void runLifecycleControl('STOP')} disabled={controlLoading} className="rounded-lg border border-rose-500 px-3 py-2 text-xs font-semibold text-rose-700 disabled:opacity-50 dark:text-rose-300">{controlLoading ? 'Saving…' : 'Stop bot'}</button>}
+          {(lifecycleState === 'PAUSED' || lifecycleState === 'STOPPED') && <button type="button" onClick={() => void runLifecycleControl('RETURN_TO_DRAFT')} disabled={controlLoading} className="rounded-lg border border-sky-600 px-3 py-2 text-xs font-semibold text-sky-700 disabled:opacity-50 dark:text-sky-300">{controlLoading ? 'Saving…' : 'Return to draft'}</button>}
+        </div>
+        {controlError && <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">{controlError}</p>}
+      </div>}
       <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-[11px] text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
         Broker-confirmed position totals and exact strategy-label attribution are shown in the cTrader connection panel above. This configuration card does not calculate P/L, win rate or profit factor from the local workspace trade feed.
       </div>
@@ -262,6 +284,21 @@ export const CTraderBotSystemView: React.FC = () => {
     try { setJobDiagnostics(await mt5Client.getBotJobDiagnostics(role)); }
     catch (error) { setJobDiagnosticsError(error instanceof Error ? error.message : 'Bot job diagnostics could not be loaded.'); }
     finally { setJobDiagnosticsLoading(false); }
+  };
+
+  const handleBotControl = async (strategyId: string, action: 'PAUSE' | 'STOP' | 'RETURN_TO_DRAFT') => {
+    if (role !== 'OWNER') throw new Error('Owner access is required.');
+    const result = await mt5Client.controlBotLifecycle(strategyId, action);
+    if (result.workerEnabled !== false || result.workerRuntimeEnabled !== false ||
+        result.schedulerEnabled !== false || result.backtestingEnabled !== false || result.executionEnabled !== false) {
+      throw new Error('Bot control response did not preserve disabled runtime and execution gates.');
+    }
+    const records = await mt5Client.getBots('OWNER');
+    setBotRecords(Object.fromEntries(records.map((record) => [record.strategyId, {
+      botId: record.botId, lifecycleState: record.lifecycleState, workerHealth: record.workerHealth,
+      restartCount: record.restartCount, heartbeatAt: record.heartbeatAt
+    }])));
+    await Promise.all([refreshLifecycleEvents(), refreshSchedulerReadiness()]);
   };
 
   useEffect(() => {
@@ -469,7 +506,7 @@ export const CTraderBotSystemView: React.FC = () => {
       <section className="space-y-3">
         <div><h2 className="text-base font-bold text-slate-900 dark:text-white">Strategy-specific bot settings</h2><p className="text-xs text-slate-500 dark:text-slate-400">Configure risk, launch timeframe and TP/SL separately for each strategy. Broker-confirmed performance is shown in the cTrader connection panel above.</p></div>
         {botRegistryError && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-200">Persistent bot registry unavailable: {botRegistryError}. Displayed identities are local estimates until the server registry reconnects.</p>}
-        {strategies.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500">Create a strategy first; its individual bot controls will appear here.</p> : <div className="space-y-4">{strategies.map((strategy) => <StrategyBotConfigCard key={strategy.id} strategy={strategy} role={role} botRecord={botRecords[strategy.id]} onSave={updateStrategyBotSettings}/>)}</div>}
+        {strategies.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500">Create a strategy first; its individual bot controls will appear here.</p> : <div className="space-y-4">{strategies.map((strategy) => <StrategyBotConfigCard key={strategy.id} strategy={strategy} role={role} botRecord={botRecords[strategy.id]} onSave={updateStrategyBotSettings} onControl={handleBotControl}/>)}</div>}
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-[#26364B] dark:bg-[#111C2D]">
