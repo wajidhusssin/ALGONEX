@@ -25,11 +25,17 @@ export function evaluateConditionGroup(input: {
   if (!Array.isArray(conditions) || conditions.length === 0 || conditions.length > 50) {
     return { supported: false, matched: false, evaluated: 0, reason: 'A condition group must contain between 1 and 50 conditions.' };
   }
-  if (conditions.some(condition => !condition || typeof condition !== 'object' ||
-      !['CLOSE_ABOVE_PREVIOUS_HIGH', 'CLOSE_BELOW_PREVIOUS_LOW', 'BULLISH_ENGULFING', 'BEARISH_ENGULFING',
-        'BULLISH_FVG', 'BEARISH_FVG', 'BOS_UP', 'BOS_DOWN', 'CHOCH_UP', 'CHOCH_DOWN', 'EMA_CROSS_ABOVE', 'EMA_CROSS_BELOW', 'RSI_ABOVE', 'RSI_BELOW', 'RSI_CROSS_ABOVE', 'RSI_CROSS_BELOW', 'MACD_CROSS_ABOVE', 'MACD_CROSS_BELOW'].includes(String(condition.kind)) ||
-      !['LONG', 'SHORT', 'ANY'].includes(String(condition.side)))) {
-    return { supported: false, matched: false, evaluated: 0, reason: 'Condition group contains a malformed or invalid condition.' };
+  for (let index = 0; index < conditions.length; index += 1) {
+    if (!Object.prototype.hasOwnProperty.call(conditions, index)) {
+      return { supported: false, matched: false, evaluated: 0, reason: 'Condition group must be a dense array with no missing condition entries.' };
+    }
+    const condition = conditions[index];
+    if (!condition || typeof condition !== 'object' ||
+        !['CLOSE_ABOVE_PREVIOUS_HIGH', 'CLOSE_BELOW_PREVIOUS_LOW', 'BULLISH_ENGULFING', 'BEARISH_ENGULFING',
+          'BULLISH_FVG', 'BEARISH_FVG', 'BOS_UP', 'BOS_DOWN', 'CHOCH_UP', 'CHOCH_DOWN', 'EMA_CROSS_ABOVE', 'EMA_CROSS_BELOW', 'RSI_ABOVE', 'RSI_BELOW', 'RSI_CROSS_ABOVE', 'RSI_CROSS_BELOW', 'MACD_CROSS_ABOVE', 'MACD_CROSS_BELOW'].includes(String(condition.kind)) ||
+        !['LONG', 'SHORT', 'ANY'].includes(String(condition.side))) {
+      return { supported: false, matched: false, evaluated: 0, reason: 'Condition group contains a malformed or invalid condition.' };
+    }
   }
   const results = conditions.map(condition => evaluateStrategyCondition(condition.kind, condition.side, candles, index, { swingStrength: condition.swingStrength, fastPeriod:condition.fastPeriod, slowPeriod:condition.slowPeriod, indicatorPeriod:condition.indicatorPeriod, threshold:condition.threshold, signalPeriod:condition.signalPeriod }));
   const unsupported = results.find(result => !result.supported);
