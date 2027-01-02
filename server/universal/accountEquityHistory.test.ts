@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assessAccountEquityHistory, buildAccountEquityHistoryRecord, buildCTraderAccountEquityHistoryRecord } from './accountEquityHistory.ts';
+import { assessAccountEquityHistory, assessAccountEquityCapitalCoherence, buildAccountEquityHistoryRecord, buildCTraderAccountEquityHistoryRecord } from './accountEquityHistory.ts';
 
 const now = Date.parse('2027-01-02T00:02:00.000Z');
 const rows = [
@@ -115,4 +115,31 @@ test('blocks equity-history verification when the latest sample or account times
  assert.equal(assessAccountEquityHistory({
   ...base, terminalRegisteredAtUtc:futureTime
  }).maxDrawdownVerified, false);
+});
+
+const coherentCapital = {
+ current: { userId:'owner', accountId:'acct', terminalId:'CTRADER_DEMO', source:'CTRADER_OAUTH_AUTHENTICATED', currency:'USD', balance:10000, equity:9950, capturedAt:now },
+ durable: { userId:'owner', accountId:'acct', terminalId:'CTRADER_DEMO', source:'CTRADER_OAUTH_AUTHENTICATED', currency:'USD', balance:10000, equity:9950, capturedAt:new Date(now).toISOString() },
+ nowMs:now
+};
+test('accepts coherent live and durable capital for the same account scope', () => {
+ const result=assessAccountEquityCapitalCoherence(coherentCapital);
+ assert.equal(result.ready,true);
+ assert.equal(result.balanceDriftPercent,0);
+ assert.equal(result.equityDriftPercent,0);
+});
+test('blocks balance or equity drift beyond the strict tolerance', () => {
+ const result=assessAccountEquityCapitalCoherence({...coherentCapital,durable:{...coherentCapital.durable,equity:9800}});
+ assert.equal(result.ready,false);
+ assert.match(result.reason,/differs/);
+});
+test('blocks cross-account, currency, source and future-dated capital evidence', () => {
+ assert.equal(assessAccountEquityCapitalCoherence({...coherentCapital,durable:{...coherentCapital.durable,accountId:'other'}}).ready,false);
+ assert.equal(assessAccountEquityCapitalCoherence({...coherentCapital,durable:{...coherentCapital.durable,currency:'EUR'}}).ready,false);
+ assert.equal(assessAccountEquityCapitalCoherence({...coherentCapital,durable:{...coherentCapital.durable,source:'MT5_AUTHENTICATED'}}).ready,false);
+ assert.equal(assessAccountEquityCapitalCoherence({...coherentCapital,durable:{...coherentCapital.durable,capturedAt:new Date(now+1).toISOString()}}).ready,false);
+});
+test('blocks stale or excessively separated capital samples', () => {
+ assert.equal(assessAccountEquityCapitalCoherence({...coherentCapital,nowMs:now+60001}).ready,false);
+ assert.equal(assessAccountEquityCapitalCoherence({...coherentCapital,durable:{...coherentCapital.durable,capturedAt:new Date(now-60001).toISOString()}}).ready,false);
 });
