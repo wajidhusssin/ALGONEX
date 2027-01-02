@@ -230,7 +230,7 @@ export const BacktestingView: React.FC = () => {
       if (result.readOnly !== true || result.integrityValid !== true || result.evidenceValid !== true || result.executionEnabled !== false || result.backtestingEnabled !== false || !result.report) {
         throw new Error('Report detail response did not satisfy the verified read-only safety contract.');
       }
-      setExpandedReportDetails(previous => ({ ...previous, [runId]: result.report }));
+      setExpandedReportDetails(previous => ({ ...previous, [runId]: { ...result.report, approvedSnapshot: result.approvedSnapshot } }));
     } catch (error) {
       if (activeRoleRef.current !== 'OWNER' || activeStrategyIdRef.current !== selectedStrategyId) return;
       setReportHistoryError(error instanceof Error ? error.message : 'Report details could not be loaded or verified.');
