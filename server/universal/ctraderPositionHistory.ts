@@ -157,6 +157,27 @@ export function aggregateCTraderPositionDeals(
   hasMore: boolean,
   strategyIds: string[] = []
 ): CTraderPositionHistoryAggregation {
+  if (!Array.isArray(records)) throw new Error('Normalized cTrader deal records are required for position reconciliation.');
+  if (typeof hasMore !== 'boolean') throw new Error('A verified broker history completeness flag is required for position reconciliation.');
+  if (!Array.isArray(strategyIds) || strategyIds.some(id => typeof id !== 'string')) {
+    throw new Error('Strategy identifiers must be supplied as a string array.');
+  }
+  const seenDealIds = new Set<string>();
+  for (const record of records) {
+    if (!record || typeof record !== 'object' ||
+        typeof record.dealId !== 'string' || !/^\\d{1,20}$/.test(record.dealId) || BigInt(record.dealId) <= 0n ||
+        typeof record.positionId !== 'string' || !/^\\d{1,20}$/.test(record.positionId) || BigInt(record.positionId) <= 0n ||
+        typeof record.symbolId !== 'string' || !/^\\d{1,20}$/.test(record.symbolId) || BigInt(record.symbolId) <= 0n ||
+        !Number.isSafeInteger(record.executionTimestampMs) || record.executionTimestampMs <= 0 ||
+        !['BUY','SELL','UNKNOWN'].includes(record.tradeSide) ||
+        !['FILLED','PARTIALLY_FILLED','REJECTED','INTERNALLY_REJECTED','ERROR','MISSED','UNKNOWN'].includes(record.status) ||
+        typeof record.filledVolumeProtocolCents !== 'string' || !/^\\d{1,20}$/.test(record.filledVolumeProtocolCents) ||
+        typeof record.volumeProtocolCents !== 'string' || !/^\\d{1,20}$/.test(record.volumeProtocolCents)) {
+      throw new Error('A normalized cTrader deal record is malformed; position reconciliation was not performed.');
+    }
+    if (seenDealIds.has(record.dealId)) throw new Error('Duplicate cTrader deal IDs cannot be reconciled.');
+    seenDealIds.add(record.dealId);
+  }
   const groups = new Map<string, CTraderDealHistoryRecord[]>();
   for (const record of records) {
     const group = groups.get(record.positionId) || [];
