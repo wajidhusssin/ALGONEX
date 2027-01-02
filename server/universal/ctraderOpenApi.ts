@@ -1037,6 +1037,10 @@ export async function getCTraderForexPositionSize(
     sizing,
     portfolioRisk,
     currencyRiskConcentration,
+    riskExposures: [
+      ...existingPositions.map((position) => ({ kind: 'POSITION' as const, id: position.positionId, symbol: position.symbol, side: position.tradeSide, riskAtStop: position.riskAtStop })),
+      ...pendingOrders.map((order) => ({ kind: 'ORDER' as const, id: order.orderId, symbol: order.symbol, side: order.tradeSide, riskAtStop: order.riskAtStop }))
+    ],
     quoteSnapshot: quoteSnapshotDiagnostics?.ready ? {
       quoteCount: quoteSnapshotDiagnostics.quoteCount,
       oldestObservedAt: quoteSnapshotDiagnostics.oldestObservedAt,
