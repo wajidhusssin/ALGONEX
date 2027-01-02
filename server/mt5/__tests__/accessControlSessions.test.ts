@@ -77,3 +77,45 @@ test('invalid active session capacity is rejected', async () => {
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+
+test('corrupt access-control JSON fails startup instead of resetting security policy', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'algonex-access-corrupt-json-'));
+  try {
+    await writeFile(path.join(dir, 'access-control.json'), '{"trustedIpEnforcement":true,"blockedIps":');
+    assert.throws(
+      () => new AccessControlStore(dir),
+      /Unable to load access-control state safely/
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('malformed persisted IP rules fail startup instead of dropping blocks or trusted IPs', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'algonex-access-corrupt-rules-'));
+  try {
+    await writeFile(path.join(dir, 'access-control.json'), JSON.stringify({
+      blockedIps: [{ ipAddress: 'not-an-ip', reason: 'blocked', createdAtUtc: new Date().toISOString(), createdBy: 'owner' }],
+      trustedIps: [], trustedIpEnforcement: true, sessions: []
+    }));
+    assert.throws(
+      () => new AccessControlStore(dir),
+      /Unable to load access-control state safely/
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('missing access-control file initializes a fresh default policy', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'algonex-access-new-state-'));
+  try {
+    const store = new AccessControlStore(dir);
+    assert.equal(store.isTrustedIpEnforcementEnabled(), false);
+    assert.deepEqual(store.listBlockedIps(), []);
+    assert.deepEqual(store.listTrustedIps(), []);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
