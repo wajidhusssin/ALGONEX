@@ -455,7 +455,9 @@ app.get('/api/bots/fleet-diagnostics', async (req, res) => {
          SELECT json_agg(job_row) AS jobs FROM (
            SELECT job.user_id, job.strategy_id, job.bot_id, job.job_id, job.job_kind, job.record_state,
              to_char(job.cancelled_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS cancelled_at,
-             job.worker_runtime_enabled, job.execution_enabled,
+             job.lease_owner_id, job.lease_token_hash,
+             to_char(job.lease_expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS lease_expires_at,
+             job.attempt_count, job.max_attempts, job.worker_runtime_enabled, job.execution_enabled,
              to_char(job.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at,
              to_char(job.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS expires_at,
              job.payload
