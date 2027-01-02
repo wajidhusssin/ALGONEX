@@ -204,7 +204,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       const accountId = typeof req.body?.accountId === 'string' ? req.body.accountId : '';
       const environment = req.body?.environment === 'REAL' ? 'REAL' : req.body?.environment === 'DEMO' ? 'DEMO' : '';
       if (!accountId || !environment) return res.status(400).json({ error: 'Select a cTrader environment and account first.', code: 'MARKET_ACCOUNT_REQUIRED' });
-      const rows = await database().unsafe('SELECT access_token_encrypted, created_at FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId]);
+      const rows = await database().unsafe('SELECT access_token_encrypted FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId]);
       if (rows.length !== 1) return res.status(409).json({ error: 'Connect cTrader before requesting symbols.', code: 'CTRADER_NOT_CONNECTED' });
       const accessToken = decryptSecret(String((rows[0] as { access_token_encrypted: string }).access_token_encrypted));
       const symbols = await listCTraderSymbols(accessToken, accountId, environment);
@@ -435,7 +435,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       const [snapshotRows, strategyRows, tokenRows] = await Promise.all([
         database().unsafe('SELECT payload FROM algonex_strategy_snapshots WHERE user_id = $1 AND strategy_id = $2 AND snapshot_id = $3', [session.userId, strategyId, snapshotId]),
         database().unsafe('SELECT payload FROM algonex_strategies WHERE user_id = $1 AND strategy_id = $2', [session.userId, strategyId]),
-        database().unsafe('SELECT access_token_encrypted FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId])
+        database().unsafe('SELECT access_token_encrypted, created_at FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId])
       ]);
       if (snapshotRows.length !== 1 || strategyRows.length !== 1) return res.status(404).json({ error: 'The exact approved snapshot and current strategy must exist in this Owner workspace.', code: 'STRATEGY_SNAPSHOT_NOT_FOUND', executionEnabled: false });
       if (tokenRows.length !== 1) return res.status(409).json({ error: 'Connect cTrader before bot preflight.', code: 'CTRADER_NOT_CONNECTED', executionEnabled: false });
