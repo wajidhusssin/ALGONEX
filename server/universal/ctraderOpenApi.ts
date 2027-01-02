@@ -267,7 +267,7 @@ export async function getCTraderMarketData(
     if (!account) throw new Error(`The selected account is not an authorized ${environment} account.`);
     const brokerName = typeof account.brokerTitleShort === 'string' ? account.brokerTitleShort : null;
     await sendRequest(socket, 2102, { ctidTraderAccountId: Number(accountId), accessToken }, 2103);
-    let symbols = getCachedSymbols(accessToken, accountId, environment);
+    let symbols = forceRefresh ? null : getCachedSymbols(accessToken, accountId, environment);
     if (!symbols) {
       const symbolsResponse = await sendRequest(socket, 2114, { ctidTraderAccountId: Number(accountId), includeArchivedSymbols: false }, 2115);
       symbols = Array.isArray(symbolsResponse.symbol) ? symbolsResponse.symbol as Array<Record<string, unknown>> : [];
@@ -530,7 +530,7 @@ export async function getCTraderHistoricalBidAskQuotes(
 }
 
 
-export async function listCTraderSymbols(accessToken: string, accountId: string, environment: CTraderEnvironment) {
+export async function listCTraderSymbols(accessToken: string, accountId: string, environment: CTraderEnvironment, forceRefresh = false) {
   if (!/^\d{1,24}$/.test(accountId)) throw new Error('Invalid cTrader account selection.');
   const socket = new WebSocket(getWsUrl(environment), { handshakeTimeout: REQUEST_TIMEOUT_MS });
   socket.on('error', () => undefined);
