@@ -14,7 +14,7 @@ function stableValue(value: unknown, ancestors = new Set<object>()): unknown {
           throw new Error('Strategy definitions cannot contain sparse arrays.');
         }
       }
-      if (Object.keys(value).some(key => !/^(0|[1-9]\\d*)$/.test(key) || Number(key) >= value.length)) {
+      if (Object.keys(value).some(key => !/^(0|[1-9]\d*)$/.test(key) || Number(key) >= value.length)) {
         throw new Error('Strategy arrays cannot contain extra enumerable properties.');
       }
       return value.map(item => stableValue(item, ancestors));
