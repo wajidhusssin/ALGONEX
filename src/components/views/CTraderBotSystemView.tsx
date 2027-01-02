@@ -410,7 +410,7 @@ export const CTraderBotSystemView: React.FC = () => {
         {jobCancellationError && <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">{jobCancellationError}</p>}
         {jobDiagnostics.jobs.slice(0, 8).map((job, index) => <div key={job.jobId ?? index} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 p-2 text-xs dark:border-slate-700">
           <div className="min-w-0"><span className="font-mono">{job.jobId ?? "Unknown job ID"}</span><p className="mt-1 text-[10px] text-slate-500">{(job.kind || 'UNKNOWN').replaceAll('_', ' ')} · {job.state.replaceAll('_', ' ')}</p>{job.reason && <p className="mt-1 text-[10px] text-slate-500">{job.reason}</p>}</div>
-          {job.state === 'PENDING_STAGED' && job.strategyId && job.jobId && <button type="button" onClick={() => void handleCancelBotJob(job.strategyId!, job.jobId!)} disabled={cancellingJobId === job.jobId} className="rounded-lg border border-rose-500 px-2 py-1 text-[10px] font-semibold text-rose-700 disabled:opacity-50 dark:text-rose-300">{cancellingJobId === job.jobId ? 'Cancelling…' : 'Cancel staged job'}</button>}
+          {role === 'OWNER' && job.state === 'PENDING_STAGED' && job.strategyId && job.jobId && <button type="button" onClick={() => void handleCancelBotJob(job.strategyId!, job.jobId!)} disabled={cancellingJobId === job.jobId} className="rounded-lg border border-rose-500 px-2 py-1 text-[10px] font-semibold text-rose-700 disabled:opacity-50 dark:text-rose-300">{cancellingJobId === job.jobId ? 'Cancelling…' : 'Cancel staged job'}</button>}
         </div>)}
         {jobDiagnostics.jobs.length === 0 && <p className="text-xs text-slate-500">No durable job records are currently stored.</p>}</>}
       </section>
