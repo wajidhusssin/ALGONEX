@@ -14,6 +14,7 @@ import { validateStrategyRiskSettings } from './strategyRiskSettings.ts';
 import { validateBacktestHistoryRequest } from './backtestHistoryRequest.ts';
 import { summarizeAndReleaseCTraderHistoricalQuotes, convertCTraderSpreadPriceUnitsToPips } from './ctraderHistoricalTicks.ts';
 import { createOwnerApprovedBacktestCostRecord, verifyOwnerApprovedBacktestCostRecord, compareObservedSpreadWithApprovedAssumption } from './backtestCostRecord.ts';
+import { assessAccountEquityHistory, buildCTraderAccountEquityHistoryRecord } from './accountEquityHistory.ts';
 
 const DEFAULT_REDIRECT_URI = 'https://algonex-21df.onrender.com/api/ctrader/oauth/callback';
 const AUTHORIZATION_ENDPOINT = 'https://id.ctrader.com/my/settings/openapi/grantingaccess/';
@@ -203,7 +204,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       const accountId = typeof req.body?.accountId === 'string' ? req.body.accountId : '';
       const environment = req.body?.environment === 'REAL' ? 'REAL' : req.body?.environment === 'DEMO' ? 'DEMO' : '';
       if (!accountId || !environment) return res.status(400).json({ error: 'Select a cTrader environment and account first.', code: 'MARKET_ACCOUNT_REQUIRED' });
-      const rows = await database().unsafe('SELECT access_token_encrypted FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId]);
+      const rows = await database().unsafe('SELECT access_token_encrypted, created_at FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId]);
       if (rows.length !== 1) return res.status(409).json({ error: 'Connect cTrader before requesting symbols.', code: 'CTRADER_NOT_CONNECTED' });
       const accessToken = decryptSecret(String((rows[0] as { access_token_encrypted: string }).access_token_encrypted));
       const symbols = await listCTraderSymbols(accessToken, accountId, environment);
@@ -489,6 +490,69 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       } else {
         portfolioRiskError = 'Strategy risk settings are invalid: ' + riskSettings.errors.join(', ');
       }
+      let equityHistory: ReturnType<typeof assessAccountEquityHistory> | null = null;
+      let equityHistoryError: string | null = null;
+      const accountCapital = (portfolioRisk as any)?.accountCapital;
+      if (portfolioRisk && accountCapital && Number.isSafeInteger(accountCapital.capturedAt)) {
+        const equityRecord = buildCTraderAccountEquityHistoryRecord({
+          ownerUserId: session.userId,
+          accountId,
+          environment,
+          currency: accountCapital.accountCurrency,
+          balance: accountCapital.balance,
+          equity: accountCapital.derivedEquity,
+          capturedAt: accountCapital.capturedAt
+        });
+        if (equityRecord) {
+          await database().unsafe(
+            `INSERT INTO algonex_account_equity_history
+             (user_id, account_id, terminal_id, bucket_at, captured_at, currency, balance, equity, source)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+             ON CONFLICT (user_id, account_id, terminal_id, bucket_at) DO NOTHING`,
+            [equityRecord.userId, equityRecord.accountId, equityRecord.terminalId, equityRecord.bucketAt,
+             equityRecord.capturedAt, equityRecord.currency, equityRecord.balance, equityRecord.equity, equityRecord.source]
+          );
+          const historyRows = await database().unsafe(
+            `SELECT user_id, account_id, terminal_id, captured_at, currency, equity::float8 AS equity, source
+             FROM algonex_account_equity_history
+             WHERE user_id = $1 AND account_id = $2 AND terminal_id = $3
+             ORDER BY captured_at ASC
+             LIMIT 100001`,
+            [session.userId, accountId, 'CTRADER_' + environment]
+          );
+          equityHistory = assessAccountEquityHistory({
+            ownerUserId: session.userId,
+            accountId,
+            terminalId: 'CTRADER_' + environment,
+            accountCurrency: accountCapital.accountCurrency,
+            accountUpdatedAtUtc: equityRecord.capturedAt,
+            terminalRegisteredAtUtc: new Date(tokenRows[0].created_at).toISOString(),
+            snapshots: historyRows.map((row) => ({
+              userId: row.user_id, accountId: row.account_id, terminalId: row.terminal_id,
+              capturedAt: new Date(row.captured_at).toISOString(), currency: row.currency,
+              equity: Number(row.equity), source: row.source
+            })),
+            source: 'CTRADER_OAUTH_AUTHENTICATED'
+          });
+        } else {
+          equityHistoryError = 'The cTrader account capital snapshot failed durable history validation.';
+        }
+      } else {
+        equityHistoryError = 'Fresh authenticated cTrader account capital is unavailable.';
+      }
+      const dailyLossWithinLimit = Boolean(equityHistory?.dailyLossVerified && riskSettings.ready &&
+        equityHistory.dailyLossPercent !== null && equityHistory.dailyLossPercent <= riskSettings.settings.dailyLossLimitPercent);
+      const maxDrawdownWithinLimit = Boolean(equityHistory?.maxDrawdownVerified && riskSettings.ready &&
+        equityHistory.observedMaxDrawdownPercent !== null && equityHistory.observedMaxDrawdownPercent <= riskSettings.settings.maxDrawdownPercent);
+      const portfolioRiskReady = Boolean(portfolioRisk && (portfolioRisk as any).portfolioRisk?.ready === true &&
+        (portfolioRisk as any).sizing?.ready === true &&
+        Number.isSafeInteger(accountCapital?.openPositionCount) && accountCapital.openPositionCount < maxOpenPositions &&
+        dailyLossWithinLimit && maxDrawdownWithinLimit);
+      const equityHistoryBlockers = equityHistory
+        ? [...equityHistory.blockers,
+            ...(equityHistory.dailyLossVerified && !dailyLossWithinLimit ? ['Observed current UTC-day equity loss exceeds the configured daily loss limit.'] : []),
+            ...(equityHistory.maxDrawdownVerified && !maxDrawdownWithinLimit ? ['Observed drawdown since cTrader OAuth connection exceeds the configured maximum drawdown limit.'] : [])]
+        : [equityHistoryError || 'Durable cTrader equity history is unavailable.'];
       const result = assessStrategyBotReadiness({
         strategy: currentStrategy as Record<string, unknown>, ownerUserId: session.userId, snapshotId,
         approvedSnapshot: snapshot,
@@ -500,7 +564,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
           symbolMetadataFresh: Boolean(symbolRecord?.symbolId),
           quoteFresh: Boolean(quote),
           historyReady,
-          portfolioRiskReady: Boolean(portfolioRisk && (portfolioRisk as any).portfolioRisk?.ready === true && (portfolioRisk as any).sizing?.ready === true && Number.isSafeInteger((portfolioRisk as any).accountCapital?.openPositionCount) && (portfolioRisk as any).accountCapital.openPositionCount < maxOpenPositions)
+          portfolioRiskReady
         },
         worker: { workerEnabled: false }
       });
@@ -508,7 +572,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         ...result,
         source: { provider: marketData.source, brokerName: marketData.brokerName, accountId, environment, symbol, symbolId: marketData.symbolId, timeframe, receivedAt: marketData.receivedAt, candleCount: marketData.candles.length, historyComplete: marketData.historyComplete },
         quote: quote ? { bid: quote.bid, ask: quote.ask, observedAt: quote.observedAt, receivedAt: new Date(quote.observedAt).toISOString() } : null,
-        portfolioRisk: portfolioRisk ? { ready: true, accountCapital: portfolioRisk.accountCapital, sizing: portfolioRisk.sizing, portfolioRisk: portfolioRisk.portfolioRisk, quoteSnapshot: portfolioRisk.quoteSnapshot, readOnly: true } : { ready: false, reason: portfolioRiskError || 'Portfolio risk could not be verified.' },
+        portfolioRisk: portfolioRisk ? { ready: portfolioRiskReady, accountCapital: portfolioRisk.accountCapital, sizing: portfolioRisk.sizing, portfolioRisk: portfolioRisk.portfolioRisk, quoteSnapshot: portfolioRisk.quoteSnapshot, equityHistory: equityHistory ? { dailyLossVerified: equityHistory.dailyLossVerified, dailyLossPercent: equityHistory.dailyLossPercent, maxDrawdownVerified: equityHistory.maxDrawdownVerified, observedMaxDrawdownPercent: equityHistory.observedMaxDrawdownPercent, snapshotCount: equityHistory.snapshotCount, maxObservedGapMs: equityHistory.maxObservedGapMs, scope: 'since cTrader OAuth connection creation', source: equityHistory.source, blockers: equityHistoryBlockers } : { dailyLossVerified: false, maxDrawdownVerified: false, blockers: equityHistoryBlockers }, blockers: [...(Array.isArray((portfolioRisk as any).portfolioRisk?.blockers) ? (portfolioRisk as any).portfolioRisk.blockers : []), ...equityHistoryBlockers], readOnly: true } : { ready: false, reason: portfolioRiskError || equityHistoryError || 'Portfolio risk could not be verified.', equityHistory: { dailyLossVerified: false, maxDrawdownVerified: false, blockers: equityHistoryBlockers }, readOnly: true },
         readOnly: true, workerRuntimeEnabled: false, jobStagingEnabled: false, schedulerEnabled: false, backtestingEnabled: false, executionEnabled: false
       });
     } catch (error) {
