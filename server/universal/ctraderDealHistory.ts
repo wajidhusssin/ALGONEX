@@ -117,7 +117,19 @@ export function normalizeCTraderDealHistory(input: {
   const maxRows = input.maxRows ?? 500;
   if (!Number.isSafeInteger(maxRows) || maxRows < 1 || maxRows > 500) return blocked('Deal-history row limit must be between 1 and 500.');
   if (response.deal.length > maxRows) return blocked('The broker returned more deals than the requested row limit.');
-  const symbolNames = new Map((input.symbols || []).map(item => [item.symbolId, item.name]));
+  if (input.symbols !== undefined && !Array.isArray(input.symbols)) {
+    return blocked('The supplied cTrader symbol metadata is malformed.');
+  }
+  const symbolNames = new Map<string, string>();
+  for (const item of input.symbols || []) {
+    if (!item || typeof item !== 'object' || typeof item.symbolId !== 'string' ||
+        !/^\\d{1,20}$/.test(item.symbolId) || BigInt(item.symbolId) <= 0n ||
+        typeof item.name !== 'string' || !item.name.trim() || item.name.trim().length > 100 ||
+        symbolNames.has(item.symbolId)) {
+      return blocked('The supplied cTrader symbol metadata contains an invalid or duplicate symbol identity.');
+    }
+    symbolNames.set(item.symbolId, item.name.trim());
+  }
   const records: CTraderDealHistoryRecord[] = [];
   const seenDealIds = new Set<string>();
   for (const raw of response.deal) {
