@@ -20,7 +20,43 @@ export interface StrategySourceGroupingResult {
  * Deterministic keyword grouping only. This preserves verbatim source text and
  * locators; it does not infer structured conditions or turn prose into signals.
  */
-export function groupStrategySourceLines(lines: StrategySourceGroupingLine[]): StrategySourceGroupingResult {
+const MAX_SOURCE_LINES = 5000;
+const MAX_LINE_CHARS = 20000;
+const MAX_LOCATOR_CHARS = 500;
+const MAX_TOTAL_SOURCE_CHARS = 1_000_000;
+
+function validSourceLines(value: unknown): value is StrategySourceGroupingLine[] {
+  if (!Array.isArray(value) || value.length > MAX_SOURCE_LINES) return false;
+  let totalChars = 0;
+  for (let index = 0; index < value.length; index++) {
+    if (!Object.prototype.hasOwnProperty.call(value, index)) return false;
+    const row = value[index];
+    if (!row || typeof row !== 'object' || Array.isArray(row)) return false;
+    const textDescriptor = Object.getOwnPropertyDescriptor(row, 'text');
+    const locatorDescriptor = Object.getOwnPropertyDescriptor(row, 'locator');
+    if (!textDescriptor || !('value' in textDescriptor) ||
+        !locatorDescriptor || !('value' in locatorDescriptor)) return false;
+    const line = textDescriptor.value;
+    const locator = locatorDescriptor.value;
+    if (typeof line !== 'string' || !line.trim() || line.length > MAX_LINE_CHARS ||
+        typeof locator !== 'string' || !locator.trim() || locator.length > MAX_LOCATOR_CHARS) return false;
+    totalChars += line.length + locator.length;
+    if (totalChars > MAX_TOTAL_SOURCE_CHARS) return false;
+  }
+  return true;
+}
+
+function emptyGroupingResult(): StrategySourceGroupingResult {
+  return {
+    buckets: { entryRules: [], exitRules: [], riskControls: [], managementRules: [] },
+    evidence: [],
+    stopLoss: null,
+    takeProfit: null,
+    positionSizing: null
+  };
+}
+
+export function groupStrategySourceLines(lines: unknown): StrategySourceGroupingResult {\n  if (!validSourceLines(lines)) return emptyGroupingResult();
   const buckets = { entryRules: [] as string[], exitRules: [] as string[], riskControls: [] as string[], managementRules: [] as string[] };
   const evidence: Array<{ rule: string; quote: string; locator: string }> = [];
   let stopLoss: string | null = null;
