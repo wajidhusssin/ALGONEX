@@ -237,7 +237,16 @@ const StrategyBotConfigCard: React.FC<{ strategy: Strategy; role: 'TRADER' | 'OW
             </div>
             <p className="mt-1 text-[9px] text-slate-500">{preflightResult.portfolioRisk.portfolioRisk?.reason || 'Portfolio risk is read-only and advisory.'}</p>
           </div>}
-          {preflightResult.portfolioRisk?.ready === false && <p className="mt-2 text-[10px] text-amber-700 dark:text-amber-300">Portfolio risk blocked: {preflightResult.portfolioRisk.reason}</p>}
+          {preflightResult.portfolioRisk?.ready === false && <p className="mt-2 text-[10px] text-amber-700 dark:text-amber-300">Portfolio risk blocked: {preflightResult.portfolioRisk.reason || 'Durable equity history or a risk limit is not verified.'}</p>}
+          {preflightResult.portfolioRisk?.equityHistory && <div className="mt-2 rounded-lg border border-slate-200 p-2 dark:border-slate-700">
+            <b className="text-[10px]">Durable cTrader equity safeguards</b>
+            <div className="mt-1 grid grid-cols-2 gap-2">
+              <div><span className="block text-[9px] text-slate-500">Daily loss</span><b>{preflightResult.portfolioRisk.equityHistory.dailyLossVerified ? Number(preflightResult.portfolioRisk.equityHistory.dailyLossPercent || 0).toFixed(2) + '%' : 'Unverified'}</b></div>
+              <div><span className="block text-[9px] text-slate-500">Max drawdown</span><b>{preflightResult.portfolioRisk.equityHistory.maxDrawdownVerified ? Number(preflightResult.portfolioRisk.equityHistory.observedMaxDrawdownPercent || 0).toFixed(2) + '%' : 'Unverified'}</b></div>
+            </div>
+            <p className="mt-1 text-[9px] text-slate-500">{preflightResult.portfolioRisk.equityHistory.snapshotCount || 0} stored samples · maximum gap {typeof preflightResult.portfolioRisk.equityHistory.maxObservedGapMs === 'number' ? Math.round(preflightResult.portfolioRisk.equityHistory.maxObservedGapMs / 1000) + 's' : 'unknown'} · {preflightResult.portfolioRisk.equityHistory.scope || 'cTrader account history'}</p>
+            {preflightResult.portfolioRisk.equityHistory.blockers?.length > 0 && <ul className="mt-1 list-disc pl-4 text-[9px] text-amber-700 dark:text-amber-300">{preflightResult.portfolioRisk.equityHistory.blockers.slice(0, 3).map((item:string)=><li key={item}>{item}</li>)}</ul>}
+          </div>}
           <div className="mt-2 grid grid-cols-2 gap-1 sm:grid-cols-3">{Object.entries(preflightResult.checks || {}).map(([key,value])=><div key={key} className="rounded bg-slate-50 p-2 dark:bg-slate-800"><span className="block text-[9px] text-slate-500">{key.replaceAll(/([A-Z])/g,' $1')}</span><b className="text-[10px]">{String(value)}</b></div>)}</div>
           {preflightResult.blockers?.length > 0 && <ul className="mt-2 list-disc space-y-1 pl-4 text-[10px] text-amber-800 dark:text-amber-200">{preflightResult.blockers.map((item:string)=><li key={item}>{item}</li>)}</ul>}
           <p className="mt-2 text-[10px] font-semibold text-slate-500">Read-only · Worker runtime, job staging, scheduler, backtesting and order execution disabled.</p>

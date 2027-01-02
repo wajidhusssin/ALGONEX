@@ -10,12 +10,23 @@ CREATE TABLE IF NOT EXISTS algonex_account_equity_history (
   currency CHAR(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
   balance NUMERIC(24, 8) NOT NULL CHECK (balance > 0),
   equity NUMERIC(24, 8) NOT NULL CHECK (equity > 0),
-  source TEXT NOT NULL CHECK (source = 'MT5_AUTHENTICATED'),
+  source TEXT NOT NULL CHECK (source IN ('MT5_AUTHENTICATED', 'CTRADER_OAUTH_AUTHENTICATED')),
   PRIMARY KEY (user_id, account_id, terminal_id, bucket_at)
 )`;
 export const ACCOUNT_EQUITY_HISTORY_INDEX_SQL = `
 CREATE INDEX IF NOT EXISTS algonex_account_equity_history_time_idx
 ON algonex_account_equity_history (user_id, account_id, terminal_id, captured_at DESC)
+`;
+export const ACCOUNT_EQUITY_HISTORY_SOURCE_MIGRATION_SQL = `
+DO $block$
+BEGIN
+  ALTER TABLE algonex_account_equity_history
+    DROP CONSTRAINT IF EXISTS algonex_account_equity_history_source_check;
+  ALTER TABLE algonex_account_equity_history
+    ADD CONSTRAINT algonex_account_equity_history_source_check
+    CHECK (source IN ('MT5_AUTHENTICATED', 'CTRADER_OAUTH_AUTHENTICATED'));
+END
+$block$;
 `;
 
 export function buildAccountEquityHistoryRecord(snapshot: AccountSnapshotRecord, terminal: TerminalRecord) {
@@ -36,6 +47,36 @@ export function buildAccountEquityHistoryRecord(snapshot: AccountSnapshotRecord,
     balance: snapshot.balance,
     equity: snapshot.equity,
     source: 'MT5_AUTHENTICATED' as const
+  };
+}
+
+export function buildCTraderAccountEquityHistoryRecord(input: {
+  ownerUserId: string;
+  accountId: string;
+  environment: 'DEMO' | 'REAL';
+  currency: string;
+  balance: number;
+  equity: number;
+  capturedAt: number;
+}) {
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(input.ownerUserId) ||
+      !/^\d{1,24}$/.test(input.accountId) || !Number.isSafeInteger(Number(input.accountId)) ||
+      !['DEMO', 'REAL'].includes(input.environment) || !/^[A-Z]{3}$/.test(input.currency) ||
+      !Number.isFinite(input.balance) || input.balance <= 0 ||
+      !Number.isFinite(input.equity) || input.equity <= 0 ||
+      !Number.isSafeInteger(input.capturedAt) || input.capturedAt <= 0 || input.capturedAt > Date.now() + 30_000) return null;
+  const terminalId = 'CTRADER_' + input.environment;
+  const capturedAt = new Date(input.capturedAt).toISOString();
+  return {
+    userId: input.ownerUserId,
+    accountId: input.accountId,
+    terminalId,
+    bucketAt: new Date(Math.floor(input.capturedAt / 60000) * 60000).toISOString(),
+    capturedAt,
+    currency: input.currency,
+    balance: input.balance,
+    equity: input.equity,
+    source: 'CTRADER_OAUTH_AUTHENTICATED' as const
   };
 }
 
@@ -63,10 +104,12 @@ export function assessAccountEquityHistory(input: {
   nowMs?: number;
   maxGapMs?: number;
   maxRows?: number;
+  source?: 'MT5_AUTHENTICATED' | 'CTRADER_OAUTH_AUTHENTICATED';
 }) {
   const nowMs = input.nowMs ?? Date.now();
   const maxGapMs = input.maxGapMs ?? 60_000;
   const maxRows = input.maxRows ?? 100_000;
+  const expectedSource = input.source ?? 'MT5_AUTHENTICATED';
   const blocked = (reason: string) => ({
     dailyLossVerified: false as const,
     maxDrawdownVerified: false as const,
@@ -77,7 +120,7 @@ export function assessAccountEquityHistory(input: {
     dailyLossLimitPercent: null,
     maxDrawdownLimitPercent: null,
     blockers: [reason],
-    source: 'MT5_AUTHENTICATED_EQUITY_HISTORY' as const
+    source: (expectedSource + '_EQUITY_HISTORY') as 'MT5_AUTHENTICATED_EQUITY_HISTORY' | 'CTRADER_OAUTH_AUTHENTICATED_EQUITY_HISTORY'
   });
   if (!Number.isSafeInteger(nowMs) || nowMs <= 0 || !Number.isSafeInteger(maxGapMs) || maxGapMs < 1000 ||
       !Number.isSafeInteger(maxRows) || maxRows < 2 || !Array.isArray(input.snapshots) ||
@@ -92,7 +135,7 @@ export function assessAccountEquityHistory(input: {
     const row = raw as EquityPoint;
     const time = parseUtc(row.capturedAt);
     if (row.userId !== input.ownerUserId || row.accountId !== input.accountId || row.terminalId !== input.terminalId ||
-        row.currency !== input.accountCurrency || row.source !== 'MT5_AUTHENTICATED' ||
+        row.currency !== input.accountCurrency || row.source !== expectedSource ||
         time === null || !Number.isFinite(row.equity) || row.equity <= 0) return blocked('Equity history contains a mismatched owner/account, currency, source, timestamp or value.');
     points.push({ time, equity: row.equity });
   }
