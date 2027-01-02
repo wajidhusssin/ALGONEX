@@ -26,6 +26,7 @@ import { assessStrategyBotLifecycle } from './server/universal/strategyBotLifecy
 import { assessStrategyBotReadiness } from './server/universal/strategyBotReadiness.ts';
 import { assessTrustedMt5ReadinessEvidence, normalizeBrokerSymbol } from './server/universal/trustedBrokerReadinessEvidence.ts';
 import { assessMt5PortfolioRiskPreflight } from './server/universal/mt5PortfolioRiskPreflight.ts';
+import { ACCOUNT_EQUITY_HISTORY_INDEX_SQL, ACCOUNT_EQUITY_HISTORY_TABLE_SQL, assessAccountEquityHistory, buildAccountEquityHistoryRecord } from './server/universal/accountEquityHistory.ts';
 import { assessBotWorkerHealth } from './server/universal/botWorkerHealth.ts';
 import { BOT_JOB_CANCELLED_AT_CONSTRAINT_ADD_SQL, BOT_JOB_CANCELLED_AT_CONSTRAINT_DROP_SQL, BOT_JOB_CANCELLED_AT_MIGRATION_SQL, BOT_JOB_EXPIRY_INDEX_SQL, BOT_JOB_LEASE_COLUMNS_MIGRATION_SQL, BOT_JOB_LEASE_CONSTRAINT_ADD_SQL, BOT_JOB_LEASE_CONSTRAINT_DROP_SQL, BOT_JOB_LEASE_EXPIRY_INDEX_SQL, BOT_JOB_RECORDS_TABLE_SQL, BOT_JOB_STATE_MIGRATION_ADD_SQL, BOT_JOB_STATE_MIGRATION_DROP_SQL, validateStoredStagedBotJob } from './server/universal/botWorkerJobPersistence.ts';
 import { pageStagedBotJobDiagnostics, summarizeStagedBotJobs } from './server/universal/botWorkerJobDiagnostics.ts';
@@ -130,6 +131,8 @@ if (webTerminalDb) {
     'CREATE TABLE IF NOT EXISTS algonex_strategy_snapshots (user_id TEXT NOT NULL, strategy_id TEXT NOT NULL, snapshot_id TEXT NOT NULL, payload JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (user_id, strategy_id, snapshot_id))'
   );
   // Durable staged records only: no dispatcher, claim path, or worker runtime is enabled.
+  await webTerminalDb.unsafe(ACCOUNT_EQUITY_HISTORY_TABLE_SQL);
+  await webTerminalDb.unsafe(ACCOUNT_EQUITY_HISTORY_INDEX_SQL);
   await webTerminalDb.unsafe(BOT_JOB_RECORDS_TABLE_SQL);
   await webTerminalDb.unsafe(BOT_JOB_STATE_MIGRATION_DROP_SQL);
   await webTerminalDb.unsafe(BOT_JOB_CANCELLED_AT_MIGRATION_SQL);
@@ -1323,6 +1326,20 @@ app.use('/api/mt5', enforceGatewayIpAccess, createMT5Router(mt5Gateway, {
     await webTerminalDb.unsafe(
       'INSERT INTO algonex_owner_credentials (id, password_hash, updated_at, updated_by) VALUES (1, $1, NOW(), $2) ON CONFLICT (id) DO UPDATE SET password_hash = EXCLUDED.password_hash, updated_at = NOW(), updated_by = EXCLUDED.updated_by',
       [hash, updatedBy]
+    );
+  }
+}, {
+  onAuthenticatedStateSync: async (snapshot, terminal) => {
+    if (!webTerminalDb) throw new Error('Durable account equity history database is unavailable.');
+    const record = buildAccountEquityHistoryRecord(snapshot, terminal);
+    if (!record) throw new Error('Authenticated account snapshot failed durable equity-history validation.');
+    await webTerminalDb.unsafe(
+      `INSERT INTO algonex_account_equity_history
+       (user_id, account_id, terminal_id, bucket_at, captured_at, currency, balance, equity, source)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       ON CONFLICT (user_id, account_id, terminal_id, bucket_at) DO NOTHING`,
+      [record.userId, record.accountId, record.terminalId, record.bucketAt, record.capturedAt,
+       record.currency, record.balance, record.equity, record.source]
     );
   }
 }));
