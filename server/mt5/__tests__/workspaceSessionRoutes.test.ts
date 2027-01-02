@@ -73,7 +73,7 @@ test('UI WebSocket rejects cross-origin upgrades before completing the handshake
       headers: { Origin: 'https://attacker.example' }
     });
     const status = await new Promise<number>((resolve, reject) => {
-      ws!.once('unexpected-response', (_request, response) => resolve(response.statusCode));
+      ws!.once('unexpected-response', (_request, response) => resolve(response.statusCode ?? 0));
       ws!.once('error', reject);
     });
     assert.equal(status, 403);
@@ -100,7 +100,7 @@ test('UI WebSocket rejects malformed Origin headers before completing the handsh
       headers: { Origin: 'not-a-valid-origin' }
     });
     const status = await new Promise<number>((resolve, reject) => {
-      ws!.once('unexpected-response', (_request, response) => resolve(response.statusCode));
+      ws!.once('unexpected-response', (_request, response) => resolve(response.statusCode ?? 0));
       ws!.once('error', reject);
     });
     assert.equal(status, 403);
