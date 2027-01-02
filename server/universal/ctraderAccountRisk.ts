@@ -179,6 +179,7 @@ export function assessCTraderPortfolioRiskCapacity(input: {
   maxPortfolioRiskPercent: number;
   proposedPositionRisk: number;
   existingPositions: unknown;
+  pendingOrders?: unknown;
 }) {
   const blocked = (reason: string) => ({
     ready: false as const,
@@ -199,7 +200,10 @@ export function assessCTraderPortfolioRiskCapacity(input: {
     return blocked('Valid sizing capital, account currency, explicit portfolio risk limit, proposed risk and open-position data are required.');
   }
   let totalExistingRisk = 0;
+  let totalPendingOrderRisk = 0;
   const seen = new Set<string>();
+  const pendingOrders = input.pendingOrders === undefined ? [] : input.pendingOrders;
+  if (!Array.isArray(pendingOrders)) return blocked('Pending-order risk inventory must be an explicit array when supplied.');
   for (const [index, raw] of input.existingPositions.entries()) {
     if (!raw || typeof raw !== 'object') return blocked('Open position ' + (index + 1) + ' is malformed.');
     const position = raw as Record<string, unknown>;
@@ -218,19 +222,39 @@ export function assessCTraderPortfolioRiskCapacity(input: {
     totalExistingRisk += position.riskAtStop;
     if (!Number.isFinite(totalExistingRisk)) return blocked('Total existing portfolio risk exceeds safe numeric range.');
   }
+  const pendingIds = new Set<string>();
+  for (const [index, raw] of pendingOrders.entries()) {
+    if (!raw || typeof raw !== 'object') return blocked('Pending order ' + (index + 1) + ' is malformed.');
+    const order = raw as Record<string, unknown>;
+    const id = safeDecimalId(order.orderId);
+    if (!id || pendingIds.has(id)) return blocked('Pending order ' + (index + 1) + ' has a missing or duplicate broker order ID.');
+    pendingIds.add(id);
+    if (order.stopLossVerified !== true || order.metadataVerified !== true) {
+      return blocked('Pending order ' + id + ' has no verified protective stop or complete broker valuation metadata; contingent risk is unknown.');
+    }
+    if (order.accountCurrency !== input.accountCurrency) {
+      return blocked('Pending order ' + id + ' risk is not denominated in the selected account currency.');
+    }
+    if (typeof order.riskAtStop !== 'number' || !Number.isFinite(order.riskAtStop) || order.riskAtStop <= 0) {
+      return blocked('Pending order ' + id + ' has invalid contingent stop-risk data.');
+    }
+    totalPendingOrderRisk += order.riskAtStop;
+    if (!Number.isFinite(totalPendingOrderRisk)) return blocked('Total pending-order risk exceeds safe numeric range.');
+  }
+  totalExistingRisk += totalPendingOrderRisk;
   const portfolioRiskBudget = input.sizingCapital * input.maxPortfolioRiskPercent / 100;
   const totalAfterProposal = totalExistingRisk + input.proposedPositionRisk;
   const remainingRiskCapacity = portfolioRiskBudget - totalExistingRisk;
   if (!Number.isFinite(portfolioRiskBudget) || totalAfterProposal > portfolioRiskBudget + Number.EPSILON * Math.max(Math.abs(totalAfterProposal), Math.abs(portfolioRiskBudget)) * 8) {
     return {
-      ready: false as const, totalExistingRisk, proposedPositionRisk: input.proposedPositionRisk,
+      ready: false as const, totalExistingRisk, totalPendingOrderRisk, pendingOrderCount: pendingOrders.length, proposedPositionRisk: input.proposedPositionRisk,
       totalAfterProposal, portfolioRiskBudget, remainingRiskCapacity: Math.max(0, remainingRiskCapacity),
       reason: 'Existing and proposed stop risk exceed the explicitly configured portfolio risk budget.',
       tradingEnabled: false, backtestingEnabled: false
     };
   }
   return {
-    ready: true as const, totalExistingRisk, proposedPositionRisk: input.proposedPositionRisk,
+    ready: true as const, totalExistingRisk, totalPendingOrderRisk, pendingOrderCount: pendingOrders.length, proposedPositionRisk: input.proposedPositionRisk,
     totalAfterProposal, portfolioRiskBudget, remainingRiskCapacity,
     accountCurrency: input.accountCurrency,
     maxPortfolioRiskPercent: input.maxPortfolioRiskPercent,
