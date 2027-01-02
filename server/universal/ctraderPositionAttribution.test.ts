@@ -39,3 +39,24 @@ test('does not infer attribution from a comment or an absent label', () => {
     status: 'UNATTRIBUTED'
   });
 });
+
+
+test('fails closed for malformed attribution labels or strategy registries', () => {
+  const label = buildCTraderBotOrderLabel('strategy-1')!;
+  assert.deepEqual(resolveCTraderBotAttribution({ value: label }, ['strategy-1']), {
+    strategyId: null,
+    status: 'UNATTRIBUTED'
+  });
+  assert.deepEqual(resolveCTraderBotAttribution(label, null), {
+    strategyId: null,
+    status: 'UNATTRIBUTED'
+  });
+  assert.deepEqual(resolveCTraderBotAttribution(label, { strategyId: 'strategy-1' }), {
+    strategyId: null,
+    status: 'UNATTRIBUTED'
+  });
+  assert.deepEqual(resolveCTraderBotAttribution('ALG-BOT-not-a-digest', ['strategy-1']), {
+    strategyId: null,
+    status: 'UNATTRIBUTED'
+  });
+});
