@@ -64,3 +64,13 @@ test('invalid worker health clocks and stale timeouts fail closed', () => {
     workerEnabled: true, heartbeatAt, nowMs: Date.parse('2027-01-01T00:00:10.000Z')
   }).state, 'HEALTHY');
 });
+
+test('malformed worker health inputs fail closed without throwing', () => {
+  for (const malformed of [null, undefined, [], 'worker', 7, true]) {
+    const result = assessBotWorkerHealth(malformed);
+    assert.equal(result.state, 'DORMANT');
+    assert.equal(result.workerRuntimeEnabled, false);
+    assert.equal(result.canRestart, false);
+    assert.equal(result.canExecuteOrders, false);
+  }
+});
