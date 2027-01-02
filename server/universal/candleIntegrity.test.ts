@@ -39,3 +39,41 @@ test('cTrader decoder preserves malformed timestamp and missing volume as invali
  assert.equal(report.invalidTimestamps,1);
  assert.equal(report.invalidVolumes,1);
 });
+
+
+test('fails closed on malformed containers, sparse rows, and null candle records', () => {
+  const malformed = inspectBrokerCandles(null as unknown as BrokerCandle[], 'M5', true, now);
+  assert.equal(malformed.status, 'CANDLE_CHECKS_NOT_PASSED');
+  assert.equal(malformed.invalidInput, true);
+  const sparse = new Array(2) as BrokerCandle[];
+  const sparseResult = inspectBrokerCandles(sparse, 'M5', true, now);
+  assert.equal(sparseResult.invalidInput, true);
+  assert.equal(sparseResult.invalidTimestamps, 2);
+  const nullRow = inspectBrokerCandles([null as unknown as BrokerCandle], 'M5', true, now);
+  assert.equal(nullRow.invalidOhlc, 1);
+  assert.equal(nullRow.status, 'CANDLE_CHECKS_NOT_PASSED');
+});
+
+test('rejects invalid clock and history-completeness runtime values', () => {
+  const invalidClock = inspectBrokerCandles(valid, 'M5', true, Number.NaN);
+  assert.equal(invalidClock.invalidInput, true);
+  assert.equal(invalidClock.completedCandles, 0);
+  assert.equal(invalidClock.status, 'CANDLE_CHECKS_NOT_PASSED');
+  const invalidCompleteness = inspectBrokerCandles(valid, 'M5', 'yes' as unknown as boolean, now);
+  assert.equal(invalidCompleteness.historyComplete, false);
+  assert.equal(invalidCompleteness.status, 'CANDLE_CHECKS_NOT_PASSED');
+});
+
+test('does not invoke accessor-backed candle fields', () => {
+  let invoked = false;
+  const row = { ...valid[0] } as BrokerCandle;
+  Object.defineProperty(row, 'open', { enumerable: true, get() { invoked = true; return 10; } });
+  const result = inspectBrokerCandles([row], 'M5', true, now);
+  assert.equal(invoked, false);
+  assert.equal(result.invalidOhlc, 1);
+  assert.equal(result.status, 'CANDLE_CHECKS_NOT_PASSED');
+});
+
+test('does not accept inherited timeframe property names', () => {
+  assert.throws(() => inspectBrokerCandles(valid, 'toString', true, now));
+});
