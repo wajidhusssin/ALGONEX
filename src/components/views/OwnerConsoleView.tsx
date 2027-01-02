@@ -222,6 +222,83 @@ const BrokerTelemetryPanel: React.FC = () => {
   </Card>;
 };
 
+const BotFleetDiagnosticsPanel: React.FC = () => {
+  const [report, setReport] = useState<any>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const load = async () => {
+    setBusy(true); setError('');
+    try { setReport(await mt5Client.getBotFleetDiagnostics()); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Unable to load bot fleet diagnostics.'); }
+    finally { setBusy(false); }
+  };
+  useEffect(() => { void load(); }, []);
+  const metrics = [
+    ['Bots', report?.totalBots ?? 0],
+    ['Dormant workers', report?.dormantWorkers ?? 0],
+    ['Stale workers', report?.staleWorkers ?? 0],
+    ['Pending staged jobs', report?.pendingStagedJobs ?? 0],
+    ['Expired jobs', report?.expiredStagedJobs ?? 0],
+    ['Invalid jobs', report?.invalidJobs ?? 0],
+    ['Recoverable leases', report?.recoverableLeases ?? 0],
+    ['Active leases', report?.activeLeases ?? 0]
+  ];
+  return <Card padding="lg" className="space-y-4">
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h2 className="text-base font-semibold text-slate-900 dark:text-white">Bot fleet & staged-job diagnostics</h2>
+        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Owner-scoped, read-only inspection of bot records, staged jobs and lease metadata.</p>
+      </div>
+      <button type="button" onClick={() => void load()} disabled={busy} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50 dark:border-[#34465e] dark:text-slate-200">
+        <RefreshCw className="mr-1 inline h-3 w-3" />{busy ? 'Refreshing…' : 'Refresh fleet'}
+      </button>
+    </div>
+    {error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950/30 dark:text-rose-300">{error}</p>}
+    {report && <>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {metrics.map(([label, value]) => <div key={label} className="rounded-lg bg-slate-50 p-3 dark:bg-[#0b1727]">
+          <p className="text-xs text-slate-500">{label}</p><p className="mt-1 text-xl font-bold tabular-nums dark:text-white">{value}</p>
+        </div>)}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className={'rounded-full px-3 py-1 font-bold ' + (report.status === 'OBSERVABLE' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300' : 'bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300')}>Fleet: {report.status}</span>
+        {report.truncated && <span className="font-semibold text-amber-700 dark:text-amber-300">Result truncated at configured diagnostic limits</span>}
+        <span className="text-slate-500">Worker runtime: disabled · Scheduler: disabled · Execution: disabled</span>
+      </div>
+      {!!report.blockers?.length && <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-3 dark:border-amber-900/50 dark:bg-amber-950/20">
+        <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">Fleet-level blockers ({report.blockers.length})</p>
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-amber-800 dark:text-amber-200">{report.blockers.slice(0, 12).map((item: string, index: number) => <li key={index}>{item}</li>)}</ul>
+      </div>}
+      <div className="space-y-2">
+        <h3 className="text-sm font-semibold text-slate-800 dark:text-white">Registered bots ({report.bots?.length ?? 0})</h3>
+        {report.bots?.length ? report.bots.map((bot: any, index: number) => <details key={(bot.botId || 'unknown') + index} className="rounded-lg border border-slate-200 p-3 dark:border-[#26364b]">
+          <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-slate-800 dark:text-white">{bot.botId || 'Invalid bot identity'} <span className="ml-2 font-normal text-slate-500">Strategy: {bot.strategyId || 'unknown'}</span></span>
+            <span className={'rounded-full px-2 py-1 font-bold ' + (bot.workerHealth === 'HEALTHY' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300' : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300')}>{bot.workerHealth || 'UNKNOWN'}</span>
+          </summary>
+          <div className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+            {[
+              ['Pending', bot.pendingStagedJobs], ['Expired', bot.expiredStagedJobs],
+              ['Cancelled', bot.cancelledStagedJobs], ['Invalid', bot.invalidJobs],
+              ['Active leases', bot.activeLeases], ['Expired leases', bot.expiredLeases],
+              ['Recoverable', bot.recoverableLeases]
+            ].map(([label, value]) => <div key={label} className="rounded bg-slate-50 p-2 dark:bg-[#0b1727]"><span className="text-slate-500">{label}</span><b className="ml-2 dark:text-white">{value ?? 0}</b></div>)}
+          </div>
+          {!!bot.blockers?.length && <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-amber-700 dark:text-amber-300">{bot.blockers.map((item: string, i: number) => <li key={i}>{item}</li>)}</ul>}
+          {!!bot.jobs?.length && <div className="mt-3 space-y-1">
+            <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">Recent staged records</p>
+            {bot.jobs.slice(0, 10).map((job: any, i: number) => <div key={(job.jobId || 'job') + i} className="flex flex-wrap justify-between gap-2 rounded bg-slate-50 p-2 text-[11px] dark:bg-[#0b1727]">
+              <span className="font-mono text-slate-600 dark:text-slate-300">{job.jobId || 'invalid'} · {job.kind || 'unknown'}</span>
+              <span className="font-semibold text-slate-700 dark:text-slate-200">{job.state} / lease {job.leaseState}</span>
+            </div>)}
+          </div>}
+        </details>) : <p className="rounded-lg border border-dashed border-slate-300 p-5 text-center text-xs text-slate-500 dark:border-[#34465e]">No registered bot records are available for this Owner.</p>}
+      </div>
+    </>}
+    <p className="text-[11px] text-slate-500">Diagnostics only. No jobs are claimed, dispatched, retried, cancelled or deleted by this panel. No workers or broker execution are started.</p>
+  </Card>;
+};
+
 export const OwnerConsoleView: React.FC = () => {
   const { auditLogs, mt5Snapshot, strategies, positions, activeTab } = useTrading();
   const [search, setSearch] = useState('');
@@ -247,6 +324,7 @@ export const OwnerConsoleView: React.FC = () => {
       <OwnerPasswordPanel />
 
       {(activeTab === 'broker_management' || activeTab === 'system_health' || activeTab === 'owner_dashboard') && <BrokerTelemetryPanel />}
+      {(activeTab === 'system_health' || activeTab === 'owner_dashboard') && <BotFleetDiagnosticsPanel />}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiCard
