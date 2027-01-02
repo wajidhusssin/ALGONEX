@@ -353,3 +353,20 @@ test('does not let an absolute floating-point tolerance exceed a tiny portfolio 
   assert.equal(result.ready, false);
   if (!result.ready) assert.ok(result.totalAfterProposal > result.portfolioRiskBudget);
 });
+
+test('strictly blocks even sub-cent floating-point portfolio budget overruns', () => {
+  const result = assessCTraderPortfolioRiskCapacity({
+    sizingCapital: 10_000,
+    accountCurrency: 'USD',
+    maxPortfolioRiskPercent: 3,
+    proposedPositionRisk: 100.0000000000001,
+    existingPositions: [
+      { positionId: '1', riskAtStop: 200, accountCurrency: 'USD', stopLossVerified: true, metadataVerified: true }
+    ]
+  });
+  assert.equal(result.ready, false);
+  if (!result.ready) {
+    assert.ok(result.totalAfterProposal > result.portfolioRiskBudget);
+    assert.equal(result.remainingRiskCapacity, 100);
+  }
+});
