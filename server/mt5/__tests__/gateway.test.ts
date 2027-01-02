@@ -618,3 +618,65 @@ describe('CABNEXA Proprietary MT5 Broker Gateway', () => {
     assert.equal(gw.getCommand(owner, closeCmd.commandId).state, 'FILLED');
   });
 });
+
+
+  it('rejects an unknown refresh token without disconnecting the legitimate terminal', () => {
+    const user = createSession('usr_refresh_guess', 'TRADER');
+    const pairing = gw.createPairingCode(user, 'Refresh resilience test');
+    const registered = gw.registerTerminal({
+      pairingCode: pairing.pairingCode,
+      broker: 'Generic MT5 Broker Ltd',
+      server: 'Generic-Demo01',
+      login: '87654321',
+      accountMode: 'DEMO',
+      currency: 'USD',
+      leverage: 100,
+      terminalCompany: 'MetaQuotes',
+      terminalBuild: 4620,
+      connectorVersion: '1.0.0',
+      protocolVersion: PROTOCOL_VERSION
+    });
+
+    const before = gw.store.getTerminals().find((item) => item.terminalId === registered.terminalId);
+    assert.equal(before?.status, 'CONNECTED');
+
+    assert.throws(
+      () => gw.refreshTerminalSession({
+        terminalId: registered.terminalId,
+        refreshToken: 'random-invalid-token'
+      }),
+      (err: unknown) => err instanceof GatewayError && err.code === 'INVALID_REFRESH_TOKEN'
+    );
+
+    const after = gw.store.getTerminals().find((item) => item.terminalId === registered.terminalId);
+    assert.equal(after?.status, 'CONNECTED');
+    assert.equal(after?.terminalConnected, true);
+    assert.ok(after?.lastHeartbeatUtc);
+  });
+
+  it('rejects malformed refresh token values before session lookup', () => {
+    const user = createSession('usr_refresh_format', 'TRADER');
+    const pairing = gw.createPairingCode(user, 'Refresh format test');
+    const registered = gw.registerTerminal({
+      pairingCode: pairing.pairingCode,
+      broker: 'Generic MT5 Broker Ltd',
+      server: 'Generic-Demo01',
+      login: '76543210',
+      accountMode: 'DEMO',
+      currency: 'USD',
+      leverage: 100,
+      terminalCompany: 'MetaQuotes',
+      terminalBuild: 4620,
+      connectorVersion: '1.0.0',
+      protocolVersion: PROTOCOL_VERSION
+    });
+
+    for (const refreshToken of ['', 'x'.repeat(513)]) {
+      assert.throws(
+        () => gw.refreshTerminalSession({ terminalId: registered.terminalId, refreshToken }),
+        (err: unknown) => err instanceof GatewayError && err.code === 'INVALID_REFRESH_TOKEN_FORMAT'
+      );
+    }
+    const after = gw.store.getTerminals().find((item) => item.terminalId === registered.terminalId);
+    assert.equal(after?.status, 'CONNECTED');
+  });
