@@ -538,12 +538,14 @@ app.post('/api/bots/:strategyId/jobs', async (req, res) => {
       const nowMs = Date.now();
       const createdAt = new Date(nowMs).toISOString();
       const expiresAt = new Date(nowMs + 10 * 60_000).toISOString();
-      const payload = {
-        symbol: typeof strategy.instrument === 'string' ? strategy.instrument.trim().toUpperCase() : '',
-        timeframe: typeof strategy.botSettings?.executionTimeframe === 'string' ? strategy.botSettings.executionTimeframe : strategy.timeframe,
-        source: 'cTrader Open API',
-        readOnly: true
-      };
+      const symbol = typeof strategy.instrument === 'string' ? strategy.instrument.trim().toUpperCase() : '';
+      const timeframe = typeof strategy.botSettings?.executionTimeframe === 'string'
+        ? strategy.botSettings.executionTimeframe : strategy.timeframe;
+      if (!/^[A-Z0-9._/-]{2,32}$/.test(symbol) ||
+          !['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 'W1'].includes(timeframe)) {
+        return { ok: false as const, status: 409, error: 'Strategy symbol or execution timeframe is not valid for a staged read-only task.' };
+      }
+      const payload = { symbol, timeframe, source: 'cTrader Open API', readOnly: true };
       const jobId = 'job_' + randomBytes(16).toString('hex');
       const checked = validateBotBackgroundJob({
         jobId, ownerId: user.userId, botId: row.botId, strategyId,
