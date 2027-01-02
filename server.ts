@@ -44,7 +44,6 @@ import { validateBotBackgroundJob } from './server/universal/botWorkerJobPolicy.
 import { BACKTEST_REPORTS_OWNER_INDEX_SQL, BACKTEST_REPORTS_TABLE_SQL } from './server/universal/backtestReportRecord.ts';
 import { BACKTEST_REPORT_INTEGRITY_IMMUTABILITY_FUNCTION_SQL, BACKTEST_REPORT_INTEGRITY_IMMUTABILITY_TRIGGER_SQL, BACKTEST_REPORT_INTEGRITY_OWNER_INDEX_SQL, BACKTEST_REPORT_INTEGRITY_TABLE_SQL, verifyPersistedBacktestReportRows } from './server/universal/persistedBacktestReportIntegrity.ts';
 import { parseBacktestReportHistoryPagination } from './server/universal/backtestReportHistoryPagination.ts';
-import { verifyBacktestReportSnapshotEvidence } from './server/universal/backtestReportSnapshotEvidence.ts';
 import { verifyBacktestReportDetailEvidence } from './server/universal/backtestReportDetailEvidence.ts';
 import { analyzeBrokerSyncHealth } from './server/universal/brokerSyncHealthTrends.ts';
 import { validateBrokerTelemetryAgainstSnapshot } from './server/universal/brokerTelemetrySnapshotValidation.ts';
