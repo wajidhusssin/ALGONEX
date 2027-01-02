@@ -28,7 +28,8 @@ import { BOT_JOB_EXPIRY_INDEX_SQL, BOT_JOB_RECORDS_TABLE_SQL } from './server/un
 import { pageStagedBotJobDiagnostics, summarizeStagedBotJobs } from './server/universal/botWorkerJobDiagnostics.ts';
 import { assessBotSchedulerReadiness } from './server/universal/botWorkerSchedulingReadiness.ts';
 import { diagnoseBotWorkerFleet } from './server/universal/botWorkerFleetDiagnostics.ts';
-import { BOT_LIFECYCLE_AUDIT_INDEX_SQL, BOT_LIFECYCLE_AUDIT_TABLE_SQL, validateBotLifecycleAuditEvent } from './server/universal/botLifecycleAudit.ts';
+import { BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_SQL, BOT_LIFECYCLE_AUDIT_INDEX_SQL, BOT_LIFECYCLE_AUDIT_TABLE_SQL, validateBotLifecycleAuditEvent } from './server/universal/botLifecycleAudit.ts';
+import { validateBotOperatorControl } from './server/universal/botOperatorLifecycleControl.ts';
 import { BACKTEST_REPORTS_OWNER_INDEX_SQL, BACKTEST_REPORTS_TABLE_SQL } from './server/universal/backtestReportRecord.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -120,6 +121,7 @@ if (webTerminalDb) {
   await webTerminalDb.unsafe(BOT_JOB_RECORDS_TABLE_SQL);
   await webTerminalDb.unsafe(BOT_JOB_EXPIRY_INDEX_SQL);
   await webTerminalDb.unsafe(BOT_LIFECYCLE_AUDIT_TABLE_SQL);
+  await webTerminalDb.unsafe(BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_SQL);
   await webTerminalDb.unsafe(BOT_LIFECYCLE_AUDIT_INDEX_SQL);
   await webTerminalDb.unsafe(BACKTEST_REPORTS_TABLE_SQL);
   await webTerminalDb.unsafe(BACKTEST_REPORTS_OWNER_INDEX_SQL);
