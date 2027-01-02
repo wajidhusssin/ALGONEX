@@ -112,7 +112,7 @@ export function assessAccountEquityCapitalCoherence(input: {
   }
   const durableAt = parseUtc(durable.capturedAt);
   const minimumCapturedAt = input.minimumCapturedAt === undefined ? null : parseUtc(input.minimumCapturedAt);
-  if (durableAt === null || (input.minimumCapturedAt !== undefined && (minimumCapturedAt === null || durableAt < minimumCapturedAt)) || current.userId !== durable.userId || current.accountId !== durable.accountId ||
+  if (durableAt === null || (input.minimumCapturedAt !== undefined && (minimumCapturedAt === null || durableAt < minimumCapturedAt || current.capturedAt < minimumCapturedAt)) || current.userId !== durable.userId || current.accountId !== durable.accountId ||
       current.terminalId !== durable.terminalId || current.source !== durable.source || current.currency !== durable.currency) {
     return blocked('Current and durable capital evidence has a mismatched owner, account, terminal, source, currency or timestamp.');
   }
