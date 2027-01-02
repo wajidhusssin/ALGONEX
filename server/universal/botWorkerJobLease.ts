@@ -1,3 +1,5 @@
+import { nextBotJobLeaseGeneration } from './botWorkerJobLeaseFencing.ts';
+
 export const BOT_JOB_LEASE_MAX_MS = 5 * 60_000;
 export const BOT_JOB_MAX_ATTEMPTS = 3;
 
@@ -12,6 +14,7 @@ export interface BotJobLeaseInput {
   leaseExpiresAt?: unknown;
   attemptCount?: unknown;
   maxAttempts?: unknown;
+  leaseGeneration?: unknown;
   createdAt: unknown;
   jobExpiresAt: unknown;
   nowMs: unknown;
@@ -75,12 +78,16 @@ export function planExpiredBotJobLeaseRecovery(input: BotJobLeaseInput) {
   if (!lease.valid) return { valid: false as const, reason: lease.errors.join(' '), recovery: null };
   if (lease.state !== 'EXPIRED') return { valid: false as const, reason: 'Only an expired lease can be considered for recovery.', recovery: null };
   if (!lease.recoverable) return { valid: false as const, reason: 'The bounded attempt limit has been reached; manual review is required.', recovery: null };
+  const generation = nextBotJobLeaseGeneration(input.leaseGeneration);
+  if (!generation.valid) return { valid: false as const, reason: generation.reason, recovery: null };
   return {
     valid: true as const, reason: null,
     recovery: {
       jobId: input.jobId as string,
       previousAttemptCount: lease.attemptCount,
       nextAttemptCount: lease.attemptCount + 1,
+      previousLeaseGeneration: input.leaseGeneration as number,
+      nextLeaseGeneration: generation.generation,
       clearedLeaseOwnerId: true as const,
       clearedLeaseTokenHash: true as const,
       clearedLeaseStartedAt: true as const,
