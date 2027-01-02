@@ -37,6 +37,8 @@ import { diagnoseBotJobOutcomes } from './server/universal/botWorkerJobOutcomeDi
 import { reconcileBotJobOutcomeDiagnostics } from './server/universal/botWorkerJobOutcomeReconciliation.ts';
 import { validateBotBackgroundJob } from './server/universal/botWorkerJobPolicy.ts';
 import { BACKTEST_REPORTS_OWNER_INDEX_SQL, BACKTEST_REPORTS_TABLE_SQL } from './server/universal/backtestReportRecord.ts';
+import { analyzeBrokerSyncHealth } from './server/universal/brokerSyncHealthTrends.ts';
+import { BROKER_TELEMETRY_HISTORY_INDEX_SQL, BROKER_TELEMETRY_PRUNE_EXPIRED_SQL, BROKER_TELEMETRY_TABLE_SQL, BROKER_TELEMETRY_TRIM_SCOPE_SQL, validateBrokerTelemetryBatch } from './server/universal/brokerTelemetryHistory.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -138,6 +140,9 @@ if (webTerminalDb) {
   await webTerminalDb.unsafe(BOT_JOB_OUTCOME_INDEX_SQL);
   await webTerminalDb.unsafe(BOT_JOB_OUTCOME_IMMUTABILITY_FUNCTION_SQL);
   await webTerminalDb.unsafe(BOT_JOB_OUTCOME_IMMUTABILITY_TRIGGER_SQL);
+  // Owner-submitted normalized telemetry only; no automatic broker polling or ingestion is started.
+  await webTerminalDb.unsafe(BROKER_TELEMETRY_TABLE_SQL);
+  await webTerminalDb.unsafe(BROKER_TELEMETRY_HISTORY_INDEX_SQL);
   await webTerminalDb.unsafe(BOT_JOB_EXPIRY_INDEX_SQL);
   await webTerminalDb.unsafe(BOT_LIFECYCLE_AUDIT_TABLE_SQL);
   await webTerminalDb.unsafe(BOT_LIFECYCLE_AUDIT_HASH_COLUMNS_MIGRATION_SQL);
@@ -727,6 +732,78 @@ app.post('/api/bots/:strategyId/jobs/:jobId/cancel', async (req, res) => {
   } catch (error) {
     console.error('Staged bot job cancellation failed:', error instanceof Error ? error.message : 'unknown');
     return res.status(503).json({ error: 'Staged job cancellation could not be safely saved.' });
+  }
+});
+
+// Explicit owner-submitted telemetry persistence. This endpoint never connects to a broker.
+app.post('/api/brokers/sync-health-history', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const user = getWebTerminalOwner(req);
+  if (!user) return res.status(403).json({ error: 'Verified ALGONEX Owner access is required.', code: 'OWNER_REQUIRED' });
+  if (!webTerminalDb) return res.status(503).json({ error: 'Broker telemetry storage is unavailable.' });
+  const checked = validateBrokerTelemetryBatch(req.body?.samples, Date.now());
+  if (!checked.valid) return res.status(400).json({ error: checked.reason, persisted: false });
+  try {
+    const result = await webTerminalDb.begin(async (tx) => {
+      let inserted = 0;
+      const scopes = new Map<string, { provider: string; accountRef: string; stream: string }>();
+      for (const sample of checked.samples) {
+        const rows = await tx.unsafe(
+          'INSERT INTO algonex_broker_sync_telemetry (user_id, provider, canonical_account_ref, stream, observed_at, latency_ms, record_count) VALUES ($1, $2, $3, $4, $5::timestamptz, $6, $7) ON CONFLICT (user_id, provider, canonical_account_ref, stream, observed_at) DO NOTHING RETURNING telemetry_id',
+          [user.userId, sample.provider, sample.canonicalAccountRef, sample.stream, sample.observedAtUtc, sample.latencyMs, sample.recordCount]
+        );
+        inserted += rows.length;
+        const key = [sample.provider, sample.canonicalAccountRef, sample.stream].join('|');
+        scopes.set(key, { provider: sample.provider, accountRef: sample.canonicalAccountRef, stream: sample.stream });
+      }
+      for (const scope of scopes.values()) {
+        const args = [user.userId, scope.provider, scope.accountRef, scope.stream];
+        await tx.unsafe(BROKER_TELEMETRY_PRUNE_EXPIRED_SQL, args);
+        await tx.unsafe(BROKER_TELEMETRY_TRIM_SCOPE_SQL, args);
+      }
+      return { inserted, duplicates: checked.samples.length - inserted, scopes: scopes.size };
+    });
+    return res.status(201).json({
+      ...result, accepted: checked.samples.length, persisted: true, retentionDays: 30,
+      maxRowsPerStream: 500, readOnlyTelemetry: true, brokerRequestsMade: false,
+      workerRuntimeEnabled: false, executionEnabled: false, tradingReady: false
+    });
+  } catch (error) {
+    console.error('Broker telemetry persistence failed:', error instanceof Error ? error.message : 'unknown');
+    return res.status(503).json({ error: 'Broker telemetry history could not be saved.', persisted: false });
+  }
+});
+
+app.get('/api/brokers/sync-health-history', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const user = getStrategyWorkspaceUser(req);
+  if (!user) return res.status(401).json({ error: 'A valid ALGONEX workspace session is required.' });
+  if (!webTerminalDb) return res.status(503).json({ error: 'Broker telemetry storage is unavailable.' });
+  const provider = req.query.provider === undefined ? null : String(req.query.provider);
+  const accountRef = req.query.accountRef === undefined ? null : String(req.query.accountRef);
+  const limitValue = Number(req.query.limit ?? 500);
+  const limit = Number.isSafeInteger(limitValue) && limitValue >= 1 && limitValue <= 500 ? limitValue : 500;
+  if ((provider !== null && !['MT5','CTRADER'].includes(provider)) ||
+      (accountRef !== null && !/^[A-Za-z0-9_-]{1,128}$/.test(accountRef))) {
+    return res.status(400).json({ error: 'Provider or canonical account reference is invalid.' });
+  }
+  try {
+    const rows = await webTerminalDb.unsafe(
+      'SELECT provider, canonical_account_ref AS "canonicalAccountRef", stream, to_char(observed_at AT TIME ZONE \'UTC\', \'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"\') AS "observedAtUtc", latency_ms AS "latencyMs", record_count::int AS "recordCount" FROM algonex_broker_sync_telemetry WHERE user_id = $1 AND ($2::text IS NULL OR provider = $2) AND ($3::text IS NULL OR canonical_account_ref = $3) ORDER BY observed_at DESC, telemetry_id DESC LIMIT $4',
+      [user.userId, provider, accountRef, limit + 1]
+    );
+    const truncated = rows.length > limit;
+    const samples = rows.slice(0, limit).reverse();
+    const report = analyzeBrokerSyncHealth(samples, { nowMs: Date.now(), maxSamples: 500 });
+    return res.json({
+      report, count: samples.length, truncated, retentionDays: 30, maxRowsPerStream: 500,
+      source: 'OWNER_SUBMITTED_PERSISTED_TELEMETRY', readOnly: true,
+      automaticCollectionEnabled: false, brokerRequestsMade: false,
+      workerRuntimeEnabled: false, executionEnabled: false, tradingReady: false
+    });
+  } catch (error) {
+    console.error('Broker telemetry history read failed:', error instanceof Error ? error.message : 'unknown');
+    return res.status(503).json({ error: 'Broker telemetry history is temporarily unavailable.' });
   }
 });
 
