@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { randomUUID } from 'crypto';
 import { isIP } from 'net';
 
 export interface AccessSessionRecord {
@@ -154,9 +155,25 @@ export class AccessControlStore {
   }
 
   private save() {
-    const tmp = this.filePath + '.' + process.pid + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2), { mode: 0o600 });
-    fs.renameSync(tmp, this.filePath);
+    // Use an exclusive, unpredictable temp file so concurrent store instances
+    // cannot overwrite one another's in-progress write. Rename only after the
+    // complete file has been flushed and closed.
+    const tmp = this.filePath + '.' + randomUUID() + '.tmp';
+    let fd: number | undefined;
+    try {
+      fd = fs.openSync(tmp, 'wx', 0o600);
+      fs.writeFileSync(fd, JSON.stringify(this.data, null, 2), 'utf8');
+      fs.fsyncSync(fd);
+      fs.closeSync(fd);
+      fd = undefined;
+      fs.renameSync(tmp, this.filePath);
+    } catch (error) {
+      if (fd !== undefined) {
+        try { fs.closeSync(fd); } catch { /* preserve original persistence error */ }
+      }
+      try { fs.unlinkSync(tmp); } catch { /* temp file may not have been created or already renamed */ }
+      throw error;
+    }
   }
 
   assertIpAllowed(rawIp: string | null | undefined) {
