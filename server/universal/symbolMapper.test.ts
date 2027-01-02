@@ -23,7 +23,7 @@ test('preserves known canonical symbol aliases and suffix normalization', () => 
 });
 
 test('fails closed for malformed broker symbol names', () => {
-  for (const value of ['', ' EURUSD', 'EURUSD ', 'EUR/USD\\n', 'EUR USD', 'A'.repeat(65), null, 123]) {
+  for (const value of ['', ' EURUSD', 'EURUSD ', 'EUR/USD\n', 'EUR USD', 'A'.repeat(65), null, 123]) {
     assert.deepEqual(inferCanonicalSymbol(value as string), { canonicalSymbol: '', category: 'OTHER' });
   }
 });
