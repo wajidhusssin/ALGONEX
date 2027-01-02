@@ -328,10 +328,10 @@ class MT5Client {
     }, 'OWNER');
   }
 
-  async assessStrategyBotReadiness(strategyId: string, snapshotId: string): Promise<any> {
+  async assessStrategyBotReadiness(strategyId: string, snapshotId: string, accountId: string): Promise<any> {
     return this.request('/api/strategies/bot-readiness', {
       method: 'POST',
-      body: JSON.stringify({ strategyId, snapshotId })
+      body: JSON.stringify({ strategyId, snapshotId, accountId })
     }, 'OWNER');
   }
 

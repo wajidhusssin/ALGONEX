@@ -34,11 +34,13 @@ type BotReadinessResult = {
   preflightReady: boolean;
   blockers: string[];
   checks: Record<string, unknown>;
-  brokerEvidence?: { status: string; source: string; ownerSubmittedTelemetryAcceptedAsProof: boolean };
+  brokerEvidence?: { status: string; source: string; ownerSubmittedTelemetryAcceptedAsProof: boolean; checks?: Record<string, boolean>; details?: { symbol?: string | null; historyBars?: number; accountUpdatedAtUtc?: string | null; heartbeatAtUtc?: string | null; lastSyncAtUtc?: string | null }; blockers?: string[] };
   note: string;
 };
 
 type BotReadinessState = { loading: boolean; result?: BotReadinessResult; error?: string };
+
+type BrokerAccountOption = { accountId: string; maskedLogin: string; broker: string; server: string; accountMode: string; currency: string };
 
 
 export const MyStrategiesView: React.FC = () => {
@@ -51,6 +53,8 @@ export const MyStrategiesView: React.FC = () => {
   const [approvalLoadingId, setApprovalLoadingId] = useState<string | null>(null);
   const [approvalErrorById, setApprovalErrorById] = useState<Record<string, string>>({});
   const [botReadinessById, setBotReadinessById] = useState<Record<string, BotReadinessState>>({});
+  const [brokerAccounts, setBrokerAccounts] = useState<BrokerAccountOption[]>([]);
+  const [selectedBrokerAccountByStrategy, setSelectedBrokerAccountByStrategy] = useState<Record<string, string>>({});
 
   const checkReadiness = useCallback(async (strategy: Strategy, token: string): Promise<ReadinessState> => {
     try {
@@ -90,7 +94,7 @@ export const MyStrategiesView: React.FC = () => {
     if (userRole === 'owner') {
       setBotReadinessById((previous) => {
         const next: Record<string, BotReadinessState> = {};
-        strategies.forEach((strategy) => { next[strategy.id] = { loading: true, result: previous[strategy.id]?.result as BotReadinessResult | undefined }; });
+        strategies.forEach((strategy) => { next[strategy.id] = { loading: false, result: previous[strategy.id]?.result as BotReadinessResult | undefined }; });
         return next;
       });
     } else {
@@ -113,19 +117,19 @@ export const MyStrategiesView: React.FC = () => {
               } catch { return { id: strategy.id, snapshot: null, matchesCurrent: false }; }
             }))
           : [];
-        const botResults = role === 'OWNER'
-          ? await Promise.all(snapshots.map(async ({ id, snapshot, matchesCurrent }) => {
-              if (!snapshot || !matchesCurrent || typeof snapshot.snapshotId !== 'string') {
-                return { id, state: { loading: false, error: snapshot ? 'The latest approved snapshot does not match the current saved strategy version.' : 'Approve the current saved strategy version before running bot preflight.' } };
-              }
-              try {
-                const report = await mt5Client.assessStrategyBotReadiness(id, snapshot.snapshotId);
-                return { id, state: { loading: false, result: report as BotReadinessResult } };
-              } catch (error) {
-                return { id, state: { loading: false, error: error instanceof Error ? error.message : 'Bot readiness preflight failed.' } };
-              }
-            }))
-          : [];
+        const brokerSnapshot = role === 'OWNER'
+          ? await mt5Client.getSnapshot('OWNER').catch(() => null)
+          : null;
+        if (!cancelled && brokerSnapshot) {
+          setBrokerAccounts(brokerSnapshot.accounts.map((account) => ({
+            accountId: account.accountId,
+            maskedLogin: account.maskedLogin,
+            broker: account.broker,
+            server: account.server,
+            accountMode: account.accountMode,
+            currency: account.currency
+          })));
+        }
         if (cancelled) return;
         setReadinessById((previous) => {
           const next = { ...previous };
@@ -139,8 +143,8 @@ export const MyStrategiesView: React.FC = () => {
             return next;
           });
           setBotReadinessById((previous) => {
-            const next = { ...previous };
-            botResults.forEach(({ id, state }) => { next[id] = state; });
+            const next: Record<string, BotReadinessState> = { ...previous };
+            strategies.forEach((strategy) => { next[strategy.id] = { loading: false }; });
             return next;
           });
         }
@@ -193,10 +197,11 @@ export const MyStrategiesView: React.FC = () => {
 
   const runBotPreflight = async (strategyId: string) => {
     const snapshot = snapshotsById[strategyId];
-    if (!snapshot?.snapshot?.snapshotId || !snapshot.matchesCurrent) return;
+    const accountId = selectedBrokerAccountByStrategy[strategyId];
+    if (!snapshot?.snapshot?.snapshotId || !snapshot.matchesCurrent || !accountId) return;
     setBotReadinessById((previous) => ({ ...previous, [strategyId]: { loading: true } }));
     try {
-      const report = await mt5Client.assessStrategyBotReadiness(strategyId, snapshot.snapshot.snapshotId);
+      const report = await mt5Client.assessStrategyBotReadiness(strategyId, snapshot.snapshot.snapshotId, accountId);
       setBotReadinessById((previous) => ({ ...previous, [strategyId]: { loading: false, result: report as BotReadinessResult } }));
     } catch (error) {
       setBotReadinessById((previous) => ({ ...previous, [strategyId]: { loading: false, error: error instanceof Error ? error.message : 'Bot readiness preflight failed.' } }));
@@ -367,17 +372,40 @@ export const MyStrategiesView: React.FC = () => {
                     </div>
                     <div className="rounded-lg border border-amber-200 bg-amber-50/70 dark:border-amber-900/50 dark:bg-amber-950/20 p-3">
                       <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">Broker evidence: {botReadinessById[s.id].result?.brokerEvidence?.status || 'NOT VERIFIED'}</p>
-                      <p className="text-[11px] mt-1 text-amber-700 dark:text-amber-300">A trusted server-side broker snapshot is not yet connected to this preflight. Owner-submitted telemetry cannot satisfy live account, quote, symbol, history or portfolio-risk checks.</p>
+                      <p className="text-[11px] mt-1 text-amber-700 dark:text-amber-300">The panel inspects only authenticated MT5 state already stored by the server. It does not poll the terminal. Portfolio-risk approval remains a separate blocked gate.</p>
                     </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                      {[
+                        ['Account', 'brokerAccountConnected'],
+                        ['Freshness', 'brokerAccountFresh'],
+                        ['Symbol map', 'symbolMappingVerified'],
+                        ['Symbol data', 'symbolMetadataFresh'],
+                        ['Live quote', 'quoteFresh'],
+                        ['History', 'historicalDataReady'],
+                        ['Portfolio risk', 'portfolioRiskReady']
+                      ].map(([label, key]) => <div key={key} className="rounded-lg bg-slate-50 p-2 dark:bg-[#0b1727]">
+                        <span className="text-slate-500">{label}</span>
+                        <b className={`block mt-1 ${botReadinessById[s.id].result?.checks[key] ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-300'}`}>{botReadinessById[s.id].result?.checks[key] ? 'Verified' : 'Blocked'}</b>
+                      </div>)}
+                    </div>
+                    {botReadinessById[s.id].result?.brokerEvidence?.details && <p className="text-[11px] text-slate-500">Symbol: {botReadinessById[s.id].result?.brokerEvidence?.details?.symbol || '—'} · Valid history bars: {botReadinessById[s.id].result?.brokerEvidence?.details?.historyBars || 0}</p>}
                     {!!botReadinessById[s.id].result?.blockers?.length && <div className="space-y-1">
                       <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">Remaining blockers ({botReadinessById[s.id].result?.blockers.length})</p>
                       <ul className="list-disc pl-5 space-y-1 text-xs text-slate-600 dark:text-slate-300">{botReadinessById[s.id].result?.blockers.slice(0, 8).map((item, index) => <li key={index}>{item}</li>)}</ul>
                     </div>}
                   </>}
                   {botReadinessById[s.id]?.error && <p className="text-xs text-amber-700 dark:text-amber-300"><AlertTriangle className="inline w-3.5 h-3.5 mr-1" />{botReadinessById[s.id].error}</p>}
+                  <div className="space-y-2">
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">Authenticated MT5 account</label>
+                    <select value={selectedBrokerAccountByStrategy[s.id] || ''} onChange={(event) => setSelectedBrokerAccountByStrategy((previous) => ({ ...previous, [s.id]: event.target.value }))} className={inputBase + ' w-full'}>
+                      <option value="">Select account for this assessment</option>
+                      {brokerAccounts.map((account) => <option key={account.accountId} value={account.accountId}>{account.broker} · {account.maskedLogin} · {account.server} · {account.accountMode}</option>)}
+                    </select>
+                    {!brokerAccounts.length && <p className="text-[11px] text-amber-700 dark:text-amber-300">No authenticated MT5 account is currently available. Connect and synchronize a terminal before assessing broker evidence.</p>}
+                  </div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-[11px] text-slate-500">Read-only assessment · no worker, scheduler, backtest or trading is enabled.</p>
-                    <button type="button" onClick={() => void runBotPreflight(s.id)} disabled={!snapshotsById[s.id]?.matchesCurrent || botReadinessById[s.id]?.loading} className={btnSecondary}>
+                    <button type="button" onClick={() => void runBotPreflight(s.id)} disabled={!snapshotsById[s.id]?.matchesCurrent || !selectedBrokerAccountByStrategy[s.id] || botReadinessById[s.id]?.loading} className={btnSecondary}>
                       {botReadinessById[s.id]?.loading ? 'Checking…' : 'Refresh bot preflight'}
                     </button>
                   </div>

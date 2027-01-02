@@ -24,6 +24,7 @@ import { isValidYouTubeVideoUrl } from './src/utils/youtubeSourceUrl.ts';
 import { fetchYouTubeTranscript } from './server/universal/youtubeTranscript.ts';
 import { assessStrategyBotLifecycle } from './server/universal/strategyBotLifecycle.ts';
 import { assessStrategyBotReadiness } from './server/universal/strategyBotReadiness.ts';
+import { assessTrustedMt5ReadinessEvidence, normalizeBrokerSymbol } from './server/universal/trustedBrokerReadinessEvidence.ts';
 import { assessBotWorkerHealth } from './server/universal/botWorkerHealth.ts';
 import { BOT_JOB_CANCELLED_AT_CONSTRAINT_ADD_SQL, BOT_JOB_CANCELLED_AT_CONSTRAINT_DROP_SQL, BOT_JOB_CANCELLED_AT_MIGRATION_SQL, BOT_JOB_EXPIRY_INDEX_SQL, BOT_JOB_LEASE_COLUMNS_MIGRATION_SQL, BOT_JOB_LEASE_CONSTRAINT_ADD_SQL, BOT_JOB_LEASE_CONSTRAINT_DROP_SQL, BOT_JOB_LEASE_EXPIRY_INDEX_SQL, BOT_JOB_RECORDS_TABLE_SQL, BOT_JOB_STATE_MIGRATION_ADD_SQL, BOT_JOB_STATE_MIGRATION_DROP_SQL, validateStoredStagedBotJob } from './server/universal/botWorkerJobPersistence.ts';
 import { pageStagedBotJobDiagnostics, summarizeStagedBotJobs } from './server/universal/botWorkerJobDiagnostics.ts';
@@ -1825,8 +1826,10 @@ app.post('/api/strategies/bot-readiness', async (req, res) => {
   if (!user || user.role !== 'OWNER') return res.status(403).json({ error: 'Verified ALGONEX Owner access is required.' });
   const strategyId = typeof req.body?.strategyId === 'string' ? req.body.strategyId.trim() : '';
   const snapshotId = typeof req.body?.snapshotId === 'string' ? req.body.snapshotId : '';
-  if (!/^[A-Za-z0-9_-]{1,100}$/.test(strategyId) || !/^[a-f0-9]{64}$/.test(snapshotId)) {
-    return res.status(400).json({ error: 'Provide a valid strategy ID and exact SHA-256 approved snapshot ID.', code: 'INVALID_BOT_READINESS_REQUEST' });
+  const accountId = typeof req.body?.accountId === 'string' ? req.body.accountId.trim() : '';
+  if (!/^[A-Za-z0-9_-]{1,100}$/.test(strategyId) || !/^[a-f0-9]{64}$/.test(snapshotId) ||
+      !/^[A-Za-z0-9_-]{1,128}$/.test(accountId)) {
+    return res.status(400).json({ error: 'Provide a valid strategy ID, exact SHA-256 approved snapshot ID and MT5 account ID.', code: 'INVALID_BOT_READINESS_REQUEST' });
   }
   if (!webTerminalDb) return res.status(503).json({ error: 'Strategy readiness storage is unavailable.' });
   try {
@@ -1853,22 +1856,34 @@ app.post('/api/strategies/bot-readiness', async (req, res) => {
       code: 'SAVED_STRATEGY_INVALID',
       workerRuntimeEnabled: false, schedulerEnabled: false, backtestingEnabled: false, executionEnabled: false
     });
+    // Inspect only MT5 records already ingested through the authenticated terminal protocol.
+    // This route does not poll a broker, request a terminal snapshot or initiate a sync.
+    const account = mt5Gateway.store.getAccounts().find((item) => item.accountId === accountId) ?? null;
+    const terminal = account
+      ? mt5Gateway.store.getTerminals().find((item) => item.terminalId === account.terminalId) ?? null
+      : null;
+    const ownerAccount = account?.userId === user.userId && terminal?.userId === user.userId;
+    const evidence = assessTrustedMt5ReadinessEvidence({
+      ownerUserId: user.userId,
+      strategyInstrument: strategy.instrument,
+      strategyTimeframe: strategy.timeframe,
+      account: ownerAccount ? account as unknown as Record<string, unknown> : null,
+      terminal: ownerAccount ? terminal as unknown as Record<string, unknown> : null,
+      symbols: ownerAccount ? mt5Gateway.store.getSymbols().filter((item) => item.accountId === accountId) as unknown as Array<Record<string, unknown>> : [],
+      candles: ownerAccount ? (mt5Gateway.store.getCandles().find((item) =>
+        item.accountId === accountId &&
+        normalizeBrokerSymbol(item.symbol) === normalizeBrokerSymbol(strategy.instrument) &&
+        item.timeframe.toUpperCase() === String(strategy.timeframe).trim().toUpperCase()
+      ) ?? null) as unknown as Record<string, unknown> | null : null,
+      positions: ownerAccount ? mt5Gateway.store.getPositions().filter((item) => item.accountId === accountId) as unknown as Array<Record<string, unknown>> : [],
+      orders: ownerAccount ? mt5Gateway.store.getOrders().filter((item) => item.accountId === accountId) as unknown as Array<Record<string, unknown>> : []
+    });
     const report = assessStrategyBotReadiness({
       strategy,
       ownerUserId: user.userId,
       snapshotId,
       approvedSnapshot: rows[0].snapshot_payload,
-      // No trusted, independently verified broker snapshot is currently connected
-      // to this preflight route. Owner-submitted telemetry is not sufficient proof.
-      broker: {
-        accountConnected: false,
-        accountFresh: false,
-        symbolMapped: false,
-        symbolMetadataFresh: false,
-        quoteFresh: false,
-        historyReady: false,
-        portfolioRiskReady: false
-      },
+      broker: evidence.checks,
       worker: {
         workerEnabled: rows[0].worker_enabled === true,
         pauseRequested: rows[0].pause_requested === true,
@@ -1879,12 +1894,17 @@ app.post('/api/strategies/bot-readiness', async (req, res) => {
       ...report,
       readOnly: true,
       brokerEvidence: {
-        status: 'NOT_VERIFIED',
-        source: 'NO_TRUSTED_SERVER_SNAPSHOT',
-        ownerSubmittedTelemetryAcceptedAsProof: false,
-        brokerRequestsMade: false
+        status: evidence.status,
+        source: evidence.evidence.source,
+        ownerScoped: evidence.evidence.ownerScoped,
+        checks: evidence.checks,
+        details: evidence.evidence,
+        blockers: evidence.blockers,
+        brokerRequestsMade: false,
+        snapshotFetchedDuringAssessment: false,
+        ownerSubmittedTelemetryAcceptedAsProof: false
       },
-      note: 'Combined preflight only. Broker account, quote, symbol, history and portfolio-risk checks remain blocked until independently verified server-side evidence is available.',
+      note: 'Authenticated MT5 state already stored by the server was inspected without broker polling. Portfolio-risk approval remains blocked; cTrader evidence is not included. A ready preflight never authorizes job staging, worker startup, backtesting or execution.',
       workerRuntimeEnabled: false,
       jobStagingEnabled: false,
       schedulerEnabled: false,
