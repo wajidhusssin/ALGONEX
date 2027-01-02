@@ -117,3 +117,23 @@ test('counts cancelled jobs separately from pending, expired and invalid records
   assert.equal(result.expiredStagedJobs, 1);
   assert.equal(result.invalidJobs, 0);
 });
+
+
+test('aggregates active and expired worker leases without enabling recovery or dispatch', () => {
+  const result = diagnoseBotWorkerFleet({
+    ownerId: 'owner-1',
+    records: [{
+      ...bot,
+      jobs: [
+        { ...staged, lease_owner_id: 'worker_1', lease_token_hash: 'a'.repeat(64), lease_expires_at: '2027-01-02T12:04:00.000Z', attempt_count: 0, max_attempts: 3 },
+        { ...staged, job_id: 'job-expired-lease', lease_owner_id: 'worker_1', lease_token_hash: 'b'.repeat(64), lease_expires_at: '2027-01-02T11:59:30.000Z', attempt_count: 1, max_attempts: 3 }
+      ]
+    }],
+    nowMs
+  });
+  assert.equal(result.activeLeases, 1);
+  assert.equal(result.expiredLeases, 1);
+  assert.equal(result.recoverableLeases, 1);
+  assert.equal(result.workerRuntimeEnabled, false);
+  assert.equal(result.executionEnabled, false);
+});
