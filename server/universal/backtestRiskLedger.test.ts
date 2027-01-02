@@ -255,3 +255,15 @@ test('returns null averages and largest outcomes when no winning or losing trade
     assert.equal(result.maxConsecutiveLosses, 0);
   }
 });
+
+
+test('blocks Forex lot precision rounding that exceeds the exact risk budget', () => {
+  const result = calculateForexVolumeFromPipRisk({
+    equity: 100, accountCurrency: 'USD', pipValueCurrency: 'USD',
+    riskPercent: 1, stopDistancePips: 1,
+    pipValuePerLot: 1 / 1.23456789049,
+    minLots: 1e-12, maxLots: 2, lotStep: 1e-12
+  });
+  assert.equal(result.ready, false);
+  if (!result.ready) assert.match(result.reason, /risk budget/);
+});
