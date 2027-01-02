@@ -67,6 +67,7 @@ test('fails closed on malformed pages, clocks, owner scopes and oversized pages'
   for (const input of [
     { ownerId: 'owner-1', records: {} },
     { ownerId: 'owner-1', records: [null] },
+    { ownerId: 'owner-1', records: Array(1) },
     { ownerId: '', records: [] },
     { ownerId: 'owner-1', records: [], nowMs: 0 },
     { ownerId: 'owner-1', records: [], maxBots: 0 },
@@ -79,6 +80,14 @@ test('fails closed on malformed pages, clocks, owner scopes and oversized pages'
     assert.equal(result.workerRuntimeEnabled, false);
     assert.equal(result.executionEnabled, false);
   }
+});
+
+test('rejects sparse staged-job pages instead of silently skipping records', () => {
+  const sparseJobs = Array(1);
+  const result = diagnoseBotWorkerFleet({ ownerId: 'owner-1', records: [{ ...bot, jobs: sparseJobs }], nowMs });
+  assert.equal(result.status, 'BLOCKED');
+  assert.equal(result.invalidJobs, 0);
+  assert.ok(result.bots[0].blockers.some(reason => reason.includes('page bound')));
 });
 
 test('bounds per-bot job pages and keeps diagnostic results read-only', () => {
