@@ -175,6 +175,24 @@ test('resolves MACD crossover direction in offline simulation without enabling b
   }
 });
 
+test('fails closed for malformed top-level and historical-data runtime inputs', () => {
+  const base = input();
+  for (const malformed of [null, undefined, [], 'invalid', 42]) {
+    const result = runOfflineForexBacktest(malformed as any);
+    assert.equal(result.ready, false);
+    assert.equal(result.backtestingEnabled, false);
+    assert.equal(result.executionEnabled, false);
+    assert.ok(result.errors.length > 0);
+  }
+  for (const malformedHistory of [null, undefined, [], 'invalid', 42]) {
+    const result = runOfflineForexBacktest({ ...base, history: malformedHistory as any });
+    assert.equal(result.ready, false);
+    assert.equal(result.backtestingEnabled, false);
+    assert.equal(result.executionEnabled, false);
+    assert.ok(result.errors.length > 0);
+  }
+});
+
 test('rejects unapproved, altered, stale and mismatched input before simulation', () => {
   const base = input();
   assert.equal(runOfflineForexBacktest({ ...base, ownerUserId: 'other-owner' }).ready, false);

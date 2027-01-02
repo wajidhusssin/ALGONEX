@@ -74,6 +74,12 @@ function blocked(errors: string[]) {
  */
 export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
   const errors: string[] = [];
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    return blocked(['Offline simulation input must be a valid object.']);
+  }
+  if (!input.history || typeof input.history !== 'object' || Array.isArray(input.history)) {
+    errors.push('Verified historical data input must be a valid object.');
+  }
   if (!Number.isSafeInteger(input.nowMs) || input.nowMs <= 0) errors.push('A fixed valid simulation clock is required.');
   if (!Number.isFinite(input.initialCapital) || input.initialCapital <= 0) errors.push('Initial capital must be positive.');
   if (typeof input.initialCapitalCurrency !== 'string' || !/^[A-Z]{3}$/.test(input.initialCapitalCurrency)) errors.push('Initial capital currency must be explicit.');
@@ -102,7 +108,7 @@ export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
 
   const metadata = input.instrumentMetadata;
   if (!metadata || metadata.instrumentType !== 'FOREX') errors.push('Only broker-classified FOREX instruments are supported by this first offline engine.');
-  if (!metadata || metadata.symbol !== strategy.instrument || metadata.symbol !== input.history.symbol) errors.push('Strategy, broker metadata and historical symbol must match exactly.');
+  if (!metadata || !input.history || metadata.symbol !== strategy.instrument || metadata.symbol !== input.history.symbol) errors.push('Strategy, broker metadata and historical symbol must match exactly.');
   if (!metadata || metadata.symbolMetadataSource !== 'cTrader Open API symbol metadata' ||
       metadata.valuationSource !== 'cTrader Open API Forex valuation') errors.push('Instrument metadata must carry the supported cTrader provenance.');
   if (!metadata || !/^[A-Z]{3}$/.test(metadata.accountCurrency) ||
@@ -130,7 +136,7 @@ export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
       observedAt > input.nowMs || input.nowMs - observedAt > 24 * 60 * 60 * 1000) {
     errors.push('Broker instrument metadata timestamp is invalid, future-dated or older than 24 hours.');
   }
-  if (input.history.timeframe !== riskSettings.executionTimeframe) {
+  if (!input.history || input.history.timeframe !== riskSettings.executionTimeframe) {
     errors.push('Historical timeframe must exactly match the strategy bot execution timeframe.');
   }
   if (errors.length) return blocked(errors);
