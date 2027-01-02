@@ -13,7 +13,7 @@ const base={
 };
 test('validates a consistent broker snapshot but never marks it trading ready',()=>{
  const r=inspectBrokerConnectionIntegrity(base,now);
- assert.equal(r.status,'WARNING' === r.status ? 'DEGRADED':'DEGRADED'); // broker trade permission is informational warning
+ assert.equal(r.status,'DEGRADED'); // broker trade permission is informational warning
  assert.equal(r.tradingReady,false); assert.equal(r.executionEnabled,false);
  assert.equal(r.warningCount,1); assert.equal(r.errorCount,0);
 });
