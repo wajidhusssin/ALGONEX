@@ -86,6 +86,10 @@ export const BacktestingView: React.FC = () => {
   const savedCostAgeMs = savedCosts?.observedAtUtc ? Date.now() - Date.parse(savedCosts.observedAtUtc) : NaN;
   const savedCostIsFresh = Number.isFinite(savedCostAgeMs) && savedCostAgeMs >= 0 && savedCostAgeMs <= 24 * 60 * 60 * 1000;
   const strategyIds = useMemo(() => strategies.map(strategy => strategy.id).join('|'), [strategies]);
+  const activeRoleRef = React.useRef(role);
+  const activeStrategyIdRef = React.useRef(selectedStrategyId);
+  activeRoleRef.current = role;
+  activeStrategyIdRef.current = selectedStrategyId;
 
   const request = useCallback(async (path: string, method = 'GET', body?: Record<string, unknown>) => {
     let token = await mt5Client.ensureSession(role);
@@ -141,8 +145,8 @@ export const BacktestingView: React.FC = () => {
 
   useEffect(() => { setHistoryCheck(null); setSpreadAnalysis(null); setSpreadError(''); }, [selectedAccountId, symbol, timeframe, startDate, endDate]);
   useEffect(() => { setSnapshotBindingCheck(null); }, [selectedStrategyId, approvedSnapshot?.snapshotId]);
-  useEffect(() => { setIntegrityCheck(null); }, [selectedStrategyId]);
-  useEffect(() => { setReportHistory([]); setReportHistoryTruncated(false); setReportHistoryError(''); }, [selectedStrategyId]);
+  useEffect(() => { setIntegrityCheck(null); }, [selectedStrategyId, role]);
+  useEffect(() => { setReportHistory([]); setReportHistoryTruncated(false); setReportHistoryError(''); }, [selectedStrategyId, role]);
 
   useEffect(() => {
     if (!selectedStrategy) return;
@@ -217,6 +221,7 @@ export const BacktestingView: React.FC = () => {
     setReportHistoryError('');
     try {
       const result = await request('/api/strategies/' + encodeURIComponent(selectedStrategyId) + '/backtest-reports?limit=20');
+      if (activeRoleRef.current !== 'OWNER' || activeStrategyIdRef.current !== selectedStrategyId) return;
       if (result.readOnly !== true || result.executionEnabled !== false || result.backtestingEnabled !== false || !Array.isArray(result.reports)) {
         throw new Error('Report history response did not satisfy the read-only safety contract.');
       }
@@ -238,6 +243,7 @@ export const BacktestingView: React.FC = () => {
     setIntegrityCheck(null);
     try {
       const result = await request('/api/strategies/' + encodeURIComponent(selectedStrategyId) + '/backtest-reports/integrity');
+      if (activeRoleRef.current !== 'OWNER' || activeStrategyIdRef.current !== selectedStrategyId) return;
       if (result.readOnly !== true || result.executionEnabled !== false || result.backtestingEnabled !== false) {
         throw new Error('Integrity verification response did not satisfy the read-only safety contract.');
       }
