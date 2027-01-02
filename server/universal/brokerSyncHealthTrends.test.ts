@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeBrokerSyncHealth } from './brokerSyncHealthTrends.ts';
+import { analyzeBrokerSyncHealth, type BrokerSyncHealthSample } from './brokerSyncHealthTrends.ts';
 const now=Date.UTC(2027,0,2,12);
-const sample=(minute:number,extra:Record<string,unknown>={})=>({provider:'MT5' as const,canonicalAccountRef:'acct_1',stream:'POSITIONS' as const,
+const sample=(minute:number,extra:Partial<Pick<BrokerSyncHealthSample,'latencyMs'|'recordCount'>>={})=>({provider:'MT5' as const,canonicalAccountRef:'acct_1',stream:'POSITIONS' as const,
  observedAtUtc:new Date(now-minute*60000).toISOString(),latencyMs:100,recordCount:10,...extra});
 test('summarizes healthy stream freshness and latency trends',()=>{
  const r=analyzeBrokerSyncHealth([sample(2),sample(1),sample(0)],{nowMs:now});
