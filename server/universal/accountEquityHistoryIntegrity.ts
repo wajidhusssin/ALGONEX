@@ -42,10 +42,11 @@ export function buildAccountEquityHistoryHash(record: AccountEquityHistoryRecord
   const capturedAt = canonicalUtc(record?.capturedAt);
   const balance = money8(record?.balance);
   const equity = money8(record?.equity);
+  const expectedBucket = capturedAt ? new Date(Math.floor(Date.parse(capturedAt) / 60000) * 60000).toISOString() : null;
   if (!record || typeof record.userId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(record.userId) ||
       typeof record.accountId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(record.accountId) ||
       typeof record.terminalId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(record.terminalId) ||
-      !bucketAt || !capturedAt || !/^[A-Z]{3}$/.test(record.currency) ||
+      !bucketAt || !capturedAt || bucketAt !== expectedBucket || !/^[A-Z]{3}$/.test(record.currency) ||
       !balance || !equity || !['MT5_AUTHENTICATED','CTRADER_OAUTH_AUTHENTICATED'].includes(record.source) ||
       (previousHash !== null && (typeof previousHash !== 'string' || !HASH_PATTERN.test(previousHash)))) {
     return { valid: false as const, reason: 'Equity history hash input is malformed.', hash: null };
