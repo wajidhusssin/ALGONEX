@@ -160,3 +160,12 @@ test('preserves dense JSON arrays and null values in strategy hashes', () => {
   const withValue = hashStrategyDefinition({ id: 's1', rules: [1, null] });
   assert.notEqual(withNull, withValue);
 });
+
+
+test('rejects malformed approval request containers without throwing', () => {
+  for (const malformed of [null, undefined, [], 'approval', 42]) {
+    const result = createApprovedStrategySnapshot(malformed as never);
+    assert.equal(result.ready, false);
+    assert.equal(result.snapshot, null);
+  }
+});
