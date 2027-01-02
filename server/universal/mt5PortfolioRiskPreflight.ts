@@ -213,6 +213,7 @@ export function assessMt5PortfolioRiskPreflight(input: {
     existingPositionsRiskCurrency: positionsKnown ? positionsRiskCurrency : null,
     existingPendingRiskCurrency: ordersKnown ? pendingRiskCurrency : null,
     currencyRiskConcentration,
+    currencyRiskExposures: positionsKnown && ordersKnown ? currencyRiskExposures : [],
     existingRiskPercent: positionsKnown && ordersKnown ? existingRiskPercent : null,
     proposedRiskPercent,
     projectedCombinedRiskPercent: positionsKnown && ordersKnown ? projectedRiskPercent : null,
