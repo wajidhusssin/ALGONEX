@@ -146,3 +146,31 @@ test('UI WebSocket accepts a matching browser Origin', async () => {
     await rm(dataDir, { recursive: true, force: true });
   }
 });
+
+
+test('UI WebSocket rejects Origin values containing URL paths or query strings', async () => {
+  const dataDir = await mkdtemp(path.join(tmpdir(), 'algonex-ui-ws-origin-url-'));
+  const gateway = new MT5GatewayService({ dataDir, enableSweepTimer: false });
+  const server = express().listen(0, '127.0.0.1');
+  gateway.attachWebSockets(server);
+  let ws: import('ws').WebSocket | undefined;
+  try {
+    await once(server, 'listening');
+    const address = server.address();
+    assert.ok(address && typeof address === 'object');
+    const { WebSocket } = await import('ws');
+    ws = new WebSocket('ws://127.0.0.1:' + address.port + '/ws/ui', {
+      headers: { Origin: 'http://127.0.0.1:' + address.port + '/unexpected?x=1' }
+    });
+    const status = await new Promise<number>((resolve, reject) => {
+      ws!.once('unexpected-response', (_request, response) => resolve(response.statusCode ?? 0));
+      ws!.once('error', reject);
+    });
+    assert.equal(status, 403);
+  } finally {
+    if (ws && ws.readyState !== 3) ws.terminate();
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    gateway.destroy();
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
