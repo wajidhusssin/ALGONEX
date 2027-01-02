@@ -202,3 +202,29 @@ export function validateBacktestReportRecord(input: BacktestReportRecordInput) {
     }
   };
 }
+
+
+/** Server-only persistence helper. Never expose this as a client report-upload endpoint. */
+export async function persistValidatedBacktestReport(
+  db: { unsafe: (query: string, parameters?: unknown[]) => Promise<any[]> },
+  input: BacktestReportRecordInput
+) {
+  const checked = validateBacktestReportRecord(input);
+  if (!checked.valid) return { stored: false as const, reused: false as const, errors: checked.errors, runId: null };
+  const record = checked.record;
+  await db.unsafe(
+    'INSERT INTO algonex_backtest_reports (user_id, strategy_id, idempotency_key, snapshot_id, strategy_content_hash, symbol, timeframe, environment, account_currency, initial_capital, result_payload, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::timestamptz) ON CONFLICT (user_id, idempotency_key) DO NOTHING',
+    [record.ownerId, record.strategyId, record.idempotencyKey, record.snapshotId, record.strategyContentHash, record.symbol, record.timeframe, record.environment, record.accountCurrency, record.initialCapital, JSON.stringify(record.result), record.createdAtUtc]
+  );
+  const rows = await db.unsafe(
+    'SELECT run_id, strategy_id, snapshot_id, strategy_content_hash, result_payload = $3::jsonb AS same_payload FROM algonex_backtest_reports WHERE user_id = $1 AND idempotency_key = $2 LIMIT 1',
+    [record.ownerId, record.idempotencyKey, JSON.stringify(record.result)]
+  );
+  if (!rows.length) return { stored: false as const, reused: false as const, errors: ['Backtest report was not confirmed in persistent storage.'], runId: null };
+  const row = rows[0];
+  if (row.strategy_id !== record.strategyId || row.snapshot_id !== record.snapshotId ||
+      row.strategy_content_hash !== record.strategyContentHash || row.same_payload !== true) {
+    return { stored: false as const, reused: false as const, errors: ['Idempotency key is already bound to a different report.'], runId: null };
+  }
+  return { stored: true as const, reused: true, errors: [], runId: String(row.run_id) };
+}
