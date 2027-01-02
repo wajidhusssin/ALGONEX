@@ -13,12 +13,12 @@ const result = {
   ready: true, strategySnapshotId: snapshotId, strategyContentHash: contentHash,
   symbol: 'EURUSD', timeframe: 'M15', environment: 'DEMO', accountCurrency: 'USD',
   metrics: {
-    ready: true, tradeCount: 2, netProfit: 10, endingEquity: 1010, returnPercent: 1,
-    winRatePercent: 50, expectancyPerTrade: 5, profitFactor: 5, maxDrawdownPercent: 0.39603960396039606,
+    ready: true, tradeCount: 2, netProfit: 2, endingEquity: 1002, returnPercent: 0.2,
+    winRatePercent: 50, expectancyPerTrade: 1, profitFactor: 16 / 14, maxDrawdownPercent: 14 / 1016 * 100,
     costs: 8,
     equityCurve: [
       { time: 200, equity: 1016, drawdownPercent: 0 },
-      { time: 400, equity: 1010, drawdownPercent: 0.5905511811023623 }
+      { time: 400, equity: 1002, drawdownPercent: 14 / 1016 * 100 }
     ]
   },
   trades, simulationCompleted: true, eligibleForBacktest: false, backtestingEnabled: false, executionEnabled: false
