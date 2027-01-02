@@ -15,6 +15,7 @@ import { validateBacktestHistoryRequest } from './backtestHistoryRequest.ts';
 import { summarizeAndReleaseCTraderHistoricalQuotes, convertCTraderSpreadPriceUnitsToPips } from './ctraderHistoricalTicks.ts';
 import { createOwnerApprovedBacktestCostRecord, verifyOwnerApprovedBacktestCostRecord, compareObservedSpreadWithApprovedAssumption } from './backtestCostRecord.ts';
 import { assessAccountEquityHistory, buildCTraderAccountEquityHistoryRecord } from './accountEquityHistory.ts';
+import { persistAccountEquityHistorySnapshot, verifyAccountEquityHistoryChain } from './accountEquityHistoryIntegrity.ts';
 
 const DEFAULT_REDIRECT_URI = 'https://algonex-21df.onrender.com/api/ctrader/oauth/callback';
 const AUTHORIZATION_ENDPOINT = 'https://id.ctrader.com/my/settings/openapi/grantingaccess/';
@@ -504,16 +505,12 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
           capturedAt: accountCapital.capturedAt
         });
         if (equityRecord) {
-          await database().unsafe(
-            `INSERT INTO algonex_account_equity_history
-             (user_id, account_id, terminal_id, bucket_at, captured_at, currency, balance, equity, source)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-             ON CONFLICT (user_id, account_id, terminal_id, bucket_at) DO NOTHING`,
-            [equityRecord.userId, equityRecord.accountId, equityRecord.terminalId, equityRecord.bucketAt,
-             equityRecord.capturedAt, equityRecord.currency, equityRecord.balance, equityRecord.equity, equityRecord.source]
-          );
+          const persisted = await persistAccountEquityHistorySnapshot(database() as any, equityRecord);
+          if (!persisted.saved && !persisted.duplicate) throw new Error(persisted.reason || 'cTrader equity history append failed.');
           const historyRows = await database().unsafe(
-            `SELECT user_id, account_id, terminal_id, captured_at, currency, equity::float8 AS equity, source
+            `SELECT user_id, account_id, terminal_id, bucket_at, captured_at, currency,
+                    balance::text AS balance, equity::float8 AS equity, source,
+                    hash_version, previous_hash, record_hash
              FROM algonex_account_equity_history
              WHERE user_id = $1 AND account_id = $2 AND terminal_id = $3
              ORDER BY captured_at DESC
@@ -532,6 +529,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
               capturedAt: new Date(row.captured_at).toISOString(), currency: row.currency,
               equity: Number(row.equity), source: row.source
             })),
+            integrity: verifyAccountEquityHistoryChain(historyRows),
             source: 'CTRADER_OAUTH_AUTHENTICATED'
           });
         } else {
