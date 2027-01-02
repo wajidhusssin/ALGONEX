@@ -31,6 +31,10 @@ test('recognizes historical generation and detects identity, generation and canc
   assert.equal(identity.inconsistent, 1);
   const future = reconcileBotJobOutcomeDiagnostics([outcome], [{ ...job, leaseGeneration: 1 }]);
   assert.equal(future.inconsistent, 1);
+  const badAttempt = reconcileBotJobOutcomeDiagnostics([{ ...outcome, attemptCount: 2 }], [{ ...job, attemptCount: 1 }]);
+  assert.equal(badAttempt.inconsistent, 1);
+  const currentAttemptMismatch = reconcileBotJobOutcomeDiagnostics([{ ...outcome, attemptCount: 2 }], [{ ...job, attemptCount: 2 }]);
+  assert.equal(currentAttemptMismatch.inconsistent, 1);
   const cancelled = reconcileBotJobOutcomeDiagnostics([outcome], [{ ...job, state: 'CANCELLED_STAGED' }]);
   assert.equal(cancelled.inconsistent, 1);
 });
