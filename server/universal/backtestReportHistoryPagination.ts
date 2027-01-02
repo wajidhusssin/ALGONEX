@@ -29,7 +29,8 @@ function parseCursor(createdAtInput: unknown, runIdInput: unknown): BacktestRepo
   if (createdAtInput === undefined && runIdInput === undefined) return null;
   if (typeof createdAtInput !== 'string' || typeof runIdInput !== 'string' ||
       !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(createdAtInput) ||
-      !/^[1-9][0-9]{0,18}$/.test(runIdInput)) return false;
+      !/^[1-9][0-9]{0,18}$/.test(runIdInput) ||
+      (runIdInput.length === 19 && runIdInput > '9223372036854775807')) return false;
   const date = new Date(createdAtInput);
   if (!Number.isFinite(date.getTime()) || date.toISOString() !== createdAtInput) return false;
   return { createdAtUtc: createdAtInput, runId: runIdInput };
