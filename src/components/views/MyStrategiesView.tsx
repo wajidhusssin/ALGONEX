@@ -38,6 +38,8 @@ type BotReadinessResult = {
   note: string;
 };
 
+type BotReadinessState = { loading: boolean; result?: BotReadinessResult; error?: string };
+
 
 export const MyStrategiesView: React.FC = () => {
   const { strategies, deleteStrategy, setActiveTab, userRole } = useTrading();
@@ -48,7 +50,7 @@ export const MyStrategiesView: React.FC = () => {
   const [snapshotsById, setSnapshotsById] = useState<Record<string, { snapshot: any; matchesCurrent: boolean }>>({});
   const [approvalLoadingId, setApprovalLoadingId] = useState<string | null>(null);
   const [approvalErrorById, setApprovalErrorById] = useState<Record<string, string>>({});
-  const [botReadinessById, setBotReadinessById] = useState<Record<string, ReadinessState & { result?: BotReadinessResult }>>({});
+  const [botReadinessById, setBotReadinessById] = useState<Record<string, BotReadinessState>>({});
 
   const checkReadiness = useCallback(async (strategy: Strategy, token: string): Promise<ReadinessState> => {
     try {
@@ -87,7 +89,7 @@ export const MyStrategiesView: React.FC = () => {
     });
     if (userRole === 'owner') {
       setBotReadinessById((previous) => {
-        const next: Record<string, ReadinessState & { result?: BotReadinessResult }> = {};
+        const next: Record<string, BotReadinessState> = {};
         strategies.forEach((strategy) => { next[strategy.id] = { loading: true, result: previous[strategy.id]?.result as BotReadinessResult | undefined }; });
         return next;
       });
