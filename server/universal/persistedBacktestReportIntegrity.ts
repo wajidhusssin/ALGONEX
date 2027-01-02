@@ -1,4 +1,4 @@
-import { buildBacktestReportIntegrityRecord } from './backtestReportIntegrity.ts';
+import { buildBacktestReportIntegrityRecord, verifyBacktestReportIntegrityChain } from './backtestReportIntegrity.ts';
 
 export const BACKTEST_REPORT_INTEGRITY_TABLE_SQL = `
 CREATE TABLE IF NOT EXISTS algonex_backtest_report_integrity (
@@ -131,4 +131,51 @@ export async function appendPersistedBacktestReportIntegrity(
     return { saved: false as const, reason: 'Owner or persisted report identifier is invalid.' };
   }
   return sql.begin(transaction => appendPersistedBacktestReportIntegrityInTransaction(transaction, input));
+}
+
+
+/**
+ * Verify the complete owner-wide chain using persisted report payloads joined to
+ * their immutable ledger rows. Missing ledger entries and identity mismatches fail closed.
+ */
+export function verifyPersistedBacktestReportRows(rows: any[], missingCount = 0) {
+  if (!Array.isArray(rows) || !Number.isSafeInteger(missingCount) || missingCount < 0) {
+    return { valid: false as const, checked: 0, errors: ['Persisted report integrity input is malformed.'], latestHash: null, missingCount: 0 };
+  }
+  const identityErrors: string[] = [];
+  let records;
+  try {
+    records = rows.map((row, index) => {
+      if (!row || typeof row !== 'object') throw new Error('Persisted integrity row is malformed.');
+      if (row.integrity_user_id !== row.report_user_id || row.integrity_strategy_id !== row.report_strategy_id) {
+        identityErrors.push(\`Integrity row \${index + 1} owner or strategy identity does not match its report.\`);
+      }
+      const createdAt = row.created_at instanceof Date
+        ? row.created_at.toISOString()
+        : new Date(row.created_at).toISOString();
+      return {
+        ownerId: String(row.report_user_id),
+        strategyId: String(row.report_strategy_id),
+        runId: String(row.run_id),
+        snapshotId: String(row.snapshot_id).trim(),
+        strategyContentHash: String(row.strategy_content_hash).trim(),
+        createdAtUtc: createdAt,
+        result: row.result_payload,
+        previousHash: row.previous_hash == null ? null : String(row.previous_hash).trim(),
+        reportHash: String(row.report_hash).trim()
+      };
+    });
+  } catch {
+    return { valid: false as const, checked: 0, errors: ['Persisted report integrity rows contain malformed fields.'], latestHash: null, missingCount };
+  }
+  const verified = verifyBacktestReportIntegrityChain(records);
+  const errors = [...identityErrors, ...verified.errors];
+  if (missingCount > 0) errors.push(\`\${missingCount} persisted report(s) have no integrity ledger entry.\`);
+  return {
+    valid: verified.valid && identityErrors.length === 0 && missingCount === 0,
+    checked: verified.checked,
+    errors,
+    latestHash: verified.latestHash ?? null,
+    missingCount
+  };
 }
