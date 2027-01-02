@@ -159,7 +159,8 @@ export function aggregateCTraderBotPositionPerformance(
       winRate: null,
       profitFactor: null,
       preConversionFeeWinRatePercent: preConversionMetricsReady ? preConversionWinners.length / closedResults.length * 100 : null,
-      preConversionFeeProfitFactor: !preConversionMetricsReady || preConversionLosingTotal === 0
+      preConversionFeeProfitFactor: !preConversionMetricsReady || preConversionLosingTotal === 0 ||
+        !Number.isFinite(preConversionWinningTotal / preConversionLosingTotal)
         ? null : preConversionWinningTotal / preConversionLosingTotal,
       preConversionFeeAnalyticsReady: preConversionMetricsReady,
       analyticsBasis: preConversionMetricsReady
@@ -266,6 +267,6 @@ export function aggregateCTraderPositionDeals(
     incompletePositionCount: count('INCOMPLETE'),
     invalidPositionCount: count('INVALID'),
     analyticsReady: false,
-    note: 'Position volume is reconciled by broker position ID, including partial closes. cTrader net profit before conversion fee is gross profit plus swap plus close commission; conversion fee and deal-level commission remain separately reported. Full after-fee P/L and win-rate analytics remain withheld.'
+    note: 'Position volume is reconciled by broker position ID, including partial closes. cTrader net profit before conversion fee is gross profit plus swap plus close commission; conversion fee and deal-level commission remain separately reported. Pre-conversion win rate and profit factor are calculated only from complete closed positions; they exclude conversion fees and separately reported deal-level commissions. Fully netted after-fee analytics remain withheld.'
   };
 }
