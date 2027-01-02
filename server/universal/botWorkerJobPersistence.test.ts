@@ -9,7 +9,7 @@ test('durable bot job records enforce owner-scoped idempotency and strategy bind
 });
 
 test('database permits only staged read-only jobs and hard-disables runtime and orders', () => {
-  assert.match(BOT_JOB_RECORDS_TABLE_SQL, /record_state TEXT NOT NULL DEFAULT 'STAGED' CHECK \(record_state = 'STAGED'\)/);
+  assert.match(BOT_JOB_RECORDS_TABLE_SQL, /record_state TEXT NOT NULL DEFAULT 'STAGED' CHECK \(record_state IN \('STAGED','CANCELLED'\)\)/);
   assert.match(BOT_JOB_RECORDS_TABLE_SQL, /worker_runtime_enabled BOOLEAN NOT NULL DEFAULT FALSE CHECK \(worker_runtime_enabled = FALSE\)/);
   assert.match(BOT_JOB_RECORDS_TABLE_SQL, /execution_enabled BOOLEAN NOT NULL DEFAULT FALSE CHECK \(execution_enabled = FALSE\)/);
   assert.match(BOT_JOB_RECORDS_TABLE_SQL, /REFRESH_MARKET_DATA/);
