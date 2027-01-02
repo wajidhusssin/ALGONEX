@@ -104,7 +104,7 @@ export function verifyBotLifecycleAuditChain(rows: unknown) {
     workerRuntimeEnabled: false as const, executionEnabled: false as const
   };
   if (!Array.isArray(rows) || rows.length > 1000) {
-    return { ...empty, invalid: 1, reason: 'Audit verification requires a bounded array of at most 1,000 rows.' };
+    return { ...empty, invalid: 1, integrity: 'INVALID_INPUT' as const, reason: 'Audit verification requires a bounded array of at most 1,000 rows.' };
   }
   const lastHashByOwner = new Map<string, string>();
   let verified = 0, legacyUnverified = 0, invalid = 0;
