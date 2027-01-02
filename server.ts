@@ -1957,7 +1957,7 @@ app.post('/api/strategies/bot-readiness', async (req, res) => {
         snapshotFetchedDuringAssessment: false,
         ownerSubmittedTelemetryAcceptedAsProof: false
       },
-      note: 'Authenticated MT5 state already stored by the server was inspected without broker polling. Portfolio-risk approval remains blocked; cTrader evidence is not included. A ready preflight never authorizes job staging, worker startup, backtesting or execution.',
+      note: 'Authenticated MT5 state already stored by the server was inspected without broker polling. Portfolio-risk approval requires continuous durable one-minute equity history; cTrader evidence is not included. A ready preflight never authorizes job staging, worker startup, backtesting or execution.',
       workerRuntimeEnabled: false,
       jobStagingEnabled: false,
       schedulerEnabled: false,
