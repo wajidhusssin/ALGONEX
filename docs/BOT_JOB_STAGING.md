@@ -67,3 +67,11 @@ ALGONEX can create short-lived, owner-scoped records for three non-trading job t
 - Runtime, scheduler, completion writes, backtesting and broker execution remain disabled.
 
 - Database constraints independently enforce the restricted idempotency-key alphabet and `completed_at <= recorded_at`; reconciliation also checks that outcome attempts do not exceed the parent job's recorded attempts and match the current attempt for the same generation.
+
+
+## Tamper-evident lifecycle audit chain
+- New lifecycle events are recorded with a SHA-256 hash over a canonical, fixed-field event payload and the previous event hash for the same owner.
+- Appends take a transaction-scoped owner advisory lock before reading the prior hash, preventing concurrent appends from forking an owner's chain. Hashes are computed in the application; no database extension or external service is required.
+- Database constraints validate hash-version shape, and a trigger rejects UPDATE and DELETE for lifecycle audit rows. Legacy rows are preserved as version zero and are explicitly reported as unverified rather than being assigned fabricated historical hashes.
+- Owner-only `GET /api/bots/lifecycle-audit-integrity` verifies the first 1,000 events in event order. Larger histories are clearly labelled partial; the endpoint never claims full verification when the sample is truncated.
+- Verification is read-only and reports verified, legacy-unverified and invalid counts. It never repairs history, changes events, starts workers or enables trading.
