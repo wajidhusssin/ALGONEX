@@ -260,7 +260,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       );
       if (connectionRows.length !== 1) return res.status(409).json({ error: 'Connect cTrader before mapping an account.', code: 'CTRADER_NOT_CONNECTED' });
       const accessToken = decryptSecret(String((connectionRows[0] as { access_token_encrypted: string }).access_token_encrypted));
-      const ctraderConnectionCreatedAt = new Date(connectionRows[0].created_at as string | Date).toISOString();
+      const ctraderConnectionCreatedAt = new Date(String(connectionRows[0].created_at)).toISOString();
       const discovered = await discoverCTraderAccounts(accessToken);
       const selected = discovered.accounts.find((account) =>
         account.accountId === ctraderAccountId && account.environment === environment
@@ -360,7 +360,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         verifiedMt5TerminalRegisteredAtUtc: mapping.mt5_terminal_registered_at ? new Date(mapping.mt5_terminal_registered_at).toISOString() : null,
         currentMt5TerminalRegisteredAtUtc: mt5Terminal.registeredAtUtc,
         verifiedCTraderConnectionCreatedAtUtc: mapping.ctrader_connection_created_at ? new Date(mapping.ctrader_connection_created_at).toISOString() : null,
-        currentCTraderConnectionCreatedAtUtc: new Date(tokenRows[0].created_at as string | Date).toISOString()
+        currentCTraderConnectionCreatedAtUtc: new Date(String(tokenRows[0].created_at)).toISOString()
       });
       if (!sessionContinuity.ready) return res.status(409).json({ error: sessionContinuity.reason, code: 'CROSS_BROKER_MAPPING_SESSION_CHANGED', executionEnabled: false });
       const accessToken = decryptSecret(String((tokenRows[0] as { access_token_encrypted: string }).access_token_encrypted));
