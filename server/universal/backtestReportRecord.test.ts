@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BACKTEST_REPORTS_OWNER_INDEX_SQL, BACKTEST_REPORTS_TABLE_SQL, validateBacktestReportRecord } from './backtestReportRecord.ts';
+import { BACKTEST_REPORTS_OWNER_INDEX_SQL, BACKTEST_REPORTS_TABLE_SQL, validateBacktestReportRecord, persistValidatedBacktestReport } from './backtestReportRecord.ts';
 
 const snapshotId = 'a'.repeat(64);
 const contentHash = 'b'.repeat(64);
@@ -72,4 +72,42 @@ test('database schema enforces owner-scoped idempotency, bounded reports and que
   assert.match(BACKTEST_REPORTS_TABLE_SQL, /environment IN \('DEMO', 'REAL'\)/);
   assert.doesNotMatch(BACKTEST_REPORTS_TABLE_SQL, /ON DELETE CASCADE/);
   assert.match(BACKTEST_REPORTS_OWNER_INDEX_SQL, /\(user_id, strategy_id, created_at DESC, run_id DESC\)/);
+});
+
+
+test('persists validated reports with owner-scoped idempotency and confirms the stored payload', async () => {
+  const calls: Array<{ query: string; parameters?: unknown[] }> = [];
+  const db = {
+    async unsafe(query: string, parameters?: unknown[]) {
+      calls.push({ query, parameters });
+      if (calls.length === 1) return [];
+      return [{ run_id: 42, strategy_id: 'strategy_1', snapshot_id: snapshotId, strategy_content_hash: contentHash, same_payload: true }];
+    }
+  };
+  const stored = await persistValidatedBacktestReport(db, input);
+  assert.equal(stored.stored, true);
+  assert.equal(stored.runId, '42');
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].query, /ON CONFLICT \(user_id, idempotency_key\) DO NOTHING/);
+});
+
+test('does not claim persistence when an idempotency key is reused for a different report', async () => {
+  let calls = 0;
+  const db = {
+    async unsafe() {
+      calls++;
+      return calls === 1 ? [] : [{ run_id: 42, strategy_id: 'strategy_1', snapshot_id: snapshotId, strategy_content_hash: contentHash, same_payload: false }];
+    }
+  };
+  const stored = await persistValidatedBacktestReport(db, input);
+  assert.equal(stored.stored, false);
+  assert.match(stored.errors[0], /already bound to a different report/);
+});
+
+test('invalid reports never reach the database', async () => {
+  let calls = 0;
+  const db = { async unsafe() { calls++; return []; } };
+  const stored = await persistValidatedBacktestReport(db, { ...input, result: { ...result, executionEnabled: true } });
+  assert.equal(stored.stored, false);
+  assert.equal(calls, 0);
 });
