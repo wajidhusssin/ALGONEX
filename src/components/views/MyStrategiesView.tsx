@@ -94,7 +94,7 @@ export const MyStrategiesView: React.FC = () => {
     if (userRole === 'owner') {
       setBotReadinessById((previous) => {
         const next: Record<string, BotReadinessState> = {};
-        strategies.forEach((strategy) => { next[strategy.id] = { loading: true, result: previous[strategy.id]?.result as BotReadinessResult | undefined }; });
+        strategies.forEach((strategy) => { next[strategy.id] = { loading: false, result: previous[strategy.id]?.result as BotReadinessResult | undefined }; });
         return next;
       });
     } else {
@@ -142,7 +142,11 @@ export const MyStrategiesView: React.FC = () => {
             snapshots.forEach(({ id, snapshot, matchesCurrent }) => { if (snapshot) next[id] = { snapshot, matchesCurrent }; else delete next[id]; });
             return next;
           });
-
+          setBotReadinessById((previous) => {
+            const next: Record<string, BotReadinessState> = { ...previous };
+            strategies.forEach((strategy) => { next[strategy.id] = { loading: false }; });
+            return next;
+          });
         }
       } catch (error) {
         if (cancelled) return;
