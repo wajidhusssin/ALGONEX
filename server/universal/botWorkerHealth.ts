@@ -9,26 +9,37 @@ export interface BotWorkerHealthInput {
 }
 
 /** Reports metadata health only; it never starts, stops, or contacts a worker. */
-export function assessBotWorkerHealth(input: BotWorkerHealthInput) {
-  const nowMsValid = input.nowMs === undefined ||
-    (Number.isSafeInteger(input.nowMs) && Number(input.nowMs) > 0);
-  const nowMs = input.nowMs === undefined ? Date.now() : Number(input.nowMs);
-  const staleAfterMsValid = input.staleAfterMs === undefined ||
-    (Number.isSafeInteger(input.staleAfterMs) && Number(input.staleAfterMs) > 0);
-  const staleAfterMs = input.staleAfterMs === undefined ? 60_000 : Number(input.staleAfterMs);
-  const heartbeatMs = input.heartbeatAt instanceof Date
-    ? input.heartbeatAt.getTime()
-    : typeof input.heartbeatAt === 'string' &&
-      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(input.heartbeatAt) &&
-      new Date(input.heartbeatAt).toISOString() === input.heartbeatAt
-      ? Date.parse(input.heartbeatAt)
+export function assessBotWorkerHealth(input: unknown) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    return {
+      state: 'DORMANT' as const,
+      heartbeatAgeMs: null,
+      workerRuntimeEnabled: false as const,
+      canRestart: false as const,
+      canExecuteOrders: false as const,
+      note: 'Malformed worker health input; worker runtime and broker execution remain disabled.'
+    };
+  }
+  const data = input as BotWorkerHealthInput;
+  const nowMsValid = data.nowMs === undefined ||
+    (Number.isSafeInteger(data.nowMs) && Number(data.nowMs) > 0);
+  const nowMs = data.nowMs === undefined ? Date.now() : Number(data.nowMs);
+  const staleAfterMsValid = data.staleAfterMs === undefined ||
+    (Number.isSafeInteger(data.staleAfterMs) && Number(data.staleAfterMs) > 0);
+  const staleAfterMs = data.staleAfterMs === undefined ? 60_000 : Number(data.staleAfterMs);
+  const heartbeatMs = data.heartbeatAt instanceof Date
+    ? data.heartbeatAt.getTime()
+    : typeof data.heartbeatAt === 'string' &&
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(data.heartbeatAt) &&
+      new Date(data.heartbeatAt).toISOString() === data.heartbeatAt
+      ? Date.parse(data.heartbeatAt)
       : Number.NaN;
 
   let state: BotWorkerHealthState = 'DORMANT';
   let ageMs: number | null = null;
-  if (input.workerEnabled !== true) {
+  if (data.workerEnabled !== true) {
     state = 'DORMANT';
-  } else if (input.pauseRequested === true) {
+  } else if (data.pauseRequested === true) {
     state = 'PAUSED';
   } else if (!nowMsValid || !staleAfterMsValid || !Number.isFinite(heartbeatMs) || heartbeatMs > nowMs) {
     state = 'STALE';
