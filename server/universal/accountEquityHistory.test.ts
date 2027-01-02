@@ -150,3 +150,9 @@ test('rejects unknown capital sources and malformed account identity scopes', ()
  assert.equal(assessAccountEquityCapitalCoherence({...coherentCapital,current:{...coherentCapital.current,accountId:''}}).ready,false);
  assert.equal(assessAccountEquityCapitalCoherence({...coherentCapital,current:{...coherentCapital.current,source:'CTRADER_OAUTH_AUTHENTICATED',terminalId:'MT5_TERM'}}).ready,false);
 });
+
+test('rejects a durable capital sample captured before the current broker connection', () => {
+ const priorSession = new Date(now-1000).toISOString();
+ assert.equal(assessAccountEquityCapitalCoherence({...coherentCapital,minimumCapturedAt:new Date(now).toISOString()}).ready,false);
+ assert.equal(assessAccountEquityCapitalCoherence({...coherentCapital,minimumCapturedAt:priorSession}).ready,true);
+});
