@@ -25,6 +25,7 @@ import { fetchYouTubeTranscript } from './server/universal/youtubeTranscript.ts'
 import { assessStrategyBotLifecycle } from './server/universal/strategyBotLifecycle.ts';
 import { assessStrategyBotReadiness } from './server/universal/strategyBotReadiness.ts';
 import { assessTrustedMt5ReadinessEvidence, normalizeBrokerSymbol } from './server/universal/trustedBrokerReadinessEvidence.ts';
+import { assessMt5PortfolioRiskPreflight } from './server/universal/mt5PortfolioRiskPreflight.ts';
 import { assessBotWorkerHealth } from './server/universal/botWorkerHealth.ts';
 import { BOT_JOB_CANCELLED_AT_CONSTRAINT_ADD_SQL, BOT_JOB_CANCELLED_AT_CONSTRAINT_DROP_SQL, BOT_JOB_CANCELLED_AT_MIGRATION_SQL, BOT_JOB_EXPIRY_INDEX_SQL, BOT_JOB_LEASE_COLUMNS_MIGRATION_SQL, BOT_JOB_LEASE_CONSTRAINT_ADD_SQL, BOT_JOB_LEASE_CONSTRAINT_DROP_SQL, BOT_JOB_LEASE_EXPIRY_INDEX_SQL, BOT_JOB_RECORDS_TABLE_SQL, BOT_JOB_STATE_MIGRATION_ADD_SQL, BOT_JOB_STATE_MIGRATION_DROP_SQL, validateStoredStagedBotJob } from './server/universal/botWorkerJobPersistence.ts';
 import { pageStagedBotJobDiagnostics, summarizeStagedBotJobs } from './server/universal/botWorkerJobDiagnostics.ts';
@@ -1878,12 +1879,21 @@ app.post('/api/strategies/bot-readiness', async (req, res) => {
       positions: ownerAccount ? mt5Gateway.store.getPositions().filter((item) => item.accountId === accountId) as unknown as Array<Record<string, unknown>> : [],
       orders: ownerAccount ? mt5Gateway.store.getOrders().filter((item) => item.accountId === accountId) as unknown as Array<Record<string, unknown>> : []
     });
+    const portfolioRisk = assessMt5PortfolioRiskPreflight({
+      ownerUserId: user.userId,
+      account: ownerAccount ? account : null,
+      strategyRiskSettings: strategy.botSettings,
+      positions: ownerAccount ? mt5Gateway.store.getPositions().filter((item) => item.accountId === accountId) : [],
+      orders: ownerAccount ? mt5Gateway.store.getOrders().filter((item) => item.accountId === accountId) : [],
+      symbols: ownerAccount ? mt5Gateway.store.getSymbols().filter((item) => item.accountId === accountId) : []
+    });
+    const brokerChecks = { ...evidence.checks, portfolioRiskReady: portfolioRisk.portfolioRiskReady };
     const report = assessStrategyBotReadiness({
       strategy,
       ownerUserId: user.userId,
       snapshotId,
       approvedSnapshot: rows[0].snapshot_payload,
-      broker: evidence.checks,
+      broker: brokerChecks,
       worker: {
         workerEnabled: rows[0].worker_enabled === true,
         pauseRequested: rows[0].pause_requested === true,
@@ -1900,6 +1910,7 @@ app.post('/api/strategies/bot-readiness', async (req, res) => {
         checks: evidence.checks,
         details: evidence.evidence,
         blockers: evidence.blockers,
+        portfolioRisk,
         brokerRequestsMade: false,
         snapshotFetchedDuringAssessment: false,
         ownerSubmittedTelemetryAcceptedAsProof: false
