@@ -122,3 +122,41 @@ test('rejects a valid snapshot when it is requested under another strategy ID', 
     assert.equal(verifyApprovedStrategySnapshot(result.snapshot, 'owner-123', 'another-strategy').valid, false);
   }
 });
+
+
+test('rejects sparse arrays and non-JSON-safe strategy values without throwing', () => {
+  const sparseRules: unknown[] = [];
+  sparseRules.length = 2;
+  const circular: Record<string, unknown> = {};
+  circular.self = circular;
+  const invalidStrategies = [
+    { ...strategy, rules: sparseRules },
+    { ...strategy, rules: { value: Number.NaN } },
+    { ...strategy, rules: { value: Number.POSITIVE_INFINITY } },
+    { ...strategy, rules: { value: undefined } },
+    { ...strategy, rules: { value: 1n } },
+    { ...strategy, rules: circular },
+    { ...strategy, rules: { value: new Date('2027-01-01T00:00:00.000Z') } }
+  ];
+  for (const invalidStrategy of invalidStrategies) {
+    const result = createApprovedStrategySnapshot({ ...valid, strategy: invalidStrategy });
+    assert.equal(result.ready, false);
+    assert.equal(result.snapshot, null);
+  }
+});
+
+test('hashing rejects sparse arrays and circular or non-finite values', () => {
+  const sparse: unknown[] = [];
+  sparse.length = 1;
+  const circular: Record<string, unknown> = {};
+  circular.self = circular;
+  for (const invalid of [sparse, circular, { value: Number.NaN }, { value: undefined }]) {
+    assert.throws(() => hashStrategyDefinition(invalid));
+  }
+});
+
+test('preserves dense JSON arrays and null values in strategy hashes', () => {
+  const withNull = hashStrategyDefinition({ id: 's1', rules: [null, 1] });
+  const withValue = hashStrategyDefinition({ id: 's1', rules: [1, null] });
+  assert.notEqual(withNull, withValue);
+});
