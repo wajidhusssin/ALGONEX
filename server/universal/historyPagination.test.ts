@@ -33,10 +33,19 @@ test('accepts reaching the requested range boundary', () => {
     fromTimestampMs
   }), true);
 });
-test('accepts an empty broker page as end of available history', () => {
+test('does not treat an empty broker page as proof that the requested range is covered', () => {
   assert.equal(isCTraderHistoryRangeComplete({
     rowCount: 0, oldestCandleTimeSeconds: null, fromTimestampMs
-  }), true);
+  }), false);
+});
+
+test('rejects malformed row counts and requested boundaries', () => {
+  assert.equal(isCTraderHistoryRangeComplete({
+    rowCount: Number.NaN, oldestCandleTimeSeconds: fromTimestampMs / 1000, fromTimestampMs
+  }), false);
+  assert.equal(isCTraderHistoryRangeComplete({
+    rowCount: 1, oldestCandleTimeSeconds: fromTimestampMs / 1000, fromTimestampMs: Number.NaN
+  }), false);
 });
 test('does not mark non-empty malformed pages complete', () => {
   assert.equal(isCTraderHistoryRangeComplete({
