@@ -259,14 +259,14 @@ test('returns null averages and largest outcomes when no winning or losing trade
 
 test('anchors broker volume steps at zero when minimum volume is not a step multiple', () => {
   const result = calculateConservativeVolume({
-    equity: 1, riskPercent: 1, stopDistancePrice: 1,
+    equity: 100, riskPercent: 1, stopDistancePrice: 1,
     priceValuePerLot: 1 / 0.035,
     minVolume: 0.015, maxVolume: 1, volumeStep: 0.01
   });
   assert.equal(result.ready, true);
   if (result.ready) {
     assert.equal(result.volume, 0.03);
-    assert.equal(result.volume % 0.01, 0.009999999999999998);
+    assert.ok(Math.abs(result.volume / 0.01 - Math.round(result.volume / 0.01)) < 1e-9);
     assert.ok(result.volume >= 0.015);
     assert.ok(result.volume <= result.rawVolume);
   }
