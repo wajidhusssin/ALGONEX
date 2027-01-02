@@ -16,3 +16,10 @@ ALGONEX now exposes two explicitly provisional, pre-conversion-fee ratios for ex
 - The overall `analyticsReady`, after-fee `netPnl`, `winRate` and `profitFactor` gates remain false/null. These ratios must not be presented as fully netted broker performance.
 
 No simulation, worker, broker write, or order execution is enabled by these analytics.
+
+## Monthly trend
+- The latest 12 UTC calendar months are grouped by each closed position's broker close timestamp.
+- Each month reports closed-position count, pre-conversion net result, win rate and profit factor.
+- Monthly values are emitted only when the full returned history window is complete and every closed position has a valid timestamp and finite monetary result.
+- Months with no losing positions show profit factor as unavailable ("No losses"), not an invented infinite value.
+- Open positions are excluded. A malformed timestamp, incomplete page or non-finite aggregate withholds the monthly breakdown.
