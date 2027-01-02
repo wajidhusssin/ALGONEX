@@ -189,7 +189,7 @@ export function normalizeCTraderDealHistory(input: {
       };
     }
     records.push({
-      dealId, positionId, symbolId, symbol: symbolNames.get(symbolId) || null,
+      dealId, positionId, symbolId, symbol: symbolNames.get(BigInt(symbolId).toString()) || null,
       tradeSide: side, status, executionTimestampMs,
       executionPrice: finiteNumber(deal.executionPrice),
       volumeProtocolCents, filledVolumeProtocolCents,
