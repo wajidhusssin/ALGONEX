@@ -654,7 +654,7 @@ app.post('/api/bots/:strategyId/jobs/:jobId/cancel', async (req, res) => {
         };
       }
       const updated = await tx.unsafe(
-        "UPDATE algonex_bot_job_records SET record_state = 'CANCELLED', cancelled_at = $5::timestamptz WHERE user_id = $1 AND strategy_id = $2 AND bot_id = $3 AND job_id = $4 AND record_state = 'STAGED' AND worker_runtime_enabled = FALSE AND execution_enabled = FALSE RETURNING job_id",
+        "UPDATE algonex_bot_job_records SET record_state = 'CANCELLED', cancelled_at = $5::timestamptz, lease_owner_id = NULL, lease_token_hash = NULL, lease_expires_at = NULL WHERE user_id = $1 AND strategy_id = $2 AND bot_id = $3 AND job_id = $4 AND record_state = 'STAGED' AND worker_runtime_enabled = FALSE AND execution_enabled = FALSE RETURNING job_id",
         [user.userId, strategyId, bot.botId, jobId, cancellation.cancelledAtUtc]
       );
       if (!updated.length) throw new Error('Staged job changed during cancellation; no cancellation was confirmed.');
