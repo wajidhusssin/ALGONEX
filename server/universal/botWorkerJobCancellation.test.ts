@@ -26,11 +26,11 @@ test('cancels a staged job record without enabling workers or broker actions', (
 });
 
 test('makes repeated cancellation idempotent', () => {
-  const result = validateBotJobCancellation({ ...input, recordState: 'CANCELLED' });
+  const result = validateBotJobCancellation({ ...input, recordState: 'CANCELLED', cancelledAt: '2027-01-02T11:59:00.000Z' });
   assert.equal(result.valid, true);
   if (result.valid) {
     assert.equal(result.cancellation.unchanged, true);
-    assert.equal(result.cancellation.cancelledAtUtc, null);
+    assert.equal(result.cancellation.cancelledAtUtc, '2027-01-02T11:59:00.000Z');
   }
 });
 
@@ -40,4 +40,11 @@ test('rejects invalid identities, unsupported states and enabled runtime gates',
     { recordState: 'RUNNING' }, { workerRuntimeEnabled: true }, { executionEnabled: true },
     { workerRuntimeEnabled: null }, { nowMs: NaN }
   ]) assert.equal(validateBotJobCancellation({ ...input, ...changed }).valid, false);
+});
+
+
+test('rejects cancelled records with missing or future cancellation timestamps', () => {
+  assert.equal(validateBotJobCancellation({ ...input, recordState: 'CANCELLED' }).valid, false);
+  assert.equal(validateBotJobCancellation({ ...input, recordState: 'CANCELLED', cancelledAt: '2027-01-02T12:01:00.000Z' }).valid, false);
+  assert.equal(validateBotJobCancellation({ ...input, cancelledAt: '2027-01-02T11:59:00.000Z' }).valid, false);
 });
