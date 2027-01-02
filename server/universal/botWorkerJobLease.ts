@@ -13,6 +13,7 @@ export interface BotJobLeaseInput {
   attemptCount?: unknown;
   maxAttempts?: unknown;
   createdAt: unknown;
+  jobExpiresAt: unknown;
   nowMs: unknown;
 }
 
@@ -31,7 +32,11 @@ export function assessBotJobLease(input: BotJobLeaseInput) {
   if (input.workerRuntimeEnabled !== false || input.executionEnabled !== false) errors.push('Worker runtime and broker execution must remain explicitly disabled.');
   if (!Number.isSafeInteger(input.nowMs) || (input.nowMs as number) <= 0) errors.push('Invalid server clock.');
   const createdAt = parseUtc(input.createdAt);
-  if (!Number.isFinite(createdAt) || createdAt <= 0 || createdAt > (input.nowMs as number)) errors.push('Invalid job creation timestamp.');
+  const jobExpiresAt = parseUtc(input.jobExpiresAt);
+  if (!Number.isFinite(createdAt) || createdAt <= 0 || createdAt > (input.nowMs as number) ||
+      !Number.isFinite(jobExpiresAt) || jobExpiresAt <= createdAt || jobExpiresAt - createdAt > 15 * 60_000) {
+    errors.push('Invalid job creation or expiry timestamp.');
+  }
   const attempts = input.attemptCount ?? 0;
   const maxAttempts = input.maxAttempts ?? BOT_JOB_MAX_ATTEMPTS;
   if (!Number.isSafeInteger(attempts) || (attempts as number) < 0 || (attempts as number) > BOT_JOB_MAX_ATTEMPTS) errors.push('Attempt count is outside the bounded retry limit.');
@@ -57,7 +62,7 @@ export function assessBotJobLease(input: BotJobLeaseInput) {
   const expired = leaseExpiresAt <= (input.nowMs as number);
   return {
     valid: true as const, errors: [], state: expired ? 'EXPIRED' as const : 'ACTIVE' as const,
-    recoverable: expired && (attempts as number) < BOT_JOB_MAX_ATTEMPTS,
+    recoverable: expired && jobExpiresAt > (input.nowMs as number) && (attempts as number) < BOT_JOB_MAX_ATTEMPTS,
     leaseOwnerId: input.leaseOwnerId as string, leaseStartedAtUtc: new Date(leaseStartedAt).toISOString(), leaseExpiresAtUtc: new Date(leaseExpiresAt).toISOString(),
     attemptCount: attempts as number, maxAttempts: BOT_JOB_MAX_ATTEMPTS,
     workerRuntimeEnabled: false as const, executionEnabled: false as const
@@ -78,6 +83,7 @@ export function planExpiredBotJobLeaseRecovery(input: BotJobLeaseInput) {
       nextAttemptCount: lease.attemptCount + 1,
       clearedLeaseOwnerId: true as const,
       clearedLeaseTokenHash: true as const,
+      clearedLeaseStartedAt: true as const,
       clearedLeaseExpiry: true as const,
       recordState: 'STAGED' as const,
       automaticRetry: false as const,
