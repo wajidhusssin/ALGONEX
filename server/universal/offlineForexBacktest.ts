@@ -73,6 +73,17 @@ function blocked(errors: string[]) {
  * This is not tick replay and never submits broker orders.
  */
 export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    return blocked(['Backtest request must be a valid input object.']);
+  }
+  if (!input.history || typeof input.history !== 'object' || Array.isArray(input.history) ||
+      !input.instrumentMetadata || typeof input.instrumentMetadata !== 'object' || Array.isArray(input.instrumentMetadata)) {
+    return blocked(['Historical data and broker instrument metadata must be supplied as valid objects.']);
+  }
+  if (typeof input.ownerUserId !== 'string' || input.ownerUserId.trim().length === 0) {
+    return blocked(['A valid owner identity is required for approved snapshot verification.']);
+  }
+
   const errors: string[] = [];
   if (!Number.isSafeInteger(input.nowMs) || input.nowMs <= 0) errors.push('A fixed valid simulation clock is required.');
   if (!Number.isFinite(input.initialCapital) || input.initialCapital <= 0) errors.push('Initial capital must be positive.');
