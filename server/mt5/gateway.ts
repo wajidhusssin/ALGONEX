@@ -1534,6 +1534,33 @@ export class MT5GatewayService {
         if (url.pathname === '/ws/mt5') {
           this.wssMt5!.handleUpgrade(req, socket, head, (ws) => this.handleMt5Socket(ws, req));
         } else if (url.pathname === '/ws/ui') {
+          // Reject cross-origin browser requests before allocating a WebSocket.
+          // Non-browser clients may omit Origin; if present it must be a valid
+          // HTTP(S) origin matching the request Host.
+          const origin = req.headers.origin;
+          if (origin) {
+            let originAllowed = false;
+            try {
+              const parsedOrigin = new URL(origin);
+              const requestHost = req.headers.host;
+              originAllowed = Boolean(
+                requestHost &&
+                (parsedOrigin.protocol === 'http:' || parsedOrigin.protocol === 'https:') &&
+                !parsedOrigin.username &&
+                !parsedOrigin.password &&
+                // Origin is a serialized origin, not an arbitrary URL. Reject
+                // path, query, fragment, and non-canonical suffixes.
+                parsedOrigin.origin === origin &&
+                parsedOrigin.host.toLowerCase() === requestHost.toLowerCase()
+              );
+            } catch {
+              originAllowed = false;
+            }
+            if (!originAllowed) {
+              socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+              return;
+            }
+          }
           this.wssUi!.handleUpgrade(req, socket, head, (ws) => this.handleUiSocket(ws, req, url));
         } else {
           // Leave other upgrade paths (e.g. unrelated middleware) closed safely
