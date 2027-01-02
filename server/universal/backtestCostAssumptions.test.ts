@@ -14,7 +14,7 @@ const valid = {
 };
 
 test('accepts complete explicit owner-approved cost assumptions', () => {
-  const result = validateBacktestCostAssumptions(valid);
+  const result = validateBacktestCostAssumptions(valid, { nowMs: Date.parse('2027-01-01T13:00:00.000Z') });
   assert.equal(result.ready, true);
   assert.equal(result.assumptions?.commissionBasis, 'ROUND_TURN');
   assert.equal(result.assumptions?.provenance, 'OWNER_ATTESTED_NOT_INDEPENDENTLY_VERIFIED');
@@ -55,7 +55,7 @@ test('requires an owner approval and timestamped source', () => {
 test('accepts explicitly verified zero costs but never invents them', () => {
   const result = validateBacktestCostAssumptions({
     ...valid, spreadPips: 0, commissionPerLot: 0, slippagePips: 0
-  });
+  }, { nowMs: Date.parse('2027-01-01T13:00:00.000Z') });
   assert.equal(result.ready, true);
 });
 
