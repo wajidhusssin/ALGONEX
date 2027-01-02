@@ -264,7 +264,7 @@ test('builds deterministic UTC monthly bot performance from closed positions onl
   )[0];
   assert.deepEqual(summary.monthlyPreConversionPerformance.map(item => item.monthUtc), ['2027-01', '2027-02']);
   assert.equal(summary.monthlyPreConversionPerformance[0].closedPositionCount, 2);
-  assert.equal(summary.monthlyPreConversionPerformance[0].netProfitBeforeConversionFee, 69.9);
+  assert.equal(summary.monthlyPreConversionPerformance[0].netProfitBeforeConversionFee, 66.45);
   assert.equal(summary.monthlyPreConversionPerformance[0].winRatePercent, 50);
   assert.ok(Math.abs((summary.monthlyPreConversionPerformance[0].profitFactor ?? 0) - (119.45 / 53)) < 1e-10);
   assert.equal(summary.monthlyPreConversionPerformance[1].closedPositionCount, 1);
