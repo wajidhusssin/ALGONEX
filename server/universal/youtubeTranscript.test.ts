@@ -47,11 +47,13 @@ test('stops reading a streamed caption response as soon as its byte limit is exc
   const fetcher = async () => {
     calls++;
     if (calls === 1) return new Response(html, { status: 200 }) as Response;
+    let emitted = 0;
     const body = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(new Uint8Array(2 * 1024 * 1024));
-        controller.enqueue(new Uint8Array(1024 * 1024 + 1));
-        controller.close();
+      pull(controller) {
+        if (emitted === 0) controller.enqueue(new Uint8Array(2 * 1024 * 1024));
+        else if (emitted === 1) controller.enqueue(new Uint8Array(1024 * 1024 + 1));
+        else controller.close();
+        emitted++;
       },
       cancel() { cancelled = true; }
     });
