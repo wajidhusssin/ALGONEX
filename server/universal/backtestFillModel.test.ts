@@ -69,3 +69,36 @@ test('rejects invalid pip size, slippage and directionally inverted brackets', (
     stopPrice: 111, targetPrice: 110, pipSize: 0.01, slippagePips: 0
   }));
 });
+
+test('rejects unsafe integer candle timestamps', () => {
+  assert.equal(validateBacktestCandles([
+    candle(1, 10, 11, 9, 10),
+    candle(Number.MAX_SAFE_INTEGER + 1, 10, 11, 9, 10)
+  ]).valid, false);
+});
+
+test('rejects runtime-invalid direction and non-positive candle or bracket prices', () => {
+  const base = {
+    candle: candle(2, 100, 104, 98, 102), direction: 'LONG' as const,
+    stopPrice: 95, targetPrice: 110, pipSize: 0.01, slippagePips: 0
+  };
+  assert.throws(() => resolveBracketExit({ ...base, direction: 'BUY' as never }));
+  assert.throws(() => resolveBracketExit({ ...base, candle: candle(2, 0, 104, 0, 102) }));
+  assert.throws(() => resolveBracketExit({ ...base, stopPrice: 0 }));
+  assert.throws(() => resolveBracketExit({ ...base, targetPrice: -1 }));
+});
+
+test('rejects overflowed or non-positive calculated exit fills', () => {
+  const base = {
+    candle: candle(2, 100, 104, 98, 102), direction: 'LONG' as const,
+    stopPrice: 95, targetPrice: 110, pipSize: 0.01, slippagePips: 0
+  };
+  assert.throws(() => resolveBracketExit({
+    ...base, candle: candle(2, 100, 111, 99, 108),
+    pipSize: Number.MAX_VALUE, slippagePips: Number.MAX_VALUE
+  }));
+  assert.throws(() => resolveBracketExit({
+    ...base, candle: candle(2, 100, 111, 99, 108),
+    pipSize: 100, slippagePips: 2
+  }));
+});
