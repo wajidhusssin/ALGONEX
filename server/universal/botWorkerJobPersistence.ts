@@ -25,3 +25,45 @@ export const BOT_JOB_EXPIRY_INDEX_SQL = `
 CREATE INDEX IF NOT EXISTS algonex_bot_job_records_expiry_idx
 ON algonex_bot_job_records (user_id, expires_at)
 `;
+
+
+export interface StoredStagedBotJobInput {
+  ownerId?: unknown;
+  jobId?: unknown;
+  strategyId?: unknown;
+  botId?: unknown;
+  kind?: unknown;
+  samePayload?: unknown;
+  recordState?: unknown;
+  workerRuntimeEnabled?: unknown;
+  executionEnabled?: unknown;
+  expiresAt?: unknown;
+}
+
+/** Verifies an owner-scoped idempotency hit before returning an existing staged job. */
+export function validateStoredStagedBotJob(
+  record: StoredStagedBotJobInput,
+  expected: { ownerId: string; strategyId: string; botId: string; kind: string },
+  nowMs: number
+) {
+  const invalid = (reason: string) => ({ valid: false as const, reason, expiresAtUtc: null });
+  if (!record || typeof record !== 'object' || Array.isArray(record)) return invalid('Stored job row must be an object.');
+  if (!Number.isSafeInteger(nowMs) || nowMs <= 0) return invalid('A valid server clock is required.');
+  if (record.ownerId !== expected.ownerId || record.strategyId !== expected.strategyId ||
+      record.botId !== expected.botId || record.kind !== expected.kind) {
+    return invalid('Idempotency key is already bound to a different owner, strategy, bot or job kind.');
+  }
+  if (typeof record.jobId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(record.jobId)) return invalid('Stored job identifier is invalid.');
+  if (record.samePayload !== true) return invalid('Idempotency key is already bound to a different job payload.');
+  if (record.recordState !== 'STAGED' || record.workerRuntimeEnabled !== false || record.executionEnabled !== false) {
+    return invalid('Stored job state or safety flags are invalid.');
+  }
+  let expiresAtMs = Number.NaN;
+  if (record.expiresAt instanceof Date) expiresAtMs = record.expiresAt.getTime();
+  else if (typeof record.expiresAt === 'string') {
+    const parsed = Date.parse(record.expiresAt);
+    if (Number.isFinite(parsed) && new Date(parsed).toISOString() === record.expiresAt) expiresAtMs = parsed;
+  }
+  if (!Number.isSafeInteger(expiresAtMs) || expiresAtMs <= nowMs) return invalid('Idempotency key belongs to an expired or malformed staged job; use a fresh key.');
+  return { valid: true as const, reason: null, expiresAtUtc: new Date(expiresAtMs).toISOString() };
+}
