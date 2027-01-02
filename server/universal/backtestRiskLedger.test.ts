@@ -255,3 +255,17 @@ test('returns null averages and largest outcomes when no winning or losing trade
     assert.equal(result.maxConsecutiveLosses, 0);
   }
 });
+
+
+test('does not round a conservative broker volume upward when formatting precision is limited', () => {
+  const result = calculateConservativeVolume({
+    equity: 1, riskPercent: 1, stopDistancePrice: 1,
+    priceValuePerLot: 1 / 0.1234567890501,
+    minVolume: 1e-12, maxVolume: 1, volumeStep: 1e-12
+  });
+  assert.equal(result.ready, true);
+  if (result.ready) {
+    assert.ok(result.volume <= result.rawVolume);
+    assert.ok(result.modeledRisk <= result.riskBudget);
+  }
+});
