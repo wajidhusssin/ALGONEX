@@ -11,6 +11,7 @@ export interface StagedJobDiagnosticInput {
   cancelled_at?: unknown;
   lease_owner_id?: unknown;
   lease_token_hash?: unknown;
+  lease_started_at?: unknown;
   lease_expires_at?: unknown;
   attempt_count?: unknown;
   max_attempts?: unknown;
@@ -102,10 +103,10 @@ export function diagnoseStagedBotJob(
         jobId: record.job_id, recordState: record.record_state,
         workerRuntimeEnabled: record.worker_runtime_enabled, executionEnabled: record.execution_enabled,
         leaseOwnerId: record.lease_owner_id, leaseTokenHash: record.lease_token_hash,
-        leaseExpiresAt: record.lease_expires_at, attemptCount: record.attempt_count,
+        leaseStartedAt: record.lease_started_at, leaseExpiresAt: record.lease_expires_at, attemptCount: record.attempt_count,
         maxAttempts: record.max_attempts, createdAt: record.created_at, nowMs
       })
-    : { valid: record.lease_owner_id == null && record.lease_token_hash == null && record.lease_expires_at == null,
+    : { valid: record.lease_owner_id == null && record.lease_token_hash == null && record.lease_started_at == null && record.lease_expires_at == null,
         state: 'UNLEASED' as const, recoverable: false, attemptCount: 0, errors: ['Cancelled jobs cannot retain a lease.'] };
   if (!lease.valid) return invalid(lease.errors.join(' '));
   const leaseState = lease.state;
