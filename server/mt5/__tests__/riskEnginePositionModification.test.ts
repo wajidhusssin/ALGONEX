@@ -44,7 +44,7 @@ test('rejects a position modification without an exact matching ticket and symbo
   const target = position();
   assert.equal(evaluate(target, 1.0995, 'wrong-ticket').allowed, false);
   assert.equal(evaluate(target, 1.0995, '').allowed, false);
-  assert.equal(evaluate(target, 1.0995, target.ticket, [position({ ticket: 'position-2', symbol: 'GBPUSD' })]).allowed, true);
+  assert.equal(evaluate(target, 1.0995, target.ticket, [position({ ticket: 'position-2', stopLoss: 1.099 })]).allowed, true);
 });
 
 test('rejects Stop Loss changes that loosen an existing BUY or SELL position', () => {
