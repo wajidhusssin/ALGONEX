@@ -175,7 +175,7 @@ export function assessCTraderOpenSlotCapacity(input: {
   maxOpenPositions: unknown;
 }) {
   const counts = [input.openPositionCount, input.pendingOrderCount, input.maxOpenPositions];
-  if (!counts.every(Number.isSafeInteger) ||
+  if (!counts.every(value => typeof value === 'number' && Number.isSafeInteger(value)) ||
       (input.openPositionCount as number) < 0 ||
       (input.pendingOrderCount as number) < 0 ||
       (input.maxOpenPositions as number) < 1 ||
