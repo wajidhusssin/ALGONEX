@@ -617,7 +617,8 @@ describe('CABNEXA Proprietary MT5 Broker Gateway', () => {
     assert.equal(dupRes.ignored, true);
     assert.equal(gw.getCommand(owner, closeCmd.commandId).state, 'FILLED');
   });
-});
+
+
 
 
   it('rejects an unknown refresh token without disconnecting the legitimate terminal', () => {
@@ -680,3 +681,4 @@ describe('CABNEXA Proprietary MT5 Broker Gateway', () => {
     const after = gw.store.getTerminals().find((item) => item.terminalId === registered.terminalId);
     assert.equal(after?.status, 'CONNECTED');
   });
+});
