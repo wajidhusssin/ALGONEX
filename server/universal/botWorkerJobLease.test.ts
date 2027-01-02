@@ -42,7 +42,7 @@ test('rejects partial, malformed, overlong and unsafe leases', () => {
 });
 
 test('recovery plan is explicit, bounded and never dispatches', () => {
-  const expired = { ...base, attemptCount: 1, leaseOwnerId: 'worker_1', leaseTokenHash: 'a'.repeat(64), leaseExpiresAt: '2027-01-02T11:59:30.000Z' };
+  const expired = { ...base, attemptCount: 1, leaseOwnerId: 'worker_1', leaseTokenHash: 'a'.repeat(64), leaseStartedAt: '2027-01-02T11:59:00.000Z', leaseExpiresAt: '2027-01-02T11:59:30.000Z' };
   const result = planExpiredBotJobLeaseRecovery(expired);
   assert.equal(result.valid, true);
   if (result.valid) {
@@ -56,9 +56,9 @@ test('recovery plan is explicit, bounded and never dispatches', () => {
 });
 
 test('requires manual review at the fixed attempt limit and rejects unexpired recovery', () => {
-  const capped = { ...base, attemptCount: BOT_JOB_MAX_ATTEMPTS, leaseOwnerId: 'worker_1', leaseTokenHash: 'a'.repeat(64), leaseExpiresAt: '2027-01-02T11:59:30.000Z' };
+  const capped = { ...base, attemptCount: BOT_JOB_MAX_ATTEMPTS, leaseOwnerId: 'worker_1', leaseTokenHash: 'a'.repeat(64), leaseStartedAt: '2027-01-02T11:59:00.000Z', leaseExpiresAt: '2027-01-02T11:59:30.000Z' };
   assert.equal(planExpiredBotJobLeaseRecovery(capped).valid, false);
-  assert.equal(planExpiredBotJobLeaseRecovery({ ...base, leaseOwnerId: 'worker_1', leaseTokenHash: 'a'.repeat(64), leaseExpiresAt: '2027-01-02T12:01:00.000Z' }).valid, false);
+  assert.equal(planExpiredBotJobLeaseRecovery({ ...base, leaseOwnerId: 'worker_1', leaseTokenHash: 'a'.repeat(64), leaseStartedAt: '2027-01-02T11:59:30.000Z', leaseExpiresAt: '2027-01-02T12:01:00.000Z' }).valid, false);
 });
 
 test('rejects leases with issue times after now or expiry more than five minutes later', () => {
