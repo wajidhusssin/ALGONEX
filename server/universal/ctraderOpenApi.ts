@@ -552,7 +552,7 @@ export async function listCTraderSymbols(accessToken: string, accountId: string,
       throw new Error(`The selected account is not an authorized ${environment} account.`);
     }
     await sendRequest(socket, 2102, { ctidTraderAccountId: Number(accountId), accessToken }, 2103);
-    let symbols = getCachedSymbols(accessToken, accountId, environment);
+    let symbols = forceRefresh ? null : getCachedSymbols(accessToken, accountId, environment);
     if (!symbols) {
       const result = await sendRequest(socket, 2114, { ctidTraderAccountId: Number(accountId), includeArchivedSymbols: false }, 2115);
       symbols = Array.isArray(result.symbol) ? result.symbol as Array<Record<string, unknown>> : [];
