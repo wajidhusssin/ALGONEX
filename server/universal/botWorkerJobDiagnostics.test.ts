@@ -145,3 +145,12 @@ test('rejects incomplete lease metadata, unhashed tokens and exceeded attempt co
   assert.equal(diagnoseStagedBotJob({ ...valid, attempt_count: 4 }, now).state, 'INVALID_RECORD');
   assert.equal(diagnoseStagedBotJob({ ...valid, max_attempts: 4 }, now).state, 'INVALID_RECORD');
 });
+
+
+test('rejects cancelled records that retain any worker lease metadata', () => {
+  const cancelled = { ...valid, record_state: 'CANCELLED', cancelled_at: '2027-01-01T11:59:30.000Z' };
+  assert.equal(diagnoseStagedBotJob({
+    ...cancelled, lease_owner_id: 'worker_1', lease_token_hash: 'a'.repeat(64),
+    lease_started_at: '2027-01-01T11:59:10.000Z', lease_expires_at: '2027-01-01T12:04:10.000Z'
+  }, now).state, 'INVALID_RECORD');
+});
