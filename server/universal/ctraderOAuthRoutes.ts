@@ -12,6 +12,7 @@ import { validateApprovedBacktestBinding } from './approvedBacktestBinding.ts';
 import { validateBacktestHistoryRequest } from './backtestHistoryRequest.ts';
 import { summarizeAndReleaseCTraderHistoricalQuotes, convertCTraderSpreadPriceUnitsToPips } from './ctraderHistoricalTicks.ts';
 import { createOwnerApprovedBacktestCostRecord, verifyOwnerApprovedBacktestCostRecord, compareObservedSpreadWithApprovedAssumption } from './backtestCostRecord.ts';
+import { validateCTraderOAuthTokenResponse } from './ctraderOAuthTokenValidation.ts';
 
 const DEFAULT_REDIRECT_URI = 'https://algonex-21df.onrender.com/api/ctrader/oauth/callback';
 const AUTHORIZATION_ENDPOINT = 'https://id.ctrader.com/my/settings/openapi/grantingaccess/';
@@ -160,13 +161,12 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       tokenUrl.searchParams.set('client_secret', process.env.CTRADER_CLIENT_SECRET);
       const response = await fetch(tokenUrl.toString(), { method: 'GET', headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(12000) });
       if (!response.ok) return res.status(502).type('html').send(page('cTrader token exchange failed', 'cTrader did not accept the authorization code. Please restart the connection from ALGONEX.'));
-      const tokenData: any = await response.json();
-      if (tokenData?.errorCode || typeof tokenData?.accessToken !== 'string' || typeof tokenData?.refreshToken !== 'string') return res.status(502).type('html').send(page('Token exchange failed', 'cTrader returned an invalid token response. No connection was saved.'));
-      const expiresIn = Number(tokenData.expiresIn);
-      if (!Number.isFinite(expiresIn) || expiresIn < 60 || expiresIn > 5184000) return res.status(502).type('html').send(page('Invalid token lifetime', 'cTrader returned an unexpected token lifetime. No connection was saved.'));
+      const tokenData = validateCTraderOAuthTokenResponse(await response.json());
+      if (!tokenData.valid) return res.status(502).type('html').send(page('Token exchange failed', 'cTrader returned an invalid token response. No connection was saved.'));
+      const { accessToken, refreshToken, expiresInSeconds } = tokenData;
       await sql.unsafe(
         'INSERT INTO ctrader_oauth_connections (user_id, access_token_encrypted, refresh_token_encrypted, token_expires_at, token_scope, updated_at) VALUES ($1, $2, $3, $4, $5, NOW()) ON CONFLICT (user_id) DO UPDATE SET access_token_encrypted = EXCLUDED.access_token_encrypted, refresh_token_encrypted = EXCLUDED.refresh_token_encrypted, token_expires_at = EXCLUDED.token_expires_at, token_scope = EXCLUDED.token_scope, updated_at = NOW()',
-        [saved.user_id, encryptSecret(tokenData.accessToken), encryptSecret(tokenData.refreshToken), new Date(Date.now() + expiresIn * 1000), 'accounts']
+        [saved.user_id, encryptSecret(accessToken), encryptSecret(refreshToken), new Date(Date.now() + expiresInSeconds * 1000), 'accounts']
       );
       return res.status(200).type('html').send(page('cTrader authorized', 'Your cTrader read-only authorization was received and tokens were encrypted and saved in Neon. Account and market-data access only; trading is not enabled.'));
     } catch {
