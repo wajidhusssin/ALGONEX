@@ -50,7 +50,8 @@ const broker = {
   symbolMapped: true,
   symbolMetadataFresh: true,
   quoteFresh: true,
-  historyReady: true
+  historyReady: true,
+  portfolioRiskReady: true
 };
 
 function approvedSnapshot() {
@@ -170,4 +171,20 @@ test('active or stale worker metadata blocks preflight while execution remains d
   assert.equal(stale.preflightReady, false);
   assert.equal(stale.checks.workerHealth, 'STALE');
   assert.ok(stale.blockers.some(message => message.includes('Worker runtime must remain dormant')));
+});
+
+
+test('portfolio risk verification is a mandatory preflight gate', () => {
+  const snapshot = approvedSnapshot();
+  const result = assessStrategyBotReadiness({
+    strategy,
+    ownerUserId: 'owner-1',
+    snapshotId: snapshot.snapshotId,
+    approvedSnapshot: snapshot,
+    broker: { ...broker, portfolioRiskReady: false }
+  });
+  assert.equal(result.preflightReady, false);
+  assert.equal(result.checks.portfolioRiskReady, false);
+  assert.ok(result.blockers.includes('Account capital or existing-position portfolio risk could not be verified within the strategy risk limits.'));
+  assert.equal(result.executionEnabled, false);
 });
