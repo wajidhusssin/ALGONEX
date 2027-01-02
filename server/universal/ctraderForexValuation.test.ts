@@ -142,6 +142,28 @@ test('rechecks every portfolio market quote at the final sizing decision', () =>
   assert.match(stale.reason, /Proposed symbol quote became stale/);
 });
 
+test('blocks final readiness when any existing-position bid, ask or conversion quote ages beyond 15 seconds', () => {
+  const now = 1_800_000_000_000;
+  const observations = [
+    { label: 'EURUSD position bid', observedAt: now - 10_000 },
+    { label: 'EURUSD position ask', observedAt: now - 11_000 },
+    { label: 'EURUSD account-currency conversion', observedAt: now - 14_000 }
+  ];
+  assert.equal(assessCTraderPortfolioQuoteFreshness({ now, observations, maxAgeMs: 15_000 }).ready, true);
+
+  const staleBid = assessCTraderPortfolioQuoteFreshness({
+    now,
+    maxAgeMs: 15_000,
+    observations: [
+      { ...observations[0], observedAt: now - 15_001 },
+      observations[1],
+      observations[2]
+    ]
+  });
+  assert.equal(staleBid.ready, false);
+  assert.match(staleBid.reason, /EURUSD position bid quote became stale/);
+});
+
 test('rejects future and missing portfolio quote timestamps', () => {
   const now = 1_800_000_000_000;
   for (const observedAt of [now + 1, null, '1800000000000']) {
