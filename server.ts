@@ -30,6 +30,7 @@ import { assessBotSchedulerReadiness } from './server/universal/botWorkerSchedul
 import { diagnoseBotWorkerFleet } from './server/universal/botWorkerFleetDiagnostics.ts';
 import { BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_ADD_SQL, BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_DROP_SQL, BOT_LIFECYCLE_AUDIT_INDEX_SQL, BOT_LIFECYCLE_AUDIT_TABLE_SQL, validateBotLifecycleAuditEvent } from './server/universal/botLifecycleAudit.ts';
 import { validateBotOperatorControl } from './server/universal/botOperatorLifecycleControl.ts';
+import { validateBotBackgroundJob } from './server/universal/botWorkerJobPolicy.ts';
 import { BACKTEST_REPORTS_OWNER_INDEX_SQL, BACKTEST_REPORTS_TABLE_SQL } from './server/universal/backtestReportRecord.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -494,6 +495,103 @@ app.get('/api/bots/scheduler-readiness', async (req, res) => {
     return res.status(503).json({ error: 'Bot scheduler readiness is temporarily unavailable.' });
   }
 });
+
+
+// Owner-only creation of short-lived, non-trading staged job records. No worker claims or dispatches these jobs.
+app.post('/api/bots/:strategyId/jobs', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const user = getWebTerminalOwner(req);
+  if (!user) return res.status(403).json({ error: 'Verified ALGONEX Owner access is required.', code: 'OWNER_REQUIRED' });
+  const strategyId = req.params.strategyId;
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(strategyId)) return res.status(400).json({ error: 'Invalid strategy ID.' });
+  const kind = req.body?.kind;
+  if (!['REFRESH_MARKET_DATA', 'RECONCILE_READ_ONLY_STATE', 'GENERATE_RESEARCH_REPORT'].includes(kind)) {
+    return res.status(400).json({ error: 'Job kind is not on the non-trading allowlist.' });
+  }
+  const idempotencyKey = req.body?.idempotencyKey;
+  if (typeof idempotencyKey !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(idempotencyKey)) {
+    return res.status(400).json({ error: 'A valid idempotency key is required.' });
+  }
+  if (!webTerminalDb) return res.status(503).json({ error: 'Bot job storage is unavailable.' });
+  try {
+    const outcome = await webTerminalDb.begin(async (tx) => {
+      // Use the same strategy-then-bot row-lock order as operator controls and strategy edits.
+      const strategyRows = await tx.unsafe(
+        'SELECT payload FROM algonex_strategies WHERE user_id = $1 AND strategy_id = $2 FOR UPDATE',
+        [user.userId, strategyId]
+      );
+      if (!strategyRows.length) return { ok: false as const, status: 404, error: 'Strategy was not found in this owner workspace.' };
+      const rows = await tx.unsafe(
+        'SELECT b.bot_id AS "botId", b.lifecycle_state AS "lifecycleState", b.backtesting_enabled AS "backtestingEnabled", b.execution_enabled AS "executionEnabled", w.worker_enabled AS "workerEnabled" FROM algonex_strategy_bots b LEFT JOIN algonex_bot_worker_control w ON w.user_id = b.user_id AND w.strategy_id = b.strategy_id WHERE b.user_id = $1 AND b.strategy_id = $2 FOR UPDATE OF b',
+        [user.userId, strategyId]
+      );
+      if (!rows.length) return { ok: false as const, status: 404, error: 'Registered bot was not found in this owner workspace.' };
+      const row = rows[0];
+      if (row.lifecycleState !== 'CONFIGURED_DRAFT') {
+        return { ok: false as const, status: 409, error: 'Only a configured draft bot can stage a non-trading job.' };
+      }
+      if (row.workerEnabled !== false || row.backtestingEnabled !== false || row.executionEnabled !== false) {
+        return { ok: false as const, status: 409, error: 'Worker runtime, backtesting and broker execution must remain explicitly disabled.' };
+      }
+      const strategy = validateSavedStrategy(strategyRows[0].payload);
+      if (!strategy) return { ok: false as const, status: 409, error: 'Saved strategy configuration is invalid.' };
+      const nowMs = Date.now();
+      const createdAt = new Date(nowMs).toISOString();
+      const expiresAt = new Date(nowMs + 10 * 60_000).toISOString();
+      const payload = {
+        symbol: typeof strategy.instrument === 'string' ? strategy.instrument.trim().toUpperCase() : '',
+        timeframe: typeof strategy.botSettings?.executionTimeframe === 'string' ? strategy.botSettings.executionTimeframe : strategy.timeframe,
+        source: 'cTrader Open API',
+        readOnly: true
+      };
+      const jobId = 'job_' + randomBytes(16).toString('hex');
+      const checked = validateBotBackgroundJob({
+        jobId, ownerId: user.userId, botId: row.botId, strategyId,
+        kind, createdAt, expiresAt, payload
+      }, nowMs);
+      if (!checked.valid || !checked.kind) return { ok: false as const, status: 409, error: checked.reason || 'Staged job validation failed.' };
+      const inserted = await tx.unsafe(
+        "INSERT INTO algonex_bot_job_records (user_id, strategy_id, bot_id, job_id, idempotency_key, job_kind, payload, record_state, worker_runtime_enabled, execution_enabled, created_at, expires_at) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, 'STAGED', FALSE, FALSE, $8::timestamptz, $9::timestamptz) ON CONFLICT (user_id, idempotency_key) DO NOTHING RETURNING job_id",
+        [user.userId, strategyId, row.botId, jobId, idempotencyKey, checked.kind, JSON.stringify(payload), createdAt, expiresAt]
+      );
+      const existing = await tx.unsafe(
+        'SELECT job_id AS "jobId", strategy_id AS "strategyId", bot_id AS "botId", job_kind AS "kind", payload = $3::jsonb AS "samePayload", record_state AS "recordState", worker_runtime_enabled AS "workerRuntimeEnabled", execution_enabled AS "executionEnabled", expires_at AS "expiresAt" FROM algonex_bot_job_records WHERE user_id = $1 AND idempotency_key = $2 LIMIT 1',
+        [user.userId, idempotencyKey, JSON.stringify(payload)]
+      );
+      if (!existing.length) return { ok: false as const, status: 503, error: 'Staged job was not confirmed in persistent storage.' };
+      const stored = existing[0];
+      if (stored.strategyId !== strategyId || stored.botId !== row.botId || stored.kind !== kind ||
+          stored.samePayload !== true || stored.recordState !== 'STAGED' ||
+          stored.workerRuntimeEnabled !== false || stored.executionEnabled !== false) {
+        return { ok: false as const, status: 409, error: 'Idempotency key is already bound to a different or unsafe job record.' };
+      }
+      const storedExpiry = stored.expiresAt instanceof Date ? stored.expiresAt.getTime() : Date.parse(stored.expiresAt);
+      if (!Number.isFinite(storedExpiry) || storedExpiry <= nowMs) {
+        return { ok: false as const, status: 409, error: 'This idempotency key belongs to an expired staged job. Use a new key to create a fresh record.' };
+      }
+      return {
+        ok: true as const,
+        jobId: stored.jobId,
+        kind,
+        strategyId,
+        botId: row.botId,
+        created: inserted.length > 0,
+        reused: inserted.length === 0,
+        expiresAt: stored.expiresAt instanceof Date ? stored.expiresAt.toISOString() : new Date(stored.expiresAt).toISOString()
+      };
+    });
+    if (!outcome.ok) return res.status(outcome.status).json({ error: outcome.error, workerRuntimeEnabled: false, schedulerEnabled: false, executionEnabled: false });
+    return res.status(outcome.created ? 201 : 200).json({
+      ...outcome, state: 'STAGED', readOnly: true,
+      workerRuntimeEnabled: false, schedulerEnabled: false, backtestingEnabled: false, executionEnabled: false,
+      dispatchEnabled: false, jobsClaimed: false
+    });
+  } catch (error) {
+    console.error('Bot job staging failed:', error instanceof Error ? error.message : 'unknown');
+    return res.status(503).json({ error: 'Non-trading staged job could not be saved.' });
+  }
+});
+
 app.get('/api/bots/jobs/diagnostics', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const user = getStrategyWorkspaceUser(req);
