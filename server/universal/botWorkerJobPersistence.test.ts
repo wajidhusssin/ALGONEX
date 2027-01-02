@@ -81,7 +81,9 @@ test('database enforces bounded lease metadata, hashed tokens and attempt limits
   assert.match(BOT_JOB_RECORDS_TABLE_SQL, /attempt_count INTEGER NOT NULL DEFAULT 0 CHECK \(attempt_count BETWEEN 0 AND 3\)/);
   assert.match(BOT_JOB_RECORDS_TABLE_SQL, /max_attempts INTEGER NOT NULL DEFAULT 3 CHECK \(max_attempts = 3\)/);
   assert.match(BOT_JOB_RECORDS_TABLE_SQL, /lease_token_hash ~ '\^\[a-f0-9\]\{64\}\$'/);
+  assert.match(BOT_JOB_LEASE_COLUMNS_MIGRATION_SQL, /ADD COLUMN IF NOT EXISTS lease_started_at/);
   assert.match(BOT_JOB_LEASE_COLUMNS_MIGRATION_SQL, /ADD COLUMN IF NOT EXISTS lease_expires_at/);
+  assert.match(BOT_JOB_LEASE_CONSTRAINT_ADD_SQL, /lease_expires_at <= lease_started_at \+ INTERVAL '5 minutes'/);
   assert.match(BOT_JOB_LEASE_CONSTRAINT_DROP_SQL, /DROP CONSTRAINT IF EXISTS/);
   assert.match(BOT_JOB_LEASE_CONSTRAINT_ADD_SQL, /attempt_count BETWEEN 0 AND 3/);
   assert.match(BOT_JOB_LEASE_CONSTRAINT_ADD_SQL, /max_attempts = 3/);
