@@ -35,7 +35,7 @@ export function buildAccountEquityHistoryRecord(snapshot: AccountSnapshotRecord,
       snapshot.terminalId !== terminal.terminalId || (terminal.accountId !== null && snapshot.accountId !== terminal.accountId) ||
       !Number.isFinite(capturedAtMs) || new Date(capturedAtMs).toISOString() !== snapshot.updatedAtUtc ||
       !/^[A-Z]{3}$/.test(snapshot.currency) || !Number.isFinite(snapshot.balance) || snapshot.balance <= 0 ||
-      !Number.isFinite(snapshot.equity) || snapshot.equity <= 0) return null;
+      !Number.isFinite(snapshot.equity) || snapshot.equity <= 0 || capturedAtMs > Date.now()) return null;
   const bucketAt = new Date(Math.floor(capturedAtMs / 60000) * 60000).toISOString();
   return {
     userId: snapshot.userId,
@@ -64,7 +64,7 @@ export function buildCTraderAccountEquityHistoryRecord(input: {
       !['DEMO', 'REAL'].includes(input.environment) || !/^[A-Z]{3}$/.test(input.currency) ||
       !Number.isFinite(input.balance) || input.balance <= 0 ||
       !Number.isFinite(input.equity) || input.equity <= 0 ||
-      !Number.isSafeInteger(input.capturedAt) || input.capturedAt <= 0 || input.capturedAt > Date.now() + 30_000) return null;
+      !Number.isSafeInteger(input.capturedAt) || input.capturedAt <= 0 || input.capturedAt > Date.now()) return null;
   const terminalId = 'CTRADER_' + input.environment;
   const capturedAt = new Date(input.capturedAt).toISOString();
   return {
@@ -141,6 +141,7 @@ export function assessAccountEquityHistory(input: {
   const registeredAt = parseUtc(input.terminalRegisteredAtUtc);
   const accountUpdatedAt = parseUtc(input.accountUpdatedAtUtc);
   if (registeredAt === null || accountUpdatedAt === null) return blocked('Terminal registration or current account snapshot timestamp is invalid.');
+  if (registeredAt > nowMs || accountUpdatedAt > nowMs) return blocked('Terminal registration or current account snapshot timestamp is in the future.');
   if (!integrity || integrity.total !== input.snapshots.length || integrity.invalid > 0) {
     return blocked('Durable equity history hash verification is missing or detected tampering.');
   }
@@ -157,7 +158,7 @@ export function assessAccountEquityHistory(input: {
   points.sort((a, b) => a.time - b.time);
   if (points.some((point, index) => index > 0 && point.time <= points[index - 1].time)) return blocked('Equity history contains duplicate or non-increasing timestamps.');
   const latest = points[points.length - 1];
-  if (latest.time > nowMs + 30_000 || nowMs - latest.time > 90_000 ||
+  if (latest.time > nowMs || nowMs - latest.time > 90_000 ||
       Math.abs(latest.time - accountUpdatedAt) > 60_000) return blocked('The latest durable equity snapshot is not synchronized with the current account snapshot.');
   const maxObservedGapMs = points.slice(1).reduce((max, point, index) => Math.max(max, point.time - points[index].time), 0);
   if (maxObservedGapMs > maxGapMs) return blocked('Equity history has a sampling gap larger than the permitted one-minute risk-monitoring interval.');
