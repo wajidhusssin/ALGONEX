@@ -74,6 +74,7 @@ export const BacktestingView: React.FC = () => {
   const [reportHistory, setReportHistory] = useState<any[]>([]);
   const [reportHistoryTruncated, setReportHistoryTruncated] = useState(false);
   const [nextReportHistoryOffset, setNextReportHistoryOffset] = useState<number | null>(null);
+  const [reportHistoryLimitReached, setReportHistoryLimitReached] = useState(false);
   const [loadingReportHistory, setLoadingReportHistory] = useState(false);
   const [reportHistoryError, setReportHistoryError] = useState('');
   const [checkingSnapshotBinding, setCheckingSnapshotBinding] = useState(false);
@@ -147,7 +148,7 @@ export const BacktestingView: React.FC = () => {
   useEffect(() => { setHistoryCheck(null); setSpreadAnalysis(null); setSpreadError(''); }, [selectedAccountId, symbol, timeframe, startDate, endDate]);
   useEffect(() => { setSnapshotBindingCheck(null); }, [selectedStrategyId, approvedSnapshot?.snapshotId]);
   useEffect(() => { setIntegrityCheck(null); }, [selectedStrategyId, role]);
-  useEffect(() => { setReportHistory([]); setReportHistoryTruncated(false); setNextReportHistoryOffset(null); setReportHistoryError(''); }, [selectedStrategyId, role]);
+  useEffect(() => { setReportHistory([]); setReportHistoryTruncated(false); setNextReportHistoryOffset(null); setReportHistoryLimitReached(false); setReportHistoryError(''); }, [selectedStrategyId, role]);
 
   useEffect(() => {
     if (!selectedStrategy) return;
@@ -231,6 +232,7 @@ export const BacktestingView: React.FC = () => {
         : [...previous, ...result.reports.filter((report: any) => !previous.some(existing => existing.runId === report.runId))]);
       setReportHistoryTruncated(result.truncated === true);
       setNextReportHistoryOffset(Number.isSafeInteger(result.nextOffset) ? result.nextOffset : null);
+      setReportHistoryLimitReached(result.paginationLimitReached === true);
     } catch (error) {
       if (activeRoleRef.current !== 'OWNER' || activeStrategyIdRef.current !== selectedStrategyId) return;
       if (offset === 0) setReportHistory([]);
@@ -644,6 +646,7 @@ export const BacktestingView: React.FC = () => {
               <p className="mt-2 break-all text-[10px] text-slate-500">Approved snapshot: {report.snapshotId} · Strategy content: {report.strategyContentHash}</p>
             </div>;
           })}
+          {role === 'OWNER' && reportHistoryLimitReached && <p className="text-[11px] text-amber-700 dark:text-amber-300">The bounded archive view has reached its pagination limit; older reports are not available in this screen.</p>}
           {reportHistoryTruncated && nextReportHistoryOffset !== null && <button type="button" onClick={() => void loadPersistedReportHistory(nextReportHistoryOffset)} disabled={loadingReportHistory} className={`${btnSecondary} w-full disabled:opacity-50`}>
             {loadingReportHistory ? <RefreshCw className="h-4 w-4 animate-spin" /> : null}
             Load older reports
