@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { assessAccountEquityHistory, buildAccountEquityHistoryRecord } from './accountEquityHistory.ts';
+
+const now = Date.parse('2027-01-02T00:02:00.000Z');
+const rows = [
+ { userId:'owner', accountId:'acct', terminalId:'term', currency:'USD', source:'MT5_AUTHENTICATED', capturedAt:'2027-01-02T00:00:00.000Z', equity:10000 },
+ { userId:'owner', accountId:'acct', terminalId:'term', currency:'USD', source:'MT5_AUTHENTICATED', capturedAt:'2027-01-02T00:01:00.000Z', equity:9900 },
+ { userId:'owner', accountId:'acct', terminalId:'term', currency:'USD', source:'MT5_AUTHENTICATED', capturedAt:'2027-01-02T00:02:00.000Z', equity:9800 }
+];
+const base = { ownerUserId:'owner', accountId:'acct', terminalId:'term', accountCurrency:'USD', accountUpdatedAtUtc:'2027-01-02T00:02:00.000Z', terminalRegisteredAtUtc:'2027-01-02T00:00:00.000Z', snapshots:rows, nowMs:now };
+test('verifies daily loss and lifetime drawdown with continuous authenticated snapshots', () => {
+ const result=assessAccountEquityHistory(base);
+ assert.equal(result.dailyLossVerified,true);
+ assert.equal(result.maxDrawdownVerified,true);
+ assert.equal(result.dailyLossPercent,2);
+ assert.equal(result.observedMaxDrawdownPercent,2);
+});
+test('measures worst observed intraday equity loss rather than only the latest recovery', () => {
+ const result=assessAccountEquityHistory({...base,snapshots:[
+  {...rows[0],equity:10000},
+  {...rows[1],equity:9700},
+  {...rows[2],equity:9900}
+ ]});
+ assert.equal(result.dailyLossPercent,3);
+});
+test('blocks daily baseline when first UTC-day snapshot is late', () => {
+ const lateRows = [
+  {...rows[0],capturedAt:'2027-01-02T00:01:30.000Z'},
+  {...rows[1],capturedAt:'2027-01-02T00:02:30.000Z'},
+  {...rows[2],capturedAt:'2027-01-02T00:03:30.000Z'}
+ ];
+ const result=assessAccountEquityHistory({...base,nowMs:Date.parse('2027-01-02T00:03:30.000Z'),accountUpdatedAtUtc:'2027-01-02T00:03:30.000Z',snapshots:lateRows});
+ assert.equal(result.dailyLossVerified,false);
+});
+test('blocks large sampling gaps and stale latest samples', () => {
+ assert.equal(assessAccountEquityHistory({...base,snapshots:[rows[0],{...rows[2],capturedAt:'2027-01-02T00:02:00.000Z'}]}).dailyLossVerified,false);
+ assert.equal(assessAccountEquityHistory({...base,nowMs:now+180000}).dailyLossVerified,false);
+});
+test('blocks mismatched owner, account, source and currency', () => {
+ for(const patch of [{userId:'other'},{accountId:'other'},{source:'OWNER_SUBMITTED'},{currency:'EUR'}]){
+  const result=assessAccountEquityHistory({...base,snapshots:rows.map((r,i)=>i===1?{...r,...patch}:r)});
+  assert.equal(result.dailyLossVerified,false);
+ }
+});
+test('requires equity history to begin at terminal registration for drawdown', () => {
+ const result=assessAccountEquityHistory({...base,terminalRegisteredAtUtc:'2027-01-01T00:00:00.000Z'});
+ assert.equal(result.dailyLossVerified,true);
+ assert.equal(result.maxDrawdownVerified,false);
+});
+test('rejects duplicate timestamps, invalid values and oversized history', () => {
+ assert.equal(assessAccountEquityHistory({...base,snapshots:[rows[0],rows[0],rows[2]]}).dailyLossVerified,false);
+ assert.equal(assessAccountEquityHistory({...base,snapshots:rows.map((r,i)=>i===1?{...r,equity:0}:r)}).dailyLossVerified,false);
+ assert.equal(assessAccountEquityHistory({...base,snapshots:Array(100001).fill(rows[0])}).dailyLossVerified,false);
+});
+test('builds persistence records only from matching authenticated account snapshots', () => {
+ const snapshot={accountId:'acct',terminalId:'term',userId:'owner',maskedLogin:'***',broker:'Broker',server:'Server',accountMode:'DEMO',currency:'USD',leverage:100,balance:10000,equity:9900,margin:1,freeMargin:9899,marginLevel:0,profit:-100,tradeAllowed:false,brokerOffsetSec:0,source:'MT5_AUTHENTICATED',updatedAtUtc:'2027-01-02T00:01:10.000Z'};
+ const terminal={terminalId:'term',userId:'owner',accountId:null,registeredAtUtc:'2027-01-02T00:00:00.000Z'};
+ assert.equal(buildAccountEquityHistoryRecord(snapshot as any,terminal as any)?.bucketAt,'2027-01-02T00:01:00.000Z');
+ assert.equal(buildAccountEquityHistoryRecord({...snapshot,source:'OWNER_SUBMITTED'} as any,terminal as any),null);
+});

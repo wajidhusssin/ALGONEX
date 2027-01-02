@@ -1,0 +1,148 @@
+import type { AccountSnapshotRecord, TerminalRecord } from '../mt5/types.ts';
+
+export const ACCOUNT_EQUITY_HISTORY_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS algonex_account_equity_history (
+  user_id TEXT NOT NULL,
+  account_id TEXT NOT NULL,
+  terminal_id TEXT NOT NULL,
+  bucket_at TIMESTAMPTZ NOT NULL,
+  captured_at TIMESTAMPTZ NOT NULL,
+  currency CHAR(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
+  balance NUMERIC(24, 8) NOT NULL CHECK (balance > 0),
+  equity NUMERIC(24, 8) NOT NULL CHECK (equity > 0),
+  source TEXT NOT NULL CHECK (source = 'MT5_AUTHENTICATED'),
+  PRIMARY KEY (user_id, account_id, terminal_id, bucket_at)
+)`;
+export const ACCOUNT_EQUITY_HISTORY_INDEX_SQL = `
+CREATE INDEX IF NOT EXISTS algonex_account_equity_history_time_idx
+ON algonex_account_equity_history (user_id, account_id, terminal_id, captured_at DESC)
+`;
+
+export function buildAccountEquityHistoryRecord(snapshot: AccountSnapshotRecord, terminal: TerminalRecord) {
+  const capturedAtMs = Date.parse(snapshot.updatedAtUtc);
+  if (snapshot.source !== 'MT5_AUTHENTICATED' || snapshot.userId !== terminal.userId ||
+      snapshot.terminalId !== terminal.terminalId || (terminal.accountId !== null && snapshot.accountId !== terminal.accountId) ||
+      !Number.isFinite(capturedAtMs) || new Date(capturedAtMs).toISOString() !== snapshot.updatedAtUtc ||
+      !/^[A-Z]{3}$/.test(snapshot.currency) || !Number.isFinite(snapshot.balance) || snapshot.balance <= 0 ||
+      !Number.isFinite(snapshot.equity) || snapshot.equity <= 0) return null;
+  const bucketAt = new Date(Math.floor(capturedAtMs / 60000) * 60000).toISOString();
+  return {
+    userId: snapshot.userId,
+    accountId: snapshot.accountId,
+    terminalId: snapshot.terminalId,
+    bucketAt,
+    capturedAt: snapshot.updatedAtUtc,
+    currency: snapshot.currency,
+    balance: snapshot.balance,
+    equity: snapshot.equity,
+    source: 'MT5_AUTHENTICATED' as const
+  };
+}
+
+type EquityPoint = { capturedAt: string; currency: string; equity: number; source: string; userId: string; accountId: string; terminalId: string };
+
+const parseUtc = (value: unknown): number | null => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) return null;
+  const time = Date.parse(value);
+  return Number.isFinite(time) && new Date(time).toISOString() === value ? time : null;
+};
+
+/**
+ * Verifies daily loss and account-lifetime drawdown only when authenticated
+ * snapshots continuously cover the required interval. This is deliberately
+ * strict: missing or delayed connector syncs leave the risk gates blocked.
+ */
+export function assessAccountEquityHistory(input: {
+  ownerUserId: string;
+  accountId: string;
+  terminalId: string;
+  accountCurrency: string;
+  accountUpdatedAtUtc: string;
+  terminalRegisteredAtUtc: string;
+  snapshots: unknown;
+  nowMs?: number;
+  maxGapMs?: number;
+  maxRows?: number;
+}) {
+  const nowMs = input.nowMs ?? Date.now();
+  const maxGapMs = input.maxGapMs ?? 60_000;
+  const maxRows = input.maxRows ?? 100_000;
+  const blocked = (reason: string) => ({
+    dailyLossVerified: false as const,
+    maxDrawdownVerified: false as const,
+    dailyLossPercent: null,
+    observedMaxDrawdownPercent: null,
+    snapshotCount: 0,
+    maxObservedGapMs: null,
+    dailyLossLimitPercent: null,
+    maxDrawdownLimitPercent: null,
+    blockers: [reason],
+    source: 'MT5_AUTHENTICATED_EQUITY_HISTORY' as const
+  });
+  if (!Number.isSafeInteger(nowMs) || nowMs <= 0 || !Number.isSafeInteger(maxGapMs) || maxGapMs < 1000 ||
+      !Number.isSafeInteger(maxRows) || maxRows < 2 || !Array.isArray(input.snapshots) ||
+      !/^[A-Z]{3}$/.test(input.accountCurrency)) return blocked('Equity history request or account currency is invalid.');
+  if (input.snapshots.length < 2 || input.snapshots.length > maxRows) return blocked('At least two and no more than the configured bounded equity snapshots are required.');
+  const registeredAt = parseUtc(input.terminalRegisteredAtUtc);
+  const accountUpdatedAt = parseUtc(input.accountUpdatedAtUtc);
+  if (registeredAt === null || accountUpdatedAt === null) return blocked('Terminal registration or current account snapshot timestamp is invalid.');
+  const points: Array<{ time: number; equity: number }> = [];
+  for (const raw of input.snapshots) {
+    if (!raw || typeof raw !== 'object') return blocked('An equity history row is malformed.');
+    const row = raw as EquityPoint;
+    const time = parseUtc(row.capturedAt);
+    if (row.userId !== input.ownerUserId || row.accountId !== input.accountId || row.terminalId !== input.terminalId ||
+        row.currency !== input.accountCurrency || row.source !== 'MT5_AUTHENTICATED' ||
+        time === null || !Number.isFinite(row.equity) || row.equity <= 0) return blocked('Equity history contains a mismatched owner/account, currency, source, timestamp or value.');
+    points.push({ time, equity: row.equity });
+  }
+  points.sort((a, b) => a.time - b.time);
+  if (points.some((point, index) => index > 0 && point.time <= points[index - 1].time)) return blocked('Equity history contains duplicate or non-increasing timestamps.');
+  const latest = points[points.length - 1];
+  if (latest.time > nowMs + 30_000 || nowMs - latest.time > 90_000 ||
+      Math.abs(latest.time - accountUpdatedAt) > 60_000) return blocked('The latest durable equity snapshot is not synchronized with the current account snapshot.');
+  const maxObservedGapMs = points.slice(1).reduce((max, point, index) => Math.max(max, point.time - points[index].time), 0);
+  if (maxObservedGapMs > maxGapMs) return blocked('Equity history has a sampling gap larger than the permitted one-minute risk-monitoring interval.');
+  const utcDayStart = Date.parse(new Date(nowMs).toISOString().slice(0, 10) + 'T00:00:00.000Z');
+  const today = points.filter((point) => point.time >= utcDayStart);
+  const firstToday = today[0];
+  if (!firstToday || firstToday.time - utcDayStart > maxGapMs || today.length < 2) return blocked('Daily loss cannot be verified: the first UTC-day equity baseline or continuous one-minute same-day samples are missing.');
+  const dailyGap = today.slice(1).reduce((max, point, index) => Math.max(max, point.time - today[index].time), 0);
+  if (dailyGap > maxGapMs || latest.time - firstToday.time > 0 && latest.time - today[today.length - 1].time > 90_000) {
+    return blocked('Daily equity samples do not cover the current UTC trading day at one-minute intervals.');
+  }
+  const dailyLossPercent = Math.max(0, ...today.map((point) => (firstToday.equity - point.equity) / firstToday.equity * 100));
+  const firstLifetime = points[0];
+  if (firstLifetime.time - registeredAt > maxGapMs || firstLifetime.time < registeredAt - 30_000) {
+    return {
+      dailyLossVerified: true as const,
+      maxDrawdownVerified: false as const,
+      dailyLossPercent,
+      observedMaxDrawdownPercent: null,
+      snapshotCount: points.length,
+      maxObservedGapMs,
+      dailyLossLimitPercent: null,
+      maxDrawdownLimitPercent: null,
+      blockers: ['Maximum drawdown cannot be verified because durable equity history does not begin at terminal registration.'],
+      source: 'MT5_AUTHENTICATED_EQUITY_HISTORY' as const
+    };
+  }
+  let peak = points[0].equity;
+  let maxDrawdownPercent = 0;
+  for (const point of points) {
+    peak = Math.max(peak, point.equity);
+    maxDrawdownPercent = Math.max(maxDrawdownPercent, (peak - point.equity) / peak * 100);
+  }
+  return {
+    dailyLossVerified: true as const,
+    maxDrawdownVerified: true as const,
+    dailyLossPercent,
+    observedMaxDrawdownPercent: maxDrawdownPercent,
+    snapshotCount: points.length,
+    maxObservedGapMs,
+    dailyLossLimitPercent: null,
+    maxDrawdownLimitPercent: null,
+    blockers: [],
+    source: 'MT5_AUTHENTICATED_EQUITY_HISTORY' as const
+  };
+}
