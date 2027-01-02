@@ -23,7 +23,14 @@ const SAFE_JOB_KINDS = new Set<BotBackgroundJobKind>([
   'GENERATE_RESEARCH_REPORT'
 ]);
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
+const CANONICAL_UTC_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const MAX_PAYLOAD_BYTES = 16 * 1024;
+
+function parseCanonicalUtcTimestamp(value: unknown): number {
+  if (typeof value !== 'string' || !CANONICAL_UTC_TIMESTAMP.test(value)) return Number.NaN;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) && new Date(parsed).toISOString() === value ? parsed : Number.NaN;
+}
 
 /** Validates metadata for a future background task; it never queues or executes work. */
 export function validateBotBackgroundJob(
@@ -33,6 +40,7 @@ export function validateBotBackgroundJob(
   const blocked = (reason: string) => ({
     valid: false, reason, kind: null, workerRuntimeEnabled: false as const, canExecuteOrders: false as const
   });
+  if (!Number.isSafeInteger(nowMs) || nowMs <= 0) return blocked('Validation clock is invalid.');
   if (!input || typeof input !== 'object' || Array.isArray(input)) return blocked('Job envelope must be an object.');
   const job = input as Record<string, unknown>;
   for (const field of ['jobId', 'ownerId', 'botId', 'strategyId'] as const) {
@@ -46,9 +54,10 @@ export function validateBotBackgroundJob(
   if (typeof job.createdAt !== 'string' || typeof job.expiresAt !== 'string') {
     return blocked('Job timestamps are required.');
   }
-  const createdAt = Date.parse(job.createdAt);
-  const expiresAt = Date.parse(job.expiresAt);
-  if (!Number.isFinite(createdAt) || !Number.isFinite(expiresAt) || createdAt > nowMs || expiresAt <= nowMs || expiresAt <= createdAt) {
+  const createdAt = parseCanonicalUtcTimestamp(job.createdAt);
+  const expiresAt = parseCanonicalUtcTimestamp(job.expiresAt);
+  if (!Number.isFinite(createdAt) || !Number.isFinite(expiresAt) ||
+      createdAt > nowMs || expiresAt <= nowMs || expiresAt <= createdAt) {
     return blocked('Job timestamps are invalid, future-dated or expired.');
   }
   if (expiresAt - createdAt > 15 * 60_000) return blocked('Job lifetime exceeds the 15-minute safety limit.');
