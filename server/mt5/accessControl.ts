@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { randomUUID } from 'crypto';
 import { isIP } from 'net';
 
 export interface AccessSessionRecord {
@@ -57,6 +58,67 @@ export function normalizeClientIp(value: string | null | undefined): string {
 }
 
 const MAX_ACTIVE_SESSION_RECORDS = 10_000;
+const MAX_IP_RULE_RECORDS = 500;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isValidTimestamp(value: unknown): value is string {
+  return typeof value === 'string' && Number.isFinite(Date.parse(value));
+}
+
+function validateIpRules(value: unknown, field: string): IpRule[] {
+  if (!Array.isArray(value)) throw new Error(`Invalid access-control state: ${field} must be an array.`);
+  if (value.length > MAX_IP_RULE_RECORDS) throw new Error(`Invalid access-control state: ${field} exceeds its capacity.`);
+  for (const rule of value) {
+    if (!isRecord(rule) ||
+      typeof rule.ipAddress !== 'string' ||
+      normalizeClientIp(rule.ipAddress) !== rule.ipAddress ||
+      typeof rule.reason !== 'string' ||
+      typeof rule.createdBy !== 'string' ||
+      !isValidTimestamp(rule.createdAtUtc)) {
+      throw new Error(`Invalid access-control state: malformed ${field} entry.`);
+    }
+  }
+  return value as IpRule[];
+}
+
+function validateSessions(value: unknown): AccessSessionRecord[] {
+  if (!Array.isArray(value)) throw new Error('Invalid access-control state: sessions must be an array.');
+  if (value.length > MAX_ACTIVE_SESSION_RECORDS) throw new Error('Invalid access-control state: sessions exceed their capacity.');
+  for (const session of value) {
+    if (!isRecord(session) ||
+      typeof session.sessionId !== 'string' || !session.sessionId ||
+      typeof session.tokenHash !== 'string' || !/^[a-f0-9]{64}$/i.test(session.tokenHash) ||
+      typeof session.userId !== 'string' || !session.userId ||
+      typeof session.displayName !== 'string' ||
+      (session.role !== 'OWNER' && session.role !== 'TRADER') ||
+      typeof session.ipAddress !== 'string' || normalizeClientIp(session.ipAddress) !== session.ipAddress ||
+      typeof session.userAgent !== 'string' ||
+      !isValidTimestamp(session.createdAtUtc) ||
+      !isValidTimestamp(session.lastSeenAtUtc) ||
+      !isValidTimestamp(session.expiresAtUtc) ||
+      !(session.revokedAtUtc === null || isValidTimestamp(session.revokedAtUtc)) ||
+      !(session.revokedReason === null || typeof session.revokedReason === 'string')) {
+      throw new Error('Invalid access-control state: malformed session entry.');
+    }
+  }
+  return value as AccessSessionRecord[];
+}
+
+function parseAccessControlData(raw: string): AccessControlData {
+  const parsed: unknown = JSON.parse(raw);
+  if (!isRecord(parsed) || typeof parsed.trustedIpEnforcement !== 'boolean') {
+    throw new Error('Invalid access-control state: expected an object with a boolean trustedIpEnforcement value.');
+  }
+  return {
+    blockedIps: validateIpRules(parsed.blockedIps, 'blockedIps'),
+    trustedIps: validateIpRules(parsed.trustedIps, 'trustedIps'),
+    trustedIpEnforcement: parsed.trustedIpEnforcement,
+    sessions: validateSessions(parsed.sessions)
+  };
+}
 
 export class AccessControlStore {
   private readonly filePath: string;
@@ -72,15 +134,15 @@ export class AccessControlStore {
     fs.mkdirSync(dir, { recursive: true });
     this.filePath = path.join(dir, 'access-control.json');
     try {
-      const parsed = JSON.parse(fs.readFileSync(this.filePath, 'utf8')) as Partial<AccessControlData>;
-      this.data = {
-        blockedIps: Array.isArray(parsed.blockedIps) ? parsed.blockedIps : [],
-        trustedIps: Array.isArray(parsed.trustedIps) ? parsed.trustedIps : [],
-        trustedIpEnforcement: parsed.trustedIpEnforcement === true,
-        sessions: Array.isArray(parsed.sessions) ? parsed.sessions : []
-      };
-    } catch {
-      this.data = { ...EMPTY, blockedIps: [], trustedIps: [], sessions: [] };
+      this.data = parseAccessControlData(fs.readFileSync(this.filePath, 'utf8'));
+    } catch (error) {
+      if (isRecord(error) && error.code === 'ENOENT') {
+        this.data = { ...EMPTY, blockedIps: [], trustedIps: [], sessions: [] };
+      } else {
+        // Never silently reset security policy: a corrupt file could otherwise
+        // erase IP blocks or disable trusted-IP enforcement on restart.
+        throw new Error('Unable to load access-control state safely; refusing to start.', { cause: error });
+      }
     }
     // Workspace bearer tokens are intentionally memory-only. Mark their metadata inactive on restart.
     const restartedAt = new Date().toISOString();
@@ -96,9 +158,25 @@ export class AccessControlStore {
   }
 
   private save() {
-    const tmp = this.filePath + '.' + process.pid + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2), { mode: 0o600 });
-    fs.renameSync(tmp, this.filePath);
+    // Use an exclusive, unpredictable temp file so concurrent store instances
+    // cannot overwrite one another's in-progress write. Rename only after the
+    // complete file has been flushed and closed.
+    const tmp = this.filePath + '.' + randomUUID() + '.tmp';
+    let fd: number | undefined;
+    try {
+      fd = fs.openSync(tmp, 'wx', 0o600);
+      fs.writeFileSync(fd, JSON.stringify(this.data, null, 2), 'utf8');
+      fs.fsyncSync(fd);
+      fs.closeSync(fd);
+      fd = undefined;
+      fs.renameSync(tmp, this.filePath);
+    } catch (error) {
+      if (fd !== undefined) {
+        try { fs.closeSync(fd); } catch { /* preserve original persistence error */ }
+      }
+      try { fs.unlinkSync(tmp); } catch { /* temp file may not have been created or already renamed */ }
+      throw error;
+    }
   }
 
   assertIpAllowed(rawIp: string | null | undefined) {
@@ -157,6 +235,9 @@ export class AccessControlStore {
     const ipAddress = normalizeClientIp(ipValue);
     if (ipAddress === 'unknown') throw new AccessControlError(400, 'INVALID_IP', 'Enter a valid IPv4 or IPv6 address.');
     if (!this.data.blockedIps.some((rule) => rule.ipAddress === ipAddress)) {
+      if (this.data.blockedIps.length >= MAX_IP_RULE_RECORDS) {
+        throw new AccessControlError(429, 'IP_RULE_CAPACITY_REACHED', 'The blocked IP list has reached its capacity.');
+      }
       this.data.blockedIps.push({ ipAddress, reason: reason.slice(0, 240), createdAtUtc: new Date().toISOString(), createdBy: actor });
       this.save();
     }
@@ -175,6 +256,9 @@ export class AccessControlStore {
     const ipAddress = normalizeClientIp(ipValue);
     if (ipAddress === 'unknown') throw new AccessControlError(400, 'INVALID_IP', 'Enter a valid IPv4 or IPv6 address.');
     if (!this.data.trustedIps.some((rule) => rule.ipAddress === ipAddress)) {
+      if (this.data.trustedIps.length >= MAX_IP_RULE_RECORDS) {
+        throw new AccessControlError(429, 'IP_RULE_CAPACITY_REACHED', 'The trusted IP list has reached its capacity.');
+      }
       this.data.trustedIps.push({ ipAddress, reason: reason.slice(0, 240), createdAtUtc: new Date().toISOString(), createdBy: actor });
       this.save();
     }
