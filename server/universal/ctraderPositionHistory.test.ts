@@ -279,3 +279,13 @@ test('withholds monthly performance when the broker history window is incomplete
   const summary = aggregateCTraderBotPositionPerformance(positions, ['strategy-1'])[0];
   assert.deepEqual(summary.monthlyPreConversionPerformance, []);
 });
+
+
+test('withholds monthly breakdown when a closed position has an invalid close timestamp', () => {
+  const label = buildCTraderBotOrderLabel('strategy-1')!;
+  const positions = aggregateCTraderPositionDeals([makeDeal({ label }), makeClose({ label })], false, ['strategy-1']).positions;
+  const malformed = positions.map(position => ({ ...position, closedAtMs: null }));
+  const summary = aggregateCTraderBotPositionPerformance(malformed, ['strategy-1'])[0];
+  assert.equal(summary.preConversionFeeAnalyticsReady, true);
+  assert.deepEqual(summary.monthlyPreConversionPerformance, []);
+});
