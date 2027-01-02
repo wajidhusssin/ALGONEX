@@ -75,34 +75,68 @@ test('database schema enforces owner-scoped idempotency, bounded reports and que
 });
 
 
-test('persists validated reports with owner-scoped idempotency and confirms the stored payload', async () => {
-  const calls: Array<{ query: string; parameters?: unknown[] }> = [];
-  const db = {
-    async unsafe(query: string, parameters?: unknown[]) {
-      calls.push({ query, parameters });
-      if (calls.length === 1) return [{ run_id: 42 }];
-      return [{ run_id: 42, strategy_id: 'strategy_1', snapshot_id: snapshotId, strategy_content_hash: contentHash, same_payload: true }];
+function transactionalDb(options: { failIntegrity?: boolean; differentPayload?: boolean } = {}) {
+  const calls: string[] = [];
+  let rolledBack = false;
+  const reportRow = {
+    run_id: '42', user_id: 'owner_1', strategy_id: 'strategy_1',
+    snapshot_id: snapshotId, strategy_content_hash: contentHash,
+    result_payload: result, created_at: new Date('2027-01-02T12:00:00.000Z')
+  };
+  const tx = {
+    async unsafe(query: string) {
+      calls.push(query);
+      if (query.startsWith('INSERT INTO algonex_backtest_reports')) return [{ run_id: 42 }];
+      if (query.startsWith('SELECT run_id, strategy_id')) return [{
+        run_id: 42, strategy_id: 'strategy_1', snapshot_id: snapshotId,
+        strategy_content_hash: contentHash, same_payload: !options.differentPayload
+      }];
+      if (query.includes('FROM algonex_backtest_reports')) return [reportRow];
+      if (query.includes('FROM algonex_backtest_report_integrity WHERE run_id')) return [];
+      if (query.includes('SELECT report_hash FROM algonex_backtest_report_integrity')) return [];
+      if (query.startsWith('INSERT INTO algonex_backtest_report_integrity')) {
+        if (options.failIntegrity) throw new Error('simulated integrity insert failure');
+        return [{ report_hash: 'c'.repeat(64) }];
+      }
+      return [];
     }
   };
+  return {
+    calls,
+    get rolledBack() { return rolledBack; },
+    async begin<T>(callback: (transaction: typeof tx) => Promise<T>) {
+      try { return await callback(tx); }
+      catch (error) { rolledBack = true; throw error; }
+    }
+  };
+}
+
+test('persists a report and its integrity record in the same transaction', async () => {
+  const db = transactionalDb();
   const stored = await persistValidatedBacktestReport(db, input);
   assert.equal(stored.stored, true);
   assert.equal(stored.reused, false);
   assert.equal(stored.runId, '42');
-  assert.equal(calls.length, 2);
-  assert.match(calls[0].query, /ON CONFLICT \(user_id, idempotency_key\) DO NOTHING/);
+  assert.equal(typeof stored.integrityHash, 'string');
+  assert.ok(db.calls.findIndex(query => query.startsWith('INSERT INTO algonex_backtest_reports')) <
+    db.calls.findIndex(query => query.startsWith('INSERT INTO algonex_backtest_report_integrity')));
+  assert.equal(db.rolledBack, false);
 });
 
-test('does not claim persistence when an idempotency key is reused for a different report', async () => {
-  let calls = 0;
-  const db = {
-    async unsafe() {
-      calls++;
-      return calls === 1 ? [] : [{ run_id: 42, strategy_id: 'strategy_1', snapshot_id: snapshotId, strategy_content_hash: contentHash, same_payload: false }];
-    }
-  };
+test('rolls back report persistence when integrity append fails', async () => {
+  const db = transactionalDb({ failIntegrity: true });
+  const stored = await persistValidatedBacktestReport(db, input);
+  assert.equal(stored.stored, false);
+  assert.match(stored.errors[0], /simulated integrity insert failure/);
+  assert.equal(db.rolledBack, true);
+});
+
+test('rejects idempotency conflicts without appending integrity', async () => {
+  const db = transactionalDb({ differentPayload: true });
   const stored = await persistValidatedBacktestReport(db, input);
   assert.equal(stored.stored, false);
   assert.match(stored.errors[0], /already bound to a different report/);
+  assert.equal(db.calls.some(query => query.startsWith('INSERT INTO algonex_backtest_report_integrity')), false);
 });
 
 test('invalid reports never reach the database', async () => {
