@@ -396,6 +396,13 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         ctraderTokenExpiresAt: new Date(tokenRows[0].token_expires_at).toISOString(),
         mt5InventoryIdentity: mt5InventoryIdentity()
       };
+      const initialOAuthContinuity = assessCrossBrokerSnapshotContinuity({
+        initial: initialSnapshotIdentity, current: initialSnapshotIdentity, nowMs: Date.now()
+      });
+      if (!initialOAuthContinuity.ready) return res.status(409).json({
+        error: initialOAuthContinuity.reason, code: 'CTRADER_OAUTH_SESSION_INVALID',
+        readOnly: true, tradingEnabled: false, executionEnabled: false
+      });
       const mt5Orders = authGateway.store.getOrders().filter((item) => item.accountId === mt5Account.accountId);
       const mt5Symbols = authGateway.store.getSymbols().filter((item) => item.accountId === mt5Account.accountId);
       const mt5HistoryRows = await database().unsafe('SELECT user_id, account_id, terminal_id, bucket_at, captured_at, currency, balance::text AS balance, equity::float8 AS equity, source, hash_version, previous_hash, record_hash FROM algonex_account_equity_history WHERE user_id = $1 AND account_id = $2 AND terminal_id = $3 ORDER BY captured_at DESC LIMIT 100000', [session.userId, mt5Account.accountId, mt5Terminal.terminalId]);
