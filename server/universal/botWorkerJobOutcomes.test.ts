@@ -26,7 +26,7 @@ test('durable outcomes are owner-scoped, generation-unique, bounded and append-o
   assert.match(BOT_JOB_OUTCOME_TABLE_SQL, /ON DELETE RESTRICT/);
   assert.match(BOT_JOB_OUTCOME_TABLE_SQL, /result_digest ~ '\^\[a-f0-9\]\{64\}\$'/);
   assert.match(BOT_JOB_OUTCOME_TABLE_SQL, /attempt_count BETWEEN 1 AND 3/);
-  assert.match(BOT_JOB_OUTCOME_TABLE_SQL, /outcome_idempotency_key ~ '\^\[A-Za-z0-9_-\]\{1,128\}\
+  assert.ok(BOT_JOB_OUTCOME_TABLE_SQL.includes("CHECK (outcome_idempotency_key ~ '^[A-Za-z0-9_-]{1,128}$')"));
   assert.match(BOT_JOB_OUTCOME_TABLE_SQL, /outcome_status IN \('SUCCEEDED','FAILED'\)/);
   assert.match(BOT_JOB_OUTCOME_INDEX_SQL, /user_id, completed_at DESC/);
   assert.match(BOT_JOB_OUTCOME_IMMUTABILITY_FUNCTION_SQL, /Bot job outcomes are append-only/);
