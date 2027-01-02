@@ -15,6 +15,34 @@ export type StrategyReadinessInput = {
   };
 };
 
+function isSafeReadinessDataTree(value: unknown, seen = new Set<object>()): boolean {
+  if (value === null || ['string', 'number', 'boolean', 'undefined'].includes(typeof value)) {
+    return typeof value !== 'number' || Number.isFinite(value);
+  }
+  if (typeof value !== 'object') return false;
+  const object = value as object;
+  if (seen.has(object)) return false;
+  const prototype = Object.getPrototypeOf(object);
+  if (Array.isArray(value)) {
+    if (prototype !== Array.prototype) return false;
+    const keys = Reflect.ownKeys(value);
+    if (keys.some(key => typeof key !== 'string' || (key !== 'length' && !/^(0|[1-9]\\d*)$/.test(key)))) return false;
+    for (let index = 0; index < value.length; index += 1) {
+      if (!Object.prototype.hasOwnProperty.call(value, index)) return false;
+      const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+      if (!descriptor || !('value' in descriptor) || !isSafeReadinessDataTree(descriptor.value, new Set([...seen, object]))) return false;
+    }
+    return true;
+  }
+  if (prototype !== Object.prototype && prototype !== null) return false;
+  for (const key of Reflect.ownKeys(object)) {
+    if (typeof key !== 'string') return false;
+    const descriptor = Object.getOwnPropertyDescriptor(object, key);
+    if (!descriptor || !('value' in descriptor) || !isSafeReadinessDataTree(descriptor.value, new Set([...seen, object]))) return false;
+  }
+  return true;
+}
+
 const ALLOWED_TIMEFRAMES = new Set(['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 'W1']);
 const ALLOWED_CONDITIONS = new Set([
   'CLOSE_ABOVE_PREVIOUS_HIGH', 'CLOSE_BELOW_PREVIOUS_LOW',
@@ -41,6 +69,16 @@ function hasExplicitRule(rules: unknown[]): boolean {
 
 export function assessStrategyReadiness(input: StrategyReadinessInput) {
   const missing: string[] = [];
+  if (!input || typeof input !== 'object' || Array.isArray(input) || !isSafeReadinessDataTree(input)) {
+    return {
+      status: 'INCOMPLETE',
+      missingRequirements: ['A well-formed strategy readiness request'],
+      unsupportedRules: ['Malformed, accessor-backed, sparse, cyclic, or non-plain readiness input is rejected'],
+      eligibleForBacktest: false,
+      executionEnabled: false,
+      note: 'This is a completeness screen only. It does not validate trading semantics, broker costs, candle sufficiency, or authorize backtesting or execution.'
+    } as const;
+  }
   const unsupported: string[] = [];
   const instrument = typeof input.instrument === 'string' ? input.instrument.trim() : '';
   if (!instrument || PLACEHOLDER.test(instrument)) missing.push('A specific trading instrument');
