@@ -33,7 +33,7 @@ const inputClass = 'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3
 const labelClass = 'block text-xs font-semibold text-slate-600 dark:text-slate-300';
 
 export const CrossBrokerPortfolioPanel: React.FC = () => {
-  const { userRole, mt5Snapshot, refreshMt5Snapshot, strategies } = useTrading();
+  const { userRole, mt5Snapshot, mt5Error, refreshMt5Snapshot, strategies } = useTrading();
   const [accounts, setAccounts] = useState<CTraderAccount[]>([]);
   const [mappings, setMappings] = useState<Mapping[]>([]);
   const [portfolioRef, setPortfolioRef] = useState('primary');
@@ -89,6 +89,14 @@ export const CrossBrokerPortfolioPanel: React.FC = () => {
   useEffect(() => {
     if (userRole === 'owner' && mt5Client.hasOwnerSession()) void refresh();
   }, [userRole, refresh]);
+
+  useEffect(() => {
+    if (!mt5AccountId && mt5Snapshot?.accounts?.length) setMt5AccountId(mt5Snapshot.accounts[0].accountId);
+  }, [mt5AccountId, mt5Snapshot]);
+
+  useEffect(() => {
+    if (mt5Error) setMessage({ tone: 'error', text: 'MT5 account evidence could not be refreshed: ' + mt5Error });
+  }, [mt5Error]);
 
   const mt5Accounts = mt5Snapshot?.accounts || [];
   const selectedCTrader = accounts.find((account) => account.accountId === ctraderAccountId && account.environment === environment);
