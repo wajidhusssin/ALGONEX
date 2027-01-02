@@ -8,6 +8,7 @@ export interface BotJobLeaseInput {
   executionEnabled: unknown;
   leaseOwnerId?: unknown;
   leaseTokenHash?: unknown;
+  leaseStartedAt?: unknown;
   leaseExpiresAt?: unknown;
   attemptCount?: unknown;
   maxAttempts?: unknown;
@@ -35,7 +36,7 @@ export function assessBotJobLease(input: BotJobLeaseInput) {
   const maxAttempts = input.maxAttempts ?? BOT_JOB_MAX_ATTEMPTS;
   if (!Number.isSafeInteger(attempts) || (attempts as number) < 0 || (attempts as number) > BOT_JOB_MAX_ATTEMPTS) errors.push('Attempt count is outside the bounded retry limit.');
   if (maxAttempts !== BOT_JOB_MAX_ATTEMPTS) errors.push('Maximum attempts must remain fixed at the safe default.');
-  const fields = [input.leaseOwnerId, input.leaseTokenHash, input.leaseExpiresAt];
+  const fields = [input.leaseOwnerId, input.leaseTokenHash, input.leaseStartedAt, input.leaseExpiresAt];
   const present = fields.filter(value => value !== undefined && value !== null).length;
   if (present !== 0 && present !== 3) errors.push('Lease metadata must be entirely present or entirely absent.');
   if (errors.length) return { valid: false as const, errors, state: 'INVALID' as const, recoverable: false as const };
@@ -46,14 +47,18 @@ export function assessBotJobLease(input: BotJobLeaseInput) {
   };
   if (typeof input.leaseOwnerId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(input.leaseOwnerId)) errors.push('Invalid lease owner identity.');
   if (typeof input.leaseTokenHash !== 'string' || !/^[a-f0-9]{64}$/.test(input.leaseTokenHash)) errors.push('Lease token must be stored only as a SHA-256 hash.');
+  const leaseStartedAt = parseUtc(input.leaseStartedAt);
   const leaseExpiresAt = parseUtc(input.leaseExpiresAt);
-  if (!Number.isFinite(leaseExpiresAt) || leaseExpiresAt <= createdAt || leaseExpiresAt - (input.nowMs as number) > BOT_JOB_LEASE_MAX_MS) errors.push('Lease expiry is malformed or exceeds the five-minute bound.');
+  if (!Number.isFinite(leaseStartedAt) || leaseStartedAt < createdAt || leaseStartedAt > (input.nowMs as number) ||
+      !Number.isFinite(leaseExpiresAt) || leaseExpiresAt <= leaseStartedAt || leaseExpiresAt - leaseStartedAt > BOT_JOB_LEASE_MAX_MS) {
+    errors.push('Lease timestamps are malformed or exceed the five-minute bound.');
+  }
   if (errors.length) return { valid: false as const, errors, state: 'INVALID' as const, recoverable: false as const };
   const expired = leaseExpiresAt <= (input.nowMs as number);
   return {
     valid: true as const, errors: [], state: expired ? 'EXPIRED' as const : 'ACTIVE' as const,
     recoverable: expired && (attempts as number) < BOT_JOB_MAX_ATTEMPTS,
-    leaseOwnerId: input.leaseOwnerId as string, leaseExpiresAtUtc: new Date(leaseExpiresAt).toISOString(),
+    leaseOwnerId: input.leaseOwnerId as string, leaseStartedAtUtc: new Date(leaseStartedAt).toISOString(), leaseExpiresAtUtc: new Date(leaseExpiresAt).toISOString(),
     attemptCount: attempts as number, maxAttempts: BOT_JOB_MAX_ATTEMPTS,
     workerRuntimeEnabled: false as const, executionEnabled: false as const
   };
