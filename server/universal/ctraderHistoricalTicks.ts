@@ -5,6 +5,20 @@ export type CTraderRawTick = { timestamp: unknown; tick: unknown };
 export type CTraderQuoteTick = { timeMs: number; price: number };
 export type CTraderQuoteSide = 'BID' | 'ASK';
 
+function hasDenseArrayEntries(value: unknown): value is unknown[] {
+  if (!Array.isArray(value)) return false;
+  for (let index = 0; index < value.length; index += 1) {
+    if (!Object.prototype.hasOwnProperty.call(value, index)) return false;
+  }
+  return true;
+}
+
+function ownDataField(value: unknown, key: string): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const descriptor = Object.getOwnPropertyDescriptor(value, key);
+  return descriptor && 'value' in descriptor ? descriptor.value : undefined;
+}
+
 /**
  * cTrader returns historical ticks newest-first. The first row contains
  * absolute milliseconds/price units; later timestamp and price fields are
@@ -193,36 +207,36 @@ export function assertCTraderTickWindowComplete(hasMore: unknown) {
 
 /** Describe raw one-sided tick cadence; intervals are event observations, not continuous coverage. */
 export function summarizeCTraderTickCadence(ticks: Array<{ timeMs: number }>) {
-  if (!Array.isArray(ticks)) throw new Error('Historical tick series is invalid.');
+  if (!hasDenseArrayEntries(ticks)) throw new Error('Historical tick series is invalid.');
   let previous = 0;
   const intervals: number[] = [];
   let longestGap: { fromTimestamp: number; toTimestamp: number; durationMs: number } | null = null;
   const longGapCounts = { over1Second: 0, over5Seconds: 0, over30Seconds: 0, over60Seconds: 0 };
   let sum = 0;
   for (let index = 0; index < ticks.length; index += 1) {
-    const tick = ticks[index];
-    if (!Number.isSafeInteger(tick.timeMs) || tick.timeMs <= previous) {
+    const timeMs = ownDataField(ticks[index], 'timeMs');
+    if (!Number.isSafeInteger(timeMs) || (timeMs as number) <= previous) {
       throw new Error('Historical tick series is invalid or not strictly chronological.');
     }
     if (index > 0) {
-      const durationMs = tick.timeMs - previous;
+      const durationMs = (timeMs as number) - previous;
       intervals.push(durationMs);
       sum += durationMs;
-      if (!longestGap || durationMs > longestGap.durationMs) longestGap = { fromTimestamp: previous, toTimestamp: tick.timeMs, durationMs };
+      if (!longestGap || durationMs > longestGap.durationMs) longestGap = { fromTimestamp: previous, toTimestamp: timeMs as number, durationMs };
       if (durationMs > 1_000) longGapCounts.over1Second += 1;
       if (durationMs > 5_000) longGapCounts.over5Seconds += 1;
       if (durationMs > 30_000) longGapCounts.over30Seconds += 1;
       if (durationMs > 60_000) longGapCounts.over60Seconds += 1;
     }
-    previous = tick.timeMs;
+    previous = timeMs as number;
   }
   intervals.sort((a, b) => a - b);
   const percentile = (p: number) => intervals.length ? intervals[Math.max(0, Math.ceil(p * intervals.length) - 1)] : null;
   return {
     tickCount: ticks.length,
-    firstTickTimestamp: ticks.length ? ticks[0].timeMs : null,
-    lastTickTimestamp: ticks.length ? ticks[ticks.length - 1].timeMs : null,
-    observationSpanMs: ticks.length > 1 ? ticks[ticks.length - 1].timeMs - ticks[0].timeMs : 0,
+    firstTickTimestamp: ticks.length ? ownDataField(ticks[0], 'timeMs') as number : null,
+    lastTickTimestamp: ticks.length ? ownDataField(ticks[ticks.length - 1], 'timeMs') as number : null,
+    observationSpanMs: ticks.length > 1 ? (ownDataField(ticks[ticks.length - 1], 'timeMs') as number) - (ownDataField(ticks[0], 'timeMs') as number) : 0,
     intervalMs: {
       median: percentile(0.5),
       p90: percentile(0.9),
