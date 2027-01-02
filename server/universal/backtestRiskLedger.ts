@@ -38,12 +38,17 @@ export function calculateConservativeVolume(input: SizingInputs) {
   if (rawVolume < input.minVolume || volume < input.minVolume) {
     return { ready: false as const, reason: 'Calculated size is below the broker minimum; no trade size is proposed.', volume: null, riskBudget };
   }
+  const modeledRisk = volume * lossPerLotAtStop;
+  if (!Number.isFinite(modeledRisk) || volume > rawVolume || modeledRisk > riskBudget) {
+    return { ready: false as const, reason: 'Calculated broker volume would exceed the requested risk budget or safe numeric precision.', volume: null, riskBudget };
+  }
   return {
     ready: true as const,
     reason: rawVolume > input.maxVolume ? 'Size capped at the broker maximum; actual modeled risk is below the requested risk budget. Review the reduced exposure.' : 'Volume rounded down to the broker step.',
-    volume: Number(volume.toFixed(10)),
+    volume,
     rawVolume,
     riskBudget,
+    modeledRisk,
     cappedByBrokerMaximum: rawVolume > input.maxVolume
   };
 }
