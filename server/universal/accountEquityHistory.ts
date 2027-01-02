@@ -18,7 +18,7 @@ CREATE INDEX IF NOT EXISTS algonex_account_equity_history_time_idx
 ON algonex_account_equity_history (user_id, account_id, terminal_id, captured_at DESC)
 `;
 export const ACCOUNT_EQUITY_HISTORY_SOURCE_MIGRATION_SQL = `
-DO $
+DO $block$
 BEGIN
   ALTER TABLE algonex_account_equity_history
     DROP CONSTRAINT IF EXISTS algonex_account_equity_history_source_check;
@@ -26,7 +26,7 @@ BEGIN
     ADD CONSTRAINT algonex_account_equity_history_source_check
     CHECK (source IN ('MT5_AUTHENTICATED', 'CTRADER_OAUTH_AUTHENTICATED'));
 END
-$
+$block$;
 `;
 
 export function buildAccountEquityHistoryRecord(snapshot: AccountSnapshotRecord, terminal: TerminalRecord) {
