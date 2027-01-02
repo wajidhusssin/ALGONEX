@@ -359,6 +359,19 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
                     <div><p className="text-[10px] text-slate-500">Pre-fee profit factor</p><b>{!summary.preConversionFeeAnalyticsReady ? 'Unavailable' : summary.preConversionFeeProfitFactor === null ? 'No losses' : summary.preConversionFeeProfitFactor.toFixed(2)}</b></div>
                   </div>
                   <p className="mt-2 text-[10px] text-slate-500">Pre-fee win rate and profit factor use complete closed positions only; they exclude conversion fees and separately reported deal commissions. Fully netted after-fee P/L and ratios remain withheld until broker fee treatment is verified.</p>
+                  {summary.monthlyPreConversionPerformance.length > 0 && <div className="mt-3 space-y-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Monthly performance · UTC · pre-conversion fee</p>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                      {summary.monthlyPreConversionPerformance.map((month) => <div key={month.monthUtc} className="rounded-lg border border-slate-200 p-2 dark:border-slate-700">
+                        <div className="flex items-center justify-between gap-2"><b className="text-xs">{month.monthUtc}</b><span className="text-[10px] text-slate-500">{month.closedPositionCount} closed</span></div>
+                        <div className="mt-1 grid grid-cols-3 gap-1 text-[10px]">
+                          <span>Net<br/><b>{month.netProfitBeforeConversionFee === null ? '—' : month.netProfitBeforeConversionFee.toFixed(2)}</b></span>
+                          <span>Win rate<br/><b>{month.winRatePercent === null ? '—' : month.winRatePercent.toFixed(1) + '%'}</b></span>
+                          <span>PF<br/><b>{!month.ready ? '—' : month.profitFactor === null ? 'No losses' : month.profitFactor.toFixed(2)}</b></span>
+                        </div>
+                      </div>)}
+                    </div>
+                  </div>}
                 </article>)}
               </div>}
               {dealHistory.positionHistory?.positions?.length > 0 && <div className="space-y-2">
