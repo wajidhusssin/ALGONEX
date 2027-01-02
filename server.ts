@@ -38,6 +38,7 @@ import { reconcileBotJobOutcomeDiagnostics } from './server/universal/botWorkerJ
 import { validateBotBackgroundJob } from './server/universal/botWorkerJobPolicy.ts';
 import { BACKTEST_REPORTS_OWNER_INDEX_SQL, BACKTEST_REPORTS_TABLE_SQL } from './server/universal/backtestReportRecord.ts';
 import { analyzeBrokerSyncHealth } from './server/universal/brokerSyncHealthTrends.ts';
+import { validateBrokerTelemetryAgainstSnapshot } from './server/universal/brokerTelemetrySnapshotValidation.ts';
 import { BROKER_TELEMETRY_HISTORY_INDEX_SQL, BROKER_TELEMETRY_PRUNE_EXPIRED_SQL, BROKER_TELEMETRY_PRUNE_OWNER_EXPIRED_SQL, BROKER_TELEMETRY_TABLE_SQL, BROKER_TELEMETRY_TRIM_SCOPE_SQL, validateBrokerTelemetryBatch } from './server/universal/brokerTelemetryHistory.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -778,6 +779,40 @@ app.post('/api/brokers/sync-health-history', async (req, res) => {
   } catch (error) {
     console.error('Broker telemetry persistence failed:', error instanceof Error ? error.message : 'unknown');
     return res.status(503).json({ error: 'Broker telemetry history could not be saved.', persisted: false });
+  }
+});
+
+// Owner-only comparison of stored telemetry with a separately supplied broker snapshot.
+app.post('/api/brokers/sync-health-history/validate-snapshot', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const user = getWebTerminalOwner(req);
+  if (!user) return res.status(403).json({ error: 'Verified ALGONEX Owner access is required.', code: 'OWNER_REQUIRED' });
+  if (!webTerminalDb) return res.status(503).json({ error: 'Broker telemetry storage is unavailable.' });
+  const snapshot = req.body?.snapshot;
+  if (!snapshot || !['MT5','CTRADER'].includes(snapshot.provider) ||
+      typeof snapshot.canonicalAccountRef !== 'string' ||
+      !/^[A-Za-z0-9_-]{1,128}$/.test(snapshot.canonicalAccountRef)) {
+    return res.status(400).json({ error: 'A normalized snapshot with provider and canonical account reference is required.' });
+  }
+  try {
+    const rows = await webTerminalDb.unsafe(
+      'SELECT provider, canonical_account_ref AS "canonicalAccountRef", stream, to_char(observed_at AT TIME ZONE \'UTC\', \'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"\') AS "observedAtUtc", latency_ms AS "latencyMs", record_count::int AS "recordCount" FROM algonex_broker_sync_telemetry WHERE user_id = $1 AND provider = $2 AND canonical_account_ref = $3 AND observed_at >= NOW() - INTERVAL \'30 days\' ORDER BY observed_at DESC, telemetry_id DESC LIMIT 501',
+      [user.userId, snapshot.provider, snapshot.canonicalAccountRef]
+    );
+    const truncated = rows.length > 500;
+    const samples = rows.slice(0, 500).reverse();
+    const validation = validateBrokerTelemetryAgainstSnapshot({
+      samples, snapshot, nowMs: Date.now(), maxSamples: 500
+    });
+    return res.json({
+      validation, telemetrySampleCount: samples.length, telemetryTruncated: truncated,
+      snapshotSource: 'OWNER_CALLER_SUPPLIED', snapshotVerifiedByServer: false,
+      readOnly: true, brokerRequestsMade: false, automaticCollectionEnabled: false,
+      workerRuntimeEnabled: false, executionEnabled: false, tradingReady: false
+    });
+  } catch (error) {
+    console.error('Broker telemetry snapshot validation failed:', error instanceof Error ? error.message : 'unknown');
+    return res.status(503).json({ error: 'Broker telemetry snapshot validation is temporarily unavailable.' });
   }
 });
 

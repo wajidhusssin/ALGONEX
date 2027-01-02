@@ -113,3 +113,10 @@ ALGONEX can create short-lived, owner-scoped records for three non-trading job t
 - Compares provider/account scope, per-stream observation timestamps, freshness, record counts and latency; flags future telemetry, missing streams, duplicate stream entries and cross-account/provider data.
 - Input is bounded to 500 telemetry samples and five snapshot streams; diagnostics are capped at 200 issues.
 - The validator does not request a broker snapshot, perform broker polling, persist data, reconcile/repair broker state, or grant trading/execution readiness. A trusted caller must supply both the retained telemetry and the independently obtained snapshot.
+
+
+## Owner telemetry snapshot validation API
+- Added `POST /api/brokers/sync-health-history/validate-snapshot`, restricted to verified Owner sessions.
+- The route loads only the authenticated owner's telemetry for the exact provider and canonical account reference in the submitted snapshot, bounded to the newest 500 rows within 30 days, then invokes the pure consistency validator.
+- The snapshot is explicitly marked caller-supplied and not server-verified. The route does not fetch broker data, make broker requests, or activate automatic collection.
+- The response is diagnostic only; no broker state, orders, positions, worker settings or trading permissions are changed.
