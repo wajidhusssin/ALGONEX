@@ -429,6 +429,34 @@ class MT5Client {
   async getBotJobDiagnostics(role: 'TRADER' | 'OWNER' = 'TRADER'): Promise<BotJobDiagnostics> {
     return this.request<BotJobDiagnostics>('/api/bots/jobs/diagnostics', { method: 'GET' }, role);
   }
+  async controlBotLifecycle(
+    strategyId: string,
+    action: 'PAUSE' | 'STOP' | 'RETURN_TO_DRAFT'
+  ): Promise<{
+    success: true;
+    unchanged: boolean;
+    action: 'PAUSE' | 'STOP' | 'RETURN_TO_DRAFT';
+    previousState: string;
+    lifecycleState: 'PAUSED' | 'STOPPED' | 'CONFIGURED_DRAFT';
+    workerEnabled: false;
+    pauseRequested: boolean;
+    workerRuntimeEnabled: false;
+    schedulerEnabled: false;
+    backtestingEnabled: false;
+    executionEnabled: false;
+    startsWorker: false;
+    dispatchesJobs: false;
+    sendsBrokerCommands: false;
+    readOnlyControlPlane: true;
+  }> {
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(strategyId)) throw new Error('Invalid strategy ID.');
+    return this.request(
+      '/api/bots/' + encodeURIComponent(strategyId) + '/control',
+      { method: 'POST', body: JSON.stringify({ action }) },
+      'OWNER'
+    );
+  }
+
   async getBots(role: 'TRADER' | 'OWNER' = 'TRADER'): Promise<Array<{
     botId: string;
     strategyId: string;

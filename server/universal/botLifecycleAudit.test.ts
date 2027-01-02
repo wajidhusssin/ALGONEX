@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BOT_LIFECYCLE_AUDIT_INDEX_SQL, BOT_LIFECYCLE_AUDIT_TABLE_SQL, validateBotLifecycleAuditEvent } from './botLifecycleAudit.ts';
+import { BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_ADD_SQL, BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_DROP_SQL, BOT_LIFECYCLE_AUDIT_INDEX_SQL, BOT_LIFECYCLE_AUDIT_TABLE_SQL, validateBotLifecycleAuditEvent } from './botLifecycleAudit.ts';
 
 const valid = {
   ownerId: 'owner_1', strategyId: 'strategy_1', botId: 'ALG-BOT-strategy_1',
@@ -34,5 +34,32 @@ test('database schema is append-only by API contract, owner scoped and indexed b
   assert.match(BOT_LIFECYCLE_AUDIT_TABLE_SQL, /user_id TEXT NOT NULL/);
   assert.match(BOT_LIFECYCLE_AUDIT_TABLE_SQL, /CHECK \(octet_length\(metadata::text\) <= 4096\)/);
   assert.match(BOT_LIFECYCLE_AUDIT_TABLE_SQL, /STRATEGY_SNAPSHOT_APPROVED/);
+  assert.match(BOT_LIFECYCLE_AUDIT_TABLE_SQL, /BOT_PAUSED/);
+  assert.match(BOT_LIFECYCLE_AUDIT_TABLE_SQL, /BOT_STOPPED/);
+  assert.match(BOT_LIFECYCLE_AUDIT_TABLE_SQL, /BOT_RETURNED_TO_DRAFT/);
   assert.match(BOT_LIFECYCLE_AUDIT_INDEX_SQL, /\(user_id, occurred_at DESC, event_id DESC\)/);
+});
+
+
+test('accepts and validates all owner bot operator audit events', () => {
+  for (const [eventType, lifecycleState] of [
+    ['BOT_PAUSED', 'PAUSED'],
+    ['BOT_STOPPED', 'STOPPED'],
+    ['BOT_RETURNED_TO_DRAFT', 'CONFIGURED_DRAFT']
+  ] as const) {
+    const result = validateBotLifecycleAuditEvent({
+      ownerId: 'owner_1', strategyId: 'strategy_1', botId: 'ALG-BOT-strategy_1',
+      eventType, lifecycleState, metadata: { action: eventType }
+    });
+    assert.equal(result.valid, true);
+  }
+});
+
+
+test('existing audit databases receive a separate safe event allowlist migration', () => {
+  assert.match(BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_DROP_SQL, /DROP CONSTRAINT IF EXISTS/);
+  assert.match(BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_ADD_SQL, /ADD CONSTRAINT/);
+  assert.match(BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_ADD_SQL, /BOT_RETURNED_TO_DRAFT/);
+  assert.equal(BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_DROP_SQL.includes(';'), false);
+  assert.equal(BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_ADD_SQL.includes(';'), false);
 });

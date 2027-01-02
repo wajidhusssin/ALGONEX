@@ -1,7 +1,10 @@
 export type BotLifecycleAuditEventType =
   | 'STRATEGY_DRAFT_SAVED'
   | 'STRATEGY_DRAFT_UPDATED'
-  | 'STRATEGY_SNAPSHOT_APPROVED';
+  | 'STRATEGY_SNAPSHOT_APPROVED'
+  | 'BOT_PAUSED'
+  | 'BOT_STOPPED'
+  | 'BOT_RETURNED_TO_DRAFT';
 
 export interface BotLifecycleAuditEventInput {
   ownerId: unknown;
@@ -17,7 +20,10 @@ const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 const EVENT_TYPES = new Set<BotLifecycleAuditEventType>([
   'STRATEGY_DRAFT_SAVED',
   'STRATEGY_DRAFT_UPDATED',
-  'STRATEGY_SNAPSHOT_APPROVED'
+  'STRATEGY_SNAPSHOT_APPROVED',
+  'BOT_PAUSED',
+  'BOT_STOPPED',
+  'BOT_RETURNED_TO_DRAFT'
 ]);
 const LIFECYCLE_STATES = new Set([
   'NEEDS_CONFIGURATION', 'CONFIGURED_DRAFT', 'PAUSED', 'STOPPED', 'BLOCKED'
@@ -30,7 +36,7 @@ CREATE TABLE IF NOT EXISTS algonex_bot_lifecycle_audit (
   user_id TEXT NOT NULL,
   strategy_id TEXT NOT NULL,
   bot_id TEXT NOT NULL,
-  event_type TEXT NOT NULL CHECK (event_type IN ('STRATEGY_DRAFT_SAVED', 'STRATEGY_DRAFT_UPDATED', 'STRATEGY_SNAPSHOT_APPROVED')),
+  event_type TEXT NOT NULL CHECK (event_type IN ('STRATEGY_DRAFT_SAVED', 'STRATEGY_DRAFT_UPDATED', 'STRATEGY_SNAPSHOT_APPROVED', 'BOT_PAUSED', 'BOT_STOPPED', 'BOT_RETURNED_TO_DRAFT')),
   lifecycle_state TEXT NOT NULL CHECK (lifecycle_state IN ('NEEDS_CONFIGURATION', 'CONFIGURED_DRAFT', 'PAUSED', 'STOPPED', 'BLOCKED')),
   occurred_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   metadata JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (octet_length(metadata::text) <= 4096)
@@ -83,3 +89,15 @@ export function validateBotLifecycleAuditEvent(input: BotLifecycleAuditEventInpu
     }
   };
 }
+
+
+/** Expands the event allowlist on databases created before operator controls existed. */
+export const BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_DROP_SQL = `
+ALTER TABLE algonex_bot_lifecycle_audit
+DROP CONSTRAINT IF EXISTS algonex_bot_lifecycle_audit_event_type_check
+`;
+export const BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_ADD_SQL = `
+ALTER TABLE algonex_bot_lifecycle_audit
+ADD CONSTRAINT algonex_bot_lifecycle_audit_event_type_check
+CHECK (event_type IN ('STRATEGY_DRAFT_SAVED', 'STRATEGY_DRAFT_UPDATED', 'STRATEGY_SNAPSHOT_APPROVED', 'BOT_PAUSED', 'BOT_STOPPED', 'BOT_RETURNED_TO_DRAFT'))
+`;
