@@ -82,7 +82,7 @@ export const HeartbeatPayloadSchema = z.object({
 });
 
 export const SymbolSnapshotSchema = z.object({
-  symbol: z.string().trim().min(1).max(32).regex(/^[A-Za-z0-9._-]+$/),
+  symbol: z.string().min(1).max(32).regex(/^[A-Za-z0-9._-]+$/),
   digits: z.number().finite().int().min(0).max(10),
   point: z.number().finite().positive(),
   tickSize: z.number().finite().positive(),
