@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { calculateCTraderForexPositionSize, calculateCTraderSizingCapital } from './ctraderAccountRisk.ts';
+import { assessCTraderAccountSnapshotFreshness, calculateCTraderForexPositionSize, calculateCTraderSizingCapital } from './ctraderAccountRisk.ts';
 
 test('derives conservative sizing capital from broker balance and net unrealized PnL', () => {
   const result = calculateCTraderSizingCapital({
@@ -352,4 +352,17 @@ test('does not let an absolute floating-point tolerance exceed a tiny portfolio 
   });
   assert.equal(result.ready, false);
   if (!result.ready) assert.ok(result.totalAfterProposal > result.portfolioRiskBudget);
+});
+
+
+test('fails closed on malformed runtime account freshness inputs', () => {
+  assert.equal(assessCTraderAccountSnapshotFreshness(null).ready, false);
+  assert.equal(assessCTraderAccountSnapshotFreshness([]).ready, false);
+  assert.equal(assessCTraderAccountSnapshotFreshness('invalid').ready, false);
+  assert.equal(assessCTraderAccountSnapshotFreshness({ capturedAt: 1000, now: 999 }).ready, false);
+  assert.equal(assessCTraderAccountSnapshotFreshness({ capturedAt: 1000, now: 61_001, maxAgeMs: 60_000 }).ready, false);
+  assert.equal(assessCTraderAccountSnapshotFreshness({ capturedAt: 1000, now: 2000, maxAgeMs: -1 }).ready, false);
+  const valid = assessCTraderAccountSnapshotFreshness({ capturedAt: 1000, now: 2000, maxAgeMs: 1000 });
+  assert.equal(valid.ready, true);
+  if (valid.ready) assert.equal(valid.ageMs, 1000);
 });
