@@ -1,9 +1,12 @@
-export type StagedJobDiagnosticState = 'PENDING_STAGED' | 'EXPIRED_STAGED' | 'INVALID_RECORD';
+export type StagedJobDiagnosticState = 'PENDING_STAGED' | 'EXPIRED_STAGED' | 'CANCELLED_STAGED' | 'INVALID_RECORD';
 
 export interface StagedJobDiagnosticInput {
   job_id?: unknown;
   job_kind?: unknown;
+  strategy_id?: unknown;
+  bot_id?: unknown;
   record_state?: unknown;
+  cancelled_at?: unknown;
   worker_runtime_enabled?: unknown;
   execution_enabled?: unknown;
   created_at?: unknown;
@@ -14,6 +17,9 @@ export interface StagedJobDiagnosticInput {
 export interface StagedJobDiagnostic {
   jobId: string | null;
   kind: string | null;
+  strategyId: string | null;
+  botId: string | null;
+  cancelledAtUtc: string | null;
   state: StagedJobDiagnosticState;
   reason: string | null;
   workerRuntimeEnabled: false;
@@ -31,6 +37,9 @@ export function diagnoseStagedBotJob(
   const invalid = (reason: string): StagedJobDiagnostic => ({
     jobId: typeof record?.job_id === 'string' ? record.job_id : null,
     kind: typeof record?.job_kind === 'string' ? record.job_kind : null,
+    strategyId: typeof record?.strategy_id === 'string' ? record.strategy_id : null,
+    botId: typeof record?.bot_id === 'string' ? record.bot_id : null,
+    cancelledAtUtc: null,
     state: 'INVALID_RECORD',
     reason,
     workerRuntimeEnabled: false,
@@ -40,7 +49,7 @@ export function diagnoseStagedBotJob(
   if (!record || typeof record !== 'object' || Array.isArray(record)) return invalid('Record must be an object.');
   if (typeof record.job_id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(record.job_id)) return invalid('Job identifier is invalid.');
   if (!['REFRESH_MARKET_DATA', 'RECONCILE_READ_ONLY_STATE', 'GENERATE_RESEARCH_REPORT'].includes(String(record.job_kind))) return invalid('Job kind is not on the non-trading allowlist.');
-  if (record.record_state !== 'STAGED') return invalid('Only STAGED records are permitted.');
+  if (record.record_state !== 'STAGED' && record.record_state !== 'CANCELLED') return invalid('Only STAGED or CANCELLED records are permitted.');
   if (record.worker_runtime_enabled !== false || record.execution_enabled !== false) {
     return invalid('Worker runtime and execution flags must both remain false.');
   }
@@ -54,6 +63,8 @@ export function diagnoseStagedBotJob(
   };
   const createdAt = parseTimestamp(record.created_at);
   const expiresAt = parseTimestamp(record.expires_at);
+  const cancelledAt = record.cancelled_at === undefined || record.cancelled_at === null
+    ? null : parseTimestamp(record.cancelled_at);
 
   if (!Number.isSafeInteger(nowMs) || nowMs <= 0 ||
       !Number.isFinite(createdAt) || !Number.isFinite(expiresAt) ||
@@ -61,6 +72,11 @@ export function diagnoseStagedBotJob(
     return invalid('Creation or expiry timestamps are invalid.');
   }
   if (expiresAt - createdAt > 15 * 60_000) return invalid('Record exceeds the 15-minute lifetime limit.');
+  if (record.record_state === 'STAGED' && cancelledAt !== null) return invalid('Staged job unexpectedly has a cancellation timestamp.');
+  if (record.record_state === 'CANCELLED' &&
+      (!Number.isFinite(cancelledAt) || (cancelledAt as number) < createdAt || (cancelledAt as number) > nowMs)) {
+    return invalid('Cancelled job timestamp is missing, malformed or future-dated.');
+  }
 
   if (record.payload !== undefined) {
     let serialized: string;
@@ -70,10 +86,12 @@ export function diagnoseStagedBotJob(
     }
   }
 
+  const identity = { jobId: record.job_id, kind: record.job_kind as string, strategyId: typeof record.strategy_id === 'string' ? record.strategy_id : null, botId: typeof record.bot_id === 'string' ? record.bot_id : null };
+  if (record.record_state === 'CANCELLED') return { ...identity, cancelledAtUtc: new Date(cancelledAt as number).toISOString(), state: 'CANCELLED_STAGED' as const, reason: 'Cancelled by the Owner; no worker or broker action was performed.', workerRuntimeEnabled: false as const, executionEnabled: false as const };
   if (expiresAt <= nowMs) {
-    return { jobId: record.job_id, kind: record.job_kind as string, state: 'EXPIRED_STAGED', reason: 'Record expired; it remains staged and is not automatically retried or deleted.', workerRuntimeEnabled: false, executionEnabled: false };
+    return { ...identity, cancelledAtUtc: null, state: 'EXPIRED_STAGED' as const, reason: 'Record expired; it remains staged and is not automatically retried or deleted.', workerRuntimeEnabled: false as const, executionEnabled: false as const };
   }
-  return { jobId: record.job_id, kind: record.job_kind as string, state: 'PENDING_STAGED', reason: null, workerRuntimeEnabled: false, executionEnabled: false };
+  return { ...identity, cancelledAtUtc: null, state: 'PENDING_STAGED' as const, reason: null, workerRuntimeEnabled: false as const, executionEnabled: false as const };
 }
 
 /** Applies an explicit bounded page and reports truncation only when extra records exist. */
@@ -97,6 +115,7 @@ export function summarizeStagedBotJobs(records: StagedJobDiagnosticInput[], nowM
     total: jobs.length,
     pendingStaged: jobs.filter(job => job.state === 'PENDING_STAGED').length,
     expiredStaged: jobs.filter(job => job.state === 'EXPIRED_STAGED').length,
+    cancelledStaged: jobs.filter(job => job.state === 'CANCELLED_STAGED').length,
     invalidRecords: jobs.filter(job => job.state === 'INVALID_RECORD').length,
     workerRuntimeEnabled: false as const,
     executionEnabled: false as const,
