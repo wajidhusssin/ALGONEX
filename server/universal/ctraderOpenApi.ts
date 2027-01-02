@@ -902,7 +902,7 @@ export async function getCTraderForexPositionSize(
     if (!rawOrder || typeof rawOrder !== 'object') throw new Error('Broker returned a malformed pending order.');
     const order = rawOrder as Record<string, any>;
     const tradeData = order.tradeData && typeof order.tradeData === 'object' ? order.tradeData as Record<string, any> : {};
-    const symbolId = typeof tradeData.symbolId === 'string' && /^\\d{1,24}$/.test(tradeData.symbolId)
+    const symbolId = typeof tradeData.symbolId === 'string' && /^\d{1,24}$/.test(tradeData.symbolId)
       ? tradeData.symbolId
       : (typeof tradeData.symbolId === 'number' && Number.isSafeInteger(tradeData.symbolId) && tradeData.symbolId >= 0 ? String(tradeData.symbolId) : '');
     const orderType = order.orderType === 2 ? 'LIMIT' : order.orderType === 3 ? 'STOP' : null;
@@ -994,12 +994,6 @@ export async function getCTraderForexPositionSize(
       quoteObservations.push({ label: `${symbol} account-currency conversion`, observedAt: marketData.valuation.valuation.conversionObservedAt });
     }
   }
-  let quoteSnapshotDiagnostics: ReturnType<typeof assessCTraderPortfolioQuoteFreshness> | null = null;
-  if (quoteObservations.length) {
-    const quoteFreshness = assessCTraderPortfolioQuoteFreshness({ observations: quoteObservations, now: Date.now() });
-    if (!quoteFreshness.ready) throw new Error(quoteFreshness.reason);
-    quoteSnapshotDiagnostics = quoteFreshness;
-  }
   for (const { order, orderSymbol } of resolvedPendingOrders) {
     const marketData = positionMarketData.get(orderSymbol.name);
     if (marketData) {
@@ -1009,6 +1003,12 @@ export async function getCTraderForexPositionSize(
         quoteObservations.push({ label: 'Pending order ' + String(order.orderId) + ' ' + orderSymbol.name + ' account-currency conversion', observedAt: marketData.valuation.valuation.conversionObservedAt });
       }
     }
+  }
+  let quoteSnapshotDiagnostics: ReturnType<typeof assessCTraderPortfolioQuoteFreshness> | null = null;
+  if (quoteObservations.length) {
+    const quoteFreshness = assessCTraderPortfolioQuoteFreshness({ observations: quoteObservations, now: Date.now() });
+    if (!quoteFreshness.ready) throw new Error(quoteFreshness.reason);
+    quoteSnapshotDiagnostics = quoteFreshness;
   }
   const capitalFreshness = assessCTraderAccountSnapshotFreshness({ capturedAt: capital.capturedAt, now: Date.now() });
   if (!capitalFreshness.ready) throw new Error(capitalFreshness.reason);
