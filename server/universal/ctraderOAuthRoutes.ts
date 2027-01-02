@@ -508,7 +508,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         ...result,
         source: { provider: marketData.source, brokerName: marketData.brokerName, accountId, environment, symbol, symbolId: marketData.symbolId, timeframe, receivedAt: marketData.receivedAt, candleCount: marketData.candles.length, historyComplete: marketData.historyComplete },
         quote: quote ? { bid: quote.bid, ask: quote.ask, observedAt: quote.observedAt, receivedAt: new Date(quote.observedAt).toISOString() } : null,
-        portfolioRisk: portfolioRisk ? { accountCapital: portfolioRisk.accountCapital, sizing: portfolioRisk.sizing, portfolioRisk: portfolioRisk.portfolioRisk, quoteSnapshot: portfolioRisk.quoteSnapshot, readOnly: true } : { ready: false, reason: portfolioRiskError || 'Portfolio risk could not be verified.' },
+        portfolioRisk: portfolioRisk ? { ready: true, accountCapital: portfolioRisk.accountCapital, sizing: portfolioRisk.sizing, portfolioRisk: portfolioRisk.portfolioRisk, quoteSnapshot: portfolioRisk.quoteSnapshot, readOnly: true } : { ready: false, reason: portfolioRiskError || 'Portfolio risk could not be verified.' },
         readOnly: true, workerRuntimeEnabled: false, jobStagingEnabled: false, schedulerEnabled: false, backtestingEnabled: false, executionEnabled: false
       });
     } catch (error) {
