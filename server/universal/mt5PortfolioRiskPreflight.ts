@@ -22,6 +22,49 @@ const exposureCurrency = (entry: unknown, stop: unknown, volume: unknown, spec: 
 };
 
 /**
+ * Conservative shared-currency diagnostic for verified MT5 Forex stop risk.
+ * Each trade's full account-currency stop risk is attributed to both pair legs;
+ * opposing legs are not netted and this is not a notional/correlation model.
+ */
+export function assessMt5CurrencyRiskConcentration(input: { exposures: unknown }) {
+  const blocked = (reason: string) => ({ ready: false as const, exposureCount: 0, currencies: [], reason });
+  if (!Array.isArray(input.exposures) || input.exposures.length > 2000) return blocked('A bounded, explicit MT5 currency-risk exposure array is required.');
+  const currencies = new Map<string, { grossStopRisk: number; exposureCount: number; buyRisk: number; sellRisk: number }>();
+  const identities = new Set<string>();
+  for (const [index, raw] of input.exposures.entries()) {
+    if (!isObject(raw)) return blocked('MT5 currency-risk exposure ' + (index + 1) + ' is malformed.');
+    const id = typeof raw.id === 'string' ? raw.id.trim() : '';
+    const kind = raw.kind === 'POSITION' || raw.kind === 'ORDER' ? raw.kind : '';
+    const symbol = typeof raw.symbol === 'string' ? raw.symbol.trim().toUpperCase() : '';
+    const side = raw.side === 'BUY' || raw.side === 'SELL' ? raw.side : '';
+    const risk = raw.riskAtStop;
+    const identity = kind + ':' + id;
+    if (!id || !kind || identities.has(identity) || !/^[A-Z]{6}(?:[._-][A-Z0-9]+)?$/.test(symbol) ||
+        !side || !isPositive(risk)) return blocked('MT5 exposure ' + (index + 1) + ' has an invalid ID, Forex pair, side or verified stop-risk amount.');
+    identities.add(identity);
+    const base = symbol.slice(0, 3);
+    const quote = symbol.slice(3, 6);
+    for (const [currency, direction] of [[base, side === 'BUY' ? 'buyRisk' : 'sellRisk'], [quote, side === 'BUY' ? 'sellRisk' : 'buyRisk']] as const) {
+      const item = currencies.get(currency) ?? { grossStopRisk: 0, exposureCount: 0, buyRisk: 0, sellRisk: 0 };
+      item.grossStopRisk += risk;
+      item.exposureCount += 1;
+      item[direction] += risk;
+      if (![item.grossStopRisk, item.buyRisk, item.sellRisk].every(Number.isFinite)) return blocked('MT5 currency-leg risk aggregation exceeded safe numeric range.');
+      currencies.set(currency, item);
+    }
+  }
+  const rows = Array.from(currencies.entries()).map(([currency, value]) => ({
+    currency, grossStopRisk: value.grossStopRisk, exposureCount: value.exposureCount,
+    buyRisk: value.buyRisk, sellRisk: value.sellRisk
+  })).sort((a, b) => b.grossStopRisk - a.grossStopRisk || a.currency.localeCompare(b.currency));
+  return {
+    ready: true as const, exposureCount: input.exposures.length, currencyCount: rows.length,
+    currencies: rows, nettingApplied: false as const,
+    reason: 'Verified MT5 stop risk is attributed conservatively to both Forex currency legs without netting.'
+  };
+}
+
+/**
  * Calculates current MT5 stop-risk against the immutable 2% combined ceiling.
  * This is a read-only diagnostic. Daily-loss and high-water drawdown proof are
  * mandatory gates sourced only from durable authenticated one-minute equity history.
@@ -71,6 +114,7 @@ export function assessMt5PortfolioRiskPreflight(input: {
   const blockers: string[] = [];
   let positionsRiskCurrency = 0;
   let pendingRiskCurrency = 0;
+  const currencyRiskExposures: Array<{ kind: 'POSITION' | 'ORDER'; id: string; symbol: string; side: string; riskAtStop: number }> = [];
   let positionsKnown = true;
   let ordersKnown = true;
   const seenPositions = new Set<string>();
@@ -101,6 +145,7 @@ export function assessMt5PortfolioRiskPreflight(input: {
       }
       seenPositions.add(ticket);
       positionsRiskCurrency += risk;
+      currencyRiskExposures.push({ kind: 'POSITION', id: ticket, symbol: String(row.symbol), side: String(side), riskAtStop: risk });
       if (!Number.isFinite(positionsRiskCurrency)) { positionsKnown = false; break; }
     }
   }
@@ -122,6 +167,7 @@ export function assessMt5PortfolioRiskPreflight(input: {
       }
       seenOrders.add(ticket);
       pendingRiskCurrency += risk;
+      currencyRiskExposures.push({ kind: 'ORDER', id: ticket, symbol: String(row.symbol), side, riskAtStop: risk });
       if (!Number.isFinite(pendingRiskCurrency)) { ordersKnown = false; break; }
     }
   }
@@ -130,6 +176,10 @@ export function assessMt5PortfolioRiskPreflight(input: {
   if (!settingsResult.ready || !settingsResult.settings) blockers.push('Valid strategy risk settings are required before reserving a proposed trade risk budget.');
   if (!positionsKnown) blockers.push('Existing position stop risk is unknown because a record, stop, symbol valuation or timestamp failed validation.');
   if (!ordersKnown) blockers.push('Pending-order stop risk is unknown because a record, stop, symbol valuation or timestamp failed validation.');
+  const currencyRiskConcentration = positionsKnown && ordersKnown
+    ? assessMt5CurrencyRiskConcentration({ exposures: currencyRiskExposures })
+    : { ready: false as const, exposureCount: 0, currencies: [], reason: 'Position or pending-order risk evidence is incomplete.' };
+  if (!currencyRiskConcentration.ready) blockers.push(currencyRiskConcentration.reason);
   const equity = accountCapitalFresh ? account?.equity as number : 0;
   const existingRiskCurrency = positionsRiskCurrency + pendingRiskCurrency;
   const existingRiskPercent = equity > 0 ? existingRiskCurrency / equity * 100 : null;
@@ -153,7 +203,7 @@ export function assessMt5PortfolioRiskPreflight(input: {
   else blockers.push(...equityHistory.blockers);
   if (equityHistory?.dailyLossVerified && !dailyLossLimitVerified) blockers.push('The observed current UTC-day equity loss exceeds the configured daily loss limit.');
   if (equityHistory?.maxDrawdownVerified && !maxDrawdownVerified) blockers.push('The observed account-lifetime drawdown exceeds the configured maximum drawdown limit.');
-  const exposureKnown = Boolean(accountCapitalFresh && settingsResult.ready && positionsKnown && ordersKnown);
+  const exposureKnown = Boolean(accountCapitalFresh && settingsResult.ready && positionsKnown && ordersKnown && currencyRiskConcentration.ready);
   return {
     status: exposureKnown ? 'EXPOSURE_ASSESSED_WITH_MANDATORY_GATES' as const : 'EXPOSURE_UNKNOWN' as const,
     accountCurrency: accountCapitalFresh ? account?.currency : null,
@@ -162,6 +212,7 @@ export function assessMt5PortfolioRiskPreflight(input: {
     pendingOrderCount: orders.length,
     existingPositionsRiskCurrency: positionsKnown ? positionsRiskCurrency : null,
     existingPendingRiskCurrency: ordersKnown ? pendingRiskCurrency : null,
+    currencyRiskConcentration,
     existingRiskPercent: positionsKnown && ordersKnown ? existingRiskPercent : null,
     proposedRiskPercent,
     projectedCombinedRiskPercent: positionsKnown && ordersKnown ? projectedRiskPercent : null,
