@@ -187,16 +187,27 @@ test('verifies broker reconcile positions match unrealized PnL inventory exactly
   if (result.ready) assert.deepEqual(result.positionIds.sort(), ['1', '2']);
 });
 
-test('blocks mismatched or malformed inventory and any pending orders', () => {
+test('blocks mismatched or malformed position inventory and malformed pending-order IDs', () => {
   assert.equal(verifyCTraderOpenPositionInventory({
     reconcilePositions: [{ positionId: '1' }],
     pnlPositions: [],
     pendingOrders: []
   }).ready, false);
-  assert.equal(verifyCTraderOpenPositionInventory({
+  const pending = verifyCTraderOpenPositionInventory({
     reconcilePositions: [{ positionId: '1' }],
     pnlPositions: [{ positionId: '1' }],
     pendingOrders: [{ orderId: '8' }]
+  });
+  assert.equal(pending.ready, true);
+  if (pending.ready) {
+    assert.equal(pending.pendingOrderCount, 1);
+    assert.deepEqual(pending.pendingOrderIds, ['8']);
+  }
+  assert.equal(verifyCTraderOpenPositionInventory({
+    reconcilePositions: [], pnlPositions: [], pendingOrders: [{ orderId: '01' }, { orderId: '1' }]
+  }).ready, false);
+  assert.equal(verifyCTraderOpenPositionInventory({
+    reconcilePositions: [], pnlPositions: [], pendingOrders: [{ orderId: null }]
   }).ready, false);
   assert.equal(verifyCTraderOpenPositionInventory({
     reconcilePositions: [{ positionId: Number.MAX_SAFE_INTEGER + 1 }],
