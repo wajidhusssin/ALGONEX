@@ -131,6 +131,10 @@ if (webTerminalDb) {
   await webTerminalDb.unsafe(BOT_JOB_LEASE_CONSTRAINT_DROP_SQL);
   await webTerminalDb.unsafe(BOT_JOB_LEASE_CONSTRAINT_ADD_SQL);
   await webTerminalDb.unsafe(BOT_JOB_LEASE_EXPIRY_INDEX_SQL);
+  await webTerminalDb.unsafe(BOT_JOB_OUTCOME_TABLE_SQL);
+  await webTerminalDb.unsafe(BOT_JOB_OUTCOME_INDEX_SQL);
+  await webTerminalDb.unsafe(BOT_JOB_OUTCOME_IMMUTABILITY_FUNCTION_SQL);
+  await webTerminalDb.unsafe(BOT_JOB_OUTCOME_IMMUTABILITY_TRIGGER_SQL);
   await webTerminalDb.unsafe(BOT_JOB_EXPIRY_INDEX_SQL);
   await webTerminalDb.unsafe(BOT_LIFECYCLE_AUDIT_TABLE_SQL);
   await webTerminalDb.unsafe(BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_DROP_SQL);
