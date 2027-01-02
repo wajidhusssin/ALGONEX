@@ -123,7 +123,7 @@ export function normalizeCTraderDealHistory(input: {
   const symbolNames = new Map<string, string>();
   for (const item of input.symbols || []) {
     if (!item || typeof item !== 'object' || typeof item.symbolId !== 'string' ||
-        !/^\\d{1,20}$/.test(item.symbolId) || BigInt(item.symbolId) <= 0n ||
+        !/^\d{1,20}$/.test(item.symbolId) || BigInt(item.symbolId) <= 0n ||
         typeof item.name !== 'string' || !item.name.trim() || item.name.trim().length > 100 ||
         symbolNames.has(item.symbolId)) {
       return blocked('The supplied cTrader symbol metadata contains an invalid or duplicate symbol identity.');
