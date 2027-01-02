@@ -353,3 +353,26 @@ test('does not let an absolute floating-point tolerance exceed a tiny portfolio 
   assert.equal(result.ready, false);
   if (!result.ready) assert.ok(result.totalAfterProposal > result.portfolioRiskBudget);
 });
+
+
+test('rejects cTrader risk inventory IDs outside positive signed int64 protocol bounds', () => {
+  const tooLarge = '9223372036854775808';
+  assert.equal(indexCTraderSymbolsById([{ symbolId: tooLarge, name: 'EURUSD' }]).ready, false);
+  assert.equal(indexCTraderSymbolsById([{ symbolId: '0', name: 'EURUSD' }]).ready, false);
+  assert.equal(normalizeCTraderOpenPositions([{
+    positionId: tooLarge, price: 1.1, stopLoss: 1.09,
+    tradeData: { symbolId: '1', tradeSide: 'BUY', volume: '100000' }
+  }]).ready, false);
+  assert.equal(normalizeCTraderOpenPositions([{
+    positionId: '1', price: 1.1, stopLoss: 1.09,
+    tradeData: { symbolId: tooLarge, tradeSide: 'BUY', volume: '100000' }
+  }]).ready, false);
+  assert.equal(verifyCTraderOpenPositionInventory({
+    reconcilePositions: [{ positionId: tooLarge }],
+    pnlPositions: [{ positionId: tooLarge }],
+    pendingOrders: []
+  }).ready, false);
+  assert.equal(calculateCTraderOpenForexPositionRisk({
+    ...openPositionRiskInput, positionId: tooLarge
+  }).ready, false);
+});
