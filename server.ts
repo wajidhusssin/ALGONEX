@@ -28,6 +28,7 @@ import { BOT_JOB_EXPIRY_INDEX_SQL, BOT_JOB_RECORDS_TABLE_SQL } from './server/un
 import { pageStagedBotJobDiagnostics, summarizeStagedBotJobs } from './server/universal/botWorkerJobDiagnostics.ts';
 import { assessBotSchedulerReadiness } from './server/universal/botWorkerSchedulingReadiness.ts';
 import { diagnoseBotWorkerFleet } from './server/universal/botWorkerFleetDiagnostics.ts';
+import { BOT_LIFECYCLE_AUDIT_INDEX_SQL, BOT_LIFECYCLE_AUDIT_TABLE_SQL, validateBotLifecycleAuditEvent } from './server/universal/botLifecycleAudit.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -117,6 +118,8 @@ if (webTerminalDb) {
   // Durable staged records only: no dispatcher, claim path, or worker runtime is enabled.
   await webTerminalDb.unsafe(BOT_JOB_RECORDS_TABLE_SQL);
   await webTerminalDb.unsafe(BOT_JOB_EXPIRY_INDEX_SQL);
+  await webTerminalDb.unsafe(BOT_LIFECYCLE_AUDIT_TABLE_SQL);
+  await webTerminalDb.unsafe(BOT_LIFECYCLE_AUDIT_INDEX_SQL);
   if (process.env.WEB_TERMINAL_PASSWORD) {
     await webTerminalDb.unsafe(
       'INSERT INTO algonex_web_terminal_credentials (id, password_hash, updated_by) VALUES (1, $1, $2) ON CONFLICT (id) DO NOTHING',
@@ -376,6 +379,17 @@ app.post('/api/strategies/validate', (req, res) => {
   return res.json({ readiness, tradingEnabled: false, backtestingEnabled: false });
 });
 
+const appendBotLifecycleAudit = async (tx: any, input: {
+  ownerId: string; strategyId: string; botId: string; eventType: string; lifecycleState: string; metadata?: Record<string, unknown>;
+}) => {
+  const checked = validateBotLifecycleAuditEvent(input);
+  if (!checked.valid) throw new Error(checked.reason);
+  await tx.unsafe(
+    'INSERT INTO algonex_bot_lifecycle_audit (user_id, strategy_id, bot_id, event_type, lifecycle_state, occurred_at, metadata) VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7::jsonb)',
+    [checked.event.ownerId, checked.event.strategyId, checked.event.botId, checked.event.eventType, checked.event.lifecycleState, checked.event.occurredAt, JSON.stringify(checked.event.metadata)]
+  );
+};
+
 const persistStrategyBotRecord = async (tx: any, userId: string, strategy: any) => {
   if (!tx) throw new Error('Bot registry storage is unavailable.');
   const lifecycle = assessStrategyBotLifecycle(strategy);
@@ -388,6 +402,25 @@ const persistStrategyBotRecord = async (tx: any, userId: string, strategy: any) 
     [userId, strategy.id]
   );
 };
+
+app.get('/api/bots/lifecycle-events', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const user = getStrategyWorkspaceUser(req);
+  if (!user) return res.status(401).json({ error: 'A valid ALGONEX workspace session is required.' });
+  if (!webTerminalDb) return res.status(503).json({ error: 'Bot lifecycle audit storage is unavailable because DATABASE_URL is not configured.' });
+  const requested = Number(req.query.limit ?? 50);
+  const limit = Number.isSafeInteger(requested) && requested >= 1 && requested <= 100 ? requested : 50;
+  try {
+    const rows = await webTerminalDb.unsafe(
+      'SELECT event_id AS "eventId", strategy_id AS "strategyId", bot_id AS "botId", event_type AS "eventType", lifecycle_state AS "lifecycleState", occurred_at AS "occurredAt", metadata FROM algonex_bot_lifecycle_audit WHERE user_id = $1 ORDER BY occurred_at DESC, event_id DESC LIMIT $2',
+      [user.userId, limit + 1]
+    );
+    return res.json({ events: rows.slice(0, limit), count: Math.min(rows.length, limit), truncated: rows.length > limit, readOnly: true, executionEnabled: false, backtestingEnabled: false });
+  } catch (error) {
+    console.error('Bot lifecycle audit read failed:', error instanceof Error ? error.message : 'unknown');
+    return res.status(503).json({ error: 'Bot lifecycle audit history is temporarily unavailable.' });
+  }
+});
 
 app.get('/api/bots/fleet-diagnostics', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -549,6 +582,8 @@ app.post('/api/strategies', async (req, res) => {
         [user.userId, strategy.id, JSON.stringify(strategy)]
       );
       await persistStrategyBotRecord(tx, user.userId, strategy);
+      const lifecycle = assessStrategyBotLifecycle(strategy);
+      await appendBotLifecycleAudit(tx, { ownerId: user.userId, strategyId: strategy.id, botId: lifecycle.botId, eventType: 'STRATEGY_DRAFT_SAVED', lifecycleState: lifecycle.state, metadata: { action: 'create_or_save' } });
     });
     mt5Gateway.audit('INFO', 'STRATEGY_SAVED', 'Strategy draft saved to persistent workspace storage.', { userId: user.userId, meta: { strategyId: strategy.id } });
     return res.status(201).json({ strategy });
@@ -572,6 +607,10 @@ app.put('/api/strategies/:id', async (req, res) => {
         [user.userId, strategy.id, JSON.stringify(strategy)]
       );
       if (updated.length) await persistStrategyBotRecord(tx as typeof webTerminalDb, user.userId, strategy);
+      if (updated.length) {
+        const lifecycle = assessStrategyBotLifecycle(strategy);
+        await appendBotLifecycleAudit(tx, { ownerId: user.userId, strategyId: strategy.id, botId: lifecycle.botId, eventType: 'STRATEGY_DRAFT_UPDATED', lifecycleState: lifecycle.state, metadata: { action: 'update' } });
+      }
       return updated;
     });
     if (!rows.length) return res.status(404).json({ error: 'Saved strategy was not found in this workspace.' });
@@ -617,6 +656,8 @@ app.post('/api/strategies/:id/approve-snapshot', async (req, res) => {
     );
     if (!persistedRows.length) throw new Error('Approved strategy snapshot was not persisted.');
     const persistedSnapshot = persistedRows[0].payload;
+    const lifecycle = assessStrategyBotLifecycle(strategy);
+    await appendBotLifecycleAudit(webTerminalDb, { ownerId: user.userId, strategyId: strategy.id, botId: lifecycle.botId, eventType: 'STRATEGY_SNAPSHOT_APPROVED', lifecycleState: lifecycle.state, metadata: { snapshotId: persistedSnapshot.snapshotId, readinessStatus: readiness.status } });
     const persistedIntegrity = verifyApprovedStrategySnapshot(persistedSnapshot, user.userId, strategy.id);
     if (!persistedIntegrity.valid) {
       return res.status(409).json({ error: 'Stored approved strategy snapshot failed its integrity check.', details: persistedIntegrity.reason });
