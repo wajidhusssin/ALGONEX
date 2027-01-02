@@ -404,3 +404,39 @@ test('top-level strategy risk must match the effective structured bot risk setti
   });
   assert.ok(botManagedMismatch.unsupportedRules.some(x => x.includes('must match the effective structured bot risk setting')));
 });
+
+
+test('malformed readiness containers fail closed without throwing', () => {
+  for (const input of [null, undefined, [], 'strategy', 42]) {
+    const report = assessStrategyReadiness(input as never);
+    assert.equal(report.status, 'INCOMPLETE');
+    assert.equal(report.eligibleForBacktest, false);
+    assert.equal(report.executionEnabled, false);
+  }
+});
+
+test('accessor-backed readiness fields are rejected without invoking getters', () => {
+  let invoked = false;
+  const input = Object.defineProperty({}, 'instrument', {
+    enumerable: true,
+    get() { invoked = true; return 'EURUSD'; }
+  });
+  const report = assessStrategyReadiness(input as never);
+  assert.equal(invoked, false);
+  assert.equal(report.status, 'INCOMPLETE');
+  assert.equal(report.executionEnabled, false);
+});
+
+test('sparse and cyclic readiness arrays fail closed', () => {
+  const sparse: unknown[] = [];
+  sparse.length = 1;
+  const sparseReport = assessStrategyReadiness({ ...completeLooking, sourceEvidence: sparse as never });
+  assert.equal(sparseReport.status, 'INCOMPLETE');
+  assert.equal(sparseReport.eligibleForBacktest, false);
+
+  const cyclic: Record<string, unknown> = {};
+  cyclic.self = cyclic;
+  const cyclicReport = assessStrategyReadiness(cyclic as never);
+  assert.equal(cyclicReport.status, 'INCOMPLETE');
+  assert.equal(cyclicReport.executionEnabled, false);
+});
