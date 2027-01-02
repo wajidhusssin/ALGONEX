@@ -32,6 +32,7 @@ import { BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_ADD_SQL, BOT_LIFECYCLE_AUDIT_EVENT_
 import { validateBotOperatorControl } from './server/universal/botOperatorLifecycleControl.ts';
 import { validateBotJobCancellation } from './server/universal/botWorkerJobCancellation.ts';
 import { BOT_JOB_OUTCOME_TABLE_SQL, BOT_JOB_OUTCOME_INDEX_SQL, BOT_JOB_OUTCOME_IMMUTABILITY_FUNCTION_SQL, BOT_JOB_OUTCOME_IMMUTABILITY_TRIGGER_SQL } from './server/universal/botWorkerJobOutcomes.ts';
+import { diagnoseBotJobOutcomes } from './server/universal/botWorkerJobOutcomeDiagnostics.ts';
 import { validateBotBackgroundJob } from './server/universal/botWorkerJobPolicy.ts';
 import { BACKTEST_REPORTS_OWNER_INDEX_SQL, BACKTEST_REPORTS_TABLE_SQL } from './server/universal/backtestReportRecord.ts';
 
@@ -694,15 +695,21 @@ app.get('/api/bots/jobs/diagnostics', async (req, res) => {
   try {
     // Owner-scoped, read-only diagnostics. Never claim, retry, mutate, or delete staged jobs.
     const rows = await webTerminalDb.unsafe(
-      'SELECT job_id, strategy_id, bot_id, job_kind, record_state, cancelled_at, lease_owner_id, lease_token_hash, lease_started_at, lease_expires_at, attempt_count, max_attempts, worker_runtime_enabled, execution_enabled, created_at, expires_at, payload FROM algonex_bot_job_records WHERE user_id = $1 ORDER BY created_at DESC LIMIT 101',
+      'SELECT job_id, strategy_id, bot_id, job_kind, record_state, cancelled_at, lease_owner_id, lease_token_hash, lease_started_at, lease_expires_at, attempt_count, max_attempts, lease_generation, worker_runtime_enabled, execution_enabled, created_at, expires_at, payload FROM algonex_bot_job_records WHERE user_id = $1 ORDER BY created_at DESC LIMIT 101',
       [user.userId]
     );
     const page = pageStagedBotJobDiagnostics(rows, 100);
     const summary = summarizeStagedBotJobs(page.records);
+    const outcomeRows = await webTerminalDb.unsafe(
+      'SELECT user_id, strategy_id, bot_id, job_id, lease_generation, attempt_count, outcome_idempotency_key, outcome_status, result_code, result_digest, completed_at, recorded_at FROM algonex_bot_job_outcomes WHERE user_id = $1 ORDER BY completed_at DESC LIMIT 51',
+      [user.userId]
+    );
+    const outcomes = diagnoseBotJobOutcomes(outcomeRows, user.userId, Date.now(), 50);
     return res.json({
       ...summary,
       sampledRecords: summary.total,
       truncated: page.truncated,
+      outcomes,
       readOnly: true,
       workerRuntimeEnabled: false,
       executionEnabled: false
