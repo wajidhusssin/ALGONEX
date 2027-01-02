@@ -15,7 +15,7 @@ const fence = {
   nowMs: Date.parse('2027-01-02T12:04:00.000Z')
 };
 const input = {
-  fence, attemptCount: 2, leaseStartedAt: '2027-01-02T12:00:00.000Z',
+  fence, attemptCount: 2, currentAttemptCount: 2, leaseStartedAt: '2027-01-02T12:00:00.000Z',
   completedAt: '2027-01-02T12:03:00.000Z', idempotencyKey: 'outcome_123',
   outcomeStatus: 'SUCCEEDED', resultCode: 'COMPLETED', resultDigest: 'b'.repeat(64)
 };
@@ -49,6 +49,7 @@ test('rejects stale fences, bad timestamps, invalid codes and malformed digests'
   const variants = [
     { fence: { ...fence, expectedLeaseGeneration: 3 } },
     { attemptCount: 4 },
+    { currentAttemptCount: 1 },
     { completedAt: '2027-01-02T12:06:00.000Z' },
     { completedAt: '2027-01-02T12:04:01.000Z' },
     { completedAt: '2027-01-02T12:03:00Z' },
