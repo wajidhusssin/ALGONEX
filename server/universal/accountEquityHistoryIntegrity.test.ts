@@ -37,6 +37,15 @@ test('marks legacy rows as unverified but permits a new verifiable chain segment
  assert.equal(result.legacyUnverified,1);
  assert.equal(result.verified,1);
 });
+test('verifies the retained suffix of a bounded chain while marking its missing prefix unverified',()=>{
+ const first=row(base,'a'.repeat(64));
+ const secondRecord={...base,bucketAt:'2027-01-02T00:01:00.000Z',capturedAt:'2027-01-02T00:01:05.000Z',equity:9800};
+ const second=row(secondRecord,first.record_hash);
+ const result=verifyAccountEquityHistoryChain([first,second]);
+ assert.equal(result.integrity,'PARTIALLY_VERIFIABLE');
+ assert.equal(result.legacyUnverified,1);
+ assert.equal(result.verified,2);
+});
 test('rejects a broken chain link, out-of-order duplicate timestamps and malformed rows',()=>{
  const first=row(base,null);
  const secondRecord={...base,bucketAt:'2027-01-02T00:01:00.000Z',capturedAt:'2027-01-02T00:01:05.000Z'};
