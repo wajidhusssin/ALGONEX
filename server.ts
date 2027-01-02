@@ -27,6 +27,7 @@ import { assessStrategyBotReadiness } from './server/universal/strategyBotReadin
 import { assessTrustedMt5ReadinessEvidence, normalizeBrokerSymbol } from './server/universal/trustedBrokerReadinessEvidence.ts';
 import { assessMt5PortfolioRiskPreflight } from './server/universal/mt5PortfolioRiskPreflight.ts';
 import { ACCOUNT_EQUITY_HISTORY_INDEX_SQL, ACCOUNT_EQUITY_HISTORY_SOURCE_MIGRATION_SQL, ACCOUNT_EQUITY_HISTORY_TABLE_SQL, assessAccountEquityHistory, buildAccountEquityHistoryRecord } from './server/universal/accountEquityHistory.ts';
+import { ACCOUNT_EQUITY_HISTORY_HASH_COLUMNS_MIGRATION_SQL, ACCOUNT_EQUITY_HISTORY_HASH_CONSTRAINTS_SQL, ACCOUNT_EQUITY_HISTORY_IMMUTABILITY_FUNCTION_SQL, ACCOUNT_EQUITY_HISTORY_IMMUTABILITY_TRIGGER_SQL, persistAccountEquityHistorySnapshot, verifyAccountEquityHistoryChain } from './server/universal/accountEquityHistoryIntegrity.ts';
 import { assessBotWorkerHealth } from './server/universal/botWorkerHealth.ts';
 import { BOT_JOB_CANCELLED_AT_CONSTRAINT_ADD_SQL, BOT_JOB_CANCELLED_AT_CONSTRAINT_DROP_SQL, BOT_JOB_CANCELLED_AT_MIGRATION_SQL, BOT_JOB_EXPIRY_INDEX_SQL, BOT_JOB_LEASE_COLUMNS_MIGRATION_SQL, BOT_JOB_LEASE_CONSTRAINT_ADD_SQL, BOT_JOB_LEASE_CONSTRAINT_DROP_SQL, BOT_JOB_LEASE_EXPIRY_INDEX_SQL, BOT_JOB_RECORDS_TABLE_SQL, BOT_JOB_STATE_MIGRATION_ADD_SQL, BOT_JOB_STATE_MIGRATION_DROP_SQL, validateStoredStagedBotJob } from './server/universal/botWorkerJobPersistence.ts';
 import { pageStagedBotJobDiagnostics, summarizeStagedBotJobs } from './server/universal/botWorkerJobDiagnostics.ts';
@@ -134,6 +135,14 @@ if (webTerminalDb) {
   await webTerminalDb.unsafe(ACCOUNT_EQUITY_HISTORY_TABLE_SQL);
   await webTerminalDb.unsafe(ACCOUNT_EQUITY_HISTORY_INDEX_SQL);
   await webTerminalDb.unsafe(ACCOUNT_EQUITY_HISTORY_SOURCE_MIGRATION_SQL);
+  await webTerminalDb.unsafe(ACCOUNT_EQUITY_HISTORY_HASH_COLUMNS_MIGRATION_SQL);
+  await webTerminalDb.unsafe(ACCOUNT_EQUITY_HISTORY_HASH_CONSTRAINTS_SQL);
+  await webTerminalDb.unsafe(ACCOUNT_EQUITY_HISTORY_IMMUTABILITY_FUNCTION_SQL);
+  await webTerminalDb.unsafe(ACCOUNT_EQUITY_HISTORY_IMMUTABILITY_TRIGGER_SQL);
+  await webTerminalDb.unsafe(ACCOUNT_EQUITY_HISTORY_HASH_COLUMNS_MIGRATION_SQL);
+  await webTerminalDb.unsafe(ACCOUNT_EQUITY_HISTORY_HASH_CONSTRAINTS_SQL);
+  await webTerminalDb.unsafe(ACCOUNT_EQUITY_HISTORY_IMMUTABILITY_FUNCTION_SQL);
+  await webTerminalDb.unsafe(ACCOUNT_EQUITY_HISTORY_IMMUTABILITY_TRIGGER_SQL);
   await webTerminalDb.unsafe(BOT_JOB_RECORDS_TABLE_SQL);
   await webTerminalDb.unsafe(BOT_JOB_STATE_MIGRATION_DROP_SQL);
   await webTerminalDb.unsafe(BOT_JOB_CANCELLED_AT_MIGRATION_SQL);
@@ -1334,14 +1343,8 @@ app.use('/api/mt5', enforceGatewayIpAccess, createMT5Router(mt5Gateway, {
     if (!webTerminalDb) throw new Error('Durable account equity history database is unavailable.');
     const record = buildAccountEquityHistoryRecord(snapshot, terminal);
     if (!record) throw new Error('Authenticated account snapshot failed durable equity-history validation.');
-    await webTerminalDb.unsafe(
-      `INSERT INTO algonex_account_equity_history
-       (user_id, account_id, terminal_id, bucket_at, captured_at, currency, balance, equity, source)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-       ON CONFLICT (user_id, account_id, terminal_id, bucket_at) DO NOTHING`,
-      [record.userId, record.accountId, record.terminalId, record.bucketAt, record.capturedAt,
-       record.currency, record.balance, record.equity, record.source]
-    );
+    const persisted = await persistAccountEquityHistorySnapshot(webTerminalDb as any, record);
+    if (!persisted.saved && !persisted.duplicate) throw new Error(persisted.reason || 'Equity history append failed.');
   }
 }));
 app.use('/api/universal', enforceGatewayIpAccess, createUniversalRouter(adapterManager, mt5Gateway, mt4Gateway));
@@ -1900,7 +1903,9 @@ app.post('/api/strategies/bot-readiness', async (req, res) => {
     let equityHistory = null;
     if (ownerAccount && webTerminalDb && terminal) {
       const historyRows = await webTerminalDb.unsafe(
-        `SELECT user_id, account_id, terminal_id, captured_at, currency, equity::float8 AS equity, source
+        `SELECT user_id, account_id, terminal_id, bucket_at, captured_at, currency,
+                balance::text AS balance, equity::float8 AS equity, source,
+                hash_version, previous_hash, record_hash
          FROM algonex_account_equity_history
          WHERE user_id = $1 AND account_id = $2 AND terminal_id = $3
          ORDER BY captured_at DESC
@@ -1918,7 +1923,8 @@ app.post('/api/strategies/bot-readiness', async (req, res) => {
           userId: row.user_id, accountId: row.account_id, terminalId: row.terminal_id,
           capturedAt: new Date(row.captured_at).toISOString(), currency: row.currency,
           equity: Number(row.equity), source: row.source
-        }))
+        })),
+        integrity: verifyAccountEquityHistoryChain(historyRows)
       });
     }
     const portfolioRisk = assessMt5PortfolioRiskPreflight({
