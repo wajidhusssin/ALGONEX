@@ -183,13 +183,14 @@ export const CrossBrokerPortfolioPanel: React.FC = () => {
             </select>
           </label>
           <label className={labelClass}>cTrader account
-            <select required value={ctraderAccountId} onChange={(event) => {
-              const selected = accounts.find((account) => account.accountId === event.target.value);
-              setCtraderAccountId(event.target.value);
+            <select required value={ctraderAccountId ? ctraderAccountId + '|' + environment : ''} onChange={(event) => {
+              const [selectedId, selectedEnvironment] = event.target.value.split('|');
+              const selected = accounts.find((account) => account.accountId === selectedId && account.environment === selectedEnvironment);
+              setCtraderAccountId(selectedId || '');
               if (selected) setEnvironment(selected.environment);
             }} className={inputClass}>
               <option value="">Select cTrader account</option>
-              {accounts.map((account) => <option key={account.accountId + account.environment} value={account.accountId}>{account.brokerName || 'cTrader'} · {account.login || account.accountId} ({account.environment}) · {account.accountCurrency?.currencyCode || 'Currency unavailable'}</option>)}
+              {accounts.map((account) => <option key={account.accountId + account.environment} value={account.accountId + '|' + account.environment}>{account.brokerName || 'cTrader'} · {account.login || account.accountId} ({account.environment}) · {account.accountCurrency?.currencyCode || 'Currency unavailable'}</option>)}
             </select>
           </label>
           <label className={labelClass}>Environment
