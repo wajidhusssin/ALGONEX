@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS algonex_bot_job_outcomes (
   PRIMARY KEY (user_id, job_id, lease_generation),
   UNIQUE (user_id, outcome_idempotency_key),
   FOREIGN KEY (user_id, job_id) REFERENCES algonex_bot_job_records(user_id, job_id) ON DELETE RESTRICT,
-  CHECK (outcome_idempotency_key ~ '^[A-Za-z0-9_-]{1,128}
+  CHECK (outcome_idempotency_key ~ '^[A-Za-z0-9_-]{1,128}$'),
   CHECK ((outcome_status = 'SUCCEEDED' AND result_code = 'COMPLETED') OR
          (outcome_status = 'FAILED' AND result_code <> 'COMPLETED'))
 )`;
