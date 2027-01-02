@@ -101,6 +101,10 @@ export function assessAccountEquityCapitalCoherence(input: {
       !Number.isSafeInteger(maxAgeMs) || maxAgeMs < 0 ||
       !Number.isFinite(maxDriftPercent) || maxDriftPercent < 0 ||
       !Number.isSafeInteger(current.capturedAt) || current.capturedAt <= 0 ||
+      ![current.userId, current.accountId, current.terminalId].every((value) => typeof value === 'string' && value.trim().length > 0) ||
+      !['MT5_AUTHENTICATED', 'CTRADER_OAUTH_AUTHENTICATED'].includes(current.source) ||
+      (current.source === 'CTRADER_OAUTH_AUTHENTICATED' && !/^CTRADER_(DEMO|REAL)$/.test(current.terminalId)) ||
+      (current.source === 'MT5_AUTHENTICATED' && current.terminalId.startsWith('CTRADER_')) ||
       !/^[A-Z]{3}$/.test(current.currency) ||
       ![current.balance, current.equity, durable.balance, durable.equity].every((value) => Number.isFinite(value) && value > 0)) {
     return blocked('Current and durable account-capital evidence is incomplete or invalid.');
