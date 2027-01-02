@@ -72,6 +72,7 @@ export function verifyAccountEquityHistoryChain(rows: unknown) {
   let previousHash: string | null = null;
   let versionedStarted = false;
   let previousCapturedAt = '';
+  let chainScope: { userId: string; accountId: string; terminalId: string; source: string } | null = null;
   const verifiedCapturedAt: string[] = [];
   for (const row of ordered) {
     const capturedAt = canonicalUtc(row?.captured_at);
@@ -83,6 +84,11 @@ export function verifyAccountEquityHistoryChain(rows: unknown) {
       invalid++; continue;
     }
     previousCapturedAt = capturedAt;
+    if (!chainScope) chainScope = { userId: row.user_id, accountId: row.account_id, terminalId: row.terminal_id, source: row.source };
+    else if (chainScope.userId !== row.user_id || chainScope.accountId !== row.account_id ||
+        chainScope.terminalId !== row.terminal_id || chainScope.source !== row.source) {
+      invalid++; continue;
+    }
     if (row.hash_version === 0 && row.previous_hash == null && row.record_hash == null && !versionedStarted) {
       legacyUnverified++;
       continue;
