@@ -332,6 +332,9 @@ test('blocks stale, future, invalid, marketable or unprotected pending orders', 
     ...pendingForexOrderInput, valuationCurrency: 'EUR'
   }).ready, false);
   assert.equal(calculateCTraderPendingForexOrderRisk({
+    ...pendingForexOrderInput, maxQuoteAgeMs: 15_001
+  }).ready, false);
+  assert.equal(calculateCTraderPendingForexOrderRisk({
     ...pendingForexOrderInput, orderType: 'STOP_LIMIT'
   }).ready, false);
 });
