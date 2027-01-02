@@ -65,7 +65,7 @@ export function assessAccountEquityHistory(input: {
   maxRows?: number;
 }) {
   const nowMs = input.nowMs ?? Date.now();
-  const maxGapMs = input.maxGapMs ?? 5 * 60_000;
+  const maxGapMs = input.maxGapMs ?? 60_000;
   const maxRows = input.maxRows ?? 100_000;
   const blocked = (reason: string) => ({
     dailyLossVerified: false as const,
@@ -102,16 +102,16 @@ export function assessAccountEquityHistory(input: {
   if (latest.time > nowMs + 30_000 || nowMs - latest.time > 90_000 ||
       Math.abs(latest.time - accountUpdatedAt) > 60_000) return blocked('The latest durable equity snapshot is not synchronized with the current account snapshot.');
   const maxObservedGapMs = points.slice(1).reduce((max, point, index) => Math.max(max, point.time - points[index].time), 0);
-  if (maxObservedGapMs > maxGapMs) return blocked('Equity history has a sampling gap larger than the permitted five-minute risk-monitoring interval.');
+  if (maxObservedGapMs > maxGapMs) return blocked('Equity history has a sampling gap larger than the permitted one-minute risk-monitoring interval.');
   const utcDayStart = Date.parse(new Date(nowMs).toISOString().slice(0, 10) + 'T00:00:00.000Z');
   const today = points.filter((point) => point.time >= utcDayStart);
   const firstToday = today[0];
-  if (!firstToday || firstToday.time - utcDayStart > maxGapMs || today.length < 2) return blocked('Daily loss cannot be verified: the first UTC-day equity baseline or continuous same-day samples are missing.');
+  if (!firstToday || firstToday.time - utcDayStart > maxGapMs || today.length < 2) return blocked('Daily loss cannot be verified: the first UTC-day equity baseline or continuous one-minute same-day samples are missing.');
   const dailyGap = today.slice(1).reduce((max, point, index) => Math.max(max, point.time - today[index].time), 0);
   if (dailyGap > maxGapMs || latest.time - firstToday.time > 0 && latest.time - today[today.length - 1].time > 90_000) {
-    return blocked('Daily equity samples do not continuously cover the current UTC trading day.');
+    return blocked('Daily equity samples do not cover the current UTC trading day at one-minute intervals.');
   }
-  const dailyLossPercent = Math.max(0, (firstToday.equity - latest.equity) / firstToday.equity * 100);
+  const dailyLossPercent = Math.max(0, ...today.map((point) => (firstToday.equity - point.equity) / firstToday.equity * 100));
   const firstLifetime = points[0];
   if (firstLifetime.time - registeredAt > maxGapMs || firstLifetime.time < registeredAt - 30_000) {
     return {
