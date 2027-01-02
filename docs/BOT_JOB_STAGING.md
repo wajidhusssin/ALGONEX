@@ -47,3 +47,23 @@ ALGONEX can create short-lived, owner-scoped records for three non-trading job t
 - A worker presenting an older generation or token is stale and must be rejected, even if it later resumes after a pause or network interruption.
 - The generation planner fails closed at the signed 32-bit database limit; manual review is required rather than wrapping the counter.
 - The fence validator is pure and does not apply completion, mutate storage or send broker commands. No completion endpoint or worker runtime is enabled.
+
+## Durable job outcome and idempotency contract
+- Prospective outcomes are accepted for consideration only under the current, unexpired worker fence and matching owner, strategy, bot, job, token hash and lease generation.
+- Outcome records are scoped to owner/job/generation, carry a bounded attempt number, an owner-scoped idempotency key, a fixed status/result-code pair and a SHA-256 result digest. Arbitrary worker output and raw result payloads are not stored.
+- A unique owner/job/generation key permits at most one terminal outcome for a lease generation; a second owner-scoped idempotency key collision is also rejected by the database.
+- Exact repeated outcome requests are classified as idempotent replays. Any changed identity, generation, status, result code, digest, attempt or completion timestamp is a conflict.
+- Durable outcome rows are append-only; database triggers reject UPDATE and DELETE. Job rows referenced by outcomes cannot be deleted.
+- The validator and idempotency classifier are pure. They do not write outcomes, apply job completion, enqueue work or call a broker. No completion endpoint or worker runtime is enabled.
+
+- Owner-scoped job diagnostics include a bounded, read-only outcome history (latest 50 rows), validating owner scope, generation/attempt bounds, status/result-code consistency, digest shape, timestamp ordering and duplicate keys. Raw result digests are never returned to the UI.
+- The job diagnostics query also selects the durable lease generation so active lease records are not misclassified as invalid due to a missing fence value.
+
+## Sampled outcome reconciliation and audit integrity
+- Owner diagnostics compare the latest bounded outcome page with the latest bounded staged-job diagnostic page.
+- Reconciliation distinguishes older generations superseded by a newer lease, current-generation outcomes whose job remains staged (manual review), identity/generation/cancellation inconsistencies, and parent jobs not present in the sampled page.
+- A parent job missing from the sampled page is explicitly unverified, not labelled orphaned. The page is a sample and does not prove completeness of the full outcome ledger.
+- Reconciliation is read-only: it does not mark jobs complete, change lease state, delete records, retry work, or call a broker. Any inconsistent or pending-review result requires owner review outside automated execution.
+- Runtime, scheduler, completion writes, backtesting and broker execution remain disabled.
+
+- Database constraints independently enforce the restricted idempotency-key alphabet and `completed_at <= recorded_at`; reconciliation also checks that outcome attempts do not exceed the parent job's recorded attempts and match the current attempt for the same generation.
