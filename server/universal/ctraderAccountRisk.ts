@@ -294,7 +294,7 @@ export function calculateCTraderPendingForexOrderRisk(input: {
   const lotSize = safeInt64(input.lotSizeCents);
   const side = input.tradeSide === 1 || input.tradeSide === 'BUY' ? 'BUY'
     : input.tradeSide === 2 || input.tradeSide === 'SELL' ? 'SELL' : null;
-  const orderType = input.orderType === 'LIMIT' || input.orderType === 'STOP' ? input.orderType : null;
+  const orderType = input.orderType === 'LIMIT' || input.orderType === 2 ? 'LIMIT' : input.orderType === 'STOP' || input.orderType === 3 ? 'STOP' : null;
   const maxQuoteAgeMs = input.maxQuoteAgeMs ?? 15_000;
   const quoteAgeMs = input.now - input.quoteCapturedAt;
   if (!id || !orderType || !side || input.instrumentType !== 'FOREX' ||
@@ -369,19 +369,21 @@ export function verifyCTraderOpenPositionInventory(input: {
   if (reconcileIds.length !== pnlIds.length || reconcileIds.some((id) => !pnl.seen.has(id))) {
     return blocked('cTrader reconcile positions and unrealized PnL inventory do not match exactly.');
   }
-  if (input.pendingOrders.length > 0) {
-    return {
-      ready: false as const,
-      positionIds: reconcileIds,
-      pendingOrderCount: input.pendingOrders.length,
-      reason: 'Pending orders exist; their contingent risk is not yet included in the portfolio risk calculation.'
-    };
+  const pendingOrderIds: string[] = [];
+  const pendingSeen = new Set<string>();
+  for (const [index, raw] of input.pendingOrders.entries()) {
+    if (!raw || typeof raw !== 'object') return blocked('cTrader pending order ' + (index + 1) + ' is malformed.');
+    const id = safeDecimalId((raw as Record<string, unknown>).orderId, 24);
+    if (!id || pendingSeen.has(id)) return blocked('cTrader pending order inventory contains a missing or duplicate broker order ID.');
+    pendingSeen.add(id);
+    pendingOrderIds.push(id);
   }
   return {
     ready: true as const,
     positionIds: reconcileIds,
-    pendingOrderCount: 0,
-    reason: 'cTrader reconcile position inventory exactly matches the unrealized PnL inventory and no pending orders exist.'
+    pendingOrderIds,
+    pendingOrderCount: pendingOrderIds.length,
+    reason: 'cTrader reconcile position inventory exactly matches the unrealized PnL inventory; pending-order IDs are unique and ready for separate contingent-risk valuation.'
   };
 }
 
