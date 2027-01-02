@@ -353,3 +353,26 @@ test('does not let an absolute floating-point tolerance exceed a tiny portfolio 
   assert.equal(result.ready, false);
   if (!result.ready) assert.ok(result.totalAfterProposal > result.portfolioRiskBudget);
 });
+
+
+test('fails closed on null, arrays and primitive existing-position risk inputs', () => {
+  for (const input of [null, undefined, [], 'invalid', 42, true]) {
+    const result = calculateCTraderOpenForexPositionRisk(input);
+    assert.equal(result.ready, false);
+    assert.equal(result.positionId, null);
+  }
+});
+
+test('fails closed on missing or malformed account currency at runtime', () => {
+  for (const accountCurrency of [undefined, null, 123, 'US', 'USDX', 'usd']) {
+    const result = calculateCTraderOpenForexPositionRisk({ ...openPositionRiskInput, accountCurrency });
+    assert.equal(result.ready, false);
+  }
+});
+
+test('fails closed on array-shaped position records and malformed numeric fields', () => {
+  assert.equal(calculateCTraderOpenForexPositionRisk([]).ready, false);
+  assert.equal(calculateCTraderOpenForexPositionRisk({ ...openPositionRiskInput, bid: '1.1' }).ready, false);
+  assert.equal(calculateCTraderOpenForexPositionRisk({ ...openPositionRiskInput, pipSize: null }).ready, false);
+  assert.equal(calculateCTraderOpenForexPositionRisk({ ...openPositionRiskInput, pipValuePerLot: Infinity }).ready, false);
+});
