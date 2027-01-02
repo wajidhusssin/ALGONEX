@@ -245,6 +245,28 @@ export interface BotSchedulerReadinessResponse {
   }>;
 }
 
+export interface BacktestReportHistoryResponse {
+  reports: Array<{
+    runId: string;
+    strategyId: string;
+    snapshotId: string;
+    strategyContentHash: string;
+    symbol: string;
+    timeframe: string;
+    environment: 'DEMO' | 'REAL';
+    accountCurrency: string;
+    initialCapital: number;
+    result: Record<string, unknown>;
+    createdAtUtc: string;
+  }>;
+  count: number;
+  truncated: boolean;
+  readOnly: true;
+  simulationEnabled: false;
+  backtestingEnabled: false;
+  executionEnabled: false;
+}
+
 class MT5Client {
   private sessionToken: string | null = null;
   private activeRole: 'TRADER' | 'OWNER' | null = null;
@@ -464,6 +486,16 @@ class MT5Client {
 
   async deleteStrategy(strategyId: string, role: 'TRADER' | 'OWNER' = 'TRADER'): Promise<void> {
     await this.request<{ ok: boolean }>(`/api/strategies/${encodeURIComponent(strategyId)}`, { method: 'DELETE' }, role);
+  }
+
+  async getBacktestReports(strategyId: string, limit = 20): Promise<BacktestReportHistoryResponse> {
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(strategyId)) throw new Error('Invalid strategy ID.');
+    if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new Error('Report history limit must be between 1 and 50.');
+    return this.request<BacktestReportHistoryResponse>(
+      '/api/strategies/' + encodeURIComponent(strategyId) + '/backtest-reports?limit=' + limit,
+      { method: 'GET' },
+      'OWNER'
+    );
   }
 
   async getSnapshot(role: 'TRADER' | 'OWNER' = 'TRADER'): Promise<MT5UiSnapshot> {
