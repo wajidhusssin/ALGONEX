@@ -3,7 +3,6 @@ import { WebSocketServer, WebSocket } from 'ws';
 import {
   ACCESS_TOKEN_TTL_SEC,
   COMMAND_TIMEOUT_MS,
-  HEARTBEAT_STALE_MS,
   PAIRING_TTL_MS,
   PROTOCOL_VERSION,
   REFRESH_TOKEN_TTL_MS,
