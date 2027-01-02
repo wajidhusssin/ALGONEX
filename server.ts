@@ -749,13 +749,19 @@ app.post('/api/brokers/sync-health-history', async (req, res) => {
       let inserted = 0;
       const scopes = new Map<string, { provider: string; accountRef: string; stream: string }>();
       for (const sample of checked.samples) {
+        const key = [sample.provider, sample.canonicalAccountRef, sample.stream].join('|');
+        scopes.set(key, { provider: sample.provider, accountRef: sample.canonicalAccountRef, stream: sample.stream });
+      }
+      // Acquire scope locks in stable order so concurrent batches cannot exceed the per-stream cap.
+      for (const [key, scope] of [...scopes.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+        await tx.unsafe('SELECT pg_advisory_xact_lock(hashtext($1))', [[user.userId, key].join('|')]);
+      }
+      for (const sample of checked.samples) {
         const rows = await tx.unsafe(
           'INSERT INTO algonex_broker_sync_telemetry (user_id, provider, canonical_account_ref, stream, observed_at, latency_ms, record_count) VALUES ($1, $2, $3, $4, $5::timestamptz, $6, $7) ON CONFLICT (user_id, provider, canonical_account_ref, stream, observed_at) DO NOTHING RETURNING telemetry_id',
           [user.userId, sample.provider, sample.canonicalAccountRef, sample.stream, sample.observedAtUtc, sample.latencyMs, sample.recordCount]
         );
         inserted += rows.length;
-        const key = [sample.provider, sample.canonicalAccountRef, sample.stream].join('|');
-        scopes.set(key, { provider: sample.provider, accountRef: sample.canonicalAccountRef, stream: sample.stream });
       }
       for (const scope of scopes.values()) {
         const args = [user.userId, scope.provider, scope.accountRef, scope.stream];
