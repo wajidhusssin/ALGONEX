@@ -47,3 +47,11 @@ ALGONEX can create short-lived, owner-scoped records for three non-trading job t
 - A worker presenting an older generation or token is stale and must be rejected, even if it later resumes after a pause or network interruption.
 - The generation planner fails closed at the signed 32-bit database limit; manual review is required rather than wrapping the counter.
 - The fence validator is pure and does not apply completion, mutate storage or send broker commands. No completion endpoint or worker runtime is enabled.
+
+## Durable job outcome and idempotency contract
+- Prospective outcomes are accepted for consideration only under the current, unexpired worker fence and matching owner, strategy, bot, job, token hash and lease generation.
+- Outcome records are scoped to owner/job/generation, carry a bounded attempt number, an owner-scoped idempotency key, a fixed status/result-code pair and a SHA-256 result digest. Arbitrary worker output and raw result payloads are not stored.
+- A unique owner/job/generation key permits at most one terminal outcome for a lease generation; a second owner-scoped idempotency key collision is also rejected by the database.
+- Exact repeated outcome requests are classified as idempotent replays. Any changed identity, generation, status, result code, digest, attempt or completion timestamp is a conflict.
+- Durable outcome rows are append-only; database triggers reject UPDATE and DELETE. Job rows referenced by outcomes cannot be deleted.
+- The validator and idempotency classifier are pure. They do not write outcomes, apply job completion, enqueue work or call a broker. No completion endpoint or worker runtime is enabled.
