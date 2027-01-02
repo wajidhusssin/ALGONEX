@@ -25,7 +25,12 @@ test('measures worst observed intraday equity loss rather than only the latest r
  assert.equal(result.dailyLossPercent,3);
 });
 test('blocks daily baseline when first UTC-day snapshot is late', () => {
- const result=assessAccountEquityHistory({...base,snapshots:rows.map((r)=>({...r,capturedAt:r.capturedAt.replace('00:00:00','00:06:00')}))});
+ const lateRows = [
+  {...rows[0],capturedAt:'2027-01-02T00:01:30.000Z'},
+  {...rows[1],capturedAt:'2027-01-02T00:02:30.000Z'},
+  {...rows[2],capturedAt:'2027-01-02T00:03:30.000Z'}
+ ];
+ const result=assessAccountEquityHistory({...base,nowMs:Date.parse('2027-01-02T00:03:30.000Z'),accountUpdatedAtUtc:'2027-01-02T00:03:30.000Z',snapshots:lateRows});
  assert.equal(result.dailyLossVerified,false);
 });
 test('blocks large sampling gaps and stale latest samples', () => {
