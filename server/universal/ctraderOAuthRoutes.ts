@@ -25,6 +25,7 @@ import { assessMt5PortfolioRiskPreflight } from './mt5PortfolioRiskPreflight.ts'
 import { assessCrossBrokerPortfolioReadiness } from './crossBrokerPortfolioReadiness.ts';
 import { assessCrossBrokerInventoryFreshness } from './crossBrokerInventoryFreshness.ts';
 import { assessCrossBrokerMappingSessionContinuity } from './crossBrokerMappingSessionContinuity.ts';
+import { assessCrossBrokerSnapshotContinuity } from './crossBrokerSnapshotContinuity.ts';
 
 const DEFAULT_REDIRECT_URI = 'https://algonex-21df.onrender.com/api/ctrader/oauth/callback';
 const AUTHORIZATION_ENDPOINT = 'https://id.ctrader.com/my/settings/openapi/grantingaccess/';
@@ -334,8 +335,8 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         return res.status(400).json({ error: 'Provide a valid portfolio reference and strategy ID.', code: 'CROSS_BROKER_RISK_REQUEST_INVALID', executionEnabled: false });
       }
       const [mappingRows, strategyRows, tokenRows] = await Promise.all([
-        database().unsafe('SELECT portfolio_ref, mt5_account_id, mt5_terminal_id, ctrader_account_id, ctrader_environment, account_currency, mt5_terminal_registered_at, ctrader_connection_created_at FROM algonex_cross_broker_portfolio_mappings WHERE user_id = $1 AND portfolio_ref = $2', [session.userId, portfolioRef]),
-        database().unsafe('SELECT payload FROM algonex_strategies WHERE user_id = $1 AND strategy_id = $2', [session.userId, strategyId]),
+        database().unsafe('SELECT portfolio_ref, mt5_account_id, mt5_terminal_id, ctrader_account_id, ctrader_environment, account_currency, mt5_terminal_registered_at, ctrader_connection_created_at, updated_at FROM algonex_cross_broker_portfolio_mappings WHERE user_id = $1 AND portfolio_ref = $2', [session.userId, portfolioRef]),
+        database().unsafe('SELECT payload, updated_at FROM algonex_strategies WHERE user_id = $1 AND strategy_id = $2', [session.userId, strategyId]),
         database().unsafe('SELECT access_token_encrypted, created_at FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId])
       ]);
       if (mappingRows.length !== 1) return res.status(404).json({ error: 'No unique owner-scoped broker mapping exists.', code: 'CROSS_BROKER_MAPPING_NOT_FOUND', executionEnabled: false });
@@ -368,14 +369,6 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         nowMs
       });
       if (!sessionContinuity.ready) return res.status(409).json({ error: sessionContinuity.reason, code: 'CROSS_BROKER_MAPPING_SESSION_CHANGED', executionEnabled: false, readOnly: true });
-      const sessionContinuity = assessCrossBrokerMappingSessionContinuity({
-        verifiedMt5TerminalRegisteredAtUtc: mapping.mt5_terminal_registered_at ? new Date(mapping.mt5_terminal_registered_at).toISOString() : null,
-        currentMt5TerminalRegisteredAtUtc: mt5Terminal.registeredAtUtc,
-        verifiedCTraderConnectionCreatedAtUtc: mapping.ctrader_connection_created_at ? new Date(mapping.ctrader_connection_created_at).toISOString() : null,
-        currentCTraderConnectionCreatedAtUtc: tokenRows[0].created_at ? new Date(tokenRows[0].created_at).toISOString() : null,
-        nowMs
-      });
-      if (!sessionContinuity.ready) return res.status(409).json({ error: sessionContinuity.reason, code: 'CROSS_BROKER_MAPPING_SESSION_CHANGED', executionEnabled: false, readOnly: true });
       const accessToken = decryptSecret(String((tokenRows[0] as { access_token_encrypted: string }).access_token_encrypted));
       const environment = mapping.ctrader_environment === 'DEMO' ? 'DEMO' : mapping.ctrader_environment === 'REAL' ? 'REAL' : null;
       if (!environment) return res.status(409).json({ error: 'Saved cTrader environment is invalid.', code: 'CTRADER_ENVIRONMENT_INVALID', executionEnabled: false });
@@ -386,6 +379,20 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       if (!/^[A-Z0-9._/-]{2,32}$/.test(symbol)) return res.status(409).json({ error: 'Saved strategy instrument is invalid.', code: 'STRATEGY_INSTRUMENT_INVALID', executionEnabled: false });
 
       const mt5Positions = authGateway.store.getPositions().filter((item) => item.accountId === mt5Account.accountId);
+      const mt5InventoryIdentity = () => sha256(JSON.stringify({
+        account: authGateway.store.getAccounts().filter((item) => item.accountId === mt5Account.accountId && item.userId === session.userId),
+        terminal: authGateway.store.getTerminals().filter((item) => item.terminalId === mt5Terminal.terminalId && item.userId === session.userId),
+        positions: authGateway.store.getPositions().filter((item) => item.accountId === mt5Account.accountId).slice().sort((a, b) => String((a as any).positionId || (a as any).id || '').localeCompare(String((b as any).positionId || (b as any).id || ''))),
+        orders: authGateway.store.getOrders().filter((item) => item.accountId === mt5Account.accountId).slice().sort((a, b) => String((a as any).orderId || (a as any).id || '').localeCompare(String((b as any).orderId || (b as any).id || ''))),
+        symbols: authGateway.store.getSymbols().filter((item) => item.accountId === mt5Account.accountId).slice().sort((a, b) => String((a as any).symbol || '').localeCompare(String((b as any).symbol || '')))
+      }));
+      const initialSnapshotIdentity = {
+        ownerUserId: session.userId, portfolioRef,
+        mappingUpdatedAt: new Date(mapping.updated_at).toISOString(),
+        strategyUpdatedAt: new Date(strategyRows[0].updated_at).toISOString(),
+        ctraderConnectionCreatedAt: new Date(tokenRows[0].created_at).toISOString(),
+        mt5InventoryIdentity: mt5InventoryIdentity()
+      };
       const mt5Orders = authGateway.store.getOrders().filter((item) => item.accountId === mt5Account.accountId);
       const mt5Symbols = authGateway.store.getSymbols().filter((item) => item.accountId === mt5Account.accountId);
       const mt5HistoryRows = await database().unsafe('SELECT user_id, account_id, terminal_id, bucket_at, captured_at, currency, balance::text AS balance, equity::float8 AS equity, source, hash_version, previous_hash, record_hash FROM algonex_account_equity_history WHERE user_id = $1 AND account_id = $2 AND terminal_id = $3 ORDER BY captured_at DESC LIMIT 100000', [session.userId, mt5Account.accountId, mt5Terminal.terminalId]);
@@ -477,6 +484,25 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       });
       const ready = unifiedReadiness.ready;
       const blockers = unifiedReadiness.blockers;
+      const [currentMappingRows, currentStrategyRows, currentTokenRows] = await Promise.all([
+        database().unsafe('SELECT updated_at FROM algonex_cross_broker_portfolio_mappings WHERE user_id = $1 AND portfolio_ref = $2', [session.userId, portfolioRef]),
+        database().unsafe('SELECT updated_at FROM algonex_strategies WHERE user_id = $1 AND strategy_id = $2', [session.userId, strategyId]),
+        database().unsafe('SELECT created_at FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId])
+      ]);
+      if (currentMappingRows.length !== 1 || currentStrategyRows.length !== 1 || currentTokenRows.length !== 1) {
+        return res.status(409).json({ error: 'A broker mapping, strategy or cTrader session changed during assessment; retry after refreshing.', code: 'CROSS_BROKER_SNAPSHOT_CHANGED', readOnly: true, tradingEnabled: false, executionEnabled: false });
+      }
+      const snapshotContinuity = assessCrossBrokerSnapshotContinuity({
+        initial: initialSnapshotIdentity,
+        current: {
+          ownerUserId: session.userId, portfolioRef,
+          mappingUpdatedAt: new Date(currentMappingRows[0].updated_at).toISOString(),
+          strategyUpdatedAt: new Date(currentStrategyRows[0].updated_at).toISOString(),
+          ctraderConnectionCreatedAt: new Date(currentTokenRows[0].created_at).toISOString(),
+          mt5InventoryIdentity: mt5InventoryIdentity()
+        }
+      });
+      if (!snapshotContinuity.ready) return res.status(409).json({ error: snapshotContinuity.reason, code: 'CROSS_BROKER_SNAPSHOT_CHANGED', readOnly: true, tradingEnabled: false, executionEnabled: false });
       return res.json({
         portfolioRef, strategyId, accountCurrency: mapping.account_currency,
         combinedRisk: { ...combined, tradingReady: false, executionEnabled: false },
