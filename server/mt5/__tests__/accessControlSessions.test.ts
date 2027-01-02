@@ -136,3 +136,51 @@ test('access-control persistence leaves no temporary files after successful atom
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+
+test('blocked and trusted IP rule collections enforce a fixed capacity', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'algonex-access-ip-rule-cap-'));
+  try {
+    const store = new AccessControlStore(dir);
+    const ipAt = (index: number) => `10.${Math.floor(index / 65536)}.${Math.floor((index % 65536) / 256)}.${index % 256}`;
+    for (let i = 1; i <= 500; i++) store.blockIp(ipAt(i), 'capacity test', 'owner');
+    assert.throws(
+      () => store.blockIp(ipAt(501), 'capacity test', 'owner'),
+      (error: unknown) => error instanceof AccessControlError
+        && error.status === 429
+        && error.code === 'IP_RULE_CAPACITY_REACHED'
+    );
+    for (let i = 1; i <= 500; i++) store.addTrustedIp(ipAt(i), 'capacity test', 'owner');
+    assert.throws(
+      () => store.addTrustedIp(ipAt(501), 'capacity test', 'owner'),
+      (error: unknown) => error instanceof AccessControlError
+        && error.status === 429
+        && error.code === 'IP_RULE_CAPACITY_REACHED'
+    );
+    assert.equal(store.listBlockedIps().length, 500);
+    assert.equal(store.listTrustedIps().length, 500);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('oversized persisted IP rule collections fail startup safely', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'algonex-access-ip-rule-load-cap-'));
+  try {
+    const rules = Array.from({ length: 501 }, (_, index) => ({
+      ipAddress: `10.0.${Math.floor(index / 256)}.${index % 256}`,
+      reason: 'test',
+      createdAtUtc: new Date().toISOString(),
+      createdBy: 'owner'
+    }));
+    await writeFile(path.join(dir, 'access-control.json'), JSON.stringify({
+      blockedIps: rules, trustedIps: [], trustedIpEnforcement: false, sessions: []
+    }));
+    assert.throws(
+      () => new AccessControlStore(dir),
+      /Unable to load access-control state safely/
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
