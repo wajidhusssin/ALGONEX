@@ -521,6 +521,9 @@ export class MT5GatewayService {
     if (terminal.accountMode === 'CONTEST' || input.accountMode === 'CONTEST') {
       throw new GatewayError(403, 'ACCOUNT_MODE_UNSUPPORTED', 'CONTEST accounts are not supported.');
     }
+    if (input.accountMode !== undefined && input.accountMode !== 'DEMO' && input.accountMode !== 'REAL') {
+      throw new GatewayError(400, 'INVALID_ACCOUNT_MODE', 'Only DEMO or REAL account mode is supported.');
+    }
     if (typeof input.refreshToken !== 'string' || input.refreshToken.length === 0 || input.refreshToken.length > 512) {
       throw new GatewayError(400, 'INVALID_REFRESH_TOKEN_FORMAT', 'A valid refresh token value is required.');
     }
@@ -585,6 +588,14 @@ export class MT5GatewayService {
       terminal.terminalConnected = false;
       terminal.disconnectedAtUtc = nowIso;
       this.store.saveTerminals(terminals);
+      const sock = this.terminalSockets.get(terminal.terminalId);
+      if (sock) {
+        sock.close(4001, 'Refresh token expired');
+        this.terminalSockets.delete(terminal.terminalId);
+      }
+      this.audit('WARN', 'REFRESH_EXPIRED', 'Refresh token expired for terminal ' + terminal.terminalId + '.', {
+        userId: terminal.userId, terminalId: terminal.terminalId, accountId: active.accountId
+      });
       this.broadcastUiState(terminal.userId);
       throw new GatewayError(401, 'REFRESH_EXPIRED', 'Refresh token expired. Please re-pair terminal.');
     }
