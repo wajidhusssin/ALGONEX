@@ -44,6 +44,7 @@ import { validateBotBackgroundJob } from './server/universal/botWorkerJobPolicy.
 import { BACKTEST_REPORTS_OWNER_INDEX_SQL, BACKTEST_REPORTS_TABLE_SQL } from './server/universal/backtestReportRecord.ts';
 import { BACKTEST_REPORT_INTEGRITY_IMMUTABILITY_FUNCTION_SQL, BACKTEST_REPORT_INTEGRITY_IMMUTABILITY_TRIGGER_SQL, BACKTEST_REPORT_INTEGRITY_OWNER_INDEX_SQL, BACKTEST_REPORT_INTEGRITY_TABLE_SQL, verifyPersistedBacktestReportRows } from './server/universal/persistedBacktestReportIntegrity.ts';
 import { parseBacktestReportHistoryPagination } from './server/universal/backtestReportHistoryPagination.ts';
+import { verifyBacktestReportSnapshotEvidence } from './server/universal/backtestReportSnapshotEvidence.ts';
 import { analyzeBrokerSyncHealth } from './server/universal/brokerSyncHealthTrends.ts';
 import { validateBrokerTelemetryAgainstSnapshot } from './server/universal/brokerTelemetrySnapshotValidation.ts';
 import { BROKER_TELEMETRY_HISTORY_INDEX_SQL, BROKER_TELEMETRY_PRUNE_EXPIRED_SQL, BROKER_TELEMETRY_PRUNE_OWNER_EXPIRED_SQL, BROKER_TELEMETRY_TABLE_SQL, BROKER_TELEMETRY_TRIM_SCOPE_SQL, validateBrokerTelemetryBatch } from './server/universal/brokerTelemetryHistory.ts';
@@ -2149,10 +2150,14 @@ app.get('/api/strategies/:id/backtest-reports/:runId', async (req, res) => {
     );
     if (!snapshotRows.length) return res.status(409).json({ error: 'Report details are withheld because the approved strategy snapshot is missing.', integrityValid: false, readOnly: true, simulationEnabled: false, backtestingEnabled: false, executionEnabled: false });
     const snapshot = snapshotRows[0].payload;
-    const snapshotIntegrity = verifyApprovedStrategySnapshot(snapshot, user.userId, req.params.id);
-    if (!snapshotIntegrity.valid || snapshotIntegrity.contentHash !== String(row.strategy_content_hash).trim() ||
-        snapshot.snapshotId !== String(row.snapshot_id).trim()) {
-      return res.status(409).json({ error: 'Report details are withheld because the approved snapshot does not match the report strategy evidence.', integrityValid: false, evidenceValid: false, evidenceError: snapshotIntegrity.valid ? 'Stored report strategy hash does not match the approved snapshot.' : snapshotIntegrity.reason, readOnly: true, simulationEnabled: false, backtestingEnabled: false, executionEnabled: false });
+    const evidence = verifyBacktestReportSnapshotEvidence({
+      ownerId: user.userId, strategyId: req.params.id,
+      snapshotId: String(row.snapshot_id).trim(),
+      strategyContentHash: String(row.strategy_content_hash).trim(),
+      snapshot
+    });
+    if (!evidence.valid) {
+      return res.status(409).json({ error: 'Report details are withheld because the approved snapshot does not match the report strategy evidence.', integrityValid: false, evidenceValid: false, evidenceError: evidence.reason, readOnly: true, simulationEnabled: false, backtestingEnabled: false, executionEnabled: false });
     }
     const createdAtUtc = row.created_at instanceof Date ? row.created_at.toISOString() : new Date(row.created_at).toISOString();
     return res.json({
@@ -2162,12 +2167,7 @@ app.get('/api/strategies/:id/backtest-reports/:runId', async (req, res) => {
         environment: row.environment, accountCurrency: row.account_currency, initialCapital: Number(row.initial_capital),
         result: row.result_payload, createdAtUtc
       },
-      approvedSnapshot: {
-        snapshotId: snapshot.snapshotId, strategyName: snapshot.strategyName,
-        contentHash: snapshot.contentHash, approvalHash: snapshot.approvalHash,
-        approvedAtUtc: snapshot.approval.approvedAtUtc, approvedByOwner: snapshot.approval.approvedByOwner,
-        readinessStatus: snapshot.approval.readinessStatus
-      },
+      approvedSnapshot: evidence.evidence,
       integrityValid: true, evidenceValid: true, integrityCheckedOwnerChainRecords: verification.checked,
       readOnly: true, simulationEnabled: false, backtestingEnabled: false, executionEnabled: false
     });
