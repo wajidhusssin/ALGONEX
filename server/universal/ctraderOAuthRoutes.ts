@@ -184,7 +184,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       const expiresIn = Number(tokenData.expiresIn);
       if (!Number.isFinite(expiresIn) || expiresIn < 60 || expiresIn > 5184000) return res.status(502).type('html').send(page('Invalid token lifetime', 'cTrader returned an unexpected token lifetime. No connection was saved.'));
       await sql.unsafe(
-        'INSERT INTO ctrader_oauth_connections (user_id, access_token_encrypted, refresh_token_encrypted, token_expires_at, token_scope, updated_at) VALUES ($1, $2, $3, $4, $5, NOW()) ON CONFLICT (user_id) DO UPDATE SET access_token_encrypted = EXCLUDED.access_token_encrypted, refresh_token_encrypted = EXCLUDED.refresh_token_encrypted, token_expires_at = EXCLUDED.token_expires_at, token_scope = EXCLUDED.token_scope, updated_at = NOW()',
+        'INSERT INTO ctrader_oauth_connections (user_id, access_token_encrypted, refresh_token_encrypted, token_expires_at, token_scope, updated_at) VALUES ($1, $2, $3, $4, $5, NOW()) ON CONFLICT (user_id) DO UPDATE SET access_token_encrypted = EXCLUDED.access_token_encrypted, refresh_token_encrypted = EXCLUDED.refresh_token_encrypted, token_expires_at = EXCLUDED.token_expires_at, token_scope = EXCLUDED.token_scope, created_at = NOW(), updated_at = NOW()',
         [saved.user_id, encryptSecret(tokenData.accessToken), encryptSecret(tokenData.refreshToken), new Date(Date.now() + expiresIn * 1000), 'accounts']
       );
       return res.status(200).type('html').send(page('cTrader authorized', 'Your cTrader read-only authorization was received and tokens were encrypted and saved in Neon. Account and market-data access only; trading is not enabled.'));
