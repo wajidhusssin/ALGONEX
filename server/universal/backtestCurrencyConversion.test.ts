@@ -170,3 +170,37 @@ test('does not confuse conversion-pair currencies with the valued instrument cur
   });
   assert.equal(mismatched.ready, false);
 });
+
+
+test('rejects invalid current time even when no currency conversion is needed', () => {
+  for (const invalidNow of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, NaN]) {
+    const result = resolveConservativeCurrencyConversion({
+      fromCurrency: 'USD', toCurrency: 'USD', quote: null, now: invalidNow
+    });
+    assert.equal(result.ready, false);
+  }
+});
+
+test('malformed runtime currency and quote metadata fail closed without throwing', () => {
+  const malformedInputs = [
+    { fromCurrency: null, toCurrency: 'USD', quote, now },
+    { fromCurrency: 'EUR', toCurrency: null, quote, now },
+    { fromCurrency: 'EUR', toCurrency: 'USD', quote: { ...quote, baseCurrency: null }, now },
+    { fromCurrency: 'EUR', toCurrency: 'USD', quote: { ...quote, quoteCurrency: 42 }, now },
+    { fromCurrency: 'EUR', toCurrency: 'USD', quote: null, now: 1.5 }
+  ] as any[];
+  for (const input of malformedInputs) {
+    assert.doesNotThrow(() => {
+      assert.equal(resolveConservativeCurrencyConversion(input).ready, false);
+    });
+  }
+});
+
+test('requires positive safe-integer broker quote timestamps', () => {
+  for (const observedAt of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+    const result = resolveConservativeCurrencyConversion({
+      fromCurrency: 'EUR', toCurrency: 'USD', quote: { ...quote, observedAt }, now
+    });
+    assert.equal(result.ready, false);
+  }
+});

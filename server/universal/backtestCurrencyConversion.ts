@@ -26,25 +26,27 @@ export function resolveConservativeCurrencyConversion(input: {
   now: number;
   maxAgeMs?: number;
 }): CurrencyConversionResult {
-  const from = input.fromCurrency.trim().toUpperCase();
-  const to = input.toCurrency.trim().toUpperCase();
+  const from = typeof input.fromCurrency === 'string' ? input.fromCurrency.trim().toUpperCase() : '';
+  const to = typeof input.toCurrency === 'string' ? input.toCurrency.trim().toUpperCase() : '';
   const blocked = (reason: string): CurrencyConversionResult => ({
     ready: false, rate: null, fromCurrency: from, toCurrency: to, reason
   });
   if (!/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to)) return blocked('Valid three-letter source and account currencies are required.');
+  if (!Number.isSafeInteger(input.now) || input.now <= 0) return blocked('A valid current timestamp is required.');
+  const maxAgeMs = input.maxAgeMs ?? 60_000;
+  if (!Number.isFinite(maxAgeMs) || maxAgeMs <= 0) return blocked('A positive currency quote freshness limit is required.');
   if (from === to) return {
     ready: true, rate: 1, direction: 'DIRECT_BID', fromCurrency: from, toCurrency: to,
     observedAt: input.now, source: 'Same-currency identity', reason: 'No currency conversion is required.'
   };
   const quote = input.quote;
-  if (!quote) return blocked('A live, explicit broker FX conversion quote is required.');
-  const base = quote.baseCurrency.trim().toUpperCase();
-  const counter = quote.quoteCurrency.trim().toUpperCase();
+  if (!quote || typeof quote !== 'object') return blocked('A live, explicit broker FX conversion quote is required.');
+  const base = typeof quote.baseCurrency === 'string' ? quote.baseCurrency.trim().toUpperCase() : '';
+  const counter = typeof quote.quoteCurrency === 'string' ? quote.quoteCurrency.trim().toUpperCase() : '';
   if (!/^[A-Z]{3}$/.test(base) || !/^[A-Z]{3}$/.test(counter) || base === counter) return blocked('Broker FX quote currency metadata is invalid.');
   if (!Number.isFinite(quote.bid) || !Number.isFinite(quote.ask) || quote.bid <= 0 || quote.ask < quote.bid) return blocked('Broker FX bid/ask quote is invalid.');
-  if (!Number.isSafeInteger(quote.observedAt) || !Number.isFinite(input.now) || quote.observedAt > input.now) return blocked('Broker FX quote timestamp is invalid or in the future.');
-  const maxAgeMs = input.maxAgeMs ?? 60_000;
-  if (!Number.isFinite(maxAgeMs) || maxAgeMs <= 0 || input.now - quote.observedAt > maxAgeMs) return blocked('Broker FX conversion quote is stale.');
+  if (!Number.isSafeInteger(quote.observedAt) || quote.observedAt <= 0 || quote.observedAt > input.now) return blocked('Broker FX quote timestamp is invalid or in the future.');
+  if (input.now - quote.observedAt > maxAgeMs) return blocked('Broker FX conversion quote is stale.');
   if (typeof quote.source !== 'string' || !quote.source.trim()) return blocked('Broker FX quote source is missing.');
   if (base === from && counter === to) return {
     ready: true, rate: quote.bid, direction: 'DIRECT_BID', fromCurrency: from, toCurrency: to,
