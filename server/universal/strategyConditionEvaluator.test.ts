@@ -181,3 +181,20 @@ test('recomputes EMA signals when an existing candle in a mutable history is rev
   assert.equal(afterRevision.supported, true);
   assert.equal(afterRevision.matched, true);
 });
+
+
+test('returns an unsupported result for null or malformed candles without throwing', () => {
+  const malformed = [
+    { time: 100, open: 10, high: 11, low: 9, close: 10 },
+    null,
+    { time: 300, open: 10, high: 11, low: 9, close: 10 }
+  ] as any;
+  assert.doesNotThrow(() => {
+    const result = evaluateStrategyCondition('CLOSE_ABOVE_PREVIOUS_HIGH', 'LONG', malformed, 1);
+    assert.equal(result.supported, false);
+  });
+  assert.doesNotThrow(() => {
+    const result = evaluateStrategyCondition('EMA_CROSS_ABOVE', 'LONG', malformed, 2, { fastPeriod: 2, slowPeriod: 3 });
+    assert.equal(result.supported, false);
+  });
+});
