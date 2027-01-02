@@ -17,6 +17,17 @@ const base = {
   candles, requestedStart: start, requestedEnd: end, asOfMs
 };
 
+test('blocks malformed top-level historical readiness inputs without throwing', () => {
+  for (const malformed of [null, undefined, [], 'history', 42, true]) {
+    const result = prepareConservativeBacktestHistory(malformed);
+    assert.equal(result.ready, false);
+    assert.ok(result.errors.some(error => error.includes('valid object')));
+    assert.deepEqual(result.candles, []);
+    assert.equal(result.backtestingEnabled, false);
+    assert.equal(result.executionEnabled, false);
+  }
+});
+
 test('releases only completed candles after full range and chronology checks', () => {
   const result = prepareConservativeBacktestHistory(base);
   assert.equal(result.ready, true);
