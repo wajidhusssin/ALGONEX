@@ -26,7 +26,7 @@ import { assessStrategyBotLifecycle } from './server/universal/strategyBotLifecy
 import { assessStrategyBotReadiness } from './server/universal/strategyBotReadiness.ts';
 import { assessTrustedMt5ReadinessEvidence, normalizeBrokerSymbol } from './server/universal/trustedBrokerReadinessEvidence.ts';
 import { assessMt5PortfolioRiskPreflight } from './server/universal/mt5PortfolioRiskPreflight.ts';
-import { ACCOUNT_EQUITY_HISTORY_INDEX_SQL, ACCOUNT_EQUITY_HISTORY_SOURCE_MIGRATION_SQL, ACCOUNT_EQUITY_HISTORY_TABLE_SQL, assessAccountEquityHistory, buildAccountEquityHistoryRecord } from './server/universal/accountEquityHistory.ts';
+import { ACCOUNT_EQUITY_HISTORY_INDEX_SQL, ACCOUNT_EQUITY_HISTORY_SOURCE_MIGRATION_SQL, ACCOUNT_EQUITY_HISTORY_TABLE_SQL, assessAccountEquityHistory, assessAccountEquityCapitalCoherence, buildAccountEquityHistoryRecord } from './server/universal/accountEquityHistory.ts';
 import { ACCOUNT_EQUITY_HISTORY_HASH_COLUMNS_MIGRATION_SQL, ACCOUNT_EQUITY_HISTORY_HASH_CONSTRAINTS_SQL, ACCOUNT_EQUITY_HISTORY_IMMUTABILITY_FUNCTION_SQL, ACCOUNT_EQUITY_HISTORY_IMMUTABILITY_TRIGGER_SQL, persistAccountEquityHistorySnapshot, verifyAccountEquityHistoryChain } from './server/universal/accountEquityHistoryIntegrity.ts';
 import { assessBotWorkerHealth } from './server/universal/botWorkerHealth.ts';
 import { BOT_JOB_CANCELLED_AT_CONSTRAINT_ADD_SQL, BOT_JOB_CANCELLED_AT_CONSTRAINT_DROP_SQL, BOT_JOB_CANCELLED_AT_MIGRATION_SQL, BOT_JOB_EXPIRY_INDEX_SQL, BOT_JOB_LEASE_COLUMNS_MIGRATION_SQL, BOT_JOB_LEASE_CONSTRAINT_ADD_SQL, BOT_JOB_LEASE_CONSTRAINT_DROP_SQL, BOT_JOB_LEASE_EXPIRY_INDEX_SQL, BOT_JOB_RECORDS_TABLE_SQL, BOT_JOB_STATE_MIGRATION_ADD_SQL, BOT_JOB_STATE_MIGRATION_DROP_SQL, validateStoredStagedBotJob } from './server/universal/botWorkerJobPersistence.ts';
@@ -1908,6 +1908,7 @@ app.post('/api/strategies/bot-readiness', async (req, res) => {
       orders: ownerAccount ? mt5Gateway.store.getOrders().filter((item) => item.accountId === accountId) as unknown as Array<Record<string, unknown>> : []
     });
     let equityHistory = null;
+    let capitalCoherence: ReturnType<typeof assessAccountEquityCapitalCoherence> | null = null;
     if (ownerAccount && webTerminalDb && terminal) {
       const historyRows = await webTerminalDb.unsafe(
         `SELECT user_id, account_id, terminal_id, bucket_at, captured_at, currency,
@@ -1919,6 +1920,27 @@ app.post('/api/strategies/bot-readiness', async (req, res) => {
          LIMIT 100000`,
         [user.userId, accountId, terminal.terminalId]
       );
+      // Exclude the current sync row so the comparison is against an independent
+      // prior durable observation, not a copy of the same live snapshot.
+      const currentCapturedAt = Date.parse(account.updatedAtUtc);
+      const priorDurableCapital = historyRows.find((row) =>
+        new Date(row.captured_at).getTime() < currentCapturedAt
+      ) as Record<string, any> | undefined;
+      capitalCoherence = assessAccountEquityCapitalCoherence({
+        current: {
+          userId: user.userId, accountId, terminalId: terminal.terminalId,
+          source: 'MT5_AUTHENTICATED', currency: account.currency,
+          balance: Number(account.balance), equity: Number(account.equity),
+          capturedAt: currentCapturedAt
+        },
+        durable: priorDurableCapital ? {
+          userId: String(priorDurableCapital.user_id), accountId: String(priorDurableCapital.account_id),
+          terminalId: String(priorDurableCapital.terminal_id), source: String(priorDurableCapital.source),
+          currency: String(priorDurableCapital.currency), balance: Number(priorDurableCapital.balance),
+          equity: Number(priorDurableCapital.equity), capturedAt: new Date(priorDurableCapital.captured_at).toISOString()
+        } : null,
+        nowMs: Date.now(), maxAgeMs: 60_000, maxDriftPercent: 0.25
+      });
       equityHistory = assessAccountEquityHistory({
         ownerUserId: user.userId,
         accountId,
@@ -1941,7 +1963,8 @@ app.post('/api/strategies/bot-readiness', async (req, res) => {
       positions: ownerAccount ? mt5Gateway.store.getPositions().filter((item) => item.accountId === accountId) : [],
       orders: ownerAccount ? mt5Gateway.store.getOrders().filter((item) => item.accountId === accountId) : [],
       symbols: ownerAccount ? mt5Gateway.store.getSymbols().filter((item) => item.accountId === accountId) : [],
-      equityHistory
+      equityHistory,
+      capitalCoherence
     });
     const brokerChecks = { ...evidence.checks, portfolioRiskReady: portfolioRisk.portfolioRiskReady };
     const report = assessStrategyBotReadiness({
@@ -1966,7 +1989,7 @@ app.post('/api/strategies/bot-readiness', async (req, res) => {
         checks: evidence.checks,
         details: evidence.evidence,
         blockers: evidence.blockers,
-        portfolioRisk,
+        portfolioRisk: { ...portfolioRisk, capitalCoherence },
         brokerRequestsMade: false,
         snapshotFetchedDuringAssessment: false,
         ownerSubmittedTelemetryAcceptedAsProof: false
