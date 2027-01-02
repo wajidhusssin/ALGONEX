@@ -34,5 +34,8 @@ test('database schema is append-only by API contract, owner scoped and indexed b
   assert.match(BOT_LIFECYCLE_AUDIT_TABLE_SQL, /user_id TEXT NOT NULL/);
   assert.match(BOT_LIFECYCLE_AUDIT_TABLE_SQL, /CHECK \(octet_length\(metadata::text\) <= 4096\)/);
   assert.match(BOT_LIFECYCLE_AUDIT_TABLE_SQL, /STRATEGY_SNAPSHOT_APPROVED/);
+  assert.match(BOT_LIFECYCLE_AUDIT_TABLE_SQL, /BOT_PAUSED/);
+  assert.match(BOT_LIFECYCLE_AUDIT_TABLE_SQL, /BOT_STOPPED/);
+  assert.match(BOT_LIFECYCLE_AUDIT_TABLE_SQL, /BOT_RETURNED_TO_DRAFT/);
   assert.match(BOT_LIFECYCLE_AUDIT_INDEX_SQL, /\(user_id, occurred_at DESC, event_id DESC\)/);
 });
