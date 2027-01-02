@@ -123,6 +123,15 @@ export function prepareCTraderHistoricalTickPage(
   toTimestamp: number,
   exclusiveBeforeTimestamp?: number
 ) {
+  if (!Number.isSafeInteger(fromTimestamp) || fromTimestamp <= 0
+    || !Number.isSafeInteger(toTimestamp) || toTimestamp < fromTimestamp) {
+    throw new Error('Historical tick page time window is invalid.');
+  }
+  if (exclusiveBeforeTimestamp !== undefined
+    && (!Number.isSafeInteger(exclusiveBeforeTimestamp)
+      || exclusiveBeforeTimestamp < fromTimestamp || exclusiveBeforeTimestamp > toTimestamp)) {
+    throw new Error('Historical tick pagination boundary is invalid.');
+  }
   const decoded = decodeCTraderHistoricalTicks(rows, digits);
   const ticks = decoded.filter(tick => {
     if (tick.timeMs < fromTimestamp || tick.timeMs > toTimestamp) {
