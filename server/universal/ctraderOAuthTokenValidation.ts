@@ -27,8 +27,8 @@ export function validateCTraderOAuthTokenResponse(value: unknown): CTraderOAuthT
         accessToken.length === 0 || refreshToken.length === 0 ||
         accessToken.length > 8192 || refreshToken.length > 8192 ||
         accessToken.trim() !== accessToken || refreshToken.trim() !== refreshToken ||
-        /[\\u0000-\\u001f\\u007f]/.test(accessToken) ||
-        /[\\u0000-\\u001f\\u007f]/.test(refreshToken)) return { valid: false };
+        /[\u0000-\u001f\u007f]/.test(accessToken) ||
+        /[\u0000-\u001f\u007f]/.test(refreshToken)) return { valid: false };
 
     const expiresInSeconds = typeof rawExpiry === 'number'
       ? rawExpiry
