@@ -45,11 +45,6 @@ export function validateBrokerTelemetryAgainstSnapshot(input: {
   timestampToleranceMs?: number;
   latencyToleranceMs?: number;
 }) {
-  const nowMs = input.nowMs ?? Date.now();
-  const maxSamples = input.maxSamples ?? 500;
-  const maxAge = input.maxObservationAgeMs ?? 300000;
-  const timestampTolerance = input.timestampToleranceMs ?? 30000;
-  const latencyTolerance = input.latencyToleranceMs ?? 250;
   const invalid = (message: string) => ({
     status: 'INVALID_INPUT' as const,
     issues: [{ code: 'INVALID_INPUT' as const, severity: 'ERROR' as const, stream: null, telemetryObservedAtUtc: null, snapshotObservedAtUtc: null, message }],
@@ -57,7 +52,13 @@ export function validateBrokerTelemetryAgainstSnapshot(input: {
     snapshotRequested: false as const, brokerRequestsMade: false as const,
     executionEnabled: false as const, tradingReady: false as const
   });
-  if (!input || !Array.isArray(input.samples) || !input.snapshot ||
+  if (!input || typeof input !== 'object') return invalid('A comparison request is required.');
+  const nowMs = input.nowMs ?? Date.now();
+  const maxSamples = input.maxSamples ?? 500;
+  const maxAge = input.maxObservationAgeMs ?? 300000;
+  const timestampTolerance = input.timestampToleranceMs ?? 30000;
+  const latencyTolerance = input.latencyToleranceMs ?? 250;
+  if (!Array.isArray(input.samples) || !input.snapshot ||
       !Number.isSafeInteger(nowMs) || nowMs <= 0 ||
       !Number.isSafeInteger(maxSamples) || maxSamples < 1 || maxSamples > 5000 ||
       input.samples.length > maxSamples ||
@@ -92,7 +93,7 @@ export function validateBrokerTelemetryAgainstSnapshot(input: {
     if (!STREAMS.has(sample.stream) || parseUtc(sample.observedAtUtc) === null ||
         (sample.latencyMs !== null && (!Number.isSafeInteger(sample.latencyMs) || sample.latencyMs < 0)) ||
         (sample.recordCount !== null && (!Number.isSafeInteger(sample.recordCount) || sample.recordCount < 0))) {
-      add('INVALID_INPUT','ERROR',null,sample.observedAtUtc,null,'A telemetry sample contains an invalid stream, timestamp or metric.');
+      add('INVALID_INPUT','ERROR',null,sample?.observedAtUtc ?? null,null,'A telemetry sample contains an invalid stream, timestamp or metric.');
       continue;
     }
     const prior = latestTelemetry.get(sample.stream);
