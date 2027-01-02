@@ -26,12 +26,13 @@ export function calculateConservativeVolume(input: SizingInputs) {
     return { ready: false as const, reason: 'Calculated raw volume exceeds safe numeric precision.', volume: null, riskBudget };
   }
   const capped = Math.min(rawVolume, input.maxVolume);
-  const rawSteps = (capped - input.minVolume) / input.volumeStep;
+  const rawSteps = capped / input.volumeStep;
   if (!Number.isFinite(rawSteps) || rawSteps < 0) {
     return { ready: false as const, reason: 'Broker volume-step calculation exceeds safe numeric precision.', volume: null, riskBudget };
   }
+  // Broker volume steps are anchored at zero, not at the minimum-volume value.
   const steps = Math.floor(rawSteps);
-  const volume = input.minVolume + steps * input.volumeStep;
+  const volume = steps * input.volumeStep;
   if (!Number.isFinite(volume) || volume <= 0 || volume > input.maxVolume) {
     return { ready: false as const, reason: 'Rounded broker volume exceeds safe numeric precision or broker limits.', volume: null, riskBudget };
   }
