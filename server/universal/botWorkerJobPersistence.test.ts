@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BOT_JOB_EXPIRY_INDEX_SQL, BOT_JOB_RECORDS_TABLE_SQL } from './botWorkerJobPersistence.ts';
+import { BOT_JOB_EXPIRY_INDEX_SQL, BOT_JOB_RECORDS_TABLE_SQL, validateStoredStagedBotJob } from './botWorkerJobPersistence.ts';
 
 test('durable bot job records enforce owner-scoped idempotency and strategy binding', () => {
   assert.match(BOT_JOB_RECORDS_TABLE_SQL, /PRIMARY KEY \(user_id, job_id\)/);
@@ -22,4 +22,43 @@ test('database enforces expiry and bounded payloads', () => {
   assert.match(BOT_JOB_RECORDS_TABLE_SQL, /expires_at <= created_at \+ INTERVAL '15 minutes'/);
   assert.match(BOT_JOB_RECORDS_TABLE_SQL, /octet_length\(payload::text\) <= 16384/);
   assert.match(BOT_JOB_EXPIRY_INDEX_SQL, /\(user_id, expires_at\)/);
+});
+
+
+test('accepts an exact owner-scoped live staged idempotency match', () => {
+  const result = validateStoredStagedBotJob({
+    ownerId: 'owner_1', jobId: 'job_1', strategyId: 'strategy_1', botId: 'ALG-BOT-strategy_1',
+    kind: 'REFRESH_MARKET_DATA', samePayload: true, recordState: 'STAGED',
+    workerRuntimeEnabled: false, executionEnabled: false,
+    expiresAt: new Date('2027-01-02T12:10:00.000Z')
+  }, { ownerId: 'owner_1', strategyId: 'strategy_1', botId: 'ALG-BOT-strategy_1', kind: 'REFRESH_MARKET_DATA' }, Date.parse('2027-01-02T12:00:00.000Z'));
+  assert.equal(result.valid, true);
+  if (result.valid) assert.equal(result.expiresAtUtc, '2027-01-02T12:10:00.000Z');
+});
+
+test('rejects cross-owner, cross-strategy, cross-bot, different payload and unsafe stored jobs', () => {
+  const base = {
+    ownerId: 'owner_1', jobId: 'job_1', strategyId: 'strategy_1', botId: 'ALG-BOT-strategy_1',
+    kind: 'REFRESH_MARKET_DATA', samePayload: true, recordState: 'STAGED',
+    workerRuntimeEnabled: false, executionEnabled: false, expiresAt: '2027-01-02T12:10:00.000Z'
+  };
+  const expected = { ownerId: 'owner_1', strategyId: 'strategy_1', botId: 'ALG-BOT-strategy_1', kind: 'REFRESH_MARKET_DATA' };
+  const now = Date.parse('2027-01-02T12:00:00.000Z');
+  for (const changed of [
+    { ownerId: 'owner_2' }, { strategyId: 'strategy_2' }, { botId: 'ALG-BOT-other' },
+    { kind: 'GENERATE_RESEARCH_REPORT' }, { samePayload: false },
+    { recordState: 'RUNNING' }, { workerRuntimeEnabled: true }, { executionEnabled: true }
+  ]) assert.equal(validateStoredStagedBotJob({ ...base, ...changed }, expected, now).valid, false);
+});
+
+test('rejects expired and malformed staged job expiry or clocks', () => {
+  const base = {
+    ownerId: 'owner_1', jobId: 'job_1', strategyId: 'strategy_1', botId: 'ALG-BOT-strategy_1',
+    kind: 'REFRESH_MARKET_DATA', samePayload: true, recordState: 'STAGED',
+    workerRuntimeEnabled: false, executionEnabled: false, expiresAt: '2027-01-02T12:10:00.000Z'
+  };
+  const expected = { ownerId: 'owner_1', strategyId: 'strategy_1', botId: 'ALG-BOT-strategy_1', kind: 'REFRESH_MARKET_DATA' };
+  assert.equal(validateStoredStagedBotJob({ ...base, expiresAt: '2027-01-02T11:59:00.000Z' }, expected, Date.parse('2027-01-02T12:00:00.000Z')).valid, false);
+  assert.equal(validateStoredStagedBotJob({ ...base, expiresAt: 'bad' }, expected, Date.parse('2027-01-02T12:00:00.000Z')).valid, false);
+  assert.equal(validateStoredStagedBotJob(base, expected, Number.NaN).valid, false);
 });
