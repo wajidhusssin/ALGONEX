@@ -27,6 +27,12 @@ export function previewApprovedStrategySignal(input: {
     candleTime: null, entry: null, exit: null, reasons: [reason],
     readOnly: true as const, backtestingEnabled: false as const, executionEnabled: false as const
   });
+  if (!input || typeof input !== 'object') return blocked('Signal preview input must be an object.');
+  if (typeof input.ownerUserId !== 'string' || !input.ownerUserId.trim() ||
+      typeof input.strategyId !== 'string' || !input.strategyId.trim() ||
+      typeof input.snapshotId !== 'string' || !input.snapshotId.trim()) {
+    return blocked('Owner, strategy and approved snapshot identifiers are required.');
+  }
   const binding = validateApprovedBacktestBinding({
     ownerUserId: input.ownerUserId, strategyId: input.strategyId, snapshotId: input.snapshotId,
     snapshot: input.snapshot, currentStrategy: input.currentStrategy
@@ -37,11 +43,11 @@ export function previewApprovedStrategySignal(input: {
   if (!Array.isArray(input.candles) || input.candles.length < 2 || input.candles.length > 500) {
     return blocked('Signal preview requires 2–500 broker candles.');
   }
-  if (!Number.isFinite(input.nowMs) || input.nowMs <= 0) return blocked('A valid server clock is required.');
+  if (!Number.isSafeInteger(input.nowMs) || input.nowMs <= 0) return blocked('A valid safe-integer server clock is required.');
   const candles = input.candles;
   for (let i = 0; i < candles.length; i++) {
     const candle = candles[i];
-    if (!candle || !Number.isFinite(candle.time) || candle.time <= 0 ||
+    if (!candle || typeof candle !== 'object' || !Number.isSafeInteger(candle.time) || candle.time <= 0 ||
         ![candle.open,candle.high,candle.low,candle.close].every(value => Number.isFinite(value) && value > 0) ||
         candle.low > Math.min(candle.open,candle.close) || candle.high < Math.max(candle.open,candle.close) ||
         candle.low > candle.high || (i > 0 && candle.time <= candles[i-1].time)) {
@@ -64,9 +70,19 @@ export function previewApprovedStrategySignal(input: {
     return blocked('Approved snapshot does not contain structured entry and exit conditions.');
   }
   const index = completed.length - 1;
+  const supportedKinds = new Set<StrategyConditionKind>([
+    'CLOSE_ABOVE_PREVIOUS_HIGH','CLOSE_BELOW_PREVIOUS_LOW','BULLISH_ENGULFING','BEARISH_ENGULFING',
+    'BULLISH_FVG','BEARISH_FVG','BOS_UP','BOS_DOWN','CHOCH_UP','CHOCH_DOWN',
+    'EMA_CROSS_ABOVE','EMA_CROSS_BELOW','RSI_ABOVE','RSI_BELOW','RSI_CROSS_ABOVE','RSI_CROSS_BELOW',
+    'MACD_CROSS_ABOVE','MACD_CROSS_BELOW'
+  ]);
   const evaluate = (conditions: SignalCondition[], mode: 'ALL'|'ANY'|undefined, label: string) => {
     if (mode !== 'ALL' && mode !== 'ANY') return { supported:false as const, matched:false, reason: label + ' group must explicitly declare ALL or ANY.' , directions: [] as Array<'LONG'|'SHORT'>};
     if (!conditions.length || conditions.length > 50) return { supported:false as const, matched:false, reason: label + ' group must contain 1–50 conditions.', directions: [] as Array<'LONG'|'SHORT'>};
+    if (conditions.some(condition => !condition || typeof condition !== 'object' ||
+        !supportedKinds.has(condition.kind) || !['LONG','SHORT','ANY'].includes(condition.side))) {
+      return { supported:false as const, matched:false, reason: label + ' group contains a malformed or unsupported condition.', directions: [] as Array<'LONG'|'SHORT'>};
+    }
     const results = conditions.map(condition => evaluateStrategyCondition(condition.kind, condition.side, completed, index, { swingStrength: condition.swingStrength, fastPeriod:condition.fastPeriod, slowPeriod:condition.slowPeriod, indicatorPeriod:condition.indicatorPeriod, threshold:condition.threshold, signalPeriod:condition.signalPeriod }));
     const unsupported = results.find(result => !result.supported);
     if (unsupported) return { supported:false as const, matched:false, reason: unsupported.reason, directions: [] as Array<'LONG'|'SHORT'>};
