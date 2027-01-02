@@ -34,6 +34,7 @@ const StrategyBotConfigCard: React.FC<{ strategy: Strategy; role: 'TRADER' | 'OW
   const [signalAccounts, setSignalAccounts] = useState<Array<{accountId:string;environment:'DEMO'|'REAL';brokerName:string|null;login:string|null}>>([]);
   const [signalAccountId, setSignalAccountId] = useState('');
   const [signalPreview, setSignalPreview] = useState<any>(null);
+  const [preflightResult, setPreflightResult] = useState<any>(null);
   const [signalError, setSignalError] = useState('');
   const [signalLoading, setSignalLoading] = useState(false);
   useEffect(() => {
@@ -43,7 +44,7 @@ const StrategyBotConfigCard: React.FC<{ strategy: Strategy; role: 'TRADER' | 'OW
     setSignalPreview(null);
     setSignalError('');
   }, [strategy.id, strategy.botSettings]);
-  const update = (key: keyof StrategyBotSettings, value: any) => { setSettings((old) => ({ ...old, [key]: value })); setSaved(false); setSaveError(''); setSignalPreview(null); setSignalError(''); };
+  const update = (key: keyof StrategyBotSettings, value: any) => { setSettings((old) => ({ ...old, [key]: value })); setSaved(false); setSaveError(''); setSignalPreview(null); setPreflightResult(null); setSignalError(''); };
   const invalidRiskSettings = !(Number(settings.manualStopLossPips) > 0) || (settings.takeProfitMode === 'MANUAL' && !(Number(settings.manualTakeProfitPips) > 0));
   const loadSignalAccounts = async () => {
     setSignalLoading(true); setSignalError(''); setSignalPreview(null);
@@ -62,6 +63,32 @@ const StrategyBotConfigCard: React.FC<{ strategy: Strategy; role: 'TRADER' | 'OW
       setSignalAccountId(preferred.accountId);
     } catch(error) {
       setSignalError(error instanceof Error ? error.message : 'cTrader accounts could not be loaded.');
+    } finally { setSignalLoading(false); }
+  };
+  const runBotPreflight = async () => {
+    if (role !== 'OWNER') return;
+    const account = signalAccounts.find(item=>item.accountId===signalAccountId);
+    if (!account) { setSignalError('Load and select a cTrader account first.'); return; }
+    setSignalLoading(true); setSignalError(''); setPreflightResult(null);
+    try {
+      const snapshots = await mt5Client.getStrategySnapshots(strategy.id);
+      if (!snapshots.latestSnapshotMatchesCurrent || !snapshots.snapshots?.[0]) {
+        throw new Error('Approve the latest saved strategy version before running bot preflight.');
+      }
+      const token = await mt5Client.ensureSession('OWNER');
+      const response = await fetch('/api/ctrader/bots/preflight', {
+        method:'POST', headers:{Authorization:'Bearer ' + token,'Content-Type':'application/json'},
+        body:JSON.stringify({
+          accountId:account.accountId, environment:account.environment,
+          symbol:strategy.instrument.trim().toUpperCase(), timeframe:settings.executionTimeframe,
+          strategyId:strategy.id, snapshotId:snapshots.snapshots[0].snapshotId
+        }), cache:'no-store'
+      });
+      const data = await response.json().catch(()=>({}));
+      if (!response.ok && !data.status) throw new Error(data.error || 'Bot preflight failed.');
+      setPreflightResult(data);
+    } catch(error) {
+      setSignalError(error instanceof Error ? error.message : 'Bot preflight failed.');
     } finally { setSignalLoading(false); }
   };
   const previewSignal = async () => {
@@ -140,8 +167,17 @@ const StrategyBotConfigCard: React.FC<{ strategy: Strategy; role: 'TRADER' | 'OW
             {signalAccounts.map(account=><option key={account.accountId} value={account.accountId}>{account.brokerName || 'cTrader'} · {account.environment} · {account.login || account.accountId}</option>)}
           </select>}
           <button type="button" onClick={()=>void previewSignal()} disabled={signalLoading || !signalAccountId} className="rounded-lg bg-sky-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">{signalLoading ? 'Evaluating…' : 'Preview latest signal'}</button>
+          <button type="button" onClick={()=>void runBotPreflight()} disabled={signalLoading || !signalAccountId} className="rounded-lg border border-sky-700 px-3 py-2 text-xs font-bold text-sky-700 disabled:opacity-50 dark:text-sky-300">{signalLoading ? 'Checking…' : 'Run broker preflight'}</button>
         </div>
         {signalError && <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">{signalError}</p>}
+        {preflightResult && <div className="rounded-lg border border-slate-200 bg-white p-3 text-xs dark:border-slate-700 dark:bg-slate-900">
+          <div className="flex items-center justify-between gap-2"><b>Broker-backed bot preflight</b><span className={preflightResult.preflightReady ? 'font-bold text-emerald-700 dark:text-emerald-300' : 'font-bold text-amber-700 dark:text-amber-300'}>{preflightResult.status}</span></div>
+          <p className="mt-1 text-[10px] text-slate-500">{preflightResult.source?.brokerName || 'cTrader'} · {preflightResult.source?.environment} · {preflightResult.source?.symbol} · {preflightResult.source?.timeframe} · {preflightResult.source?.candleCount ?? 0} candles</p>
+          <div className="mt-2 grid grid-cols-2 gap-1 sm:grid-cols-3">{Object.entries(preflightResult.checks || {}).map(([key,value])=><div key={key} className="rounded bg-slate-50 p-2 dark:bg-slate-800"><span className="block text-[9px] text-slate-500">{key.replaceAll(/([A-Z])/g,' $1')}</span><b className="text-[10px]">{String(value)}</b></div>)}</div>
+          {preflightResult.blockers?.length > 0 && <ul className="mt-2 list-disc space-y-1 pl-4 text-[10px] text-amber-800 dark:text-amber-200">{preflightResult.blockers.map((item:string)=><li key={item}>{item}</li>)}</ul>}
+          <p className="mt-2 text-[10px] font-semibold text-slate-500">Read-only · Worker runtime, job staging, scheduler, backtesting and order execution disabled.</p>
+        </div>}
+
         {signalPreview?.preview && <div className="rounded-lg border border-slate-200 bg-white p-3 text-xs dark:border-slate-700 dark:bg-slate-900">
           <div className="flex flex-wrap items-center justify-between gap-2"><b>{signalPreview.preview.signal.replaceAll('_',' ')}</b><span className="text-[10px] text-slate-500">{signalPreview.source?.environment} · {signalPreview.source?.symbol} · {signalPreview.source?.timeframe}</span></div>
           {signalPreview.preview.candleTime && <p className="mt-1 text-[10px] text-slate-500">Closed candle: {new Date(signalPreview.preview.candleTime*1000).toISOString()}</p>}

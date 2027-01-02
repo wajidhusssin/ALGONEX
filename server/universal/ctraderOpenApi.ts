@@ -530,7 +530,7 @@ export async function getCTraderHistoricalBidAskQuotes(
 }
 
 
-export async function listCTraderSymbols(accessToken: string, accountId: string, environment: CTraderEnvironment) {
+export async function listCTraderSymbols(accessToken: string, accountId: string, environment: CTraderEnvironment, forceRefresh = false) {
   if (!/^\d{1,24}$/.test(accountId)) throw new Error('Invalid cTrader account selection.');
   const socket = new WebSocket(getWsUrl(environment), { handshakeTimeout: REQUEST_TIMEOUT_MS });
   socket.on('error', () => undefined);
@@ -552,7 +552,7 @@ export async function listCTraderSymbols(accessToken: string, accountId: string,
       throw new Error(`The selected account is not an authorized ${environment} account.`);
     }
     await sendRequest(socket, 2102, { ctidTraderAccountId: Number(accountId), accessToken }, 2103);
-    let symbols = getCachedSymbols(accessToken, accountId, environment);
+    let symbols = forceRefresh ? null : getCachedSymbols(accessToken, accountId, environment);
     if (!symbols) {
       const result = await sendRequest(socket, 2114, { ctidTraderAccountId: Number(accountId), includeArchivedSymbols: false }, 2115);
       symbols = Array.isArray(result.symbol) ? result.symbol as Array<Record<string, unknown>> : [];
@@ -1156,7 +1156,7 @@ export async function getCTraderDealHistory(
 
 
 /** Read one complete fresh quote for an exact broker-listed symbol. */
-export async function getCTraderSymbolSpotQuote(accessToken: string, accountId: string, environment: CTraderEnvironment, symbolName: string) {
+export async function getCTraderSymbolSpotQuote(accessToken: string, accountId: string, environment: CTraderEnvironment, symbolName: string, timeoutMs = 20_000) {
   const controller = new AbortController();
   return new Promise<{ bid: number; ask: number; observedAt: number }>((resolve, reject) => {
     let settled = false;
@@ -1169,7 +1169,8 @@ export async function getCTraderSymbolSpotQuote(accessToken: string, accountId: 
       else if (quote) resolve({ bid: quote.bid, ask: quote.ask, observedAt: quote.timestamp });
       else reject(new Error('No complete broker spot quote was received.'));
     };
-    const timeout = setTimeout(() => finish(new Error('Timed out waiting for a fresh cTrader spot quote.')), 20_000);
+    const safeTimeoutMs = Number.isSafeInteger(timeoutMs) && timeoutMs >= 1_000 && timeoutMs <= 30_000 ? timeoutMs : 20_000;
+    const timeout = setTimeout(() => finish(new Error('Timed out waiting for a fresh cTrader spot quote.')), safeTimeoutMs);
     streamCTraderSpot(accessToken, accountId, symbolName, environment, (quote) => {
       const now = Date.now();
       const freshness = assessCTraderSpotQuoteFreshness({

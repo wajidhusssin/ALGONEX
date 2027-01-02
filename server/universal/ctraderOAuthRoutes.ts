@@ -3,12 +3,13 @@ import postgres from 'postgres';
 import { createCipheriv, createDecipheriv, randomBytes, createHash } from 'crypto';
 import type { MT5GatewayService } from '../mt5/gateway.ts';
 import { analyzeMarketStructure } from './marketResearch.ts';
-import { discoverCTraderAccounts, getCTraderCurrencyConversionQuote, getCTraderForexPipValue, getCTraderForexPositionSize, getCTraderOpenPositions, getCTraderMarketData, getCTraderHistoricalBidAskQuotes, getCTraderDealHistory, listCTraderSymbols, streamCTraderSpot } from './ctraderOpenApi.ts';
+import { discoverCTraderAccounts, getCTraderCurrencyConversionQuote, getCTraderForexPipValue, getCTraderForexPositionSize, getCTraderOpenPositions, getCTraderMarketData, getCTraderHistoricalBidAskQuotes, getCTraderDealHistory, listCTraderSymbols, getCTraderSymbolSpotQuote } from './ctraderOpenApi.ts';
 import { normalizeClientIp } from '../mt5/accessControl.ts';
 import { runOfflineForexBacktest } from './offlineForexBacktest.ts';
 import { previewApprovedStrategySignal } from './strategySignalPreview.ts';
 import { prepareConservativeBacktestHistory } from './backtestDataReadiness.ts';
 import { validateApprovedBacktestBinding } from './approvedBacktestBinding.ts';
+import { assessStrategyBotReadiness } from './strategyBotReadiness.ts';
 import { validateBacktestHistoryRequest } from './backtestHistoryRequest.ts';
 import { summarizeAndReleaseCTraderHistoricalQuotes, convertCTraderSpreadPriceUnitsToPips } from './ctraderHistoricalTicks.ts';
 import { createOwnerApprovedBacktestCostRecord, verifyOwnerApprovedBacktestCostRecord, compareObservedSpreadWithApprovedAssumption } from './backtestCostRecord.ts';
@@ -408,6 +409,89 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         /not authorized|not available|unsupported|invalid|timed out|historical|between 12 and 10,000/i.test(message)
         ? message : 'Could not run research on verified cTrader market data.';
       return res.status(503).json({ error: safeMessage, code: 'MARKET_RESEARCH_UNAVAILABLE', readOnly: true, executionEnabled: false });
+    }
+  });
+
+  router.post('/bots/preflight', requireWorkspaceUser, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const session = (req as Request & { workspaceUser?: { userId: string; role?: string } }).workspaceUser!;
+    if (session.role !== 'OWNER') return res.status(403).json({ error: 'Owner access is required for bot preflight.', code: 'OWNER_REQUIRED', executionEnabled: false });
+    try {
+      await ensureSchema();
+      const body = req.body || {};
+      const accountId = typeof body.accountId === 'string' ? body.accountId : '';
+      const environment = body.environment === 'DEMO' ? 'DEMO' : body.environment === 'REAL' ? 'REAL' : '';
+      const symbol = typeof body.symbol === 'string' ? body.symbol.trim().toUpperCase() : '';
+      const timeframe = typeof body.timeframe === 'string' ? body.timeframe : '';
+      const strategyId = typeof body.strategyId === 'string' ? body.strategyId : '';
+      const snapshotId = typeof body.snapshotId === 'string' ? body.snapshotId : '';
+      if (!/^\d{1,24}$/.test(accountId) || !environment || !/^[A-Z0-9._/-]{2,32}$/.test(symbol) ||
+          !['M1','M5','M15','M30','H1','H4','D1','W1'].includes(timeframe) ||
+          !/^[A-Za-z0-9_-]{1,100}$/.test(strategyId) || !/^[a-f0-9]{64}$/.test(snapshotId)) {
+        return res.status(400).json({ error: 'Provide a valid account, environment, symbol, timeframe, strategy and approved snapshot.', code: 'BOT_PREFLIGHT_PARAMS_INVALID', executionEnabled: false });
+      }
+      const [snapshotRows, strategyRows, tokenRows] = await Promise.all([
+        database().unsafe('SELECT payload FROM algonex_strategy_snapshots WHERE user_id = $1 AND strategy_id = $2 AND snapshot_id = $3', [session.userId, strategyId, snapshotId]),
+        database().unsafe('SELECT payload FROM algonex_strategies WHERE user_id = $1 AND strategy_id = $2', [session.userId, strategyId]),
+        database().unsafe('SELECT access_token_encrypted FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId])
+      ]);
+      if (snapshotRows.length !== 1 || strategyRows.length !== 1) return res.status(404).json({ error: 'The exact approved snapshot and current strategy must exist in this Owner workspace.', code: 'STRATEGY_SNAPSHOT_NOT_FOUND', executionEnabled: false });
+      if (tokenRows.length !== 1) return res.status(409).json({ error: 'Connect cTrader before bot preflight.', code: 'CTRADER_NOT_CONNECTED', executionEnabled: false });
+      const snapshot = snapshotRows[0].payload;
+      const currentStrategy = strategyRows[0].payload;
+      const binding = validateApprovedBacktestBinding({ ownerUserId: session.userId, strategyId, snapshotId, snapshot, currentStrategy });
+      if (!binding.ready) return res.status(409).json({ error: 'Approved snapshot does not match the exact current strategy.', code: 'APPROVED_SNAPSHOT_BINDING_FAILED', details: binding.errors, readOnly: true, executionEnabled: false });
+      const approvedStrategy = (snapshot as any).strategy;
+      const approvedTimeframe = approvedStrategy?.botSettings?.executionTimeframe || approvedStrategy?.timeframe;
+      if (String(approvedStrategy?.instrument || '').trim().toUpperCase() !== symbol || approvedTimeframe !== timeframe) {
+        return res.status(409).json({ error: 'Account symbol and timeframe must match the approved strategy.', code: 'STRATEGY_MARKET_SELECTION_MISMATCH', readOnly: true, executionEnabled: false });
+      }
+      const accessToken = decryptSecret(String((tokenRows[0] as { access_token_encrypted: string }).access_token_encrypted));
+      const accounts = await discoverCTraderAccounts(accessToken);
+      const account = accounts.accounts.find(item => String(item.accountId) === accountId && item.environment === environment);
+      if (!account) return res.status(409).json({ error: 'The selected cTrader account was not freshly verified in the requested environment.', code: 'CTRADER_ACCOUNT_NOT_VERIFIED', readOnly: true, executionEnabled: false });
+      const [marketData, symbols] = await Promise.all([
+        getCTraderMarketData(accessToken, accountId, symbol, timeframe, environment, 500),
+        listCTraderSymbols(accessToken, accountId, environment, true)
+      ]);
+      const symbolRecord = symbols.find((item: any) => String(item.name || '').trim().toUpperCase() === symbol);
+      const integrity = marketData.candleIntegrity;
+      const historyReady = marketData.source === 'cTrader Open API' && marketData.environment === environment &&
+        marketData.symbol === symbol && marketData.timeframe === timeframe && marketData.historyComplete === true &&
+        Boolean(integrity) && integrity.invalidTimestamps === 0 && integrity.invalidOhlc === 0 &&
+        integrity.invalidVolumes === 0 && integrity.duplicateTimestamps === 0 && integrity.outOfOrder === 0 && integrity.completedCandles >= 2;
+      let quote: { bid: number; ask: number; observedAt: number } | null = null;
+      try {
+        quote = await getCTraderSymbolSpotQuote(accessToken, accountId, environment, symbol, 8000);
+      } catch {
+        // A missing or stale live quote is a readiness blocker, not an execution fallback.
+        quote = null;
+      }
+      const result = assessStrategyBotReadiness({
+        strategy: currentStrategy as Record<string, unknown>, ownerUserId: session.userId, snapshotId,
+        approvedSnapshot: snapshot,
+        broker: {
+          accountConnected: true,
+          accountFresh: accounts.environmentErrors?.[environment] === null,
+          symbolMapped: Boolean(symbolRecord?.symbolId && marketData.symbolId === Number(symbolRecord.symbolId)),
+          // The forced symbol-list request above bypasses cached metadata and refreshes it from cTrader.
+          symbolMetadataFresh: Boolean(symbolRecord?.symbolId),
+          quoteFresh: Boolean(quote),
+          historyReady
+        },
+        worker: { workerEnabled: false }
+      });
+      return res.json({
+        ...result,
+        source: { provider: marketData.source, brokerName: marketData.brokerName, accountId, environment, symbol, symbolId: marketData.symbolId, timeframe, receivedAt: marketData.receivedAt, candleCount: marketData.candles.length, historyComplete: marketData.historyComplete },
+        quote: quote ? { bid: quote.bid, ask: quote.ask, observedAt: quote.observedAt, receivedAt: new Date(quote.observedAt).toISOString() } : null,
+        readOnly: true, workerRuntimeEnabled: false, jobStagingEnabled: false, schedulerEnabled: false, backtestingEnabled: false, executionEnabled: false
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Bot preflight is unavailable.';
+      const safeMessage = message.startsWith('cTrader Open API error:') || /not authorized|not available|unsupported|invalid|timed out/i.test(message)
+        ? message : 'Could not verify the approved strategy against current cTrader account and market data.';
+      return res.status(503).json({ error: safeMessage, code: 'BOT_PREFLIGHT_UNAVAILABLE', readOnly: true, workerRuntimeEnabled: false, executionEnabled: false });
     }
   });
 
