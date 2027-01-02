@@ -399,7 +399,7 @@ const persistStrategyBotRecord = async (tx: any, userId: string, strategy: any) 
   if (!tx) throw new Error('Bot registry storage is unavailable.');
   const lifecycle = assessStrategyBotLifecycle(strategy);
   await tx.unsafe(
-    "INSERT INTO algonex_strategy_bots (user_id, strategy_id, bot_id, lifecycle_state, intended_environment, backtesting_enabled, execution_enabled) VALUES ($1, $2, $3, $4, 'DEMO', FALSE, FALSE) ON CONFLICT (user_id, strategy_id) DO UPDATE SET bot_id = EXCLUDED.bot_id, lifecycle_state = EXCLUDED.lifecycle_state, intended_environment = 'DEMO', backtesting_enabled = FALSE, execution_enabled = FALSE, updated_at = NOW() WHERE algonex_strategy_bots.bot_id IS DISTINCT FROM EXCLUDED.bot_id OR algonex_strategy_bots.lifecycle_state IS DISTINCT FROM EXCLUDED.lifecycle_state",
+    "INSERT INTO algonex_strategy_bots (user_id, strategy_id, bot_id, lifecycle_state, intended_environment, backtesting_enabled, execution_enabled) VALUES ($1, $2, $3, $4, 'DEMO', FALSE, FALSE) ON CONFLICT (user_id, strategy_id) DO UPDATE SET bot_id = EXCLUDED.bot_id, lifecycle_state = CASE WHEN algonex_strategy_bots.lifecycle_state IN ('PAUSED','STOPPED') AND EXCLUDED.lifecycle_state = 'CONFIGURED_DRAFT' THEN algonex_strategy_bots.lifecycle_state ELSE EXCLUDED.lifecycle_state END, intended_environment = 'DEMO', backtesting_enabled = FALSE, execution_enabled = FALSE, updated_at = NOW() WHERE algonex_strategy_bots.bot_id IS DISTINCT FROM EXCLUDED.bot_id OR algonex_strategy_bots.lifecycle_state IS DISTINCT FROM CASE WHEN algonex_strategy_bots.lifecycle_state IN ('PAUSED','STOPPED') AND EXCLUDED.lifecycle_state = 'CONFIGURED_DRAFT' THEN algonex_strategy_bots.lifecycle_state ELSE EXCLUDED.lifecycle_state END",
     [userId, strategy.id, lifecycle.botId, lifecycle.state]
   );
   await tx.unsafe(
@@ -553,6 +553,62 @@ app.get('/api/bots', async (req, res) => {
   } catch (error) {
     console.error('Bot registry list failed:', error instanceof Error ? error.message : 'unknown');
     return res.status(503).json({ error: 'Independent bot records could not be loaded.' });
+  }
+});
+
+
+
+// Owner-only operator lifecycle intent. This route never starts a worker or broker action.
+app.post('/api/bots/:strategyId/control', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const user = getWebTerminalOwner(req);
+  if (!user) return res.status(403).json({ error: 'Verified ALGONEX Owner access is required.', code: 'OWNER_REQUIRED' });
+  const strategyId = req.params.strategyId;
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(strategyId)) return res.status(400).json({ error: 'Invalid strategy ID.' });
+  const action = req.body?.action;
+  if (!['PAUSE', 'STOP', 'RETURN_TO_DRAFT'].includes(action)) return res.status(400).json({ error: 'Unsupported bot lifecycle action.' });
+  if (!webTerminalDb) return res.status(503).json({ error: 'Bot registry storage is unavailable.' });
+  try {
+    const outcome = await webTerminalDb.begin(async (tx) => {
+      const rows = await tx.unsafe(
+        'SELECT b.bot_id AS "botId", b.lifecycle_state AS "lifecycleState", b.backtesting_enabled AS "backtestingEnabled", b.execution_enabled AS "executionEnabled", w.worker_enabled AS "workerEnabled", w.pause_requested AS "pauseRequested", s.payload AS strategy FROM algonex_strategy_bots b JOIN algonex_strategies s ON s.user_id = b.user_id AND s.strategy_id = b.strategy_id LEFT JOIN algonex_bot_worker_control w ON w.user_id = b.user_id AND w.strategy_id = b.strategy_id WHERE b.user_id = $1 AND b.strategy_id = $2 FOR UPDATE OF b',
+        [user.userId, strategyId]
+      );
+      if (!rows.length) return { ok: false as const, status: 404, error: 'Bot was not found in this owner workspace.' };
+      const row = rows[0];
+      const strategy = validateSavedStrategy(row.strategy);
+      const draftReadiness = strategy ? assessStrategyBotLifecycle({ ...strategy, state: 'Draft' }) : null;
+      const checked = validateBotOperatorControl({
+        ownerId: user.userId, strategyId, botId: row.botId,
+        currentState: row.lifecycleState, action,
+        workerEnabled: row.workerEnabled,
+        backtestingEnabled: row.backtestingEnabled,
+        executionEnabled: row.executionEnabled,
+        strategyReady: draftReadiness?.ready === true && draftReadiness.state === 'CONFIGURED_DRAFT'
+      });
+      if (!checked.valid) return { ok: false as const, status: 409, error: checked.errors.join(' ') };
+      const transition = checked.transition;
+      await tx.unsafe(
+        'UPDATE algonex_strategy_bots SET lifecycle_state = $3, updated_at = NOW() WHERE user_id = $1 AND strategy_id = $2',
+        [user.userId, strategyId, transition.lifecycleState]
+      );
+      const workerRows = await tx.unsafe(
+        'UPDATE algonex_bot_worker_control SET worker_enabled = FALSE, pause_requested = $3, updated_at = NOW() WHERE user_id = $1 AND strategy_id = $2 RETURNING strategy_id',
+        [user.userId, strategyId, transition.pauseRequested]
+      );
+      if (!workerRows.length) throw new Error('Worker control record is missing; lifecycle intent was not committed.');
+      await appendBotLifecycleAudit(tx, {
+        ownerId: user.userId, strategyId, botId: row.botId,
+        eventType: transition.eventType, lifecycleState: transition.lifecycleState,
+        metadata: { action: transition.action, previousState: transition.previousState, workerRuntimeEnabled: false, executionEnabled: false }
+      });
+      return { ok: true as const, transition };
+    });
+    if (!outcome.ok) return res.status(outcome.status).json({ error: outcome.error, workerRuntimeEnabled: false, backtestingEnabled: false, executionEnabled: false });
+    return res.json({ ...outcome.transition, success: true, readOnlyControlPlane: true });
+  } catch (error) {
+    console.error('Bot operator lifecycle control failed:', error instanceof Error ? error.message : 'unknown');
+    return res.status(503).json({ error: 'Bot lifecycle control could not be safely saved.' });
   }
 });
 
