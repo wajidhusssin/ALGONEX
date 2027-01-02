@@ -29,6 +29,7 @@ import { pageStagedBotJobDiagnostics, summarizeStagedBotJobs } from './server/un
 import { assessBotSchedulerReadiness } from './server/universal/botWorkerSchedulingReadiness.ts';
 import { diagnoseBotWorkerFleet } from './server/universal/botWorkerFleetDiagnostics.ts';
 import { BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_ADD_SQL, BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_DROP_SQL, BOT_LIFECYCLE_AUDIT_INDEX_SQL, BOT_LIFECYCLE_AUDIT_TABLE_SQL, validateBotLifecycleAuditEvent } from './server/universal/botLifecycleAudit.ts';
+import { BOT_LIFECYCLE_AUDIT_HASH_COLUMNS_MIGRATION_SQL, BOT_LIFECYCLE_AUDIT_HASH_CONSTRAINTS_SQL, BOT_LIFECYCLE_AUDIT_IMMUTABILITY_FUNCTION_SQL, BOT_LIFECYCLE_AUDIT_IMMUTABILITY_TRIGGER_SQL, buildBotLifecycleAuditHash, verifyBotLifecycleAuditChain } from './server/universal/botLifecycleAuditIntegrity.ts';
 import { validateBotOperatorControl } from './server/universal/botOperatorLifecycleControl.ts';
 import { validateBotJobCancellation } from './server/universal/botWorkerJobCancellation.ts';
 import { BOT_JOB_OUTCOME_TABLE_SQL, BOT_JOB_OUTCOME_INDEX_SQL, BOT_JOB_OUTCOME_IMMUTABILITY_FUNCTION_SQL, BOT_JOB_OUTCOME_IMMUTABILITY_TRIGGER_SQL } from './server/universal/botWorkerJobOutcomes.ts';
@@ -139,6 +140,10 @@ if (webTerminalDb) {
   await webTerminalDb.unsafe(BOT_JOB_OUTCOME_IMMUTABILITY_TRIGGER_SQL);
   await webTerminalDb.unsafe(BOT_JOB_EXPIRY_INDEX_SQL);
   await webTerminalDb.unsafe(BOT_LIFECYCLE_AUDIT_TABLE_SQL);
+  await webTerminalDb.unsafe(BOT_LIFECYCLE_AUDIT_HASH_COLUMNS_MIGRATION_SQL);
+  await webTerminalDb.unsafe(BOT_LIFECYCLE_AUDIT_HASH_CONSTRAINTS_SQL);
+  await webTerminalDb.unsafe(BOT_LIFECYCLE_AUDIT_IMMUTABILITY_FUNCTION_SQL);
+  await webTerminalDb.unsafe(BOT_LIFECYCLE_AUDIT_IMMUTABILITY_TRIGGER_SQL);
   await webTerminalDb.unsafe(BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_DROP_SQL);
   await webTerminalDb.unsafe(BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_ADD_SQL);
   await webTerminalDb.unsafe(BOT_LIFECYCLE_AUDIT_INDEX_SQL);
@@ -408,9 +413,22 @@ const appendBotLifecycleAudit = async (tx: any, input: {
 }) => {
   const checked = validateBotLifecycleAuditEvent(input);
   if (!checked.valid) throw new Error(checked.reason);
+  // Serialize appends per owner so concurrent transactions cannot fork the hash chain.
+  await tx.unsafe('SELECT pg_advisory_xact_lock(hashtext($1))', [checked.event.ownerId]);
+  const prior = await tx.unsafe(
+    'SELECT event_hash AS "eventHash" FROM algonex_bot_lifecycle_audit WHERE user_id = $1 AND hash_version = 1 ORDER BY event_id DESC LIMIT 1',
+    [checked.event.ownerId]
+  );
+  const previousHash = prior.length ? prior[0].eventHash : null;
+  const hashed = buildBotLifecycleAuditHash({
+    ownerId: checked.event.ownerId, strategyId: checked.event.strategyId, botId: checked.event.botId,
+    eventType: checked.event.eventType, lifecycleState: checked.event.lifecycleState,
+    occurredAt: checked.event.occurredAt, metadata: checked.event.metadata, previousHash
+  });
+  if (!hashed.valid) throw new Error(hashed.reason);
   await tx.unsafe(
-    'INSERT INTO algonex_bot_lifecycle_audit (user_id, strategy_id, bot_id, event_type, lifecycle_state, occurred_at, metadata) VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7::jsonb)',
-    [checked.event.ownerId, checked.event.strategyId, checked.event.botId, checked.event.eventType, checked.event.lifecycleState, checked.event.occurredAt, JSON.stringify(checked.event.metadata)]
+    'INSERT INTO algonex_bot_lifecycle_audit (user_id, strategy_id, bot_id, event_type, lifecycle_state, occurred_at, metadata, hash_version, previous_hash, event_hash) VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7::jsonb, 1, $8, $9)',
+    [checked.event.ownerId, checked.event.strategyId, checked.event.botId, checked.event.eventType, checked.event.lifecycleState, checked.event.occurredAt, JSON.stringify(checked.event.metadata), previousHash, hashed.hash]
   );
 };
 
@@ -426,6 +444,30 @@ const persistStrategyBotRecord = async (tx: any, userId: string, strategy: any) 
     [userId, strategy.id]
   );
 };
+
+app.get('/api/bots/lifecycle-audit-integrity', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const user = getStrategyWorkspaceUser(req);
+  if (!user) return res.status(401).json({ error: 'A valid ALGONEX workspace session is required.' });
+  if (!webTerminalDb) return res.status(503).json({ error: 'Bot lifecycle audit storage is unavailable because DATABASE_URL is not configured.' });
+  try {
+    const rows = await webTerminalDb.unsafe(
+      'SELECT event_id, user_id, strategy_id, bot_id, event_type, lifecycle_state, occurred_at, metadata, hash_version, previous_hash, event_hash FROM (SELECT * FROM algonex_bot_lifecycle_audit WHERE user_id = $1 ORDER BY event_id ASC LIMIT 1001) audit_sample ORDER BY event_id ASC',
+      [user.userId]
+    );
+    const truncated = rows.length > 1000;
+    const result = verifyBotLifecycleAuditChain(rows.slice(0, 1000));
+    return res.json({
+      ...result, truncated,
+      integrity: truncated ? 'PARTIAL_SAMPLE' : result.integrity,
+      message: truncated ? 'Only the first 1,000 events were checked; full history verification requires pagination.' : undefined,
+      executionEnabled: false, backtestingEnabled: false
+    });
+  } catch (error) {
+    console.error('Bot lifecycle audit integrity check failed:', error instanceof Error ? error.message : 'unknown');
+    return res.status(503).json({ error: 'Bot lifecycle audit integrity is temporarily unavailable.' });
+  }
+});
 
 app.get('/api/bots/lifecycle-events', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -935,7 +977,11 @@ app.post('/api/strategies/:id/approve-snapshot', async (req, res) => {
     }
     const lifecycle = assessStrategyBotLifecycle(strategy);
     try {
-      await appendBotLifecycleAudit(webTerminalDb, { ownerId: user.userId, strategyId: strategy.id, botId: lifecycle.botId, eventType: 'STRATEGY_SNAPSHOT_APPROVED', lifecycleState: lifecycle.state, metadata: { snapshotId: persistedSnapshot.snapshotId, readinessStatus: readiness.status } });
+      await webTerminalDb.begin(async (tx: any) => appendBotLifecycleAudit(tx, {
+        ownerId: user.userId, strategyId: strategy.id, botId: lifecycle.botId,
+        eventType: 'STRATEGY_SNAPSHOT_APPROVED', lifecycleState: lifecycle.state,
+        metadata: { snapshotId: persistedSnapshot.snapshotId, readinessStatus: readiness.status }
+      }));
     } catch (auditError) {
       // Approval integrity is authoritative; an audit-store outage must not turn
       // a successfully persisted immutable approval into a misleading failure.
