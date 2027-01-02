@@ -183,3 +183,23 @@ test('reports zero realized net on an open position with no closing deals', () =
   const summary = aggregateCTraderBotPositionPerformance(result.positions, ['strategy-1'])[0];
   assert.equal(summary.netProfitBeforeConversionFee, null);
 });
+
+test('withholds per-bot net profit when finite position totals overflow in aggregate', () => {
+  const label = buildCTraderBotOrderLabel('strategy-1')!;
+  const hugeClose = makeClose({ close: {
+    entryPrice: 1.1, grossProfitRaw: '1', grossProfit: 1e308, swapRaw: '0', swap: 0,
+    commissionRaw: '0', commission: 0, pnlConversionFeeRaw: '0', pnlConversionFee: 0,
+    balanceRaw: '1', balance: 0.01, closedVolumeProtocolCents: '100000', moneyDigits: 2
+  } });
+  const deals = [
+    makeDeal({ positionId: '7001', dealId: '1', label }),
+    { ...hugeClose, positionId: '7001', dealId: '2', label },
+    makeDeal({ positionId: '7002', dealId: '3', label }),
+    { ...hugeClose, positionId: '7002', dealId: '4', label }
+  ];
+  const positions = aggregateCTraderPositionDeals(deals, false, ['strategy-1']).positions;
+  const summary = aggregateCTraderBotPositionPerformance(positions, ['strategy-1'])[0];
+  assert.equal(positions.length, 2);
+  assert.equal(positions[0].realizedNetProfitBeforeConversionFee, 1e308);
+  assert.equal(summary.netProfitBeforeConversionFee, null);
+});

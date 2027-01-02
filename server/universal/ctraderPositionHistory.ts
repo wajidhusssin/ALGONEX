@@ -130,10 +130,10 @@ export function aggregateCTraderBotPositionPerformance(
       incompletePositionCount: count('INCOMPLETE'),
       invalidPositionCount: count('INVALID'),
       realizedGrossProfit: sumPositionMoney(attributed, 'realizedGrossProfit'),
-      netProfitBeforeConversionFee: !complete || attributed.filter(position => position.status === 'CLOSED').length === 0 ||
-        attributed.some(position => position.status === 'CLOSED' && position.realizedNetProfitBeforeConversionFee === null)
+      netProfitBeforeConversionFee: !complete || attributed.filter(position => position.status === 'CLOSED').length === 0
         ? null
-        : attributed.filter(position => position.status === 'CLOSED').reduce((sum, position) => sum + (position.realizedNetProfitBeforeConversionFee ?? 0), 0),
+        : sumKnownMoney(attributed.filter(position => position.status === 'CLOSED')
+          .map(position => position.realizedNetProfitBeforeConversionFee)),
       realizedSwap: sumPositionMoney(attributed, 'realizedSwap'),
       closeCommission: sumPositionMoney(attributed, 'closeCommission'),
       pnlConversionFee: sumPositionMoney(attributed, 'pnlConversionFee'),
