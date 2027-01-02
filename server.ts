@@ -398,7 +398,22 @@ app.get('/api/bots/fleet-diagnostics', async (req, res) => {
     // Read-only bounded query. Each bot receives at most 1,001 newest job rows;
     // the extra row lets the diagnostic layer fail closed on an oversized page.
     const rows = await webTerminalDb.unsafe(
-      "SELECT b.user_id AS owner_id, b.strategy_id, b.bot_id, w.worker_enabled, w.pause_requested, w.heartbeat_at, COALESCE(j.jobs, '[]'::json) AS jobs FROM algonex_strategy_bots b LEFT JOIN algonex_bot_worker_control w ON w.user_id = b.user_id AND w.strategy_id = b.strategy_id LEFT JOIN LATERAL (SELECT json_agg(job_row) AS jobs FROM (SELECT job.user_id, job.strategy_id, job.bot_id, job.job_id, job.record_state, job.worker_runtime_enabled, job.execution_enabled, to_char(job.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\\"T\\"HH24:MI:SS.MS\\"Z\\"') AS created_at, to_char(job.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\\"T\\"HH24:MI:SS.MS\\"Z\\"') AS expires_at, job.payload FROM algonex_bot_job_records job WHERE job.user_id = b.user_id AND job.strategy_id = b.strategy_id ORDER BY job.created_at DESC LIMIT 1001) job_row) j ON TRUE WHERE b.user_id = $1 ORDER BY b.updated_at DESC LIMIT 251",
+      `SELECT b.user_id AS owner_id, b.strategy_id, b.bot_id, w.worker_enabled, w.pause_requested, w.heartbeat_at, COALESCE(j.jobs, '[]'::json) AS jobs
+       FROM algonex_strategy_bots b
+       LEFT JOIN algonex_bot_worker_control w ON w.user_id = b.user_id AND w.strategy_id = b.strategy_id
+       LEFT JOIN LATERAL (
+         SELECT json_agg(job_row) AS jobs FROM (
+           SELECT job.user_id, job.strategy_id, job.bot_id, job.job_id, job.record_state,
+             job.worker_runtime_enabled, job.execution_enabled,
+             to_char(job.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at,
+             to_char(job.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS expires_at,
+             job.payload
+           FROM algonex_bot_job_records job
+           WHERE job.user_id = b.user_id AND job.strategy_id = b.strategy_id
+           ORDER BY job.created_at DESC LIMIT 1001
+         ) job_row
+       ) j ON TRUE
+       WHERE b.user_id = $1 ORDER BY b.updated_at DESC LIMIT 251`,
       [user.userId]
     );
     const report = diagnoseBotWorkerFleet({ ownerId: user.userId, records: rows, nowMs: Date.now(), maxBots: 250, maxJobsPerBot: 1000 });
