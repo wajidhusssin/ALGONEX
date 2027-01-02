@@ -133,3 +133,12 @@ test('unapproved strategy and incomplete rules remain blocked even with healthy 
   assert.equal(result.jobStagingEnabled, false);
   assert.equal(result.executionEnabled, false);
 });
+
+test('malformed preflight requests fail closed without throwing', () => {
+  const result = assessStrategyBotReadiness(null as never);
+  assert.equal(result.status, 'BLOCKED');
+  assert.equal(result.preflightReady, false);
+  assert.equal(result.workerRuntimeEnabled, false);
+  assert.equal(result.jobStagingEnabled, false);
+  assert.equal(result.executionEnabled, false);
+});
