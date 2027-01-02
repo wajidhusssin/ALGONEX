@@ -334,7 +334,6 @@ export const CTraderBotSystemView: React.FC = () => {
       await Promise.all([refreshJobDiagnostics(), refreshFleetDiagnostics(), refreshSchedulerReadiness()]);
     } catch (error) {
       setJobCancellationError(error instanceof Error ? error.message : 'Staged job cancellation failed.');
-      throw error;
     } finally { setCancellingJobId(null); }
   };
 
