@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { validateBotJobCancellation } from './botWorkerJobCancellation.ts';
+
+const input = {
+  ownerId: 'owner_1', strategyId: 'strategy_1', botId: 'ALG-BOT-strategy_1',
+  jobId: 'job_1', recordState: 'STAGED', workerRuntimeEnabled: false,
+  executionEnabled: false, nowMs: Date.parse('2027-01-02T12:00:00.000Z')
+};
+
+test('cancels a staged job record without enabling workers or broker actions', () => {
+  const result = validateBotJobCancellation(input);
+  assert.equal(result.valid, true);
+  if (result.valid) {
+    assert.equal(result.cancellation.recordState, 'CANCELLED');
+    assert.equal(result.cancellation.unchanged, false);
+    assert.equal(result.cancellation.cancelledAtUtc, '2027-01-02T12:00:00.000Z');
+    assert.equal(result.cancellation.workerRuntimeEnabled, false);
+    assert.equal(result.cancellation.schedulerEnabled, false);
+    assert.equal(result.cancellation.backtestingEnabled, false);
+    assert.equal(result.cancellation.executionEnabled, false);
+    assert.equal(result.cancellation.dispatchEnabled, false);
+    assert.equal(result.cancellation.jobsClaimed, false);
+    assert.equal(result.cancellation.brokerCommandsSent, false);
+  }
+});
+
+test('makes repeated cancellation idempotent', () => {
+  const result = validateBotJobCancellation({ ...input, recordState: 'CANCELLED' });
+  assert.equal(result.valid, true);
+  if (result.valid) {
+    assert.equal(result.cancellation.unchanged, true);
+    assert.equal(result.cancellation.cancelledAtUtc, null);
+  }
+});
+
+test('rejects invalid identities, unsupported states and enabled runtime gates', () => {
+  for (const changed of [
+    { ownerId: '../owner' }, { strategyId: '' }, { botId: 'bad id' }, { jobId: '../job' },
+    { recordState: 'RUNNING' }, { workerRuntimeEnabled: true }, { executionEnabled: true },
+    { workerRuntimeEnabled: null }, { nowMs: NaN }
+  ]) assert.equal(validateBotJobCancellation({ ...input, ...changed }).valid, false);
+});
