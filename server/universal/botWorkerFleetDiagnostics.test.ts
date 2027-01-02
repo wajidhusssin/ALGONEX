@@ -125,8 +125,8 @@ test('aggregates active and expired worker leases without enabling recovery or d
     records: [{
       ...bot,
       jobs: [
-        { ...staged, lease_owner_id: 'worker_1', lease_token_hash: 'a'.repeat(64), lease_expires_at: '2027-01-02T12:04:00.000Z', attempt_count: 0, max_attempts: 3 },
-        { ...staged, job_id: 'job-expired-lease', lease_owner_id: 'worker_1', lease_token_hash: 'b'.repeat(64), lease_expires_at: '2027-01-02T11:59:30.000Z', attempt_count: 1, max_attempts: 3 }
+        { ...staged, lease_owner_id: 'worker_1', lease_token_hash: 'a'.repeat(64), lease_started_at: '2027-01-02T11:59:30.000Z', lease_expires_at: '2027-01-02T12:04:00.000Z', attempt_count: 0, max_attempts: 3 },
+        { ...staged, job_id: 'job-expired-lease', lease_owner_id: 'worker_1', lease_token_hash: 'b'.repeat(64), lease_started_at: '2027-01-02T11:59:00.000Z', lease_expires_at: '2027-01-02T11:59:30.000Z', attempt_count: 1, max_attempts: 3 }
       ]
     }],
     nowMs
