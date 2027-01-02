@@ -213,6 +213,15 @@ export const CTraderBotSystemView: React.FC = () => {
   const role: 'TRADER' | 'OWNER' = userRole === 'owner' ? 'OWNER' : 'TRADER';
   const [botRecords, setBotRecords] = useState<Record<string, { botId: string; lifecycleState: StrategyBotLifecycleState; workerHealth: { state: 'DORMANT' | 'HEALTHY' | 'STALE' | 'PAUSED'; heartbeatAgeMs: number | null; workerRuntimeEnabled: false }; restartCount: 0; heartbeatAt: string | null }>>({});
   const [botRegistryError, setBotRegistryError] = useState('');
+  const [fleetDiagnostics, setFleetDiagnostics] = useState<Awaited<ReturnType<typeof mt5Client.getBotFleetDiagnostics>> | null>(null);
+  const [fleetDiagnosticsError, setFleetDiagnosticsError] = useState('');
+  const [fleetDiagnosticsLoading, setFleetDiagnosticsLoading] = useState(false);
+  const refreshFleetDiagnostics = async () => {
+    setFleetDiagnosticsLoading(true); setFleetDiagnosticsError('');
+    try { setFleetDiagnostics(await mt5Client.getBotFleetDiagnostics()); }
+    catch (error) { setFleetDiagnosticsError(error instanceof Error ? error.message : 'Bot fleet diagnostics could not be loaded.'); }
+    finally { setFleetDiagnosticsLoading(false); }
+  };
   const [schedulerReadiness, setSchedulerReadiness] = useState<Awaited<ReturnType<typeof mt5Client.getBotSchedulerReadiness>> | null>(null);
   const [schedulerReadinessError, setSchedulerReadinessError] = useState('');
   const [schedulerReadinessLoading, setSchedulerReadinessLoading] = useState(false);
@@ -251,6 +260,7 @@ export const CTraderBotSystemView: React.FC = () => {
   }, [role, strategies]);
 
   useEffect(() => { void refreshJobDiagnostics(); void refreshSchedulerReadiness(); }, [role]);
+  useEffect(() => { if (role === 'OWNER') void refreshFleetDiagnostics(); else setFleetDiagnostics(null); }, [role]);
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6">
@@ -297,6 +307,36 @@ export const CTraderBotSystemView: React.FC = () => {
           <p className="text-[10px] text-slate-500">Read-only assessment · Scheduler disabled · Worker runtime disabled · DEMO/REAL order execution disabled</p>
         </>}
       </section>
+      {role === 'OWNER' && <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-[#26364B] dark:bg-[#111C2D] space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div><h2 className="text-sm font-bold text-slate-900 dark:text-white">Independent bot fleet health</h2><p className="text-xs text-slate-500 dark:text-slate-400">Owner-wide, database-backed diagnostics across registered bots and their staged jobs.</p></div>
+          <button type="button" onClick={() => void refreshFleetDiagnostics()} disabled={fleetDiagnosticsLoading} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-50 dark:border-slate-600">{fleetDiagnosticsLoading ? 'Scanning…' : 'Refresh fleet'}</button>
+        </div>
+        {fleetDiagnosticsError && <p role="status" className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">{fleetDiagnosticsError}</p>}
+        {fleetDiagnostics && <>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {[
+              ['Bots', fleetDiagnostics.totalBots],
+              ['Healthy', fleetDiagnostics.healthyWorkers],
+              ['Dormant', fleetDiagnostics.dormantWorkers],
+              ['Paused / stale', fleetDiagnostics.pausedWorkers + fleetDiagnostics.staleWorkers],
+              ['Pending jobs', fleetDiagnostics.pendingStagedJobs],
+              ['Expired jobs', fleetDiagnostics.expiredStagedJobs],
+              ['Invalid jobs', fleetDiagnostics.invalidJobs]
+            ].map(([label, value]) => <div key={label} className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800"><p className="text-[10px] text-slate-500">{label}</p><b className="text-lg">{value}</b></div>)}
+          </div>
+          <div className="space-y-2">
+            {fleetDiagnostics.bots.map((bot, index) => <div key={bot.botId || bot.strategyId || index} className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+              <div className="flex flex-wrap items-center justify-between gap-2"><span className="font-mono text-xs">{bot.botId || 'Invalid bot identity'}</span><span className="text-[10px] font-bold">{bot.workerHealth}</span></div>
+              <p className="mt-1 text-[10px] text-slate-500">{bot.pendingStagedJobs} pending · {bot.expiredStagedJobs} expired · {bot.invalidJobs} invalid jobs</p>
+              {bot.blockers.length > 0 && <ul className="mt-2 list-disc space-y-1 pl-4 text-[10px] text-amber-800 dark:text-amber-200">{bot.blockers.map((blocker, i) => <li key={i}>{blocker}</li>)}</ul>}
+            </div>)}
+          </div>
+          {fleetDiagnostics.blockers.length > 0 && <ul className="list-disc space-y-1 pl-4 text-[10px] text-amber-800 dark:text-amber-200">{fleetDiagnostics.blockers.slice(0, 12).map((blocker, i) => <li key={i}>{blocker}</li>)}</ul>}
+          {fleetDiagnostics.truncated && <p className="text-[10px] font-semibold text-amber-700 dark:text-amber-300">Fleet exceeds the diagnostic page limit. Results are blocked until the dataset is reviewed in smaller bounded pages.</p>}
+          <p className="text-[10px] text-slate-500">Read-only database scan · Scheduler disabled · Worker runtime disabled · Backtesting disabled · Broker execution disabled</p>
+        </>}
+      </section>}
       <CTraderConnectionCard role={role} />
 
       <CTraderMarketChart role={role} />
