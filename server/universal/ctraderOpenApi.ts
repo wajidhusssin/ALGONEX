@@ -9,7 +9,7 @@ import { assessCTraderSpotQuoteFreshness, normalizeCTraderSpotPrice } from './ct
 import { normalizeCTraderDealHistory } from './ctraderDealHistory.ts';
 import { aggregateCTraderPositionDeals } from './ctraderPositionHistory.ts';
 import { appendCTraderHistoricalTicks, appendCTraderHistoricalTickPages, decodeCTraderHistoricalTicks, normalizeCTraderHistoricalTickRows, planCTraderHistoricalTickWindows, prepareCTraderHistoricalTickPage, mergeCTraderBidAskTicks, assertCTraderTickWindowComplete, summarizeCTraderTickCadence } from './ctraderHistoricalTicks.ts';
-import { assessCTraderPortfolioRiskCapacity, assessCTraderAccountSnapshotFreshness, calculateCTraderForexPositionSize, calculateCTraderSizingCapital, calculateCTraderOpenForexPositionRisk, calculateCTraderPendingForexOrderRisk, verifyCTraderOpenPositionInventory, indexCTraderSymbolsById } from './ctraderAccountRisk.ts';
+import { assessCTraderPortfolioRiskCapacity, assessCTraderCurrencyRiskConcentration, assessCTraderAccountSnapshotFreshness, calculateCTraderForexPositionSize, calculateCTraderSizingCapital, calculateCTraderOpenForexPositionRisk, calculateCTraderPendingForexOrderRisk, verifyCTraderOpenPositionInventory, indexCTraderSymbolsById } from './ctraderAccountRisk.ts';
 
 type CTraderEnvironment = 'DEMO' | 'REAL';
 function getWsUrl(environment: CTraderEnvironment) {
@@ -948,7 +948,7 @@ export async function getCTraderForexPositionSize(
       valuationCurrency: marketData.valuation.valuation.accountCurrency
     });
     if (!risk.ready || !risk.positionId) throw new Error(risk.reason);
-    return { positionId: risk.positionId, stopLossVerified: true, metadataVerified: true, accountCurrency: risk.accountCurrency, riskAtStop: risk.riskAtStop };
+    return { positionId: risk.positionId, symbol: positionSymbol.name, tradeSide: tradeData.tradeSide, stopLossVerified: true, metadataVerified: true, accountCurrency: risk.accountCurrency, riskAtStop: risk.riskAtStop };
   });
   const pendingOrders = resolvedPendingOrders.map(({ order, tradeData, orderSymbol, orderType }) => {
     const marketData = positionMarketData.get(orderSymbol.name);
@@ -981,7 +981,7 @@ export async function getCTraderForexPositionSize(
       valuationCurrency: marketData.valuation.valuation.accountCurrency
     });
     if (!risk.ready || !risk.orderId) throw new Error(risk.reason);
-    return { orderId: risk.orderId, stopLossVerified: true, metadataVerified: true, accountCurrency: risk.accountCurrency, riskAtStop: risk.riskAtStop };
+    return { orderId: risk.orderId, symbol: orderSymbol.name, tradeSide: tradeData.tradeSide, stopLossVerified: true, metadataVerified: true, accountCurrency: risk.accountCurrency, riskAtStop: risk.riskAtStop };
   });
   const quoteObservations: Array<{ label: string; observedAt: unknown }> = [];
   if (instrument.valuation.conversionObservedAt != null) {
@@ -1012,6 +1012,13 @@ export async function getCTraderForexPositionSize(
   }
   const capitalFreshness = assessCTraderAccountSnapshotFreshness({ capturedAt: capital.capturedAt, now: Date.now() });
   if (!capitalFreshness.ready) throw new Error(capitalFreshness.reason);
+  const currencyRiskConcentration = assessCTraderCurrencyRiskConcentration({
+    exposures: [
+      ...existingPositions.map((position) => ({ id: position.positionId, symbol: position.symbol, tradeSide: position.tradeSide, riskAtStop: position.riskAtStop })),
+      ...pendingOrders.map((order) => ({ id: order.orderId, symbol: order.symbol, tradeSide: order.tradeSide, riskAtStop: order.riskAtStop }))
+    ]
+  });
+  if (!currencyRiskConcentration.ready) throw new Error(currencyRiskConcentration.reason);
   const portfolioRisk = assessCTraderPortfolioRiskCapacity({
     sizingCapital: capital.sizingCapital,
     accountCurrency: capital.accountCurrency,
@@ -1029,6 +1036,7 @@ export async function getCTraderForexPositionSize(
     pipValuation: instrument.valuation,
     sizing,
     portfolioRisk,
+    currencyRiskConcentration,
     quoteSnapshot: quoteSnapshotDiagnostics?.ready ? {
       quoteCount: quoteSnapshotDiagnostics.quoteCount,
       oldestObservedAt: quoteSnapshotDiagnostics.oldestObservedAt,
