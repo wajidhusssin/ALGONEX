@@ -43,7 +43,8 @@ import { reconcileBotJobOutcomeDiagnostics } from './server/universal/botWorkerJ
 import { validateBotBackgroundJob } from './server/universal/botWorkerJobPolicy.ts';
 import { BACKTEST_REPORTS_OWNER_INDEX_SQL, BACKTEST_REPORTS_TABLE_SQL } from './server/universal/backtestReportRecord.ts';
 import { BACKTEST_REPORT_INTEGRITY_IMMUTABILITY_FUNCTION_SQL, BACKTEST_REPORT_INTEGRITY_IMMUTABILITY_TRIGGER_SQL, BACKTEST_REPORT_INTEGRITY_OWNER_INDEX_SQL, BACKTEST_REPORT_INTEGRITY_TABLE_SQL, verifyPersistedBacktestReportRows } from './server/universal/persistedBacktestReportIntegrity.ts';
-import { parseBacktestReportHistoryPagination } from './server/universal/backtestReportHistoryPagination.ts';
+import { buildBacktestReportHistoryQuery, parseBacktestReportHistoryPagination } from './server/universal/backtestReportHistoryPagination.ts';
+import { verifyBacktestReportDetailEvidence } from './server/universal/backtestReportDetailEvidence.ts';
 import { analyzeBrokerSyncHealth } from './server/universal/brokerSyncHealthTrends.ts';
 import { validateBrokerTelemetryAgainstSnapshot } from './server/universal/brokerTelemetrySnapshotValidation.ts';
 import { BROKER_TELEMETRY_HISTORY_INDEX_SQL, BROKER_TELEMETRY_PRUNE_EXPIRED_SQL, BROKER_TELEMETRY_PRUNE_OWNER_EXPIRED_SQL, BROKER_TELEMETRY_TABLE_SQL, BROKER_TELEMETRY_TRIM_SCOPE_SQL, validateBrokerTelemetryBatch } from './server/universal/brokerTelemetryHistory.ts';
@@ -2037,16 +2038,17 @@ app.get('/api/strategies/:id/backtest-reports', async (req, res) => {
   if (!user || user.role !== 'OWNER') return res.status(403).json({ error: 'Verified ALGONEX Owner access is required.' });
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(req.params.id)) return res.status(400).json({ error: 'Invalid strategy ID.' });
   if (!webTerminalDb) return res.status(503).json({ error: 'Backtest report storage is unavailable.' });
-  const pagination = parseBacktestReportHistoryPagination(req.query.limit, req.query.offset);
+  const pagination = parseBacktestReportHistoryPagination(
+    req.query.limit, req.query.offset, req.query.cursorCreatedAt, req.query.cursorRunId
+  );
   if (!pagination.valid) return res.status(400).json({ error: pagination.error });
-  const { limit, offset } = pagination.value;
+  const { limit, offset, cursor } = pagination.value;
   try {
-    const rows = await webTerminalDb.unsafe(
-      'SELECT run_id, strategy_id, snapshot_id, strategy_content_hash, symbol, timeframe, environment, account_currency, initial_capital, result_payload, created_at FROM algonex_backtest_reports WHERE user_id = $1 AND strategy_id = $2 ORDER BY created_at DESC, run_id DESC LIMIT $3 OFFSET $4',
-      [user.userId, req.params.id, limit + 1, offset]
-    );
+    const historyQuery = buildBacktestReportHistoryQuery(user.userId, req.params.id, { limit, offset, cursor });
+    const rows = await webTerminalDb.unsafe(historyQuery.query, historyQuery.parameters);
     const truncated = rows.length > limit;
-    const reports = rows.slice(0, limit).map((row: any) => ({
+    const pageRows = rows.slice(0, limit);
+    const reports = pageRows.map((row: any) => ({
       runId: String(row.run_id),
       strategyId: row.strategy_id,
       snapshotId: row.snapshot_id,
@@ -2059,9 +2061,16 @@ app.get('/api/strategies/:id/backtest-reports', async (req, res) => {
       result: row.result_payload,
       createdAtUtc: row.created_at instanceof Date ? row.created_at.toISOString() : new Date(row.created_at).toISOString()
     }));
+    const lastReport = reports[reports.length - 1];
+    const nextCursor = truncated && lastReport
+      ? { createdAtUtc: lastReport.createdAtUtc, runId: lastReport.runId }
+      : null;
+    const nextOffset = !cursor && truncated && offset + limit <= 5000 ? offset + limit : null;
     return res.json({
-      reports, count: reports.length, truncated, nextOffset: truncated && offset + limit <= 5000 ? offset + limit : null, paginationLimitReached: truncated && offset + limit > 5000, readOnly: true,
-      simulationEnabled: false, backtestingEnabled: false, executionEnabled: false
+      reports, count: reports.length, truncated, nextCursor, nextOffset,
+      paginationLimitReached: !cursor && truncated && offset + limit > 5000,
+      paginationMode: cursor ? 'cursor' : 'offset',
+      readOnly: true, simulationEnabled: false, backtestingEnabled: false, executionEnabled: false
     });
   } catch (error) {
     console.error('Backtest report history read failed:', error instanceof Error ? error.message : 'unknown');
@@ -2113,6 +2122,62 @@ app.get('/api/strategies/:id/backtest-reports/integrity', async (req, res) => {
   } catch (error) {
     console.error('Backtest report integrity verification failed:', error instanceof Error ? error.message : 'unknown');
     return res.status(503).json({ error: 'Backtest report integrity could not be verified safely.' });
+  }
+});
+/** Owner-only report detail; refuses to disclose details unless the full owner chain verifies. */
+app.get('/api/strategies/:id/backtest-reports/:runId', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const user = getStrategyWorkspaceUser(req);
+  if (!user || user.role !== 'OWNER') return res.status(403).json({ error: 'Verified ALGONEX Owner access is required.' });
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(req.params.id) || !/^[1-9][0-9]{0,18}$/.test(req.params.runId)) {
+    return res.status(400).json({ error: 'Invalid strategy or report identifier.' });
+  }
+  if (!webTerminalDb) return res.status(503).json({ error: 'Backtest report storage is unavailable.' });
+  try {
+    const [chainRows, missingRows, reportRows] = await Promise.all([
+      webTerminalDb.unsafe(
+        'SELECT i.chain_position, i.run_id, i.user_id AS integrity_user_id, i.strategy_id AS integrity_strategy_id, i.previous_hash, i.report_hash, r.user_id AS report_user_id, r.strategy_id AS report_strategy_id, r.snapshot_id, r.strategy_content_hash, r.result_payload, r.created_at FROM algonex_backtest_report_integrity i INNER JOIN algonex_backtest_reports r ON r.run_id = i.run_id WHERE i.user_id = $1 ORDER BY i.chain_position ASC',
+        [user.userId]
+      ),
+      webTerminalDb.unsafe(
+        'SELECT COUNT(*)::int AS missing_count FROM algonex_backtest_reports r LEFT JOIN algonex_backtest_report_integrity i ON i.run_id = r.run_id WHERE r.user_id = $1 AND i.run_id IS NULL',
+        [user.userId]
+      ),
+      webTerminalDb.unsafe(
+        'SELECT run_id, user_id, strategy_id, snapshot_id, strategy_content_hash, symbol, timeframe, environment, account_currency, initial_capital, result_payload, created_at FROM algonex_backtest_reports WHERE user_id = $1 AND strategy_id = $2 AND run_id = $3 LIMIT 1',
+        [user.userId, req.params.id, req.params.runId]
+      )
+    ]);
+    if (!reportRows.length) return res.status(404).json({ error: 'Saved report was not found for this Owner strategy.' });
+    const row = reportRows[0];
+    const snapshotRows = await webTerminalDb.unsafe(
+      'SELECT payload FROM algonex_strategy_snapshots WHERE user_id = $1 AND strategy_id = $2 AND snapshot_id = $3 LIMIT 1',
+      [user.userId, req.params.id, String(row.snapshot_id).trim()]
+    );
+    if (!snapshotRows.length) return res.status(409).json({ error: 'Report details are withheld because the approved strategy snapshot is missing.', integrityValid: false, evidenceValid: false, readOnly: true, simulationEnabled: false, backtestingEnabled: false, executionEnabled: false });
+    const evidence = verifyBacktestReportDetailEvidence({
+      ownerId: user.userId, strategyId: req.params.id, report: row,
+      ownerChainRows: chainRows, missingOwnerReportCount: Number(missingRows[0]?.missing_count ?? 0),
+      approvedSnapshot: snapshotRows[0].payload
+    });
+    if (!evidence.valid) {
+      return res.status(409).json({ error: 'Report details are withheld because persisted integrity or approval evidence failed verification.', integrityValid: false, evidenceValid: false, errors: evidence.errors, readOnly: true, simulationEnabled: false, backtestingEnabled: false, executionEnabled: false });
+    }
+    const createdAtUtc = row.created_at instanceof Date ? row.created_at.toISOString() : new Date(row.created_at).toISOString();
+    return res.json({
+      report: {
+        runId: String(row.run_id), strategyId: row.strategy_id, snapshotId: String(row.snapshot_id).trim(),
+        strategyContentHash: String(row.strategy_content_hash).trim(), symbol: row.symbol, timeframe: row.timeframe,
+        environment: row.environment, accountCurrency: row.account_currency, initialCapital: Number(row.initial_capital),
+        result: row.result_payload, createdAtUtc
+      },
+      approvedSnapshot: evidence.approvedSnapshot,
+      integrityValid: true, evidenceValid: true, integrityCheckedOwnerChainRecords: evidence.integrityCheckedOwnerChainRecords,
+      readOnly: true, simulationEnabled: false, backtestingEnabled: false, executionEnabled: false
+    });
+  } catch (error) {
+    console.error('Backtest report detail read failed:', error instanceof Error ? error.message : 'unknown');
+    return res.status(503).json({ error: 'Backtest report details could not be loaded safely.' });
   }
 });
 

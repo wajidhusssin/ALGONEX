@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Clock3, Database, LockKeyhole, RefreshCw, Save, ShieldCheck } from 'lucide-react';
 import { useTrading } from '../../context/TradingContext';
 import { mt5Client } from '../../lib/mt5Client';
-import { Card, InlineBanner, PageHeader, inputBase, labelBase, selectBase, btnPrimary } from '../ui';
+import { Card, InlineBanner, PageHeader, inputBase, labelBase, selectBase, btnPrimary, btnSecondary } from '../ui';
 
 type CTraderAccount = {
   accountId: string;
@@ -73,10 +73,11 @@ export const BacktestingView: React.FC = () => {
   const [checkingIntegrity, setCheckingIntegrity] = useState(false);
   const [reportHistory, setReportHistory] = useState<any[]>([]);
   const [reportHistoryTruncated, setReportHistoryTruncated] = useState(false);
-  const [nextReportHistoryOffset, setNextReportHistoryOffset] = useState<number | null>(null);
-  const [reportHistoryLimitReached, setReportHistoryLimitReached] = useState(false);
+  const [nextReportHistoryCursor, setNextReportHistoryCursor] = useState<{ createdAtUtc: string; runId: string } | null>(null);
   const [loadingReportHistory, setLoadingReportHistory] = useState(false);
   const [reportHistoryError, setReportHistoryError] = useState('');
+  const [expandedReportDetails, setExpandedReportDetails] = useState<Record<string, any>>({});
+  const [loadingReportDetailId, setLoadingReportDetailId] = useState<string | null>(null);
   const [checkingSnapshotBinding, setCheckingSnapshotBinding] = useState(false);
   const [message, setMessage] = useState<{ tone: 'success' | 'error' | 'info'; text: string } | null>(null);
 
@@ -148,7 +149,8 @@ export const BacktestingView: React.FC = () => {
   useEffect(() => { setHistoryCheck(null); setSpreadAnalysis(null); setSpreadError(''); }, [selectedAccountId, symbol, timeframe, startDate, endDate]);
   useEffect(() => { setSnapshotBindingCheck(null); }, [selectedStrategyId, approvedSnapshot?.snapshotId]);
   useEffect(() => { setIntegrityCheck(null); }, [selectedStrategyId, role]);
-  useEffect(() => { setReportHistory([]); setReportHistoryTruncated(false); setNextReportHistoryOffset(null); setReportHistoryLimitReached(false); setReportHistoryError(''); }, [selectedStrategyId, role]);
+  useEffect(() => { setReportHistory([]); setReportHistoryTruncated(false); setNextReportHistoryCursor(null); setReportHistoryLimitReached(false); setReportHistoryError(''); }, [selectedStrategyId, role]);
+  useEffect(() => { setExpandedReportDetails({}); setLoadingReportDetailId(null); }, [selectedStrategyId, role]);
 
   useEffect(() => {
     if (!selectedStrategy) return;
@@ -214,7 +216,28 @@ export const BacktestingView: React.FC = () => {
     }
   };
 
-  const loadPersistedReportHistory = async (offset = 0) => {
+  const loadPersistedReportDetail = async (runId: string) => {
+    if (role !== 'OWNER' || !selectedStrategyId || !/^[1-9][0-9]{0,18}$/.test(runId)) return;
+    if (expandedReportDetails[runId]) {
+      setExpandedReportDetails(previous => { const next = { ...previous }; delete next[runId]; return next; });
+      return;
+    }
+    setLoadingReportDetailId(runId);
+    try {
+      const result = await request('/api/strategies/' + encodeURIComponent(selectedStrategyId) + '/backtest-reports/' + encodeURIComponent(runId));
+      if (activeRoleRef.current !== 'OWNER' || activeStrategyIdRef.current !== selectedStrategyId) return;
+      if (result.readOnly !== true || result.integrityValid !== true || result.evidenceValid !== true || result.executionEnabled !== false || result.backtestingEnabled !== false || !result.report) {
+        throw new Error('Report detail response did not satisfy the verified read-only safety contract.');
+      }
+      setExpandedReportDetails(previous => ({ ...previous, [runId]: { ...result.report, approvedSnapshot: result.approvedSnapshot } }));
+    } catch (error) {
+      if (activeRoleRef.current !== 'OWNER' || activeStrategyIdRef.current !== selectedStrategyId) return;
+      setReportHistoryError(error instanceof Error ? error.message : 'Report details could not be loaded or verified.');
+    } finally {
+      setLoadingReportDetailId(null);
+    }
+  };
+  const loadPersistedReportHistory = async (cursor: { createdAtUtc: string; runId: string } | null = null) => {
     if (role !== 'OWNER' || !selectedStrategyId) {
       setReportHistoryError('Owner access and a selected strategy are required.');
       return;
@@ -222,20 +245,38 @@ export const BacktestingView: React.FC = () => {
     setLoadingReportHistory(true);
     setReportHistoryError('');
     try {
-      const result = await request('/api/strategies/' + encodeURIComponent(selectedStrategyId) + '/backtest-reports?limit=20&offset=' + String(offset));
+      const cursorQuery = cursor
+        ? '&cursorCreatedAt=' + encodeURIComponent(cursor.createdAtUtc) + '&cursorRunId=' + encodeURIComponent(cursor.runId)
+        : '';
+      const result = await request('/api/strategies/' + encodeURIComponent(selectedStrategyId) + '/backtest-reports?limit=20' + cursorQuery);
       if (activeRoleRef.current !== 'OWNER' || activeStrategyIdRef.current !== selectedStrategyId) return;
-      if (result.readOnly !== true || result.executionEnabled !== false || result.backtestingEnabled !== false || !Array.isArray(result.reports)) {
-        throw new Error('Report history response did not satisfy the read-only safety contract.');
+      if (result.readOnly !== true || result.executionEnabled !== false || result.backtestingEnabled !== false ||
+          result.paginationMode !== (cursor ? 'cursor' : 'offset') || !Array.isArray(result.reports)) {
+        throw new Error('Report history response did not satisfy the bounded read-only pagination contract.');
       }
-      setReportHistory(previous => offset === 0
+      const nextCursor = result.nextCursor;
+      if (nextCursor !== null && nextCursor !== undefined &&
+          (typeof nextCursor.createdAtUtc !== 'string' ||
+           !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(nextCursor.createdAtUtc) ||
+           !Number.isFinite(new Date(nextCursor.createdAtUtc).getTime()) ||
+           new Date(nextCursor.createdAtUtc).toISOString() !== nextCursor.createdAtUtc ||
+           typeof nextCursor.runId !== 'string' || !/^[1-9][0-9]{0,18}$/.test(nextCursor.runId))) {
+        throw new Error('Report history returned an invalid continuation cursor.');
+      }
+      if (typeof result.truncated !== 'boolean' || (result.truncated && !nextCursor) || (!result.truncated && nextCursor)) {
+        throw new Error('Report history continuation state is inconsistent.');
+      }
+      setReportHistory(previous => cursor === null
         ? result.reports
         : [...previous, ...result.reports.filter((report: any) => !previous.some(existing => existing.runId === report.runId))]);
       setReportHistoryTruncated(result.truncated === true);
-      setNextReportHistoryOffset(Number.isSafeInteger(result.nextOffset) ? result.nextOffset : null);
-      setReportHistoryLimitReached(result.paginationLimitReached === true);
+      setNextReportHistoryCursor(nextCursor || null);
     } catch (error) {
       if (activeRoleRef.current !== 'OWNER' || activeStrategyIdRef.current !== selectedStrategyId) return;
-      if (offset === 0) setReportHistory([]);
+      if (cursor === null) {
+        setReportHistory([]);
+        setNextReportHistoryCursor(null);
+      }
       setReportHistoryError(error instanceof Error ? error.message : 'Persisted report history could not be loaded.');
     } finally {
       setLoadingReportHistory(false);
@@ -616,7 +657,7 @@ export const BacktestingView: React.FC = () => {
             Load saved reports
           </button>
         </div>
-        <p className="text-xs leading-5 text-slate-500">Browse saved reports for the selected strategy in pages of 20. Reports are not generated here; this screen does not start a simulation or place orders.</p>
+        <p className="text-xs leading-5 text-slate-500">Browse saved reports for the selected strategy in stable cursor-based pages of 20. Reports are not generated here; this screen does not start a simulation or place orders.</p>
         {role === 'OWNER' && reportHistoryError && <InlineBanner tone="warning" title="Report history unavailable">{reportHistoryError}</InlineBanner>}
         {role === 'OWNER' && !reportHistoryError && reportHistory.length === 0 && <p className="rounded-lg border border-dashed border-slate-300 p-4 text-xs text-slate-500 dark:border-[#26364B]">No saved reports loaded. Select “Load saved reports” to check the owner-only report archive.</p>}
         {role === 'OWNER' && reportHistory.length > 0 && <div className="space-y-3">
@@ -644,10 +685,53 @@ export const BacktestingView: React.FC = () => {
                 </div>)}
               </div>
               <p className="mt-2 break-all text-[10px] text-slate-500">Approved snapshot: {report.snapshotId} · Strategy content: {report.strategyContentHash}</p>
+              <button type="button" onClick={() => void loadPersistedReportDetail(report.runId)} disabled={loadingReportDetailId === report.runId} className={`${btnSecondary} mt-3 w-full sm:w-auto disabled:opacity-50`}>
+                {loadingReportDetailId === report.runId ? <RefreshCw className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
+                {expandedReportDetails[report.runId] ? "Hide verified trade details" : "Inspect verified trade details"}
+              </button>
+              {expandedReportDetails[report.runId] && <div className="mt-3 space-y-3 rounded-lg bg-slate-50 p-3 dark:bg-[#142238]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">Verified report details</p>
+                  <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">Owner chain verified · read only</span>
+                </div>
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-900/50 dark:bg-emerald-950/20">
+                  <p className="text-xs font-semibold text-emerald-800 dark:text-emerald-300">Approved strategy evidence verified</p>
+                  <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-300">{expandedReportDetails[report.runId].approvedSnapshot?.strategyName} · Owner approved {expandedReportDetails[report.runId].approvedSnapshot?.approvedAtUtc ? new Date(expandedReportDetails[report.runId].approvedSnapshot.approvedAtUtc).toLocaleString() : "—"}</p>
+                  <p className="mt-1 break-all text-[10px] text-slate-500">Approval fingerprint: {expandedReportDetails[report.runId].approvedSnapshot?.approvalHash}</p>
+                  <p className="mt-1 text-[10px] text-slate-500">The persisted report snapshot ID and strategy content hash match the immutable owner-approved snapshot.</p>
+                </div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {[
+                    ["Initial capital", `${expandedReportDetails[report.runId].accountCurrency} ${Number(expandedReportDetails[report.runId].initialCapital).toFixed(2)}`],
+                    ["Ending equity", `${expandedReportDetails[report.runId].accountCurrency} ${Number(expandedReportDetails[report.runId].result?.metrics?.endingEquity ?? 0).toFixed(2)}`],
+                    ["Expectancy / trade", Number.isFinite(Number(expandedReportDetails[report.runId].result?.metrics?.expectancyPerTrade)) ? Number(expandedReportDetails[report.runId].result.metrics.expectancyPerTrade).toFixed(2) : "—"],
+                    ["Total costs", Number.isFinite(Number(expandedReportDetails[report.runId].result?.metrics?.costs)) ? Number(expandedReportDetails[report.runId].result.metrics.costs).toFixed(2) : "—"]
+                  ].map(([label, value]) => <div key={label} className="rounded-lg bg-white p-2 dark:bg-[#0B1728]">
+                    <p className="text-[10px] text-slate-500">{label}</p>
+                    <p className="mt-1 break-all text-xs font-semibold text-slate-900 dark:text-white">{value}</p>
+                  </div>)}
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[680px] text-left text-[11px]">
+                    <thead><tr className="border-b border-slate-200 text-slate-500 dark:border-[#26364B]"><th className="py-2 pr-3">#</th><th className="py-2 pr-3">Direction</th><th className="py-2 pr-3">Entry → Exit</th><th className="py-2 pr-3">Volume</th><th className="py-2 pr-3">Gross P/L</th><th className="py-2 pr-3">Costs</th><th className="py-2">Net P/L</th></tr></thead>
+                    <tbody>{(expandedReportDetails[report.runId].result?.trades || []).slice(0, 100).map((trade: any, index: number) => {
+                      const costs = Number(trade.spreadCost || 0) + Number(trade.commissionCost || 0) + Number(trade.slippageCost || 0);
+                      return <tr key={`${trade.entryTime}-${trade.exitTime}-${index}`} className="border-b border-slate-100 dark:border-[#26364B]">
+                        <td className="py-2 pr-3 text-slate-500">{index + 1}</td><td className="py-2 pr-3 font-semibold text-slate-800 dark:text-slate-100">{trade.direction}</td>
+                        <td className="py-2 pr-3 tabular-nums">{Number(trade.entryPrice).toFixed(5)} → {Number(trade.exitPrice).toFixed(5)}</td>
+                        <td className="py-2 pr-3 tabular-nums">{Number(trade.volumeLots).toFixed(2)}</td>
+                        <td className="py-2 pr-3 tabular-nums">{Number(trade.grossPnl).toFixed(2)}</td><td className="py-2 pr-3 tabular-nums">{costs.toFixed(2)}</td>
+                        <td className="py-2 tabular-nums font-semibold">{(Number(trade.grossPnl) - costs).toFixed(2)}</td>
+                      </tr>;
+                    })}</tbody>
+                  </table>
+                </div>
+                {(expandedReportDetails[report.runId].result?.trades || []).length > 100 && <p className="text-[10px] text-slate-500">Showing the first 100 of {(expandedReportDetails[report.runId].result?.trades || []).length} verified trades in this view.</p>}
+                <p className="text-[10px] text-slate-500">Trade rows are returned only after the full persisted Owner integrity chain verifies. Historical simulation results do not predict future outcomes.</p>
+              </div>}
             </div>;
           })}
-          {role === 'OWNER' && reportHistoryLimitReached && <p className="text-[11px] text-amber-700 dark:text-amber-300">The bounded archive view has reached its pagination limit; older reports are not available in this screen.</p>}
-          {reportHistoryTruncated && nextReportHistoryOffset !== null && <button type="button" onClick={() => void loadPersistedReportHistory(nextReportHistoryOffset)} disabled={loadingReportHistory} className={`${btnSecondary} w-full disabled:opacity-50`}>
+          {reportHistoryTruncated && nextReportHistoryCursor !== null && <button type="button" onClick={() => void loadPersistedReportHistory(nextReportHistoryCursor)} disabled={loadingReportHistory} className={`${btnSecondary} w-full disabled:opacity-50`}>
             {loadingReportHistory ? <RefreshCw className="h-4 w-4 animate-spin" /> : null}
             Load older reports
           </button>}
