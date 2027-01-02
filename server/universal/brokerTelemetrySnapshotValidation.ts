@@ -26,7 +26,7 @@ export interface BrokerTelemetrySnapshotIssue {
   message: string;
 }
 const parseUtc = (value: unknown): number | null => {
-  if (typeof value !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$/.test(value)) return null;
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) return null;
   const ms = Date.parse(value);
   return Number.isFinite(ms) && new Date(ms).toISOString() === value ? ms : null;
 };
@@ -85,8 +85,10 @@ export function validateBrokerTelemetryAgainstSnapshot(input: {
     };
   }
   const issues: BrokerTelemetrySnapshotIssue[] = [];
+  let issuesTruncated = false;
   const add = (code: BrokerTelemetrySnapshotIssueCode, severity: 'WARNING'|'ERROR', stream: BrokerSyncStream|null, telemetryAt: string|null, snapshotAt: string|null, message: string) => {
     if (issues.length < 200) issues.push({ code, severity, stream, telemetryObservedAtUtc: telemetryAt, snapshotObservedAtUtc: snapshotAt, message });
+    else issuesTruncated = true;
   };
   const latestTelemetry = new Map<BrokerSyncStream, BrokerSyncHealthSample>();
   for (const sample of input.samples) {
@@ -132,7 +134,7 @@ export function validateBrokerTelemetryAgainstSnapshot(input: {
     status: errors ? 'INVALID' as const : warnings ? 'DIVERGENT' as const : 'CONSISTENT' as const,
     provider: snapshot.provider, canonicalAccountRef: snapshot.canonicalAccountRef,
     comparedStreams: latestTelemetry.size, matchedStreams, errorCount: errors, warningCount: warnings,
-    issues, issuesTruncated: issues.length === 200,
+    issues, issuesTruncated,
     readOnly: true as const, snapshotRequested: false as const, brokerRequestsMade: false as const,
     executionEnabled: false as const, tradingReady: false as const
   };
