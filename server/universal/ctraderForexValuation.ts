@@ -144,37 +144,90 @@ export function assessCTraderPortfolioQuoteFreshness(input: {
   };
 }
 
-/** Select one exact broker-listed Forex conversion pair; ambiguity fails closed. */
+function ownDataField(value: object, key: string): unknown {
+  const descriptor = Object.getOwnPropertyDescriptor(value, key);
+  return descriptor && 'value' in descriptor ? descriptor.value : undefined;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+/** Select one exact broker-listed Forex conversion pair; malformed catalogues fail closed. */
 export function selectCTraderConversionSymbol(symbols: unknown, fromCurrency: string, toCurrency: string) {
-  const from = typeof fromCurrency === 'string' ? fromCurrency.trim().toUpperCase() : '';
-  const to = typeof toCurrency === 'string' ? toCurrency.trim().toUpperCase() : '';
   const blocked = (reason: string) => ({
     ready: false as const, symbolName: null, baseCurrency: null, quoteCurrency: null,
     direction: null, reason
   });
-  if (!/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to) || from === to || !Array.isArray(symbols)) {
-    return blocked('Two distinct valid currencies and a broker symbol catalogue are required.');
+  try {
+    const from = typeof fromCurrency === 'string' ? fromCurrency.trim().toUpperCase() : '';
+    const to = typeof toCurrency === 'string' ? toCurrency.trim().toUpperCase() : '';
+    if (!/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to) || from === to ||
+        !Array.isArray(symbols) || symbols.length === 0 || symbols.length > 20_000) {
+      return blocked('Two distinct valid currencies and a bounded broker symbol catalogue are required.');
+    }
+
+    const matches: Array<{ name: string | null; baseCurrency: string; quoteCurrency: string }> = [];
+    for (let index = 0; index < symbols.length; index += 1) {
+      if (!Object.prototype.hasOwnProperty.call(symbols, index)) {
+        return blocked('The broker symbol catalogue contains a sparse or incomplete row set.');
+      }
+      const item = ownDataField(symbols, String(index));
+      if (!isPlainRecord(item)) return blocked('The broker symbol catalogue contains a malformed row.');
+      const classification = ownDataField(item, 'instrumentClassification');
+      const metadata = ownDataField(item, 'assetMetadata');
+      if (!isPlainRecord(classification) || !isPlainRecord(metadata)) {
+        return blocked('A broker symbol row is missing valid instrument or asset metadata.');
+      }
+      const instrumentType = ownDataField(classification, 'instrumentType');
+      const ready = ownDataField(metadata, 'ready');
+      if (typeof instrumentType !== 'string' || typeof ready !== 'boolean') {
+        return blocked('A broker symbol row contains malformed classification or asset readiness.');
+      }
+      if (instrumentType !== 'FOREX' || ready !== true) continue;
+
+      const base = ownDataField(metadata, 'base');
+      const quote = ownDataField(metadata, 'quote');
+      if (!isPlainRecord(base) || !isPlainRecord(quote)) {
+        return blocked('A Forex symbol is missing resolved broker base or quote asset metadata.');
+      }
+      const baseCurrency = ownDataField(base, 'currencyCode');
+      const quoteCurrency = ownDataField(quote, 'currencyCode');
+      if (typeof baseCurrency !== 'string' || !/^[A-Z]{3}$/.test(baseCurrency) ||
+          typeof quoteCurrency !== 'string' || !/^[A-Z]{3}$/.test(quoteCurrency)) {
+        return blocked('A Forex symbol contains invalid broker asset currency codes.');
+      }
+      if ((baseCurrency === from && quoteCurrency === to) ||
+          (baseCurrency === to && quoteCurrency === from)) {
+        const name = ownDataField(item, 'name');
+        if (name !== undefined && name !== null && typeof name !== 'string') {
+          return blocked('The matching broker Forex symbol has an invalid name.');
+        }
+        matches.push({
+          name: typeof name === 'string' && name.trim() ? name : null,
+          baseCurrency,
+          quoteCurrency
+        });
+      }
+    }
+
+    if (matches.length !== 1) {
+      return blocked(matches.length
+        ? 'Multiple broker Forex symbols match this currency pair; selection is ambiguous.'
+        : 'No exact broker-listed Forex conversion pair is available.');
+    }
+    const selected = matches[0];
+    return {
+      ready: true as const,
+      symbolName: selected.name,
+      baseCurrency: selected.baseCurrency,
+      quoteCurrency: selected.quoteCurrency,
+      direction: selected.baseCurrency === from ? 'DIRECT' as const : 'INVERSE' as const,
+      reason: 'Selected one exact broker-classified Forex symbol using broker asset IDs.'
+    };
+  } catch {
+    return blocked('The broker symbol catalogue could not be safely inspected.');
   }
-  const matches = symbols.filter((item) => {
-    if (!item || typeof item !== 'object') return false;
-    const symbol = item as Record<string, any>;
-    if (symbol.instrumentClassification?.instrumentType !== 'FOREX' || symbol.assetMetadata?.ready !== true) return false;
-    const base = symbol.assetMetadata.base?.currencyCode;
-    const quote = symbol.assetMetadata.quote?.currencyCode;
-    return (base === from && quote === to) || (base === to && quote === from);
-  });
-  if (matches.length !== 1) {
-    return blocked(matches.length ? 'Multiple broker Forex symbols match this currency pair; selection is ambiguous.' : 'No exact broker-listed Forex conversion pair is available.');
-  }
-  const selected = matches[0] as Record<string, any>;
-  const baseCurrency = selected.assetMetadata.base.currencyCode as string;
-  const quoteCurrency = selected.assetMetadata.quote.currencyCode as string;
-  return {
-    ready: true as const,
-    symbolName: typeof selected.name === 'string' ? selected.name : null,
-    baseCurrency,
-    quoteCurrency,
-    direction: baseCurrency === from ? 'DIRECT' as const : 'INVERSE' as const,
-    reason: 'Selected one exact broker-classified Forex symbol using broker asset IDs.'
-  };
 }

@@ -150,3 +150,42 @@ test('rejects future and missing portfolio quote timestamps', () => {
     }).ready, false);
   }
 });
+
+
+test('rejects sparse and malformed broker conversion catalogues without throwing', () => {
+  const sparse = new Array(1);
+  assert.equal(selectCTraderConversionSymbol(sparse, 'EUR', 'USD').ready, false);
+  for (const catalogue of [null, {}, [null], ['EURUSD'], [{ instrumentClassification: {}, assetMetadata: null }]]) {
+    assert.equal(selectCTraderConversionSymbol(catalogue, 'EUR', 'USD').ready, false);
+  }
+});
+
+test('does not invoke accessor-backed broker symbol metadata', () => {
+  let called = false;
+  const row = {
+    assetMetadata: { ready: true, base: { currencyCode: 'EUR' }, quote: { currencyCode: 'USD' } }
+  } as Record<string, unknown>;
+  Object.defineProperty(row, 'instrumentClassification', {
+    enumerable: true,
+    get() { called = true; return { instrumentType: 'FOREX' }; }
+  });
+  assert.equal(selectCTraderConversionSymbol([row], 'EUR', 'USD').ready, false);
+  assert.equal(called, false);
+});
+
+test('rejects malformed Forex asset currencies and oversized catalogues', () => {
+  const malformed = {
+    instrumentClassification: { instrumentType: 'FOREX' },
+    assetMetadata: { ready: true, base: { currencyCode: 'EURO' }, quote: { currencyCode: 'USD' } }
+  };
+  assert.equal(selectCTraderConversionSymbol([malformed], 'EUR', 'USD').ready, false);
+  assert.equal(selectCTraderConversionSymbol(new Array(20_001).fill({}), 'EUR', 'USD').ready, false);
+});
+
+test('contains proxy inspection failures and malformed currency arguments', () => {
+  const hostile = new Proxy([], {
+    getOwnPropertyDescriptor() { throw new Error('blocked'); }
+  });
+  assert.equal(selectCTraderConversionSymbol(hostile, 'EUR', 'USD').ready, false);
+  assert.equal(selectCTraderConversionSymbol([], 'EURO', 'USD').ready, false);
+});
