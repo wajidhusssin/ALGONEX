@@ -33,7 +33,10 @@ export function diagnoseBotWorkerFleet(input: BotWorkerFleetOptions) {
     Number.isSafeInteger(maxJobsPerBot) && maxJobsPerBot > 0 && maxJobsPerBot <= 5000;
   const validOwner = typeof input.ownerId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(input.ownerId);
   const recordsValid = Array.isArray(input.records) && input.records.length <= maxBots &&
-    input.records.every((record) => Boolean(record) && typeof record === 'object' && !Array.isArray(record));
+    Array.from({ length: input.records.length }, (_, index) => index).every((index) =>
+      Object.prototype.hasOwnProperty.call(input.records, index) &&
+      Boolean(input.records[index]) && typeof input.records[index] === 'object' && !Array.isArray(input.records[index])
+    );
   if (!validClock) blockers.push('Fleet diagnostic clock is invalid.');
   if (!validLimits) blockers.push('Fleet diagnostic page limits are invalid.');
   if (!validOwner) blockers.push('A valid owner scope is required.');
@@ -57,7 +60,10 @@ export function diagnoseBotWorkerFleet(input: BotWorkerFleetOptions) {
       botId === 'ALG-BOT-' + strategyId;
     const duplicate = Boolean(botId && seenBotIds.has(botId));
     if (botId) seenBotIds.add(botId);
-    const jobsValid = Array.isArray(record.jobs) && record.jobs.length <= maxJobsPerBot;
+    const jobsValid = Array.isArray(record.jobs) && record.jobs.length <= maxJobsPerBot &&
+      Array.from({ length: record.jobs.length }, (_, index) => index).every((index) =>
+        Object.prototype.hasOwnProperty.call(record.jobs, index)
+      );
     const worker = assessBotWorkerHealth({
       workerEnabled: record.worker_enabled,
       pauseRequested: record.pause_requested,
