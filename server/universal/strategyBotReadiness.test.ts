@@ -29,7 +29,7 @@ const strategy = {
     'TAKE PROFIT: 40 pips from entry',
     'POSITION SIZING: Fixed fractional risk using stop distance',
     'RISK CONTROLS: 0.5% risk per trade; 2% daily loss; 5% drawdown'
-  ].join('\\n'),
+  ].join('\n'),
   rules: {
     entry: [{ indicator: 'Close above previous high' }],
     exit: [{ indicator: 'Close below previous low' }],
