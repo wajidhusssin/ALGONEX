@@ -64,7 +64,7 @@ test('MT5 terminal WebSocket closes clients that do not authenticate within the 
   const app = express();
   const server = app.listen(0, '127.0.0.1');
   gateway.attachWebSockets(server);
-  let ws: InstanceType<(typeof import('ws'))['WebSocket']> | undefined;
+  let ws: import('ws').WebSocket | undefined;
   try {
     await once(server, 'listening');
     const address = server.address();
@@ -78,7 +78,7 @@ test('MT5 terminal WebSocket closes clients that do not authenticate within the 
     const closeCode = new Promise<number>((resolve) => ws!.once('close', (code) => resolve(code)));
     assert.equal(await closeCode, 4001);
   } finally {
-    if (ws && ws.readyState !== ws.CLOSED) ws.terminate();
+    if (ws && ws.readyState !== 3) ws.terminate();
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
     gateway.destroy();
     await rm(dataDir, { recursive: true, force: true });
@@ -91,7 +91,7 @@ test('MT5 terminal WebSocket rejects malformed or invalid first-frame authentica
   const app = express();
   const server = app.listen(0, '127.0.0.1');
   gateway.attachWebSockets(server);
-  let ws: InstanceType<(typeof import('ws'))['WebSocket']> | undefined;
+  let ws: import('ws').WebSocket | undefined;
   try {
     await once(server, 'listening');
     const address = server.address();
@@ -106,7 +106,7 @@ test('MT5 terminal WebSocket rejects malformed or invalid first-frame authentica
     ws.send(JSON.stringify({ type: 'auth', accessToken: 'not-a-valid-token-value' }));
     assert.equal(await closeCode, 4001);
   } finally {
-    if (ws && ws.readyState !== ws.CLOSED) ws.terminate();
+    if (ws && ws.readyState !== 3) ws.terminate();
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
     gateway.destroy();
     await rm(dataDir, { recursive: true, force: true });
