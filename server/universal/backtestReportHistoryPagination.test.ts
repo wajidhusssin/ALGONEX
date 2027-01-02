@@ -43,8 +43,8 @@ test('builds cursor queries with a descending tuple boundary and bound values', 
   assert.equal(parsed.valid, true);
   if (!parsed.valid) return;
   const built = buildBacktestReportHistoryQuery('owner-1', 'strategy-1', parsed.value);
-  assert.match(built.query, /\\(created_at, run_id\\) < \\(\\$3::timestamptz, \\$4::bigint\\)/);
-  assert.match(built.query, /ORDER BY created_at DESC, run_id DESC LIMIT \\$5$/);
+  assert.match(built.query, /\(created_at, run_id\) < \(\$3::timestamptz, \$4::bigint\)/);
+  assert.match(built.query, /ORDER BY created_at DESC, run_id DESC LIMIT \$5$/);
   assert.deepEqual(built.parameters, ['owner-1', 'strategy-1', '2027-01-02T10:00:00.000Z', '123', 21]);
   assert.equal(built.query.includes('owner-1'), false);
   assert.equal(built.query.includes('strategy-1'), false);
@@ -55,6 +55,6 @@ test('keeps legacy offset queries bounded and parameterized', () => {
   assert.equal(parsed.valid, true);
   if (!parsed.valid) return;
   const built = buildBacktestReportHistoryQuery('owner-1', 'strategy-1', parsed.value);
-  assert.match(built.query, /ORDER BY created_at DESC, run_id DESC LIMIT \\$3 OFFSET \\$4$/);
+  assert.match(built.query, /ORDER BY created_at DESC, run_id DESC LIMIT \$3 OFFSET \$4$/);
   assert.deepEqual(built.parameters, ['owner-1', 'strategy-1', 51, 125]);
 });
