@@ -505,8 +505,8 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       });
       if (!snapshotContinuity.ready) return res.status(409).json({ error: snapshotContinuity.reason, code: 'CROSS_BROKER_SNAPSHOT_CHANGED', readOnly: true, tradingEnabled: false, executionEnabled: false });
       const [finalMt5HistoryHeadRows, finalCTraderHistoryHeadRows] = await Promise.all([
-        database().unsafe('SELECT COUNT(*)::text AS row_count, MAX(captured_at) AS latest_captured_at, (ARRAY_AGG(record_hash ORDER BY captured_at DESC))[1] AS latest_record_hash FROM algonex_account_equity_history WHERE user_id = $1 AND account_id = $2 AND terminal_id = $3', [session.userId, mt5Account.accountId, mt5Terminal.terminalId]),
-        database().unsafe('SELECT COUNT(*)::text AS row_count, MAX(captured_at) AS latest_captured_at, (ARRAY_AGG(record_hash ORDER BY captured_at DESC))[1] AS latest_record_hash FROM algonex_account_equity_history WHERE user_id = $1 AND account_id = $2 AND terminal_id = $3', [session.userId, String(mapping.ctrader_account_id), 'CTRADER_' + environment])
+        database().unsafe('SELECT COUNT(*)::text AS row_count, MAX(captured_at) AS latest_captured_at, (SELECT record_hash FROM algonex_account_equity_history h2 WHERE h2.user_id = h1.user_id AND h2.account_id = h1.account_id AND h2.terminal_id = h1.terminal_id ORDER BY captured_at DESC LIMIT 1) AS latest_record_hash FROM algonex_account_equity_history h1 WHERE user_id = $1 AND account_id = $2 AND terminal_id = $3', [session.userId, mt5Account.accountId, mt5Terminal.terminalId]),
+        database().unsafe('SELECT COUNT(*)::text AS row_count, MAX(captured_at) AS latest_captured_at, (SELECT record_hash FROM algonex_account_equity_history h2 WHERE h2.user_id = h1.user_id AND h2.account_id = h1.account_id AND h2.terminal_id = h1.terminal_id ORDER BY captured_at DESC LIMIT 1) AS latest_record_hash FROM algonex_account_equity_history h1 WHERE user_id = $1 AND account_id = $2 AND terminal_id = $3', [session.userId, String(mapping.ctrader_account_id), 'CTRADER_' + environment])
       ]);
       const toHistoryHead = (rows: any[]) => ({
         rowCount: Number(rows[0]?.row_count),
