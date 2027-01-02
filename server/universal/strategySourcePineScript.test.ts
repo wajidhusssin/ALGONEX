@@ -78,3 +78,36 @@ test('does not silently generate a condition when required indicator parameters 
   assert.equal(result.unsupportedConditions.length,1);
   assert.ok(result.unsupportedConditions[0].includes('missing required parameters'));
 });
+
+test('fails closed on malformed and sparse Pine Script condition arrays', () => {
+  const empty = buildSourceSignalIndicator(null as unknown as StrategyCondition[], []);
+  assert.equal(empty.mode, 'PLACEHOLDER');
+  assert.equal(empty.unsupportedConditions.length, 1);
+  assert.equal(buildSourceSignalIndicator([null as unknown as StrategyCondition], []).mode, 'PLACEHOLDER');
+  const sparse = new Array(1) as StrategyCondition[];
+  assert.equal(buildSourceSignalIndicator(sparse, []).mode, 'PLACEHOLDER');
+  assert.equal(buildSourceSignalIndicator([], {} as unknown as StrategyCondition[]).mode, 'PLACEHOLDER');
+});
+
+test('rejects unsafe numeric parameters and oversized condition arrays', () => {
+  const invalidPeriod = buildSourceSignalIndicator([
+    condition({ kind: 'EMA_CROSS_ABOVE', fastPeriod: 1e9, slowPeriod: 21 })
+  ], []);
+  assert.equal(invalidPeriod.mode, 'PLACEHOLDER');
+  const invalidThreshold = buildSourceSignalIndicator([
+    condition({ kind: 'RSI_ABOVE', indicatorPeriod: 14, threshold: Number.POSITIVE_INFINITY })
+  ], []);
+  assert.equal(invalidThreshold.mode, 'PLACEHOLDER');
+  assert.equal(buildSourceSignalIndicator(
+    Array.from({ length: 101 }, (_, index) => condition({ id: 'c' + index })), []
+  ).mode, 'PLACEHOLDER');
+});
+
+test('sanitizes source evidence references before placing them in Pine Script comments', () => {
+  const result = buildSourceSignalIndicator([
+    condition({ sourceEvidenceRef: 'page-2 */\\nstrategy.entry("unsafe", strategy.long)' })
+  ], []);
+  assert.equal(result.mode, 'SIGNAL_INDICATOR');
+  assert.equal(result.script.includes('strategy.entry("unsafe"'), false);
+  assert.ok(result.script.includes('// Source: page-2 _/_nstrategy.entry__unsafe_, strategy.long_'));
+});
