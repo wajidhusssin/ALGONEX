@@ -219,7 +219,7 @@ export interface MarketDataResponse {
 export interface BotJobDiagnostics {
   total: number; pendingStaged: number; expiredStaged: number; cancelledStaged: number; invalidRecords: number;
   workerRuntimeEnabled: false; executionEnabled: false; readOnly: true; truncated: boolean;
-  jobs: Array<{ jobId: string | null; strategyId: string | null; botId: string | null; kind: string | null; state: 'PENDING_STAGED' | 'EXPIRED_STAGED' | 'CANCELLED_STAGED' | 'INVALID_RECORD'; reason: string | null; cancelledAtUtc: string | null; workerRuntimeEnabled: false; executionEnabled: false }>;
+  jobs: Array<{ jobId: string | null; strategyId: string | null; botId: string | null; kind: string | null; state: 'PENDING_STAGED' | 'EXPIRED_STAGED' | 'CANCELLED_STAGED' | 'INVALID_RECORD'; reason: string | null; cancelledAtUtc: string | null; leaseState: 'UNLEASED' | 'ACTIVE' | 'EXPIRED' | 'INVALID'; leaseRecoverable: boolean; attemptCount: number; workerRuntimeEnabled: false; executionEnabled: false }>;
 }
 
 export interface BotSchedulerReadinessResponse {
@@ -411,9 +411,12 @@ class MT5Client {
     pendingStagedJobs: number;
     expiredStagedJobs: number;
     cancelledStagedJobs: number;
+    activeLeases: number;
+    expiredLeases: number;
+    recoverableLeases: number;
     invalidJobs: number;
     blockers: string[];
-    bots: Array<{ botId: string | null; strategyId: string | null; workerHealth: string; pendingStagedJobs: number; expiredStagedJobs: number; cancelledStagedJobs: number; invalidJobs: number; blockers: string[] }>;
+    bots: Array<{ botId: string | null; strategyId: string | null; workerHealth: string; pendingStagedJobs: number; expiredStagedJobs: number; cancelledStagedJobs: number; activeLeases: number; expiredLeases: number; recoverableLeases: number; invalidJobs: number; blockers: string[] }>;
     truncated: boolean;
     schedulerEnabled: false;
     workerRuntimeEnabled: false;
