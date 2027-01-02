@@ -434,6 +434,7 @@ class MT5Client {
     action: 'PAUSE' | 'STOP' | 'RETURN_TO_DRAFT'
   ): Promise<{
     success: true;
+    unchanged: boolean;
     action: 'PAUSE' | 'STOP' | 'RETURN_TO_DRAFT';
     previousState: string;
     lifecycleState: 'PAUSED' | 'STOPPED' | 'CONFIGURED_DRAFT';
