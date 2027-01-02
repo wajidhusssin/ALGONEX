@@ -34,7 +34,7 @@ type BotReadinessResult = {
   preflightReady: boolean;
   blockers: string[];
   checks: Record<string, unknown>;
-  brokerEvidence?: { status: string; source: string; ownerSubmittedTelemetryAcceptedAsProof: boolean; checks?: Record<string, boolean>; details?: { symbol?: string | null; historyBars?: number; accountUpdatedAtUtc?: string | null; heartbeatAtUtc?: string | null; lastSyncAtUtc?: string | null }; blockers?: string[] };
+  brokerEvidence?: { status: string; source: string; ownerSubmittedTelemetryAcceptedAsProof: boolean; checks?: Record<string, boolean>; details?: { symbol?: string | null; historyBars?: number; accountUpdatedAtUtc?: string | null; heartbeatAtUtc?: string | null; lastSyncAtUtc?: string | null }; blockers?: string[]; portfolioRisk?: { status: string; existingRiskPercent: number | null; proposedRiskPercent: number | null; projectedCombinedRiskPercent: number | null; maxCombinedRiskPercent: number; blockers: string[]; checks: Record<string, boolean> } };
   note: string;
 };
 
@@ -388,6 +388,15 @@ export const MyStrategiesView: React.FC = () => {
                         <b className={`block mt-1 ${botReadinessById[s.id].result?.checks[key] ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-300'}`}>{botReadinessById[s.id].result?.checks[key] ? 'Verified' : 'Blocked'}</b>
                       </div>)}
                     </div>
+                    {botReadinessById[s.id].result?.brokerEvidence?.portfolioRisk && <div className="rounded-lg border border-slate-200 p-3 dark:border-[#263449] space-y-2">
+                      <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">Portfolio risk assessment · {botReadinessById[s.id].result?.brokerEvidence?.portfolioRisk?.status.replaceAll('_', ' ')}</p>
+                      <div className="grid grid-cols-3 gap-2 text-xs">
+                        <div><span className="text-slate-500">Existing risk</span><b className="block mt-1">{typeof botReadinessById[s.id].result?.brokerEvidence?.portfolioRisk?.existingRiskPercent === 'number' ? botReadinessById[s.id].result?.brokerEvidence?.portfolioRisk?.existingRiskPercent?.toFixed(2) + '%' : 'Unknown'}</b></div>
+                        <div><span className="text-slate-500">Strategy risk</span><b className="block mt-1">{typeof botReadinessById[s.id].result?.brokerEvidence?.portfolioRisk?.proposedRiskPercent === 'number' ? botReadinessById[s.id].result?.brokerEvidence?.portfolioRisk?.proposedRiskPercent?.toFixed(2) + '%' : 'Unknown'}</b></div>
+                        <div><span className="text-slate-500">Combined / cap</span><b className="block mt-1">{typeof botReadinessById[s.id].result?.brokerEvidence?.portfolioRisk?.projectedCombinedRiskPercent === 'number' ? botReadinessById[s.id].result?.brokerEvidence?.portfolioRisk?.projectedCombinedRiskPercent?.toFixed(2) + '%' : 'Unknown'} / {botReadinessById[s.id].result?.brokerEvidence?.portfolioRisk?.maxCombinedRiskPercent}%</b></div>
+                      </div>
+                      {!!botReadinessById[s.id].result?.brokerEvidence?.portfolioRisk?.blockers?.length && <ul className="list-disc pl-5 text-[11px] text-amber-700 dark:text-amber-300">{botReadinessById[s.id].result?.brokerEvidence?.portfolioRisk?.blockers.slice(0, 4).map((item, index) => <li key={index}>{item}</li>)}</ul>}
+                    </div>}
                     {botReadinessById[s.id].result?.brokerEvidence?.details && <p className="text-[11px] text-slate-500">Symbol: {botReadinessById[s.id].result?.brokerEvidence?.details?.symbol || '—'} · Valid history bars: {botReadinessById[s.id].result?.brokerEvidence?.details?.historyBars || 0}</p>}
                     {!!botReadinessById[s.id].result?.blockers?.length && <div className="space-y-1">
                       <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">Remaining blockers ({botReadinessById[s.id].result?.blockers.length})</p>
