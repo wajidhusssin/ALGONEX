@@ -22,7 +22,7 @@ const ageWithin = (value: unknown, nowMs: number, maxAgeMs: number): boolean => 
   const parsed = utcMs(value);
   return parsed !== null && parsed <= nowMs + 30000 && nowMs - parsed <= maxAgeMs;
 };
-const normalized = (value: unknown): string => typeof value === 'string' ? value.trim().toUpperCase().replace(/\s+/g, '') : '';
+export const normalizeBrokerSymbol = (value: unknown): string => typeof value === 'string' ? value.trim().toUpperCase().replace(/[\s/_.-]+/g, '') : '';
 
 /**
  * Evaluates already-ingested, server-authenticated MT5 state only.
@@ -50,11 +50,11 @@ export function assessTrustedMt5ReadinessEvidence(input: TrustedMt5ReadinessInpu
     number(account?.margin) && account.margin >= 0 &&
     number(account?.freeMargin) && account.freeMargin >= 0
   );
-  const wantedSymbol = normalized(input?.strategyInstrument);
+  const wantedSymbol = normalizeBrokerSymbol(input?.strategyInstrument);
   const symbol = (input?.symbols ?? []).find(row =>
     object(row) && row.accountId === accountId && row.terminalId === terminalId &&
     row.userId === input.ownerUserId && row.source === 'MT5_AUTHENTICATED' &&
-    normalized(row.symbol) === wantedSymbol
+    normalizeBrokerSymbol(row.symbol) === wantedSymbol
   );
   const symbolMapped = Boolean(wantedSymbol && symbol);
   const symbolMetadataFresh = Boolean(
@@ -76,7 +76,7 @@ export function assessTrustedMt5ReadinessEvidence(input: TrustedMt5ReadinessInpu
     ownerScoped && object(history) &&
     history.accountId === accountId && history.userId === input.ownerUserId &&
     history.source === 'MT5_AUTHENTICATED' &&
-    normalized(history.symbol) === wantedSymbol &&
+    normalizeBrokerSymbol(history.symbol) === wantedSymbol &&
     typeof history.timeframe === 'string' && history.timeframe.toUpperCase() === String(input.strategyTimeframe || '').toUpperCase() &&
     candles.length >= 100 && candles.length <= 2000 &&
     ageWithin(history.updatedAtUtc, nowMs, 1800000) &&
