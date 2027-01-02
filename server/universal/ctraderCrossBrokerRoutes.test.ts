@@ -46,3 +46,43 @@ test('cross-broker mapping and assessment APIs reject trader sessions before dat
     await rm(dataDir, { recursive: true, force: true });
   }
 });
+
+
+test('owner cross-broker risk assessment fails closed when durable database access is unavailable', async () => {
+  const dataDir = await mkdtemp(path.join(tmpdir(), 'algonex-cross-broker-db-failure-'));
+  const gateway = new MT5GatewayService({ dataDir, enableSweepTimer: false });
+  const session = gateway.issueWorkspaceSession({
+    userId: 'usr_owner_cross_broker_failure_test',
+    role: 'OWNER',
+    ipAddress: '127.0.0.1'
+  });
+  const previousDatabaseUrl = process.env.DATABASE_URL;
+  delete process.env.DATABASE_URL;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/ctrader', createCTraderOAuthRouter(gateway));
+  const server = app.listen(0, '127.0.0.1');
+  try {
+    await once(server, 'listening');
+    const address = server.address();
+    assert.ok(address && typeof address === 'object');
+    const response = await fetch('http://127.0.0.1:' + address.port + '/api/ctrader/portfolio/cross-broker-risk', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + session.sessionToken, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ portfolioRef: 'primary', strategyId: 'strategy_1' })
+    });
+    assert.equal(response.status, 503);
+    const payload = await response.json() as Record<string, unknown>;
+    assert.equal(payload.code, 'CROSS_BROKER_RISK_ASSESSMENT_FAILED');
+    assert.equal(payload.readOnly, true);
+    assert.equal(payload.tradingEnabled, false);
+    assert.equal(payload.executionEnabled, false);
+    assert.equal(payload.ready, undefined);
+  } finally {
+    if (previousDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previousDatabaseUrl;
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    gateway.destroy();
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
