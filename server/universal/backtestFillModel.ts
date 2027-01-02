@@ -15,33 +15,38 @@ export type BracketExit = {
   gapThroughStop: boolean;
 };
 
-/** Rejects unordered, duplicate, malformed OHLC input instead of silently sorting it. */
+/** Rejects sparse, unordered, duplicate, malformed OHLC input instead of silently sorting it. */
 export function validateBacktestCandles(input: unknown) {
   if (!Array.isArray(input) || input.length < 2) {
     return { valid: false, errors: ['At least two candles are required.'] };
   }
   const errors: string[] = [];
   let previousTime = -Infinity;
-  input.forEach((raw, index) => {
-    if (!raw || typeof raw !== 'object') {
+  for (let index = 0; index < input.length; index++) {
+    if (!Object.prototype.hasOwnProperty.call(input, index)) {
+      errors.push(`Candle ${index + 1} is missing from the history array.`);
+      continue;
+    }
+    const raw = input[index];
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
       errors.push(`Candle ${index + 1} is malformed.`);
-      return;
+      continue;
     }
     const candle = raw as Record<string, unknown>;
     const values = ['time', 'open', 'high', 'low', 'close'].map(key => candle[key]);
     if (!values.every(value => typeof value === 'number' && Number.isFinite(value))) {
       errors.push(`Candle ${index + 1} contains non-finite OHLC or time data.`);
-      return;
+      continue;
     }
     const [time, open, high, low, close] = values as number[];
-    if (!Number.isInteger(time) || time <= 0) errors.push(`Candle ${index + 1} has an invalid timestamp.`);
+    if (!Number.isSafeInteger(time) || time <= 0) errors.push(`Candle ${index + 1} has an invalid timestamp.`);
     if (time <= previousTime) errors.push(`Candle ${index + 1} is not strictly later than the previous candle.`);
     previousTime = time;
     if (low <= 0 || open <= 0 || high <= 0 || close <= 0 ||
         low > Math.min(open, close) || high < Math.max(open, close) || low > high) {
       errors.push(`Candle ${index + 1} has invalid OHLC relationships.`);
     }
-  });
+  }
   return { valid: errors.length === 0, errors };
 }
 
@@ -59,10 +64,18 @@ export function resolveBracketExit(input: {
   pipSize: number;
   slippagePips: number;
 }): BracketExit | null {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new Error('Bracket exit input must be a valid object.');
+  }
   const { candle, direction, stopPrice, targetPrice, pipSize, slippagePips } = input;
-  if (![candle.time, candle.open, candle.high, candle.low, candle.close, stopPrice, targetPrice, pipSize, slippagePips]
-    .every(Number.isFinite) || candle.time <= 0 || pipSize <= 0 || slippagePips < 0) {
-    throw new Error('Invalid candle, bracket, pip size, or slippage input.');
+  if (!candle || typeof candle !== 'object' || Array.isArray(candle) ||
+      (direction !== 'LONG' && direction !== 'SHORT') ||
+      ![candle.time, candle.open, candle.high, candle.low, candle.close, stopPrice, targetPrice, pipSize, slippagePips]
+        .every(value => typeof value === 'number' && Number.isFinite(value)) ||
+      !Number.isSafeInteger(candle.time) || candle.time <= 0 ||
+      candle.open <= 0 || candle.high <= 0 || candle.low <= 0 || candle.close <= 0 ||
+      stopPrice <= 0 || targetPrice <= 0 || pipSize <= 0 || slippagePips < 0) {
+    throw new Error('Invalid candle, direction, bracket, pip size, or slippage input.');
   }
   if (candle.low > Math.min(candle.open, candle.close) ||
       candle.high < Math.max(candle.open, candle.close) || candle.low > candle.high) {
@@ -81,6 +94,9 @@ export function resolveBracketExit(input: {
   const baseFill = stopHit && gapThroughStop ? candle.open : triggerPrice;
   const slippage = pipSize * slippagePips;
   const fillPrice = baseFill + (direction === 'LONG' ? -slippage : slippage);
+  if (!Number.isFinite(slippage) || !Number.isFinite(fillPrice) || fillPrice <= 0) {
+    throw new Error('Modeled fill price exceeds safe numeric bounds.');
+  }
   return {
     reason: stopHit ? 'STOP_LOSS' : 'TAKE_PROFIT',
     triggerPrice,
