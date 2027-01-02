@@ -58,6 +58,64 @@ export function normalizeClientIp(value: string | null | undefined): string {
 
 const MAX_ACTIVE_SESSION_RECORDS = 10_000;
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isValidTimestamp(value: unknown): value is string {
+  return typeof value === 'string' && Number.isFinite(Date.parse(value));
+}
+
+function validateIpRules(value: unknown, field: string): IpRule[] {
+  if (!Array.isArray(value)) throw new Error(`Invalid access-control state: ${field} must be an array.`);
+  for (const rule of value) {
+    if (!isRecord(rule) ||
+      typeof rule.ipAddress !== 'string' ||
+      normalizeClientIp(rule.ipAddress) !== rule.ipAddress ||
+      typeof rule.reason !== 'string' ||
+      typeof rule.createdBy !== 'string' ||
+      !isValidTimestamp(rule.createdAtUtc)) {
+      throw new Error(`Invalid access-control state: malformed ${field} entry.`);
+    }
+  }
+  return value as IpRule[];
+}
+
+function validateSessions(value: unknown): AccessSessionRecord[] {
+  if (!Array.isArray(value)) throw new Error('Invalid access-control state: sessions must be an array.');
+  for (const session of value) {
+    if (!isRecord(session) ||
+      typeof session.sessionId !== 'string' || !session.sessionId ||
+      typeof session.tokenHash !== 'string' || !/^[a-f0-9]{64}$/i.test(session.tokenHash) ||
+      typeof session.userId !== 'string' || !session.userId ||
+      typeof session.displayName !== 'string' ||
+      (session.role !== 'OWNER' && session.role !== 'TRADER') ||
+      typeof session.ipAddress !== 'string' || normalizeClientIp(session.ipAddress) !== session.ipAddress ||
+      typeof session.userAgent !== 'string' ||
+      !isValidTimestamp(session.createdAtUtc) ||
+      !isValidTimestamp(session.lastSeenAtUtc) ||
+      !isValidTimestamp(session.expiresAtUtc) ||
+      !(session.revokedAtUtc === null || isValidTimestamp(session.revokedAtUtc)) ||
+      !(session.revokedReason === null || typeof session.revokedReason === 'string')) {
+      throw new Error('Invalid access-control state: malformed session entry.');
+    }
+  }
+  return value as AccessSessionRecord[];
+}
+
+function parseAccessControlData(raw: string): AccessControlData {
+  const parsed: unknown = JSON.parse(raw);
+  if (!isRecord(parsed) || typeof parsed.trustedIpEnforcement !== 'boolean') {
+    throw new Error('Invalid access-control state: expected an object with a boolean trustedIpEnforcement value.');
+  }
+  return {
+    blockedIps: validateIpRules(parsed.blockedIps, 'blockedIps'),
+    trustedIps: validateIpRules(parsed.trustedIps, 'trustedIps'),
+    trustedIpEnforcement: parsed.trustedIpEnforcement,
+    sessions: validateSessions(parsed.sessions)
+  };
+}
+
 export class AccessControlStore {
   private readonly filePath: string;
   private data: AccessControlData;
@@ -72,15 +130,15 @@ export class AccessControlStore {
     fs.mkdirSync(dir, { recursive: true });
     this.filePath = path.join(dir, 'access-control.json');
     try {
-      const parsed = JSON.parse(fs.readFileSync(this.filePath, 'utf8')) as Partial<AccessControlData>;
-      this.data = {
-        blockedIps: Array.isArray(parsed.blockedIps) ? parsed.blockedIps : [],
-        trustedIps: Array.isArray(parsed.trustedIps) ? parsed.trustedIps : [],
-        trustedIpEnforcement: parsed.trustedIpEnforcement === true,
-        sessions: Array.isArray(parsed.sessions) ? parsed.sessions : []
-      };
-    } catch {
-      this.data = { ...EMPTY, blockedIps: [], trustedIps: [], sessions: [] };
+      this.data = parseAccessControlData(fs.readFileSync(this.filePath, 'utf8'));
+    } catch (error) {
+      if (isRecord(error) && error.code === 'ENOENT') {
+        this.data = { ...EMPTY, blockedIps: [], trustedIps: [], sessions: [] };
+      } else {
+        // Never silently reset security policy: a corrupt file could otherwise
+        // erase IP blocks or disable trusted-IP enforcement on restart.
+        throw new Error('Unable to load access-control state safely; refusing to start.', { cause: error });
+      }
     }
     // Workspace bearer tokens are intentionally memory-only. Mark their metadata inactive on restart.
     const restartedAt = new Date().toISOString();
