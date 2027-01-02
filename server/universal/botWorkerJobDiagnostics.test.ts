@@ -77,3 +77,16 @@ test('diagnostic page is truncated only when records exceed the requested limit'
   assert.throws(() => pageStagedBotJobDiagnostics([], 0));
   assert.throws(() => pageStagedBotJobDiagnostics([], 1.5));
 });
+
+test('rejects sparse diagnostic pages instead of returning silent holes', () => {
+  const sparse = new Array(2);
+  sparse[0] = valid;
+  assert.throws(() => pageStagedBotJobDiagnostics(sparse), /dense/);
+});
+
+test('rejects sparse aggregate input instead of undercounting diagnostics', () => {
+  const sparse = new Array(2);
+  sparse[0] = valid;
+  assert.throws(() => summarizeStagedBotJobs(sparse, now), /dense/);
+  assert.throws(() => summarizeStagedBotJobs(null as any, now), /dense/);
+});
