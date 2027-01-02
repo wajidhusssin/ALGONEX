@@ -776,9 +776,9 @@ app.post('/api/brokers/sync-health-history', async (req, res) => {
 
 app.get('/api/brokers/sync-health-history', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  const user = getStrategyWorkspaceUser(req);
-  if (!user) return res.status(401).json({ error: 'A valid ALGONEX workspace session is required.' });
-  if (!webTerminalDb) return res.status(503).json({ error: 'Broker telemetry storage is unavailable.' });
+  const user = getWebTerminalOwner(req);
+  if (!user) return res.status(403).json({ error: 'Verified ALGONEX Owner access is required.', code: 'OWNER_REQUIRED' });
+  if (!webTerminalDb) return res.status(503).json({ error: 'Broker telemetry storage is unavailable.' }
   const provider = req.query.provider === undefined ? null : String(req.query.provider);
   const accountRef = req.query.accountRef === undefined ? null : String(req.query.accountRef);
   const limitValue = Number(req.query.limit ?? 500);
