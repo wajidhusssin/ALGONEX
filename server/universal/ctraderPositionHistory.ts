@@ -148,14 +148,18 @@ export function aggregateCTraderBotPositionPerformance(
     const preConversionMetricsReady = closedResultsReady &&
       Number.isFinite(preConversionWinningTotal) && Number.isFinite(preConversionLosingTotal);
     const monthlyGroups = new Map<string, number[]>();
-    if (complete) {
+    const monthlyHistoryReady = complete && closedPositions.length > 0 && closedPositions.every(position => {
+      if (!Number.isSafeInteger(position.closedAtMs) ||
+          typeof position.realizedNetProfitBeforeConversionFee !== 'number' ||
+          !Number.isFinite(position.realizedNetProfitBeforeConversionFee)) return false;
+      const timestamp = new Date(position.closedAtMs as number).getTime();
+      return Number.isFinite(timestamp);
+    });
+    if (monthlyHistoryReady) {
       for (const position of closedPositions) {
-        if (!Number.isSafeInteger(position.closedAtMs) ||
-            typeof position.realizedNetProfitBeforeConversionFee !== 'number' ||
-            !Number.isFinite(position.realizedNetProfitBeforeConversionFee)) continue;
         const monthUtc = new Date(position.closedAtMs as number).toISOString().slice(0, 7);
         const values = monthlyGroups.get(monthUtc) || [];
-        values.push(position.realizedNetProfitBeforeConversionFee);
+        values.push(position.realizedNetProfitBeforeConversionFee as number);
         monthlyGroups.set(monthUtc, values);
       }
     }
@@ -168,8 +172,9 @@ export function aggregateCTraderBotPositionPerformance(
         const netProfit = values.reduce((sum, value) => sum + value, 0);
         const grossWins = wins.reduce((sum, value) => sum + value, 0);
         const grossLosses = losses.reduce((sum, value) => sum + Math.abs(value), 0);
-        const ready = values.length > 0 && [netProfit, grossWins, grossLosses].every(Number.isFinite);
         const factor = grossLosses > 0 ? grossWins / grossLosses : null;
+        const ready = values.length > 0 && [netProfit, grossWins, grossLosses].every(Number.isFinite) &&
+          (factor === null || Number.isFinite(factor));
         return {
           monthUtc,
           closedPositionCount: values.length,
