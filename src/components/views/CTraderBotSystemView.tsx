@@ -216,6 +216,20 @@ export const CTraderBotSystemView: React.FC = () => {
   const [lifecycleEvents, setLifecycleEvents] = useState<Awaited<ReturnType<typeof mt5Client.getBotLifecycleEvents>> | null>(null);
   const [lifecycleEventsError, setLifecycleEventsError] = useState('');
   const [lifecycleEventsLoading, setLifecycleEventsLoading] = useState(false);
+  const [reportStrategyId, setReportStrategyId] = useState('');
+  const activeReportStrategyId = strategies.some((item) => item.id === reportStrategyId)
+    ? reportStrategyId : (strategies[0]?.id ?? '');
+  const [backtestReports, setBacktestReports] = useState<Awaited<ReturnType<typeof mt5Client.getBacktestReports>> | null>(null);
+  const [backtestReportsError, setBacktestReportsError] = useState('');
+  const [backtestReportsLoading, setBacktestReportsLoading] = useState(false);
+  const refreshBacktestReports = async () => {
+    if (!activeReportStrategyId || role !== 'OWNER') return;
+    setBacktestReportsLoading(true); setBacktestReportsError('');
+    try { setBacktestReports(await mt5Client.getBacktestReports(activeReportStrategyId, 20)); }
+    catch (error) { setBacktestReportsError(error instanceof Error ? error.message : 'Backtest report history could not be loaded.'); }
+    finally { setBacktestReportsLoading(false); }
+  };
+
   const refreshLifecycleEvents = async () => {
     setLifecycleEventsLoading(true); setLifecycleEventsError('');
     try { setLifecycleEvents(await mt5Client.getBotLifecycleEvents(50)); }
@@ -271,6 +285,7 @@ export const CTraderBotSystemView: React.FC = () => {
   useEffect(() => { void refreshJobDiagnostics(); void refreshSchedulerReadiness(); }, [role]);
   useEffect(() => { if (role === 'OWNER') void refreshFleetDiagnostics(); else setFleetDiagnostics(null); }, [role]);
   useEffect(() => { if (role === 'OWNER') void refreshLifecycleEvents(); else setLifecycleEvents(null); }, [role]);
+  useEffect(() => { if (role === 'OWNER' && activeReportStrategyId) void refreshBacktestReports(); else setBacktestReports(null); }, [role, activeReportStrategyId]);
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6">
@@ -360,6 +375,26 @@ export const CTraderBotSystemView: React.FC = () => {
               <time className="text-[10px] text-slate-500">{new Date(event.occurredAt).toLocaleString()}</time>
             </div>)}</div>}
           <p className="text-[10px] text-slate-500">Owner-scoped · Read-only · {lifecycleEvents.count} recent events{lifecycleEvents.truncated ? ' · More events available' : ''} · Backtesting and execution disabled</p>
+        </>}
+      </section>}
+
+      {role === 'OWNER' && <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-[#26364B] dark:bg-[#111C2D] space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div><h2 className="text-sm font-bold text-slate-900 dark:text-white">Persistent backtest report history</h2><p className="text-xs text-slate-500 dark:text-slate-400">Immutable, owner-scoped reports tied to an exact approved strategy snapshot.</p></div>
+          <button type="button" onClick={() => void refreshBacktestReports()} disabled={backtestReportsLoading || !activeReportStrategyId} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-50 dark:border-slate-600">{backtestReportsLoading ? 'Loading…' : 'Refresh reports'}</button>
+        </div>
+        <select aria-label="Strategy report history" className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white" value={activeReportStrategyId} onChange={(event) => setReportStrategyId(event.target.value)} disabled={strategies.length === 0}>
+          {strategies.map((strategy) => <option key={strategy.id} value={strategy.id}>{strategy.name} · {strategy.instrument}</option>)}
+        </select>
+        {backtestReportsError && <p role="status" className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">{backtestReportsError}</p>}
+        {backtestReports && <>
+          {backtestReports.reports.length === 0
+            ? <p className="text-xs text-slate-500">No completed reports are stored for this strategy yet. The current backtest endpoint remains preflight-only; no simulation is started from this screen.</p>
+            : <div className="space-y-2">{backtestReports.reports.map((report) => <div key={report.runId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+                <div><p className="text-xs font-semibold">{report.symbol} · {report.timeframe} · {report.environment}</p><p className="mt-1 font-mono text-[10px] text-slate-500">Run #{report.runId} · Snapshot {report.snapshotId.slice(0, 16)}…</p><p className="mt-1 text-[10px] text-slate-500">Initial capital {report.initialCapital.toLocaleString()} {report.accountCurrency}</p></div>
+                <time className="text-[10px] text-slate-500">{new Date(report.createdAtUtc).toLocaleString()}</time>
+              </div>)}</div>}
+          <p className="text-[10px] text-slate-500">Owner-scoped · Read-only · {backtestReports.count} reports{backtestReports.truncated ? ' · More reports available' : ''} · Simulation, backtesting and execution gates remain disabled</p>
         </>}
       </section>}
       <CTraderConnectionCard role={role} />
