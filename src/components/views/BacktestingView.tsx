@@ -74,7 +74,6 @@ export const BacktestingView: React.FC = () => {
   const [reportHistory, setReportHistory] = useState<any[]>([]);
   const [reportHistoryTruncated, setReportHistoryTruncated] = useState(false);
   const [nextReportHistoryCursor, setNextReportHistoryCursor] = useState<{ createdAtUtc: string; runId: string } | null>(null);
-  const [reportHistoryLimitReached, setReportHistoryLimitReached] = useState(false);
   const [loadingReportHistory, setLoadingReportHistory] = useState(false);
   const [reportHistoryError, setReportHistoryError] = useState('');
   const [expandedReportDetails, setExpandedReportDetails] = useState<Record<string, any>>({});
@@ -272,7 +271,6 @@ export const BacktestingView: React.FC = () => {
         : [...previous, ...result.reports.filter((report: any) => !previous.some(existing => existing.runId === report.runId))]);
       setReportHistoryTruncated(result.truncated === true);
       setNextReportHistoryCursor(nextCursor || null);
-      setReportHistoryLimitReached(false);
     } catch (error) {
       if (activeRoleRef.current !== 'OWNER' || activeStrategyIdRef.current !== selectedStrategyId) return;
       if (cursor === null) {
@@ -733,7 +731,6 @@ export const BacktestingView: React.FC = () => {
               </div>}
             </div>;
           })}
-          {role === 'OWNER' && reportHistoryLimitReached && <p className="text-[11px] text-amber-700 dark:text-amber-300">The bounded archive view has reached its pagination limit; older reports are not available in this screen.</p>}
           {reportHistoryTruncated && nextReportHistoryCursor !== null && <button type="button" onClick={() => void loadPersistedReportHistory(nextReportHistoryCursor)} disabled={loadingReportHistory} className={`${btnSecondary} w-full disabled:opacity-50`}>
             {loadingReportHistory ? <RefreshCw className="h-4 w-4 animate-spin" /> : null}
             Load older reports
