@@ -74,7 +74,7 @@ export function diagnoseBotWorkerFleet(input: BotWorkerFleetOptions) {
     const jobResults = jobs.map((job) => {
       const scopeValid = job && typeof job === 'object' && !Array.isArray(job) &&
         job.user_id === input.ownerId && job.strategy_id === strategyId && job.bot_id === botId;
-      if (!scopeValid) return { jobId: typeof job?.job_id === 'string' ? job.job_id : null, state: 'INVALID_RECORD' as const, reason: 'Staged job owner, strategy or bot scope does not match its parent bot.', leaseState: 'INVALID' as const, leaseRecoverable: false, attemptCount: 0, workerRuntimeEnabled: false as const, executionEnabled: false as const };
+      if (!scopeValid) return { jobId: typeof job?.job_id === 'string' ? job.job_id : null, state: 'INVALID_RECORD' as const, reason: 'Staged job owner, strategy or bot scope does not match its parent bot.', leaseState: 'INVALID' as const, leaseRecoverable: false, attemptCount: 0, leaseGeneration: 0, workerRuntimeEnabled: false as const, executionEnabled: false as const };
       return diagnoseStagedBotJob(job, nowMs);
     });
     const pendingStagedJobs = jobResults.filter((job) => job.state === 'PENDING_STAGED').length;
