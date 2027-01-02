@@ -173,6 +173,17 @@ const StrategyBotConfigCard: React.FC<{ strategy: Strategy; role: 'TRADER' | 'OW
         {preflightResult && <div className="rounded-lg border border-slate-200 bg-white p-3 text-xs dark:border-slate-700 dark:bg-slate-900">
           <div className="flex items-center justify-between gap-2"><b>Broker-backed bot preflight</b><span className={preflightResult.preflightReady ? 'font-bold text-emerald-700 dark:text-emerald-300' : 'font-bold text-amber-700 dark:text-amber-300'}>{preflightResult.status}</span></div>
           <p className="mt-1 text-[10px] text-slate-500">{preflightResult.source?.brokerName || 'cTrader'} · {preflightResult.source?.environment} · {preflightResult.source?.symbol} · {preflightResult.source?.timeframe} · {preflightResult.source?.candleCount ?? 0} candles</p>
+          {preflightResult.portfolioRisk?.ready !== false && preflightResult.portfolioRisk?.sizing && <div className="mt-2 rounded-lg bg-slate-50 p-2 dark:bg-slate-800">
+            <b className="text-[10px]">Read-only portfolio risk assessment</b>
+            <div className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div><span className="block text-[9px] text-slate-500">Sizing capital</span><b>{Number(preflightResult.portfolioRisk.accountCapital?.sizingCapital || 0).toFixed(2)} {preflightResult.portfolioRisk.accountCapital?.accountCurrency || ''}</b></div>
+              <div><span className="block text-[9px] text-slate-500">Proposed size</span><b>{preflightResult.portfolioRisk.sizing.volumeLots} lots</b></div>
+              <div><span className="block text-[9px] text-slate-500">Estimated risk</span><b>{Number(preflightResult.portfolioRisk.sizing.estimatedRisk || 0).toFixed(2)} {preflightResult.portfolioRisk.sizing.accountCurrency || ''}</b></div>
+              <div><span className="block text-[9px] text-slate-500">Existing stop risk</span><b>{Number(preflightResult.portfolioRisk.portfolioRisk?.totalExistingRisk || 0).toFixed(2)} {preflightResult.portfolioRisk.accountCapital?.accountCurrency || ''}</b></div>
+            </div>
+            <p className="mt-1 text-[9px] text-slate-500">{preflightResult.portfolioRisk.portfolioRisk?.reason || 'Portfolio risk is read-only and advisory.'}</p>
+          </div>}
+          {preflightResult.portfolioRisk?.ready === false && <p className="mt-2 text-[10px] text-amber-700 dark:text-amber-300">Portfolio risk blocked: {preflightResult.portfolioRisk.reason}</p>}
           <div className="mt-2 grid grid-cols-2 gap-1 sm:grid-cols-3">{Object.entries(preflightResult.checks || {}).map(([key,value])=><div key={key} className="rounded bg-slate-50 p-2 dark:bg-slate-800"><span className="block text-[9px] text-slate-500">{key.replaceAll(/([A-Z])/g,' $1')}</span><b className="text-[10px]">{String(value)}</b></div>)}</div>
           {preflightResult.blockers?.length > 0 && <ul className="mt-2 list-disc space-y-1 pl-4 text-[10px] text-amber-800 dark:text-amber-200">{preflightResult.blockers.map((item:string)=><li key={item}>{item}</li>)}</ul>}
           <p className="mt-2 text-[10px] font-semibold text-slate-500">Read-only · Worker runtime, job staging, scheduler, backtesting and order execution disabled.</p>

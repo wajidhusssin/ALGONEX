@@ -10,6 +10,7 @@ import { previewApprovedStrategySignal } from './strategySignalPreview.ts';
 import { prepareConservativeBacktestHistory } from './backtestDataReadiness.ts';
 import { validateApprovedBacktestBinding } from './approvedBacktestBinding.ts';
 import { assessStrategyBotReadiness } from './strategyBotReadiness.ts';
+import { validateStrategyRiskSettings } from './strategyRiskSettings.ts';
 import { validateBacktestHistoryRequest } from './backtestHistoryRequest.ts';
 import { summarizeAndReleaseCTraderHistoricalQuotes, convertCTraderSpreadPriceUnitsToPips } from './ctraderHistoricalTicks.ts';
 import { createOwnerApprovedBacktestCostRecord, verifyOwnerApprovedBacktestCostRecord, compareObservedSpreadWithApprovedAssumption } from './backtestCostRecord.ts';
@@ -467,6 +468,27 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         // A missing or stale live quote is a readiness blocker, not an execution fallback.
         quote = null;
       }
+      const riskSettings = validateStrategyRiskSettings((currentStrategy as any)?.botSettings);
+      const maxOpenPositions = riskSettings.ready ? riskSettings.settings.maxOpenPositions : 0;
+      let portfolioRisk: Record<string, unknown> | null = null;
+      let portfolioRiskError: string | null = null;
+      if (riskSettings.ready) {
+        try {
+          // Read-only broker sizing validates conservative capital, verified open-position
+          // stop risk, pending-order inventory, valuation quotes and the portfolio cap.
+          // The cap is derived conservatively from configured per-trade risk × max positions,
+          // bounded by the existing 5% portfolio-risk ceiling.
+          portfolioRisk = await getCTraderForexPositionSize(
+            accessToken, accountId, environment, symbol,
+            riskSettings.riskPercent, riskSettings.stopLossPips,
+            Math.min(5, riskSettings.riskPercent * maxOpenPositions)
+          ) as unknown as Record<string, unknown>;
+        } catch (error) {
+          portfolioRiskError = error instanceof Error ? error.message : 'Portfolio risk verification failed.';
+        }
+      } else {
+        portfolioRiskError = 'Strategy risk settings are invalid: ' + riskSettings.errors.join(', ');
+      }
       const result = assessStrategyBotReadiness({
         strategy: currentStrategy as Record<string, unknown>, ownerUserId: session.userId, snapshotId,
         approvedSnapshot: snapshot,
@@ -477,7 +499,8 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
           // The forced symbol-list request above bypasses cached metadata and refreshes it from cTrader.
           symbolMetadataFresh: Boolean(symbolRecord?.symbolId),
           quoteFresh: Boolean(quote),
-          historyReady
+          historyReady,
+          portfolioRiskReady: Boolean(portfolioRisk && (portfolioRisk as any).portfolioRisk?.ready === true && (portfolioRisk as any).sizing?.ready === true && Number.isSafeInteger((portfolioRisk as any).accountCapital?.openPositionCount) && (portfolioRisk as any).accountCapital.openPositionCount < maxOpenPositions)
         },
         worker: { workerEnabled: false }
       });
@@ -485,6 +508,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         ...result,
         source: { provider: marketData.source, brokerName: marketData.brokerName, accountId, environment, symbol, symbolId: marketData.symbolId, timeframe, receivedAt: marketData.receivedAt, candleCount: marketData.candles.length, historyComplete: marketData.historyComplete },
         quote: quote ? { bid: quote.bid, ask: quote.ask, observedAt: quote.observedAt, receivedAt: new Date(quote.observedAt).toISOString() } : null,
+        portfolioRisk: portfolioRisk ? { ready: true, accountCapital: portfolioRisk.accountCapital, sizing: portfolioRisk.sizing, portfolioRisk: portfolioRisk.portfolioRisk, quoteSnapshot: portfolioRisk.quoteSnapshot, readOnly: true } : { ready: false, reason: portfolioRiskError || 'Portfolio risk could not be verified.' },
         readOnly: true, workerRuntimeEnabled: false, jobStagingEnabled: false, schedulerEnabled: false, backtestingEnabled: false, executionEnabled: false
       });
     } catch (error) {
