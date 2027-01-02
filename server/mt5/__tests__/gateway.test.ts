@@ -756,7 +756,8 @@ describe('CABNEXA Proprietary MT5 Broker Gateway', () => {
     assert.equal(terminal?.transport, 'NONE');
     assert.equal(terminal?.terminalConnected, false);
     assert.ok(terminal?.disconnectedAtUtc);
-    assert.ok(session.revokedAtUtc);
+    const persistedSession = gw.store.getSessions().find((item) => item.terminalId === registered.terminalId);
+    assert.ok(persistedSession?.revokedAtUtc);
   });
 
   it('rejects invalid account mode values during refresh', () => {
