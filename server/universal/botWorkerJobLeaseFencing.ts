@@ -13,6 +13,7 @@ export interface BotJobLeaseFenceInput {
   workerRuntimeEnabled: unknown;
   executionEnabled: unknown;
   leaseOwnerId: unknown;
+  workerId: unknown;
   leaseTokenHash: unknown;
   presentedTokenHash: unknown;
   leaseGeneration: unknown;
@@ -29,7 +30,7 @@ export function validateBotJobLeaseFence(input: BotJobLeaseFenceInput) {
   for (const [name, value] of [
     ['owner', input.ownerId], ['strategy', input.strategyId], ['bot', input.botId], ['job', input.jobId],
     ['expected owner', input.expectedOwnerId], ['expected strategy', input.expectedStrategyId],
-    ['expected bot', input.expectedBotId], ['expected job', input.expectedJobId], ['lease owner', input.leaseOwnerId]
+    ['expected bot', input.expectedBotId], ['expected job', input.expectedJobId], ['lease owner', input.leaseOwnerId], ['worker', input.workerId]
   ] as const) {
     if (typeof value !== 'string' || !id.test(value)) errors.push(`Invalid ${name} identity.`);
   }
@@ -45,7 +46,7 @@ export function validateBotJobLeaseFence(input: BotJobLeaseFenceInput) {
       (input.expectedLeaseGeneration as number) > BOT_JOB_MAX_LEASE_GENERATION) errors.push('Lease generation is outside its supported range.');
   if (input.leaseGeneration !== input.expectedLeaseGeneration) errors.push('Stale worker fence: lease generation no longer matches.');
   if (input.leaseTokenHash !== input.presentedTokenHash) errors.push('Stale worker fence: lease token hash no longer matches.');
-  if (input.leaseOwnerId !== input.ownerId) errors.push('Stale worker fence: lease owner no longer matches.');
+  if (input.leaseOwnerId !== input.workerId) errors.push('Stale worker fence: lease owner no longer matches the presenting worker.');
   const expiry = typeof input.leaseExpiresAt === 'string' ? Date.parse(input.leaseExpiresAt) : Number.NaN;
   if (typeof input.leaseExpiresAt !== 'string' || !Number.isFinite(expiry) ||
       new Date(expiry).toISOString() !== input.leaseExpiresAt ||
