@@ -340,3 +340,14 @@ test('UTC spread-band analysis rejects non-positive and unordered timestamps', (
     { timeMs: 1_000, spread: 0.0001 }
   ]), /strictly chronological/);
 });
+
+
+test('tick cadence rejects sparse arrays and accessor-backed timestamps without invoking getters', () => {
+  const sparse = new Array(1) as Array<{ timeMs: number }>;
+  assert.throws(() => summarizeCTraderTickCadence(sparse), /series is invalid/);
+  let invoked = false;
+  const tick = {} as { timeMs: number };
+  Object.defineProperty(tick, 'timeMs', { enumerable: true, get() { invoked = true; return 1_000; } });
+  assert.throws(() => summarizeCTraderTickCadence([tick]), /chronological/);
+  assert.equal(invoked, false);
+});
