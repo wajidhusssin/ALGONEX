@@ -44,6 +44,10 @@ export interface CTraderBotPositionPerformance {
   netPnl: null;
   winRate: null;
   profitFactor: null;
+  preConversionFeeWinRatePercent: number | null;
+  preConversionFeeProfitFactor: number | null;
+  preConversionFeeAnalyticsReady: boolean;
+  analyticsBasis: 'CLOSED_POSITION_NET_BEFORE_CONVERSION_FEE_EXCLUDING_SEPARATE_DEAL_COMMISSION' | null;
   analyticsReady: false;
 }
 
@@ -122,6 +126,19 @@ export function aggregateCTraderBotPositionPerformance(
     const dealCommission = !complete || attributed.some(position => position.dealCommission === null)
       ? null
       : attributed.reduce((sum, position) => sum + (position.dealCommission ?? 0), 0);
+    const closedPositions = attributed.filter(position => position.status === 'CLOSED');
+    const closedResultsReady = complete && closedPositions.length > 0 &&
+      closedPositions.every(position => typeof position.realizedNetProfitBeforeConversionFee === 'number' &&
+        Number.isFinite(position.realizedNetProfitBeforeConversionFee));
+    const closedResults = closedResultsReady
+      ? closedPositions.map(position => position.realizedNetProfitBeforeConversionFee as number)
+      : [];
+    const preConversionWinners = closedResults.filter(value => value > 0);
+    const preConversionLosers = closedResults.filter(value => value < 0);
+    const preConversionWinningTotal = preConversionWinners.reduce((sum, value) => sum + value, 0);
+    const preConversionLosingTotal = preConversionLosers.reduce((sum, value) => sum + Math.abs(value), 0);
+    const preConversionMetricsReady = closedResultsReady &&
+      Number.isFinite(preConversionWinningTotal) && Number.isFinite(preConversionLosingTotal);
     return {
       strategyId,
       positionCount: attributed.length,
@@ -141,6 +158,12 @@ export function aggregateCTraderBotPositionPerformance(
       netPnl: null,
       winRate: null,
       profitFactor: null,
+      preConversionFeeWinRatePercent: preConversionMetricsReady ? preConversionWinners.length / closedResults.length * 100 : null,
+      preConversionFeeProfitFactor: !preConversionMetricsReady || preConversionLosingTotal === 0
+        ? null : preConversionWinningTotal / preConversionLosingTotal,
+      preConversionFeeAnalyticsReady: preConversionMetricsReady,
+      analyticsBasis: preConversionMetricsReady
+        ? 'CLOSED_POSITION_NET_BEFORE_CONVERSION_FEE_EXCLUDING_SEPARATE_DEAL_COMMISSION' as const : null,
       analyticsReady: false
     };
   });
