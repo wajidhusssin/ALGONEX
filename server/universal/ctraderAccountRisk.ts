@@ -342,36 +342,36 @@ export function normalizeCTraderOpenPositions(value: unknown) {
 
 
 /** Calculate existing Forex position risk at its broker-protected stop. */
-export function calculateCTraderOpenForexPositionRisk(input: {
-  positionId: unknown; instrumentType: unknown; tradeSide: unknown; stopLoss: unknown;
-  stopLossTriggerMethod?: unknown; bid: number; ask: number; volumeCents: unknown;
-  lotSizeCents: unknown; pipSize: number; pipValuePerLot: number;
-  accountCurrency: string; valuationCurrency: string;
-}) {
-  const blocked = (reason: string) => ({ ready: false as const, positionId: null, volumeLots: null, stopDistancePips: null, riskAtStop: null, accountCurrency: input.accountCurrency, reason });
-  const id = safeDecimalId(input.positionId);
-  const volume = safeInt64(input.volumeCents);
-  const lotSize = safeInt64(input.lotSizeCents);
-  const trigger = input.stopLossTriggerMethod;
-  const tradeSide = input.tradeSide === 1 || input.tradeSide === 'BUY' ? 1
-    : (input.tradeSide === 2 || input.tradeSide === 'SELL' ? 2 : null);
-  if (!id || input.instrumentType !== 'FOREX' || tradeSide === null ||
-      typeof input.stopLoss !== 'number' || !Number.isFinite(input.stopLoss) || input.stopLoss <= 0 ||
+export function calculateCTraderOpenForexPositionRisk(input: unknown) {
+  const record = input !== null && typeof input === 'object' && !Array.isArray(input)
+    ? input as Record<string, unknown>
+    : null;
+  const accountCurrency = typeof record?.accountCurrency === 'string' ? record.accountCurrency : null;
+  const blocked = (reason: string) => ({ ready: false as const, positionId: null, volumeLots: null, stopDistancePips: null, riskAtStop: null, accountCurrency, reason });
+  if (!record) return blocked('A complete broker position risk input object is required.');
+  const id = safeDecimalId(record.positionId);
+  const volume = safeInt64(record.volumeCents);
+  const lotSize = safeInt64(record.lotSizeCents);
+  const trigger = record.stopLossTriggerMethod;
+  const tradeSide = record.tradeSide === 1 || record.tradeSide === 'BUY' ? 1
+    : (record.tradeSide === 2 || record.tradeSide === 'SELL' ? 2 : null);
+  if (!id || record.instrumentType !== 'FOREX' || tradeSide === null ||
+      typeof record.stopLoss !== 'number' || !Number.isFinite(record.stopLoss) || record.stopLoss <= 0 ||
       ![1, 2].includes(trigger as number) ||
-      !Number.isFinite(input.bid) || !Number.isFinite(input.ask) || input.bid <= 0 || input.ask < input.bid ||
+      !Number.isFinite(record.bid) || !Number.isFinite(record.ask) || record.bid <= 0 || record.ask < record.bid ||
       volume === null || volume <= 0 || lotSize === null || lotSize <= 0 ||
-      !Number.isFinite(input.pipSize) || input.pipSize <= 0 ||
-      !Number.isFinite(input.pipValuePerLot) || input.pipValuePerLot <= 0 ||
-      !/^[A-Z]{3}$/.test(input.accountCurrency) || input.valuationCurrency !== input.accountCurrency) {
+      !Number.isFinite(record.pipSize) || record.pipSize <= 0 ||
+      !Number.isFinite(record.pipValuePerLot) || record.pipValuePerLot <= 0 ||
+      typeof record.accountCurrency !== 'string' || !/^[A-Z]{3}$/.test(record.accountCurrency) || record.valuationCurrency !== record.accountCurrency) {
     return blocked('Open position is missing valid Forex class, side, protective stop, fresh quote, broker volume, pip valuation or account-currency metadata, or uses a double-tick stop trigger that this snapshot cannot verify.');
   }
   const oppositeTrigger = trigger === 2;
-  const exitPrice = tradeSide === 1 ? (oppositeTrigger ? input.ask : input.bid) : (oppositeTrigger ? input.bid : input.ask);
-  const stopDistance = tradeSide === 1 ? exitPrice - input.stopLoss : input.stopLoss - exitPrice;
+  const exitPrice = tradeSide === 1 ? (oppositeTrigger ? record.ask : record.bid) : (oppositeTrigger ? record.bid : record.ask);
+  const stopDistance = tradeSide === 1 ? exitPrice - record.stopLoss : record.stopLoss - exitPrice;
   if (!Number.isFinite(stopDistance) || stopDistance <= 0) return blocked('Protective stop is not on the risk side of the current broker trigger price; position risk cannot be verified.');
   const volumeLots = volume / lotSize;
-  const stopDistancePips = stopDistance / input.pipSize;
-  const riskAtStop = volumeLots * stopDistancePips * input.pipValuePerLot;
+  const stopDistancePips = stopDistance / record.pipSize;
+  const riskAtStop = volumeLots * stopDistancePips * record.pipValuePerLot;
   if (![volumeLots, stopDistancePips, riskAtStop].every((value) => Number.isFinite(value) && value > 0)) return blocked('Open position volume or stop risk is outside valid numeric range.');
-  return { ready: true as const, positionId: id, volumeLots, stopDistancePips, riskAtStop, accountCurrency: input.accountCurrency, exitPrice, stopLossTriggerMethod: trigger as number, reason: 'Existing position stop risk calculated from broker volume, stop trigger method, fresh bid/ask and verified Forex pip value.' };
+  return { ready: true as const, positionId: id, volumeLots, stopDistancePips, riskAtStop, accountCurrency: record.accountCurrency, exitPrice, stopLossTriggerMethod: trigger as number, reason: 'Existing position stop risk calculated from broker volume, stop trigger method, fresh bid/ask and verified Forex pip value.' };
 }
