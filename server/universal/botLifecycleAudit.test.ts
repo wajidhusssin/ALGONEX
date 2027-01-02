@@ -39,3 +39,18 @@ test('database schema is append-only by API contract, owner scoped and indexed b
   assert.match(BOT_LIFECYCLE_AUDIT_TABLE_SQL, /BOT_RETURNED_TO_DRAFT/);
   assert.match(BOT_LIFECYCLE_AUDIT_INDEX_SQL, /\(user_id, occurred_at DESC, event_id DESC\)/);
 });
+
+
+test('accepts and validates all owner bot operator audit events', () => {
+  for (const [eventType, lifecycleState] of [
+    ['BOT_PAUSED', 'PAUSED'],
+    ['BOT_STOPPED', 'STOPPED'],
+    ['BOT_RETURNED_TO_DRAFT', 'CONFIGURED_DRAFT']
+  ] as const) {
+    const result = validateBotLifecycleAuditEvent({
+      ownerId: 'owner_1', strategyId: 'strategy_1', botId: 'ALG-BOT-strategy_1',
+      eventType, lifecycleState, metadata: { action: eventType }
+    });
+    assert.equal(result.valid, true);
+  }
+});
