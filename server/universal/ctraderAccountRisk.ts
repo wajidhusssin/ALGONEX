@@ -173,17 +173,17 @@ export function calculateCTraderForexPositionSize(input: {
  * be calculated from broker-verified position, stop and valuation metadata.
  * Any unprotected or unverified open position blocks a new risk allocation.
  */
-export function assessCTraderPortfolioRiskCapacity(input: {
-  sizingCapital: number;
-  accountCurrency: string;
-  maxPortfolioRiskPercent: number;
-  proposedPositionRisk: number;
-  existingPositions: unknown;
-}) {
+export function assessCTraderPortfolioRiskCapacity(input: unknown) {
+  const record = input !== null && typeof input === 'object' && !Array.isArray(input)
+    ? input as Record<string, unknown>
+    : null;
+  const proposedPositionRisk = typeof record?.proposedPositionRisk === 'number' && Number.isFinite(record.proposedPositionRisk)
+    ? record.proposedPositionRisk
+    : null;
   const blocked = (reason: string) => ({
     ready: false as const,
     totalExistingRisk: null,
-    proposedPositionRisk: input.proposedPositionRisk,
+    proposedPositionRisk,
     totalAfterProposal: null,
     portfolioRiskBudget: null,
     remainingRiskCapacity: null,
@@ -191,17 +191,23 @@ export function assessCTraderPortfolioRiskCapacity(input: {
     tradingEnabled: false,
     backtestingEnabled: false
   });
-  if (!Number.isFinite(input.sizingCapital) || input.sizingCapital <= 0 ||
-      typeof input.accountCurrency !== 'string' || !/^[A-Z]{3}$/.test(input.accountCurrency) ||
-      !Number.isFinite(input.maxPortfolioRiskPercent) || input.maxPortfolioRiskPercent <= 0 || input.maxPortfolioRiskPercent > 5 ||
-      !Number.isFinite(input.proposedPositionRisk) || input.proposedPositionRisk <= 0 ||
-      !Array.isArray(input.existingPositions)) {
+  if (!record) return blocked('A complete portfolio risk input object is required.');
+  const sizingCapital = record.sizingCapital;
+  const accountCurrency = record.accountCurrency;
+  const maxPortfolioRiskPercent = record.maxPortfolioRiskPercent;
+  const proposedRisk = record.proposedPositionRisk;
+  const existingPositions = record.existingPositions;
+  if (typeof sizingCapital !== 'number' || !Number.isFinite(sizingCapital) || sizingCapital <= 0 ||
+      typeof accountCurrency !== 'string' || !/^[A-Z]{3}$/.test(accountCurrency) ||
+      typeof maxPortfolioRiskPercent !== 'number' || !Number.isFinite(maxPortfolioRiskPercent) || maxPortfolioRiskPercent <= 0 || maxPortfolioRiskPercent > 5 ||
+      typeof proposedRisk !== 'number' || !Number.isFinite(proposedRisk) || proposedRisk <= 0 ||
+      !Array.isArray(existingPositions)) {
     return blocked('Valid sizing capital, account currency, explicit portfolio risk limit, proposed risk and open-position data are required.');
   }
   let totalExistingRisk = 0;
   const seen = new Set<string>();
-  for (const [index, raw] of input.existingPositions.entries()) {
-    if (!raw || typeof raw !== 'object') return blocked('Open position ' + (index + 1) + ' is malformed.');
+  for (const [index, raw] of existingPositions.entries()) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return blocked('Open position ' + (index + 1) + ' is malformed.');
     const position = raw as Record<string, unknown>;
     const id = safeDecimalId(position.positionId);
     if (!id || seen.has(id)) return blocked('Open position ' + (index + 1) + ' has a missing or duplicate broker position ID.');
@@ -209,7 +215,7 @@ export function assessCTraderPortfolioRiskCapacity(input: {
     if (position.stopLossVerified !== true || position.metadataVerified !== true) {
       return blocked('Open position ' + id + ' has no verified protective stop or complete broker valuation metadata; portfolio risk is unknown.');
     }
-    if (position.accountCurrency !== input.accountCurrency) {
+    if (position.accountCurrency !== accountCurrency) {
       return blocked('Open position ' + id + ' risk is not denominated in the selected account currency.');
     }
     if (typeof position.riskAtStop !== 'number' || !Number.isFinite(position.riskAtStop) || position.riskAtStop <= 0) {
@@ -218,22 +224,23 @@ export function assessCTraderPortfolioRiskCapacity(input: {
     totalExistingRisk += position.riskAtStop;
     if (!Number.isFinite(totalExistingRisk)) return blocked('Total existing portfolio risk exceeds safe numeric range.');
   }
-  const portfolioRiskBudget = input.sizingCapital * input.maxPortfolioRiskPercent / 100;
-  const totalAfterProposal = totalExistingRisk + input.proposedPositionRisk;
+  const portfolioRiskBudget = sizingCapital * maxPortfolioRiskPercent / 100;
+  const totalAfterProposal = totalExistingRisk + proposedRisk;
   const remainingRiskCapacity = portfolioRiskBudget - totalExistingRisk;
-  if (!Number.isFinite(portfolioRiskBudget) || totalAfterProposal > portfolioRiskBudget + Number.EPSILON * Math.max(Math.abs(totalAfterProposal), Math.abs(portfolioRiskBudget)) * 8) {
+  if (!Number.isFinite(portfolioRiskBudget) || !Number.isFinite(totalAfterProposal) ||
+      totalAfterProposal > portfolioRiskBudget + Number.EPSILON * Math.max(Math.abs(totalAfterProposal), Math.abs(portfolioRiskBudget)) * 8) {
     return {
-      ready: false as const, totalExistingRisk, proposedPositionRisk: input.proposedPositionRisk,
+      ready: false as const, totalExistingRisk, proposedPositionRisk: proposedRisk,
       totalAfterProposal, portfolioRiskBudget, remainingRiskCapacity: Math.max(0, remainingRiskCapacity),
       reason: 'Existing and proposed stop risk exceed the explicitly configured portfolio risk budget.',
       tradingEnabled: false, backtestingEnabled: false
     };
   }
   return {
-    ready: true as const, totalExistingRisk, proposedPositionRisk: input.proposedPositionRisk,
+    ready: true as const, totalExistingRisk, proposedPositionRisk: proposedRisk,
     totalAfterProposal, portfolioRiskBudget, remainingRiskCapacity,
-    accountCurrency: input.accountCurrency,
-    maxPortfolioRiskPercent: input.maxPortfolioRiskPercent,
+    accountCurrency,
+    maxPortfolioRiskPercent,
     reason: 'Proposed risk fits within the explicitly configured portfolio risk budget.',
     tradingEnabled: false, backtestingEnabled: false
   };
@@ -241,25 +248,25 @@ export function assessCTraderPortfolioRiskCapacity(input: {
 
 
 /** Cross-check the PnL position list against cTrader's authoritative reconcile inventory. */
-export function verifyCTraderOpenPositionInventory(input: {
-  reconcilePositions: unknown;
-  pnlPositions: unknown;
-  pendingOrders: unknown;
-}) {
+export function verifyCTraderOpenPositionInventory(input: unknown) {
+  const record = input !== null && typeof input === 'object' && !Array.isArray(input)
+    ? input as Record<string, unknown>
+    : null;
   const blocked = (reason: string) => ({
     ready: false as const,
     positionIds: [] as string[],
     pendingOrderCount: null,
     reason
   });
-  if (!Array.isArray(input.reconcilePositions) || !Array.isArray(input.pnlPositions) || !Array.isArray(input.pendingOrders)) {
+  if (!record || !Array.isArray(record.reconcilePositions) ||
+      !Array.isArray(record.pnlPositions) || !Array.isArray(record.pendingOrders)) {
     return blocked('cTrader reconcile positions, unrealized PnL positions and pending orders must all be explicit arrays.');
   }
   const readIds = (rows: unknown[]) => {
     const ids: string[] = [];
     const seen = new Set<string>();
     for (const row of rows) {
-      if (!row || typeof row !== 'object') return null;
+      if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
       const raw = (row as Record<string, unknown>).positionId;
       const id = safeDecimalId(raw);
       if (!id || seen.has(id)) return null;
@@ -268,19 +275,19 @@ export function verifyCTraderOpenPositionInventory(input: {
     }
     return { ids, seen };
   };
-  const reconcile = readIds(input.reconcilePositions);
-  const pnl = readIds(input.pnlPositions);
+  const reconcile = readIds(record.reconcilePositions);
+  const pnl = readIds(record.pnlPositions);
   if (!reconcile || !pnl) return blocked('cTrader position inventory contains malformed or duplicate broker position IDs.');
   const reconcileIds = reconcile.ids;
   const pnlIds = pnl.ids;
   if (reconcileIds.length !== pnlIds.length || reconcileIds.some((id) => !pnl.seen.has(id))) {
     return blocked('cTrader reconcile positions and unrealized PnL inventory do not match exactly.');
   }
-  if (input.pendingOrders.length > 0) {
+  if (record.pendingOrders.length > 0) {
     return {
       ready: false as const,
       positionIds: reconcileIds,
-      pendingOrderCount: input.pendingOrders.length,
+      pendingOrderCount: record.pendingOrders.length,
       reason: 'Pending orders exist; their contingent risk is not yet included in the portfolio risk calculation.'
     };
   }
