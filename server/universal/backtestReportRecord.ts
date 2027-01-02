@@ -212,8 +212,8 @@ export async function persistValidatedBacktestReport(
   const checked = validateBacktestReportRecord(input);
   if (!checked.valid) return { stored: false as const, reused: false as const, errors: checked.errors, runId: null };
   const record = checked.record;
-  await db.unsafe(
-    'INSERT INTO algonex_backtest_reports (user_id, strategy_id, idempotency_key, snapshot_id, strategy_content_hash, symbol, timeframe, environment, account_currency, initial_capital, result_payload, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::timestamptz) ON CONFLICT (user_id, idempotency_key) DO NOTHING',
+  const inserted = await db.unsafe(
+    'INSERT INTO algonex_backtest_reports (user_id, strategy_id, idempotency_key, snapshot_id, strategy_content_hash, symbol, timeframe, environment, account_currency, initial_capital, result_payload, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::timestamptz) ON CONFLICT (user_id, idempotency_key) DO NOTHING RETURNING run_id',
     [record.ownerId, record.strategyId, record.idempotencyKey, record.snapshotId, record.strategyContentHash, record.symbol, record.timeframe, record.environment, record.accountCurrency, record.initialCapital, JSON.stringify(record.result), record.createdAtUtc]
   );
   const rows = await db.unsafe(
@@ -226,5 +226,5 @@ export async function persistValidatedBacktestReport(
       row.strategy_content_hash !== record.strategyContentHash || row.same_payload !== true) {
     return { stored: false as const, reused: false as const, errors: ['Idempotency key is already bound to a different report.'], runId: null };
   }
-  return { stored: true as const, reused: true, errors: [], runId: String(row.run_id) };
+  return { stored: true as const, reused: inserted.length === 0, errors: [], runId: String(row.run_id) };
 }
