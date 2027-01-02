@@ -4,6 +4,7 @@
  */
 
 import type { Strategy } from '../types/trading';
+import { inspectBrokerConnectionIntegrity } from '../../server/universal/brokerConnectionIntegrity.ts';
 
 export type MT5AccountMode = 'DEMO' | 'CONTEST' | 'REAL';
 export type MT5TerminalStatus = 'AWAITING_PAIRING' | 'CONNECTED' | 'DEGRADED' | 'DISCONNECTED' | 'REVOKED';
@@ -591,6 +592,35 @@ class MT5Client {
 
   async getSnapshot(role: 'TRADER' | 'OWNER' = 'TRADER'): Promise<MT5UiSnapshot> {
     return this.request<MT5UiSnapshot>('/api/mt5/snapshot', { method: 'GET' }, role);
+  }
+
+  async getSnapshotIntegrity(role: 'TRADER' | 'OWNER' = 'TRADER', nowMs = Date.now()) {
+    const snapshot = await this.getSnapshot(role);
+    const reports = snapshot.accounts.map(account => {
+      const terminal = snapshot.connections.find(item => item.terminalId === account.terminalId);
+      if (!terminal) {
+        return {
+          accountId: account.accountId, terminalId: account.terminalId,
+          status: 'INVALID' as const,
+          issues: [{ code: 'TERMINAL_MISSING', severity: 'ERROR' as const, scope: 'connection', message: 'No matching terminal was returned for this account.' }],
+          errorCount: 1, warningCount: 0, checkedAtUtc: new Date(nowMs).toISOString(),
+          readOnly: true as const, tradingReady: false as const, executionEnabled: false as const
+        };
+      }
+      const report = inspectBrokerConnectionIntegrity({
+        terminal, account,
+        symbols: snapshot.symbols.filter(row => row.accountId === account.accountId),
+        positions: snapshot.positions.filter(row => row.accountId === account.accountId),
+        orders: snapshot.orders.filter(row => row.accountId === account.accountId)
+      }, nowMs);
+      return { accountId: account.accountId, terminalId: account.terminalId, ...report };
+    });
+    return {
+      reports, accountCount: reports.length,
+      invalidAccounts: reports.filter(report => report.status === 'INVALID').length,
+      degradedAccounts: reports.filter(report => report.status === 'DEGRADED').length,
+      readOnly: true as const, tradingReady: false as const, executionEnabled: false as const
+    };
   }
 
   async downloadConnector(
