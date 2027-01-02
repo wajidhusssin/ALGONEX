@@ -105,6 +105,7 @@ export function assessAccountEquityHistory(input: {
   maxGapMs?: number;
   maxRows?: number;
   source?: 'MT5_AUTHENTICATED' | 'CTRADER_OAUTH_AUTHENTICATED';
+  integrity?: { total: number; verified: number; legacyUnverified: number; invalid: number; verifiedCapturedAt: string[] };
 }) {
   const nowMs = input.nowMs ?? Date.now();
   const maxGapMs = input.maxGapMs ?? 60_000;
@@ -129,6 +130,10 @@ export function assessAccountEquityHistory(input: {
   const registeredAt = parseUtc(input.terminalRegisteredAtUtc);
   const accountUpdatedAt = parseUtc(input.accountUpdatedAtUtc);
   if (registeredAt === null || accountUpdatedAt === null) return blocked('Terminal registration or current account snapshot timestamp is invalid.');
+  const integrity = input.integrity;
+  if (!integrity || integrity.total !== input.snapshots.length || integrity.invalid > 0) {
+    return blocked('Durable equity history hash verification is missing or detected tampering.');
+  }
   const points: Array<{ time: number; equity: number }> = [];
   for (const raw of input.snapshots) {
     if (!raw || typeof raw !== 'object') return blocked('An equity history row is malformed.');
@@ -154,9 +159,13 @@ export function assessAccountEquityHistory(input: {
   if (dailyGap > maxGapMs || latest.time - firstToday.time > 0 && latest.time - today[today.length - 1].time > 90_000) {
     return blocked('Daily equity samples do not cover the current UTC trading day at one-minute intervals.');
   }
+  const verifiedTimestamps = new Set(integrity.verifiedCapturedAt);
+  if (!today.every((point) => verifiedTimestamps.has(new Date(point.time).toISOString()))) {
+    return blocked('Daily equity samples include legacy or unverified records; a complete authenticated hash chain is required.');
+  }
   const dailyLossPercent = Math.max(0, ...today.map((point) => (firstToday.equity - point.equity) / firstToday.equity * 100));
   const firstLifetime = points[0];
-  if (firstLifetime.time - registeredAt > maxGapMs || firstLifetime.time < registeredAt - 30_000) {
+  if (integrity.legacyUnverified > 0 || integrity.verified !== points.length || firstLifetime.time - registeredAt > maxGapMs || firstLifetime.time < registeredAt - 30_000) {
     return {
       dailyLossVerified: true as const,
       maxDrawdownVerified: false as const,
