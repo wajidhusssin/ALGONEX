@@ -85,7 +85,7 @@ export function validateBotJobOutcomeProposal(input: BotJobOutcomeProposalInput)
   const started = parseCanonicalUtc(input.leaseStartedAt);
   const completed = parseCanonicalUtc(input.completedAt);
   if (!Number.isFinite(started) || !Number.isFinite(completed) || completed < started ||
-      (fence.valid && completed > parseCanonicalUtc(input.fence.leaseExpiresAt))) {
+      (fence.valid && (started > (input.fence.nowMs as number) || completed > (input.fence.nowMs as number) || completed > parseCanonicalUtc(input.fence.leaseExpiresAt)))) {
     errors.push('Completion timestamp must be canonical UTC and fall within the current lease.');
   }
   if (typeof input.idempotencyKey !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(input.idempotencyKey)) {
