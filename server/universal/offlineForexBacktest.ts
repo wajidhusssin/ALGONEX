@@ -289,7 +289,7 @@ export function runOfflineForexBacktest(input: OfflineForexBacktestInput) {
     return blocked([error instanceof Error ? error.message : 'Offline simulation failed validation.']);
   }
 
-  if (position || pendingExit) return blocked(['Historical range ended with an open position; extend the verified data range to close it.']);
+  if (position || pendingExit || pendingEntry) return blocked(['Historical range ended with an open position or an unfilled entry/exit signal; extend the verified data range to complete the simulation.']);
   if (closedTrades.length === 0) return blocked(['No completed trades were produced by the approved rules in this verified range.']);
   const performance = calculateBacktestPerformance({
     initialCapital: input.initialCapital,

@@ -461,3 +461,25 @@ test('rejects non-canonical UTC broker metadata timestamps', () => {
   assert.equal(invalid.ready, false);
   assert.ok(invalid.errors.some(error => error.includes('metadata timestamp is invalid')));
 });
+
+test('blocks a final-candle entry signal when no following candle exists to fill it', () => {
+  const candles = history.candles.slice(0, 2);
+  const start = candles[0].time * 1000;
+  const end = (candles[1].time + 300) * 1000;
+  const result = runOfflineForexBacktest({
+    ...input(),
+    history: {
+      ...history,
+      historyStart: start,
+      historyEnd: end,
+      requestedStart: start,
+      requestedEnd: end,
+      candles
+    }
+  });
+  assert.equal(result.ready, false);
+  assert.equal(result.backtestingEnabled, false);
+  assert.equal(result.executionEnabled, false);
+  assert.match(result.errors.join(' '), /unfilled entry\/exit signal/);
+});
+
