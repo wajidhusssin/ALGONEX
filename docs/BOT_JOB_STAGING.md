@@ -75,3 +75,10 @@ ALGONEX can create short-lived, owner-scoped records for three non-trading job t
 - Database constraints validate hash-version shape, and a trigger rejects UPDATE and DELETE for lifecycle audit rows. Legacy rows are preserved as version zero and are explicitly reported as unverified rather than being assigned fabricated historical hashes.
 - Owner-only `GET /api/bots/lifecycle-audit-integrity` verifies the first 1,000 events in event order. Larger histories are clearly labelled partial; the endpoint never claims full verification when the sample is truncated.
 - Verification is read-only and reports verified, legacy-unverified and invalid counts. It never repairs history, changes events, starts workers or enables trading.
+
+
+## Broker connection and snapshot integrity
+- Added read-only checks for MT5 terminal/account identity, heartbeat and synchronization freshness, latency, account values, currency, margin consistency, symbol quote/specification integrity, and position/order identity and values.
+- The MT5 client can return integrity reports alongside a fetched gateway snapshot without issuing additional broker requests.
+- Reports classify snapshots as VALID, DEGRADED, or INVALID and never indicate trading readiness. A broker-side tradeAllowed flag is informational only; ALGONEX execution remains disabled.
+- These checks are diagnostic only and do not mutate broker state, place orders, or activate workers.
