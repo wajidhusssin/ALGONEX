@@ -55,3 +55,6 @@ ALGONEX can create short-lived, owner-scoped records for three non-trading job t
 - Exact repeated outcome requests are classified as idempotent replays. Any changed identity, generation, status, result code, digest, attempt or completion timestamp is a conflict.
 - Durable outcome rows are append-only; database triggers reject UPDATE and DELETE. Job rows referenced by outcomes cannot be deleted.
 - The validator and idempotency classifier are pure. They do not write outcomes, apply job completion, enqueue work or call a broker. No completion endpoint or worker runtime is enabled.
+
+- Owner-scoped job diagnostics include a bounded, read-only outcome history (latest 50 rows), validating owner scope, generation/attempt bounds, status/result-code consistency, digest shape, timestamp ordering and duplicate keys. Raw result digests are never returned to the UI.
+- The job diagnostics query also selects the durable lease generation so active lease records are not misclassified as invalid due to a missing fence value.
