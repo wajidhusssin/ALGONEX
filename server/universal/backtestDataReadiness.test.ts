@@ -244,3 +244,24 @@ test('keeps unverified IC Markets daily M1 rollover-sized gaps blocked in both s
     assert.deepEqual(result.candles, []);
   }
 });
+
+
+test('blocks candle timestamps outside the supported JavaScript UTC calendar range', () => {
+  const first = 8_640_000_000_001;
+  const second = first + 300;
+  const result = prepareConservativeBacktestHistory({
+    ...base,
+    requestedStart: first * 1000,
+    requestedEnd: (second + 300) * 1000,
+    historyStart: first * 1000,
+    historyEnd: (second + 600) * 1000,
+    asOfMs: (second + 3600) * 1000,
+    candles: [
+      { time: first, open: 10, high: 11, low: 9, close: 10.5 },
+      { time: second, open: 10.5, high: 12, low: 10, close: 11 }
+    ]
+  });
+  assert.equal(result.ready, false);
+  assert.ok(result.errors.some(error => error.includes('supported UTC calendar range')));
+  assert.deepEqual(result.candles, []);
+});

@@ -1,5 +1,7 @@
 import { validateBacktestCandles, type BacktestCandle } from './backtestFillModel.ts';
 
+const MAX_UTC_DATE_SECONDS = 8_640_000_000_000;
+
 const TIMEFRAME_SECONDS: Record<string, number> = {
   M1: 60, M5: 300, M15: 900, M30: 1800,
   H1: 3600, H4: 14400, D1: 86400, W1: 604800
@@ -74,6 +76,9 @@ export function prepareConservativeBacktestHistory(input: BacktestHistoryInput) 
   const validation = validateBacktestCandles(input.candles);
   if (!validation.valid) errors.push(...validation.errors);
   const candles = Array.isArray(input.candles) ? input.candles : [];
+  if (candles.some(candle => candle && Number.isSafeInteger(candle.time) && candle.time > MAX_UTC_DATE_SECONDS)) {
+    errors.push('Historical candle timestamps exceed the supported UTC calendar range.');
+  }
   if (interval && validation.valid && candles.length > 1) {
     for (let index = 1; index < candles.length; index += 1) {
       const previous = candles[index - 1].time;
