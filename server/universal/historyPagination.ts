@@ -5,12 +5,14 @@ export function isCTraderHistoryRangeComplete(input: {
   fromTimestampMs: number;
   hasMore?: boolean;
 }): boolean {
-  if (input.rowCount <= 0) return true;
-  // An explicit end-of-history signal cannot prove the requested range was
-  // covered when the oldest returned candle is still newer than its start.
-  // Only reaching the requested boundary establishes coverage.
+  if (!Number.isSafeInteger(input.rowCount) || input.rowCount <= 0 ||
+      !Number.isSafeInteger(input.fromTimestampMs) || input.fromTimestampMs <= 0) return false;
+  // An empty page may mean that the broker has no older data, but it cannot
+  // prove that the requested start boundary was actually covered.
+  // Likewise, an explicit end-of-history signal is insufficient on its own.
   return Number.isFinite(input.oldestCandleTimeSeconds)
     && input.oldestCandleTimeSeconds !== null
+    && Number.isSafeInteger(input.oldestCandleTimeSeconds)
     && input.oldestCandleTimeSeconds > 0
     && input.oldestCandleTimeSeconds * 1000 <= input.fromTimestampMs;
 }
