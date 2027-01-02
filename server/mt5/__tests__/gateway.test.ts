@@ -617,4 +617,177 @@ describe('CABNEXA Proprietary MT5 Broker Gateway', () => {
     assert.equal(dupRes.ignored, true);
     assert.equal(gw.getCommand(owner, closeCmd.commandId).state, 'FILLED');
   });
+
+
+
+
+  it('rejects an unknown refresh token without disconnecting the legitimate terminal', () => {
+    const user = createSession('usr_refresh_guess', 'TRADER');
+    const pairing = gw.createPairingCode(user, 'Refresh resilience test');
+    const registered = gw.registerTerminal({
+      pairingCode: pairing.pairingCode,
+      broker: 'Generic MT5 Broker Ltd',
+      server: 'Generic-Demo01',
+      login: '87654321',
+      accountMode: 'DEMO',
+      currency: 'USD',
+      leverage: 100,
+      terminalCompany: 'MetaQuotes',
+      terminalBuild: 4620,
+      connectorVersion: '1.0.0',
+      protocolVersion: PROTOCOL_VERSION
+    });
+
+    const before = gw.store.getTerminals().find((item) => item.terminalId === registered.terminalId);
+    assert.equal(before?.status, 'CONNECTED');
+
+    assert.throws(
+      () => gw.refreshTerminalSession({
+        terminalId: registered.terminalId,
+        refreshToken: 'random-invalid-token'
+      }),
+      (err: unknown) => err instanceof GatewayError && err.code === 'INVALID_REFRESH_TOKEN'
+    );
+
+    const after = gw.store.getTerminals().find((item) => item.terminalId === registered.terminalId);
+    assert.equal(after?.status, 'CONNECTED');
+    assert.equal(after?.terminalConnected, true);
+    assert.ok(after?.lastHeartbeatUtc);
+  });
+
+  it('rejects malformed refresh token values before session lookup', () => {
+    const user = createSession('usr_refresh_format', 'TRADER');
+    const pairing = gw.createPairingCode(user, 'Refresh format test');
+    const registered = gw.registerTerminal({
+      pairingCode: pairing.pairingCode,
+      broker: 'Generic MT5 Broker Ltd',
+      server: 'Generic-Demo01',
+      login: '76543210',
+      accountMode: 'DEMO',
+      currency: 'USD',
+      leverage: 100,
+      terminalCompany: 'MetaQuotes',
+      terminalBuild: 4620,
+      connectorVersion: '1.0.0',
+      protocolVersion: PROTOCOL_VERSION
+    });
+
+    for (const refreshToken of ['', 'x'.repeat(513)]) {
+      assert.throws(
+        () => gw.refreshTerminalSession({ terminalId: registered.terminalId, refreshToken }),
+        (err: unknown) => err instanceof GatewayError && err.code === 'INVALID_REFRESH_TOKEN_FORMAT'
+      );
+    }
+    const after = gw.store.getTerminals().find((item) => item.terminalId === registered.terminalId);
+    assert.equal(after?.status, 'CONNECTED');
+  });
+
+  it('does not treat token refresh as proof of broker connectivity', () => {
+    const user = createSession('usr_refresh_offline', 'TRADER');
+    const pairing = gw.createPairingCode(user, 'Refresh offline test');
+    const registered = gw.registerTerminal({
+      pairingCode: pairing.pairingCode,
+      broker: 'Generic MT5 Broker Ltd',
+      server: 'Generic-Demo01',
+      login: '65432109',
+      accountMode: 'DEMO',
+      currency: 'USD',
+      leverage: 100,
+      terminalCompany: 'MetaQuotes',
+      terminalBuild: 4620,
+      connectorVersion: '1.0.0',
+      protocolVersion: PROTOCOL_VERSION
+    });
+
+    const terminals = gw.store.getTerminals();
+    const terminal = terminals.find((item) => item.terminalId === registered.terminalId);
+    assert.ok(terminal);
+    terminal.status = 'DISCONNECTED';
+    terminal.transport = 'NONE';
+    terminal.terminalConnected = false;
+    const priorHeartbeat = terminal.lastHeartbeatUtc;
+    gw.store.saveTerminals(terminals);
+
+    gw.refreshTerminalSession({
+      terminalId: registered.terminalId,
+      refreshToken: registered.refreshToken
+    });
+
+    const after = gw.store.getTerminals().find((item) => item.terminalId === registered.terminalId);
+    assert.equal(after?.status, 'DISCONNECTED');
+    assert.equal(after?.terminalConnected, false);
+    assert.equal(after?.lastHeartbeatUtc, priorHeartbeat);
+  });
+
+
+  it('fully disconnects an MT5 terminal when its known refresh token expires', () => {
+    const user = createSession('usr_refresh_expired', 'TRADER');
+    const pairing = gw.createPairingCode(user, 'Expired refresh test');
+    const registered = gw.registerTerminal({
+      pairingCode: pairing.pairingCode,
+      broker: 'Generic MT5 Broker Ltd',
+      server: 'Generic-Demo01',
+      login: '54321098',
+      accountMode: 'DEMO',
+      currency: 'USD',
+      leverage: 100,
+      terminalCompany: 'MetaQuotes',
+      terminalBuild: 4620,
+      connectorVersion: '1.0.0',
+      protocolVersion: PROTOCOL_VERSION
+    });
+
+    const sessions = gw.store.getSessions();
+    const session = sessions.find((item) => item.terminalId === registered.terminalId);
+    assert.ok(session);
+    session.refreshExpiresAtUtc = new Date(fakeNowMs - 1).toISOString();
+    gw.store.saveSessions(sessions);
+
+    assert.throws(
+      () => gw.refreshTerminalSession({
+        terminalId: registered.terminalId,
+        refreshToken: registered.refreshToken
+      }),
+      (err: unknown) => err instanceof GatewayError && err.code === 'REFRESH_EXPIRED'
+    );
+
+    const terminal = gw.store.getTerminals().find((item) => item.terminalId === registered.terminalId);
+    assert.equal(terminal?.status, 'DISCONNECTED');
+    assert.equal(terminal?.transport, 'NONE');
+    assert.equal(terminal?.terminalConnected, false);
+    assert.ok(terminal?.disconnectedAtUtc);
+    const persistedSession = gw.store.getSessions().find((item) => item.terminalId === registered.terminalId);
+    assert.ok(persistedSession?.revokedAtUtc);
+  });
+
+  it('rejects invalid account mode values during refresh', () => {
+    const user = createSession('usr_refresh_bad_mode', 'TRADER');
+    const pairing = gw.createPairingCode(user, 'Invalid account mode test');
+    const registered = gw.registerTerminal({
+      pairingCode: pairing.pairingCode,
+      broker: 'Generic MT5 Broker Ltd',
+      server: 'Generic-Demo01',
+      login: '43210987',
+      accountMode: 'DEMO',
+      currency: 'USD',
+      leverage: 100,
+      terminalCompany: 'MetaQuotes',
+      terminalBuild: 4620,
+      connectorVersion: '1.0.0',
+      protocolVersion: PROTOCOL_VERSION
+    });
+
+    assert.throws(
+      () => gw.refreshTerminalSession({
+        terminalId: registered.terminalId,
+        refreshToken: registered.refreshToken,
+        accountMode: 'UNKNOWN' as never
+      }),
+      (err: unknown) => err instanceof GatewayError && err.code === 'INVALID_ACCOUNT_MODE'
+    );
+    const terminal = gw.store.getTerminals().find((item) => item.terminalId === registered.terminalId);
+    assert.equal(terminal?.status, 'CONNECTED');
+    assert.equal(terminal?.accountMode, 'DEMO');
+  });
+
 });
