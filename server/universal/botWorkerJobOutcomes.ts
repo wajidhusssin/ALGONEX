@@ -43,6 +43,7 @@ FOR EACH ROW EXECUTE FUNCTION algonex_reject_bot_job_outcome_mutation()
 export interface BotJobOutcomeProposalInput {
   fence: BotJobLeaseFenceInput;
   attemptCount: unknown;
+  currentAttemptCount: unknown;
   leaseStartedAt: unknown;
   completedAt: unknown;
   idempotencyKey: unknown;
@@ -79,8 +80,9 @@ export function validateBotJobOutcomeProposal(input: BotJobOutcomeProposalInput)
   }
   const fence = validateBotJobLeaseFence(input.fence);
   if (!fence.valid) errors.push(...fence.errors);
-  if (!Number.isSafeInteger(input.attemptCount) || (input.attemptCount as number) < 1 || (input.attemptCount as number) > 3) {
-    errors.push('Outcome attempt count must be between one and three.');
+  if (!Number.isSafeInteger(input.attemptCount) || (input.attemptCount as number) < 1 || (input.attemptCount as number) > 3 ||
+      !Number.isSafeInteger(input.currentAttemptCount) || input.attemptCount !== input.currentAttemptCount) {
+    errors.push('Outcome attempt count must match the current job attempt and remain between one and three.');
   }
   const started = parseCanonicalUtc(input.leaseStartedAt);
   const completed = parseCanonicalUtc(input.completedAt);
