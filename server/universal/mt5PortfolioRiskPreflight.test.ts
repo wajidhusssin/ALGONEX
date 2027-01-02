@@ -43,6 +43,8 @@ test('blocks invalid and duplicate MT5 currency-risk evidence', () => {
 test('includes open positions and pending orders in MT5 currency concentration output', () => {
   const result = assessMt5PortfolioRiskPreflight({ ...base, positions: [position], orders: [order] });
   assert.equal(result.currencyRiskConcentration.ready, true);
+  assert.equal(result.currencyRiskExposures.length, 2);
+  assert.deepEqual(result.currencyRiskExposures.map((item) => item.kind), ['POSITION', 'ORDER']);
   if (result.currencyRiskConcentration.ready) {
     const eur = result.currencyRiskConcentration.currencies.find((row) => row.currency === 'EUR');
     const usd = result.currencyRiskConcentration.currencies.find((row) => row.currency === 'USD');
