@@ -9,7 +9,7 @@ ALGONEX supports owner-only lifecycle intent controls for each registered strate
 
 ## Server guarantees
 - Owner session and owner-scoped strategy/bot row are required.
-- The bot row is locked in a database transaction before transition validation.
+- The strategy row and bot row are locked in a database transaction, in the same order as strategy updates, before transition validation.
 - Current worker, backtesting and execution flags must each be explicitly false.
 - Invalid transitions, blocked bots, missing worker-control rows and unready strategies fail closed.
 - Every accepted change appends a lifecycle audit event in the same transaction.
