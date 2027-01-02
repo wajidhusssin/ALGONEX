@@ -26,7 +26,7 @@ test('rejects missing, empty, oversized, whitespace-padded and control-character
     {}, { accessToken: '', refreshToken: 'r', expiresIn: 3600 },
     { accessToken: 'a', refreshToken: '', expiresIn: 3600 },
     { accessToken: ' a', refreshToken: 'r', expiresIn: 3600 },
-    { accessToken: 'a', refreshToken: 'r\\n', expiresIn: 3600 },
+    { accessToken: 'a', refreshToken: 'r\n', expiresIn: 3600 },
     { accessToken: 'a'.repeat(8193), refreshToken: 'r', expiresIn: 3600 }
   ]) assert.deepEqual(validateCTraderOAuthTokenResponse(payload), { valid: false });
 });
