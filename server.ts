@@ -656,11 +656,17 @@ app.post('/api/strategies/:id/approve-snapshot', async (req, res) => {
     );
     if (!persistedRows.length) throw new Error('Approved strategy snapshot was not persisted.');
     const persistedSnapshot = persistedRows[0].payload;
-    const lifecycle = assessStrategyBotLifecycle(strategy);
-    await appendBotLifecycleAudit(webTerminalDb, { ownerId: user.userId, strategyId: strategy.id, botId: lifecycle.botId, eventType: 'STRATEGY_SNAPSHOT_APPROVED', lifecycleState: lifecycle.state, metadata: { snapshotId: persistedSnapshot.snapshotId, readinessStatus: readiness.status } });
     const persistedIntegrity = verifyApprovedStrategySnapshot(persistedSnapshot, user.userId, strategy.id);
     if (!persistedIntegrity.valid) {
       return res.status(409).json({ error: 'Stored approved strategy snapshot failed its integrity check.', details: persistedIntegrity.reason });
+    }
+    const lifecycle = assessStrategyBotLifecycle(strategy);
+    try {
+      await appendBotLifecycleAudit(webTerminalDb, { ownerId: user.userId, strategyId: strategy.id, botId: lifecycle.botId, eventType: 'STRATEGY_SNAPSHOT_APPROVED', lifecycleState: lifecycle.state, metadata: { snapshotId: persistedSnapshot.snapshotId, readinessStatus: readiness.status } });
+    } catch (auditError) {
+      // Approval integrity is authoritative; an audit-store outage must not turn
+      // a successfully persisted immutable approval into a misleading failure.
+      console.warn('Bot lifecycle approval audit could not be recorded:', auditError instanceof Error ? auditError.message : 'unknown');
     }
     mt5Gateway.audit('WARN', 'STRATEGY_SNAPSHOT_OWNER_APPROVED', 'Owner approved an immutable strategy definition snapshot; backtesting and execution remain disabled.', {
       userId: user.userId, meta: { strategyId: strategy.id, snapshotId: persistedSnapshot.snapshotId }
