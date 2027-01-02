@@ -67,7 +67,8 @@ export function analyzeBrokerSyncHealth(samples:BrokerSyncHealthSample[],options
       if(index>0&&item.time===group[index-1].time){add('DUPLICATE_SAMPLE','WARNING',item.sample,'Multiple samples share the same stream timestamp.');return false;}
       return true;
     });
-    const latest=unique[unique.length-1];
+    if(!unique.length)continue;
+    const latest=unique[unique.length-1]!;
     const age=latest?Math.max(0,nowMs-latest.time):null;
     if(age!==null&&age>staleAfter)add('STALE_STREAM','WARNING',latest.sample,'The latest stream sample exceeds the stale-data threshold.');
     const gaps:number[]=[];
@@ -89,7 +90,7 @@ export function analyzeBrokerSyncHealth(samples:BrokerSyncHealthSample[],options
     }
     streams.push({
       provider:latest.sample.provider,canonicalAccountRef:latest.sample.canonicalAccountRef,stream:latest.sample.stream,
-      sampleCount:unique.length,firstObservedAtUtc:new Date(unique[0].time).toISOString(),latestObservedAtUtc:new Date(latest.time).toISOString(),
+      sampleCount:unique.length,firstObservedAtUtc:new Date(unique[0]!.time).toISOString(),latestObservedAtUtc:new Date(latest.time).toISOString(),
       ageMs:age,stale:age!==null&&age>staleAfter,averageLatencyMs:latencies.length?latencies.reduce((a,b)=>a+b,0)/latencies.length:null,
       p95LatencyMs:percentile(latencies,0.95),maxLatencyMs:latencies.length?Math.max(...latencies):null,
       averageIntervalMs:gaps.length?gaps.reduce((a,b)=>a+b,0)/gaps.length:null,maxGapMs:gaps.length?Math.max(...gaps):null,
