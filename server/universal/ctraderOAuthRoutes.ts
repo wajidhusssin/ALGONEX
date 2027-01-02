@@ -425,7 +425,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       const timeframe = typeof body.timeframe === 'string' ? body.timeframe : '';
       const strategyId = typeof body.strategyId === 'string' ? body.strategyId : '';
       const snapshotId = typeof body.snapshotId === 'string' ? body.snapshotId : '';
-      if (!/^\\d{1,24}$/.test(accountId) || !environment || !/^[A-Z0-9._/-]{2,32}$/.test(symbol) ||
+      if (!/^\d{1,24}$/.test(accountId) || !environment || !/^[A-Z0-9._/-]{2,32}$/.test(symbol) ||
           !['M1','M5','M15','M30','H1','H4','D1','W1'].includes(timeframe) ||
           !/^[A-Za-z0-9_-]{1,100}$/.test(strategyId) || !/^[a-f0-9]{64}$/.test(snapshotId)) {
         return res.status(400).json({ error: 'Provide a valid account, environment, symbol, timeframe, strategy and approved snapshot.', code: 'BOT_PREFLIGHT_PARAMS_INVALID', executionEnabled: false });
@@ -464,13 +464,20 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       const quoteTimer = setTimeout(() => controller.abort(), 8000);
       try {
         await streamCTraderSpot(accessToken, accountId, symbol, environment, (nextQuote) => {
-          const bidTime = Number(nextQuote.bidTimestamp);
-          const askTime = Number(nextQuote.askTimestamp);
+          const normalizeQuoteTime = (value: unknown) => {
+            const raw = Number(value);
+            if (!Number.isSafeInteger(raw) || raw <= 0) return null;
+            // cTrader deployments may expose Unix seconds or milliseconds.
+            return raw < 10_000_000_000 ? raw * 1000 : raw;
+          };
+          const bidTime = normalizeQuoteTime(nextQuote.bidTimestamp);
+          const askTime = normalizeQuoteTime(nextQuote.askTimestamp);
           const received = Date.parse(nextQuote.receivedAt);
           const now = Date.now();
+          const freshTimestamp = (value: number | null) => value !== null && value <= now + 5000 && now - value <= 30000;
           if (Number.isFinite(nextQuote.bid) && Number.isFinite(nextQuote.ask) && nextQuote.bid > 0 &&
-              nextQuote.ask >= nextQuote.bid && Number.isSafeInteger(bidTime) && Number.isSafeInteger(askTime) &&
-              bidTime > 0 && askTime > 0 && Number.isFinite(received) && Math.abs(now - received) <= 30000) {
+              nextQuote.ask >= nextQuote.bid && freshTimestamp(bidTime) && freshTimestamp(askTime) &&
+              Number.isFinite(received) && Math.abs(now - received) <= 30000) {
             quote = nextQuote;
             controller.abort();
           }
