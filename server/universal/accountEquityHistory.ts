@@ -56,7 +56,7 @@ export function buildCTraderAccountEquityHistoryRecord(input: {
   capturedAt: number;
 }) {
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(input.ownerUserId) ||
-      !/^\\d{1,24}$/.test(input.accountId) || !Number.isSafeInteger(Number(input.accountId)) ||
+      !/^\d{1,24}$/.test(input.accountId) || !Number.isSafeInteger(Number(input.accountId)) ||
       !['DEMO', 'REAL'].includes(input.environment) || !/^[A-Z]{3}$/.test(input.currency) ||
       !Number.isFinite(input.balance) || input.balance <= 0 ||
       !Number.isFinite(input.equity) || input.equity <= 0 ||
