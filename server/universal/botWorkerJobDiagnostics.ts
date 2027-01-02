@@ -44,7 +44,7 @@ export function diagnoseStagedBotJob(
   const parseTimestamp = (value: unknown): number => {
     if (value instanceof Date) return value.getTime();
     if (typeof value !== 'string' ||
-      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) return Number.NaN;
+      !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$/.test(value)) return Number.NaN;
     const parsed = Date.parse(value);
     return Number.isFinite(parsed) && new Date(parsed).toISOString() === value ? parsed : Number.NaN;
   };
@@ -72,13 +72,21 @@ export function diagnoseStagedBotJob(
   return { jobId: record.job_id, state: 'PENDING_STAGED', reason: null, workerRuntimeEnabled: false, executionEnabled: false };
 }
 
+function hasDenseRecordEntries(records: unknown): records is StagedJobDiagnosticInput[] {
+  if (!Array.isArray(records)) return false;
+  for (let index = 0; index < records.length; index++) {
+    if (!Object.prototype.hasOwnProperty.call(records, index)) return false;
+  }
+  return true;
+}
+
 /** Applies an explicit bounded page and reports truncation only when extra records exist. */
 export function pageStagedBotJobDiagnostics(
   records: StagedJobDiagnosticInput[],
   limit = 100
 ) {
-  if (!Array.isArray(records) || !Number.isSafeInteger(limit) || limit < 1 || limit > 1000) {
-    throw new Error('A valid staged-job diagnostic page and limit are required.');
+  if (!hasDenseRecordEntries(records) || !Number.isSafeInteger(limit) || limit < 1 || limit > 1000) {
+    throw new Error('A valid dense staged-job diagnostic page and limit are required.');
   }
   return {
     records: records.slice(0, limit),
@@ -86,8 +94,11 @@ export function pageStagedBotJobDiagnostics(
   };
 }
 
-/** Produces aggregate diagnostics without changing any database state. */
+/** Produces aggregate diagnostics without silently skipping missing array entries. */
 export function summarizeStagedBotJobs(records: StagedJobDiagnosticInput[], nowMs = Date.now()) {
+  if (!hasDenseRecordEntries(records)) {
+    throw new Error('A valid dense staged-job diagnostic list is required.');
+  }
   const jobs = records.map(record => diagnoseStagedBotJob(record, nowMs));
   return {
     total: jobs.length,
