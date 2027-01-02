@@ -66,7 +66,7 @@ const median = (values: number[]) => {
   if (!values.length) return 0;
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  return sorted.length % 2 ? sorted[mid] : sorted[mid - 1] / 2 + sorted[mid] / 2;
 };
 
 /** Analyse only verified, ordered OHLC input. No prices or volume are fabricated. */
@@ -77,9 +77,29 @@ export function analyzeMarketStructure(
   if (!Array.isArray(candles) || candles.length < 12 || candles.length > 10000) {
     throw new Error('Provide between 12 and 10,000 historical candles.');
   }
+  if (!options || typeof options !== 'object' || Array.isArray(options)) {
+    throw new Error('Market research options must be a valid object.');
+  }
+  const pivotStrength = options.pivotStrength ?? 2;
+  const profileBins = options.profileBins ?? 24;
+  const equalLevelToleranceBps = options.equalLevelToleranceBps ?? 3;
+  if (!Number.isInteger(pivotStrength) || pivotStrength < 2 || pivotStrength > 8) {
+    throw new Error('Pivot strength must be an integer between 2 and 8.');
+  }
+  if (!Number.isInteger(profileBins) || profileBins < 8 || profileBins > 100) {
+    throw new Error('Volume profile bins must be an integer between 8 and 100.');
+  }
+  if (!finite(equalLevelToleranceBps) || equalLevelToleranceBps < 0 || equalLevelToleranceBps > 10000) {
+    throw new Error('Equal-level tolerance must be between 0 and 10,000 basis points.');
+  }
   let previousTime = -Infinity;
-  for (const [index, candle] of candles.entries()) {
-    if (![candle.time, candle.open, candle.high, candle.low, candle.close].every(finite) ||
+  for (let index = 0; index < candles.length; index += 1) {
+    if (!Object.prototype.hasOwnProperty.call(candles, index)) {
+      throw new Error(`Missing OHLC candle at index ${index}; sparse history is not supported.`);
+    }
+    const candle = candles[index];
+    if (!candle || typeof candle !== 'object' ||
+      ![candle.time, candle.open, candle.high, candle.low, candle.close].every(finite) ||
       candle.time <= previousTime || candle.high < candle.low ||
       candle.high < Math.max(candle.open, candle.close) ||
       candle.low > Math.min(candle.open, candle.close) ||
@@ -89,7 +109,7 @@ export function analyzeMarketStructure(
     previousTime = candle.time;
   }
 
-  const strength = Math.max(2, Math.min(8, Math.floor(options.pivotStrength ?? 2)));
+  const strength = pivotStrength;
   const swings: SwingPoint[] = [];
   for (let i = strength; i < candles.length - strength; i++) {
     const c = candles[i];
@@ -149,7 +169,8 @@ export function analyzeMarketStructure(
   }
 
   const priceScale = median(candles.map((c) => Math.abs(c.close)).filter((v) => v > 0)) || 1;
-  const tolerance = priceScale * ((options.equalLevelToleranceBps ?? 3) / 10000);
+  const tolerance = priceScale * (equalLevelToleranceBps / 10000);
+  if (!finite(priceScale) || !finite(tolerance)) throw new Error('Market research price tolerance overflowed; input range is unsupported.');
   const pools: LiquidityPool[] = [];
   for (const kind of ['HIGH', 'LOW'] as const) {
     const points = swings.filter((s) => s.kind === kind);
@@ -171,10 +192,12 @@ export function analyzeMarketStructure(
 
   const volumes = candles.map((c) => c.volume).filter((v): v is number => v !== undefined);
   const hasVolume = volumes.length === candles.length && volumes.some((v) => v > 0);
-  const binCount = Math.max(8, Math.min(100, Math.floor(options.profileBins ?? 24)));
+  const binCount = profileBins;
   const minPrice = Math.min(...candles.map((c) => c.low));
   const maxPrice = Math.max(...candles.map((c) => c.high));
-  const binSize = (maxPrice - minPrice) / binCount;
+  const priceRange = maxPrice - minPrice;
+  if (!finite(priceRange)) throw new Error('Market research price range overflowed; input range is unsupported.');
+  const binSize = priceRange / binCount;
   const bins = Array.from({ length: binCount }, (_, i) => ({
     low: minPrice + i * binSize,
     high: i === binCount - 1 ? maxPrice : minPrice + (i + 1) * binSize,
@@ -185,9 +208,11 @@ export function analyzeMarketStructure(
       const typical = (candle.high + candle.low + candle.close) / 3;
       const bin = Math.max(0, Math.min(binCount - 1, Math.floor((typical - minPrice) / binSize)));
       bins[bin].volume += candle.volume || 0;
+      if (!finite(bins[bin].volume)) throw new Error('Volume profile aggregation overflowed; volume totals are unavailable.');
     }
   }
   const totalVolume = bins.reduce((sum, bin) => sum + bin.volume, 0);
+  if (!finite(totalVolume)) throw new Error('Total volume profile aggregation overflowed; volume totals are unavailable.');
   const pocIndex = hasVolume ? bins.reduce((best, bin, i) => bin.volume > bins[best].volume ? i : best, 0) : -1;
   let valueAreaLow: number | null = null;
   let valueAreaHigh: number | null = null;
