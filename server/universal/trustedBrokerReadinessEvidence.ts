@@ -45,10 +45,10 @@ export function assessTrustedMt5ReadinessEvidence(input: TrustedMt5ReadinessInpu
     ownerScoped && ageWithin(account?.updatedAtUtc, nowMs, 300000) &&
     ageWithin(terminal?.lastHeartbeatUtc, nowMs, 120000) &&
     ageWithin(terminal?.lastSyncUtc, nowMs, 300000) &&
-    number(account?.equity) && account.equity > 0 &&
-    number(account?.balance) && account.balance >= 0 &&
-    number(account?.margin) && account.margin >= 0 &&
-    number(account?.freeMargin) && account.freeMargin >= 0
+    number(account?.equity) && (account?.equity as number) > 0 &&
+    number(account?.balance) && (account?.balance as number) >= 0 &&
+    number(account?.margin) && (account?.margin as number) >= 0 &&
+    number(account?.freeMargin) && (account?.freeMargin as number) >= 0
   );
   const wantedSymbol = normalizeBrokerSymbol(input?.strategyInstrument);
   const symbol = (input?.symbols ?? []).find(row =>
