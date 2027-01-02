@@ -3,12 +3,13 @@ export interface CrossBrokerMappingSessionContinuityInput {
   currentMt5TerminalRegisteredAtUtc: unknown;
   verifiedCTraderConnectionCreatedAtUtc: unknown;
   currentCTraderConnectionCreatedAtUtc: unknown;
+  nowMs: number;
 }
 
 function timestamp(value: unknown): number | null {
-  if (typeof value !== 'string' || !value.trim()) return null;
+  if (typeof value !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$/.test(value)) return null;
   const parsed = Date.parse(value);
-  return Number.isFinite(parsed) ? parsed : null;
+  return Number.isFinite(parsed) && new Date(parsed).toISOString() === value ? parsed : null;
 }
 
 /** Invalidate saved account links when either authenticated broker session is replaced. */
@@ -17,8 +18,9 @@ export function assessCrossBrokerMappingSessionContinuity(input: CrossBrokerMapp
   const currentMt5 = timestamp(input.currentMt5TerminalRegisteredAtUtc);
   const verifiedCTrader = timestamp(input.verifiedCTraderConnectionCreatedAtUtc);
   const currentCTrader = timestamp(input.currentCTraderConnectionCreatedAtUtc);
-  if ([verifiedMt5, currentMt5, verifiedCTrader, currentCTrader].some((value) => value === null)) {
-    return { ready: false as const, reason: 'Saved broker-session identity is missing or invalid; re-verify the account mapping.' };
+  if (!Number.isFinite(input.nowMs) || [verifiedMt5, currentMt5, verifiedCTrader, currentCTrader].some((value) => value === null) ||
+      [verifiedMt5, currentMt5, verifiedCTrader, currentCTrader].some((value) => value! > input.nowMs)) {
+    return { ready: false as const, reason: 'Saved broker-session identity is missing, invalid or future-dated; re-verify the account mapping.' };
   }
   if (verifiedMt5 !== currentMt5) {
     return { ready: false as const, reason: 'The authenticated MT5 terminal session changed after mapping verification; re-verify the account mapping.' };
