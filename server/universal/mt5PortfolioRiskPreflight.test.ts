@@ -63,6 +63,30 @@ test('fails closed for cross-owner, stale or invalid account capital', () => {
   assert.equal(assessMt5PortfolioRiskPreflight({ ...base, account: { ...account, userId: 'other' } }).checks.accountCapitalFresh, false);
   assert.equal(assessMt5PortfolioRiskPreflight({ ...base, account: { ...account, updatedAtUtc: '2027-01-02T11:00:00.000Z' } }).checks.accountCapitalFresh, false);
 });
+test('requires a fresh, valid authenticated market tick for every portfolio symbol valuation', () => {
+  const staleTick = assessMt5PortfolioRiskPreflight({
+    ...base, positions: [position], symbols: [{ ...symbol, tickTimeUtc: '2027-01-02T11:58:00.000Z' }]
+  });
+  assert.equal(staleTick.checks.existingPositionsRiskKnown, false);
+  assert.equal(staleTick.exposureKnown, false);
+  assert.equal(staleTick.portfolioRiskReady, false);
+
+  const futureTick = assessMt5PortfolioRiskPreflight({
+    ...base, positions: [position], symbols: [{ ...symbol, tickTimeUtc: '2027-01-02T12:00:01.000Z' }]
+  });
+  assert.equal(futureTick.checks.existingPositionsRiskKnown, false);
+
+  const crossedMarket = assessMt5PortfolioRiskPreflight({
+    ...base, positions: [position], symbols: [{ ...symbol, bid: 1.2, ask: 1.1 }]
+  });
+  assert.equal(crossedMarket.checks.existingPositionsRiskKnown, false);
+
+  const missingBid = assessMt5PortfolioRiskPreflight({
+    ...base, positions: [position], symbols: [{ ...symbol, bid: 0 }]
+  });
+  assert.equal(missingBid.checks.existingPositionsRiskKnown, false);
+});
+
 test('rejects future-dated account, position, pending-order and symbol evidence', () => {
   const future = '2027-01-02T12:00:01.000Z';
   assert.equal(assessMt5PortfolioRiskPreflight({
