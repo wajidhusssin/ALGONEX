@@ -43,3 +43,38 @@ test('does not mark non-empty malformed pages complete', () => {
     rowCount: 12, oldestCandleTimeSeconds: null, fromTimestampMs
   }), false);
 });
+
+test('rejects malformed runtime pagination objects and counts', () => {
+  assert.equal(isCTraderHistoryRangeComplete(null as any), false);
+  assert.equal(isCTraderHistoryRangeComplete([] as any), false);
+  for (const rowCount of [-1, 0.5, Number.MAX_SAFE_INTEGER + 1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.equal(isCTraderHistoryRangeComplete({
+      rowCount, oldestCandleTimeSeconds: null, fromTimestampMs
+    }), false);
+  }
+});
+
+test('rejects invalid requested-range timestamps', () => {
+  for (const timestamp of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.equal(isCTraderHistoryRangeComplete({
+      rowCount: 0, oldestCandleTimeSeconds: null, fromTimestampMs: timestamp
+    }), false);
+  }
+});
+
+test('does not treat an empty page with hasMore as complete', () => {
+  assert.equal(isCTraderHistoryRangeComplete({
+    rowCount: 0, oldestCandleTimeSeconds: null, fromTimestampMs, hasMore: true
+  }), false);
+  assert.equal(isCTraderHistoryRangeComplete({
+    rowCount: 0, oldestCandleTimeSeconds: null, fromTimestampMs, hasMore: 'false' as any
+  }), false);
+});
+
+test('rejects malformed or unsafe oldest candle timestamps', () => {
+  for (const oldestCandleTimeSeconds of [0, -1, 1.5, Number.MAX_SAFE_INTEGER, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.equal(isCTraderHistoryRangeComplete({
+      rowCount: 1, oldestCandleTimeSeconds, fromTimestampMs
+    }), false);
+  }
+});
