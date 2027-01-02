@@ -45,6 +45,7 @@ import { BACKTEST_REPORTS_OWNER_INDEX_SQL, BACKTEST_REPORTS_TABLE_SQL } from './
 import { BACKTEST_REPORT_INTEGRITY_IMMUTABILITY_FUNCTION_SQL, BACKTEST_REPORT_INTEGRITY_IMMUTABILITY_TRIGGER_SQL, BACKTEST_REPORT_INTEGRITY_OWNER_INDEX_SQL, BACKTEST_REPORT_INTEGRITY_TABLE_SQL, verifyPersistedBacktestReportRows } from './server/universal/persistedBacktestReportIntegrity.ts';
 import { parseBacktestReportHistoryPagination } from './server/universal/backtestReportHistoryPagination.ts';
 import { verifyBacktestReportSnapshotEvidence } from './server/universal/backtestReportSnapshotEvidence.ts';
+import { verifyBacktestReportDetailEvidence } from './server/universal/backtestReportDetailEvidence.ts';
 import { analyzeBrokerSyncHealth } from './server/universal/brokerSyncHealthTrends.ts';
 import { validateBrokerTelemetryAgainstSnapshot } from './server/universal/brokerTelemetrySnapshotValidation.ts';
 import { BROKER_TELEMETRY_HISTORY_INDEX_SQL, BROKER_TELEMETRY_PRUNE_EXPIRED_SQL, BROKER_TELEMETRY_PRUNE_OWNER_EXPIRED_SQL, BROKER_TELEMETRY_TABLE_SQL, BROKER_TELEMETRY_TRIM_SCOPE_SQL, validateBrokerTelemetryBatch } from './server/universal/brokerTelemetryHistory.ts';
@@ -2136,28 +2137,24 @@ app.get('/api/strategies/:id/backtest-reports/:runId', async (req, res) => {
         [user.userId]
       ),
       webTerminalDb.unsafe(
-        'SELECT run_id, strategy_id, snapshot_id, strategy_content_hash, symbol, timeframe, environment, account_currency, initial_capital, result_payload, created_at FROM algonex_backtest_reports WHERE user_id = $1 AND strategy_id = $2 AND run_id = $3 LIMIT 1',
+        'SELECT run_id, user_id, strategy_id, snapshot_id, strategy_content_hash, symbol, timeframe, environment, account_currency, initial_capital, result_payload, created_at FROM algonex_backtest_reports WHERE user_id = $1 AND strategy_id = $2 AND run_id = $3 LIMIT 1',
         [user.userId, req.params.id, req.params.runId]
       )
     ]);
     if (!reportRows.length) return res.status(404).json({ error: 'Saved report was not found for this Owner strategy.' });
-    const verification = verifyPersistedBacktestReportRows(chainRows, Number(missingRows[0]?.missing_count ?? 0));
-    if (!verification.valid) return res.status(409).json({ error: 'Report details are withheld because the owner integrity chain did not verify.', integrityValid: false, errors: verification.errors, readOnly: true, simulationEnabled: false, backtestingEnabled: false, executionEnabled: false });
     const row = reportRows[0];
     const snapshotRows = await webTerminalDb.unsafe(
       'SELECT payload FROM algonex_strategy_snapshots WHERE user_id = $1 AND strategy_id = $2 AND snapshot_id = $3 LIMIT 1',
       [user.userId, req.params.id, String(row.snapshot_id).trim()]
     );
-    if (!snapshotRows.length) return res.status(409).json({ error: 'Report details are withheld because the approved strategy snapshot is missing.', integrityValid: false, readOnly: true, simulationEnabled: false, backtestingEnabled: false, executionEnabled: false });
-    const snapshot = snapshotRows[0].payload;
-    const evidence = verifyBacktestReportSnapshotEvidence({
-      ownerId: user.userId, strategyId: req.params.id,
-      snapshotId: String(row.snapshot_id).trim(),
-      strategyContentHash: String(row.strategy_content_hash).trim(),
-      snapshot
+    if (!snapshotRows.length) return res.status(409).json({ error: 'Report details are withheld because the approved strategy snapshot is missing.', integrityValid: false, evidenceValid: false, readOnly: true, simulationEnabled: false, backtestingEnabled: false, executionEnabled: false });
+    const evidence = verifyBacktestReportDetailEvidence({
+      ownerId: user.userId, strategyId: req.params.id, report: row,
+      ownerChainRows: chainRows, missingOwnerReportCount: Number(missingRows[0]?.missing_count ?? 0),
+      approvedSnapshot: snapshotRows[0].payload
     });
     if (!evidence.valid) {
-      return res.status(409).json({ error: 'Report details are withheld because the approved snapshot does not match the report strategy evidence.', integrityValid: false, evidenceValid: false, evidenceError: evidence.reason, readOnly: true, simulationEnabled: false, backtestingEnabled: false, executionEnabled: false });
+      return res.status(409).json({ error: 'Report details are withheld because persisted integrity or approval evidence failed verification.', integrityValid: false, evidenceValid: false, errors: evidence.errors, readOnly: true, simulationEnabled: false, backtestingEnabled: false, executionEnabled: false });
     }
     const createdAtUtc = row.created_at instanceof Date ? row.created_at.toISOString() : new Date(row.created_at).toISOString();
     return res.json({
@@ -2167,8 +2164,8 @@ app.get('/api/strategies/:id/backtest-reports/:runId', async (req, res) => {
         environment: row.environment, accountCurrency: row.account_currency, initialCapital: Number(row.initial_capital),
         result: row.result_payload, createdAtUtc
       },
-      approvedSnapshot: evidence.evidence,
-      integrityValid: true, evidenceValid: true, integrityCheckedOwnerChainRecords: verification.checked,
+      approvedSnapshot: evidence.approvedSnapshot,
+      integrityValid: true, evidenceValid: true, integrityCheckedOwnerChainRecords: evidence.integrityCheckedOwnerChainRecords,
       readOnly: true, simulationEnabled: false, backtestingEnabled: false, executionEnabled: false
     });
   } catch (error) {
