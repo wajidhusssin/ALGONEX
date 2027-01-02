@@ -29,11 +29,21 @@ test('invalidates mappings after cTrader OAuth reconnect', () => {
   assert.match(result.reason, /cTrader OAuth connection changed/);
 });
 
-test('fails closed for missing, malformed or future session identity values', () => {
+test('fails closed for missing or malformed session identity values', () => {
   assert.equal(assessCrossBrokerMappingSessionContinuity({
     ...base, verifiedMt5TerminalRegisteredAtUtc: null
   }).ready, false);
   assert.equal(assessCrossBrokerMappingSessionContinuity({
     ...base, currentCTraderConnectionCreatedAtUtc: 'not-a-date'
   }).ready, false);
+});
+
+test('rejects future-dated broker session evidence', () => {
+  const result = assessCrossBrokerMappingSessionContinuity({
+    ...base,
+    nowMs: Date.parse('2027-01-03T10:30:00.000Z'),
+    currentCTraderConnectionCreatedAtUtc: '2027-01-03T11:05:00.000Z'
+  });
+  assert.equal(result.ready, false);
+  assert.match(result.reason, /future-dated/);
 });
