@@ -80,3 +80,12 @@ test('does not recover leases for jobs whose own staging window has expired', ()
   assert.equal(assessment.valid && assessment.recoverable, false);
   assert.equal(planExpiredBotJobLeaseRecovery(expiredJob).valid, false);
 });
+
+test('recovery requires a valid current generation and refuses generation overflow', () => {
+  const expired = {
+    ...base, attemptCount: 1, leaseOwnerId: 'worker_1', leaseTokenHash: 'a'.repeat(64),
+    leaseStartedAt: '2027-01-02T11:59:00.000Z', leaseExpiresAt: '2027-01-02T11:59:30.000Z'
+  };
+  assert.equal(planExpiredBotJobLeaseRecovery({ ...expired, leaseGeneration: undefined }).valid, false);
+  assert.equal(planExpiredBotJobLeaseRecovery({ ...expired, leaseGeneration: 2_147_483_647 }).valid, false);
+});
