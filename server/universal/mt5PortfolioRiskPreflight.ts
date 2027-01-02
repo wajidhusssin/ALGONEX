@@ -12,7 +12,7 @@ const timestampMs = (value: unknown): number | null => {
 };
 const fresh = (value: unknown, nowMs: number, maxAgeMs: number): boolean => {
   const parsed = timestampMs(value);
-  return parsed !== null && parsed <= nowMs + 30000 && nowMs - parsed <= maxAgeMs;
+  return parsed !== null && parsed <= nowMs && nowMs - parsed <= maxAgeMs;
 };
 const exposureCurrency = (entry: unknown, stop: unknown, volume: unknown, spec: Row | undefined): number | null => {
   if (!isPositive(entry) || !isPositive(stop) || !isPositive(volume) || !spec ||
