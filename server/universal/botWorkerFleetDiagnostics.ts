@@ -45,7 +45,7 @@ export function diagnoseBotWorkerFleet(input: BotWorkerFleetOptions) {
     return {
       status: 'BLOCKED' as const, ownerId: validOwner ? input.ownerId : null,
       totalBots: 0, healthyWorkers: 0, dormantWorkers: 0, pausedWorkers: 0, staleWorkers: 0,
-      pendingStagedJobs: 0, expiredStagedJobs: 0, cancelledStagedJobs: 0, invalidJobs: 0,
+      pendingStagedJobs: 0, expiredStagedJobs: 0, cancelledStagedJobs: 0, activeLeases: 0, expiredLeases: 0, recoverableLeases: 0, invalidJobs: 0,
       bots: [], blockers, schedulerEnabled: false as const,
       workerRuntimeEnabled: false as const, executionEnabled: false as const
     };
@@ -74,12 +74,15 @@ export function diagnoseBotWorkerFleet(input: BotWorkerFleetOptions) {
     const jobResults = jobs.map((job) => {
       const scopeValid = job && typeof job === 'object' && !Array.isArray(job) &&
         job.user_id === input.ownerId && job.strategy_id === strategyId && job.bot_id === botId;
-      if (!scopeValid) return { jobId: typeof job?.job_id === 'string' ? job.job_id : null, state: 'INVALID_RECORD' as const, reason: 'Staged job owner, strategy or bot scope does not match its parent bot.', workerRuntimeEnabled: false as const, executionEnabled: false as const };
+      if (!scopeValid) return { jobId: typeof job?.job_id === 'string' ? job.job_id : null, state: 'INVALID_RECORD' as const, reason: 'Staged job owner, strategy or bot scope does not match its parent bot.', leaseState: 'INVALID' as const, leaseRecoverable: false, attemptCount: 0, leaseGeneration: 0, workerRuntimeEnabled: false as const, executionEnabled: false as const };
       return diagnoseStagedBotJob(job, nowMs);
     });
     const pendingStagedJobs = jobResults.filter((job) => job.state === 'PENDING_STAGED').length;
     const expiredStagedJobs = jobResults.filter((job) => job.state === 'EXPIRED_STAGED').length;
     const cancelledStagedJobs = jobResults.filter((job) => job.state === 'CANCELLED_STAGED').length;
+    const activeLeases = jobResults.filter((job) => job.leaseState === 'ACTIVE').length;
+    const expiredLeases = jobResults.filter((job) => job.leaseState === 'EXPIRED').length;
+    const recoverableLeases = jobResults.filter((job) => job.leaseRecoverable === true).length;
     const invalidJobs = jobResults.length - pendingStagedJobs - expiredStagedJobs - cancelledStagedJobs;
     const botBlockers: string[] = [];
     if (!identityValid) botBlockers.push('Bot owner or strategy identity is invalid.');
@@ -92,7 +95,7 @@ export function diagnoseBotWorkerFleet(input: BotWorkerFleetOptions) {
     return {
       botId: identityValid ? botId : null, strategyId: identityValid ? strategyId : null,
       workerHealth: worker.state, heartbeatAgeMs: worker.heartbeatAgeMs,
-      pendingStagedJobs, expiredStagedJobs, cancelledStagedJobs, invalidJobs, jobs: jobResults,
+      pendingStagedJobs, expiredStagedJobs, cancelledStagedJobs, activeLeases, expiredLeases, recoverableLeases, invalidJobs, jobs: jobResults,
       blockers: botBlockers, schedulerEnabled: false as const,
       workerRuntimeEnabled: false as const, executionEnabled: false as const
     };
@@ -107,6 +110,9 @@ export function diagnoseBotWorkerFleet(input: BotWorkerFleetOptions) {
     pendingStagedJobs: bots.reduce((sum, bot) => sum + bot.pendingStagedJobs, 0),
     expiredStagedJobs: bots.reduce((sum, bot) => sum + bot.expiredStagedJobs, 0),
     cancelledStagedJobs: bots.reduce((sum, bot) => sum + bot.cancelledStagedJobs, 0),
+    activeLeases: bots.reduce((sum, bot) => sum + bot.activeLeases, 0),
+    expiredLeases: bots.reduce((sum, bot) => sum + bot.expiredLeases, 0),
+    recoverableLeases: bots.reduce((sum, bot) => sum + bot.recoverableLeases, 0),
     invalidJobs: bots.reduce((sum, bot) => sum + bot.invalidJobs, 0)
   };
   for (const bot of bots) {

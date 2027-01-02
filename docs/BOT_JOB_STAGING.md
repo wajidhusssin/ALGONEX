@@ -32,3 +32,18 @@ ALGONEX can create short-lived, owner-scoped records for three non-trading job t
 - Cancelled jobs remain stored for audit/diagnostics and are counted separately from pending and expired jobs.
 - Expired staged jobs may still be cancelled for record hygiene.
 - Cancellation never cancels broker orders, closes positions, claims jobs, dispatches work or starts a worker.
+
+## Bounded worker lease and recovery contract
+- Lease metadata is optional and must be all present or all absent. Persist only a SHA-256 token hash, never the raw lease token.
+- A lease is bounded to five minutes; the configured attempt ceiling is fixed at three.
+- Diagnostics classify leases as unleased, active, expired or invalid and report whether an expired lease is eligible for a separately reviewed recovery.
+- Recovery planning clears the prior lease metadata and increments the attempt count only in its proposed result. The planner does not write to the database, retry a job or dispatch work.
+- Jobs at the attempt ceiling require manual review.
+- There is deliberately no lease-acquisition endpoint, worker process, heartbeat writer, automatic recovery loop or scheduler activation in this change. Worker runtime and broker execution remain hard-disabled.
+
+## Stale-worker fencing contract
+- Every future lease acquisition must increment a durable per-job generation counter; generation values are monotonic and never reset during recovery or cancellation.
+- A completion is eligible for consideration only when owner, strategy, bot, job, authenticated worker identity, lease-token hash, generation, staged state and unexpired lease all match the current record.
+- A worker presenting an older generation or token is stale and must be rejected, even if it later resumes after a pause or network interruption.
+- The generation planner fails closed at the signed 32-bit database limit; manual review is required rather than wrapping the counter.
+- The fence validator is pure and does not apply completion, mutate storage or send broker commands. No completion endpoint or worker runtime is enabled.

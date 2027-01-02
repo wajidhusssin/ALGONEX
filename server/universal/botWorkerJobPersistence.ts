@@ -9,6 +9,13 @@ CREATE TABLE IF NOT EXISTS algonex_bot_job_records (
   payload JSONB NOT NULL DEFAULT '{}'::jsonb,
   record_state TEXT NOT NULL DEFAULT 'STAGED' CHECK (record_state IN ('STAGED','CANCELLED')),
   cancelled_at TIMESTAMPTZ,
+  lease_owner_id TEXT,
+  lease_token_hash TEXT,
+  lease_started_at TIMESTAMPTZ,
+  lease_expires_at TIMESTAMPTZ,
+  attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count BETWEEN 0 AND 3),
+  max_attempts INTEGER NOT NULL DEFAULT 3 CHECK (max_attempts = 3),
+  lease_generation INTEGER NOT NULL DEFAULT 0 CHECK (lease_generation BETWEEN 0 AND 2147483647),
   worker_runtime_enabled BOOLEAN NOT NULL DEFAULT FALSE CHECK (worker_runtime_enabled = FALSE),
   execution_enabled BOOLEAN NOT NULL DEFAULT FALSE CHECK (execution_enabled = FALSE),
   created_at TIMESTAMPTZ NOT NULL,
@@ -21,6 +28,7 @@ CREATE TABLE IF NOT EXISTS algonex_bot_job_records (
   CHECK (expires_at > created_at),
   CHECK (expires_at <= created_at + INTERVAL '15 minutes'),
   CONSTRAINT algonex_bot_job_records_cancelled_at_check CHECK ((record_state = 'STAGED' AND cancelled_at IS NULL) OR (record_state = 'CANCELLED' AND cancelled_at IS NOT NULL AND cancelled_at >= created_at)),
+  CONSTRAINT algonex_bot_job_records_lease_fields_check CHECK (((lease_owner_id IS NULL AND lease_token_hash IS NULL AND lease_started_at IS NULL AND lease_expires_at IS NULL) OR (lease_owner_id IS NOT NULL AND lease_token_hash ~ '^[a-f0-9]{64}$' AND lease_started_at IS NOT NULL AND lease_expires_at IS NOT NULL AND lease_started_at >= created_at AND lease_expires_at > lease_started_at AND lease_expires_at <= lease_started_at + INTERVAL '5 minutes')) AND (record_state <> 'CANCELLED' OR (lease_owner_id IS NULL AND lease_token_hash IS NULL AND lease_started_at IS NULL AND lease_expires_at IS NULL))),
   CHECK (octet_length(payload::text) <= 16384)
 )`;
 export const BOT_JOB_EXPIRY_INDEX_SQL = `
@@ -93,4 +101,35 @@ export const BOT_JOB_CANCELLED_AT_CONSTRAINT_ADD_SQL = `
 ALTER TABLE algonex_bot_job_records
 ADD CONSTRAINT algonex_bot_job_records_cancelled_at_check
 CHECK ((record_state = 'STAGED' AND cancelled_at IS NULL) OR (record_state = 'CANCELLED' AND cancelled_at IS NOT NULL AND cancelled_at >= created_at))
+`;
+
+export const BOT_JOB_LEASE_COLUMNS_MIGRATION_SQL = `
+ALTER TABLE algonex_bot_job_records
+ADD COLUMN IF NOT EXISTS lease_owner_id TEXT,
+ADD COLUMN IF NOT EXISTS lease_token_hash TEXT,
+ADD COLUMN IF NOT EXISTS lease_started_at TIMESTAMPTZ,
+ADD COLUMN IF NOT EXISTS lease_expires_at TIMESTAMPTZ,
+ADD COLUMN IF NOT EXISTS attempt_count INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN IF NOT EXISTS max_attempts INTEGER NOT NULL DEFAULT 3,
+ADD COLUMN IF NOT EXISTS lease_generation INTEGER NOT NULL DEFAULT 0
+`;
+export const BOT_JOB_LEASE_CONSTRAINT_DROP_SQL = `
+ALTER TABLE algonex_bot_job_records
+DROP CONSTRAINT IF EXISTS algonex_bot_job_records_lease_fields_check,
+DROP CONSTRAINT IF EXISTS algonex_bot_job_records_attempt_count_check,
+DROP CONSTRAINT IF EXISTS algonex_bot_job_records_max_attempts_check,
+DROP CONSTRAINT IF EXISTS algonex_bot_job_records_lease_generation_check
+`;
+export const BOT_JOB_LEASE_CONSTRAINT_ADD_SQL = `
+ALTER TABLE algonex_bot_job_records
+ADD CONSTRAINT algonex_bot_job_records_lease_fields_check
+CHECK (((lease_owner_id IS NULL AND lease_token_hash IS NULL AND lease_started_at IS NULL AND lease_expires_at IS NULL) OR (lease_owner_id IS NOT NULL AND lease_token_hash ~ '^[a-f0-9]{64}$' AND lease_started_at IS NOT NULL AND lease_expires_at IS NOT NULL AND lease_started_at >= created_at AND lease_expires_at > lease_started_at AND lease_expires_at <= lease_started_at + INTERVAL '5 minutes')) AND (record_state <> 'CANCELLED' OR (lease_owner_id IS NULL AND lease_token_hash IS NULL AND lease_started_at IS NULL AND lease_expires_at IS NULL))),
+ADD CONSTRAINT algonex_bot_job_records_attempt_count_check CHECK (attempt_count BETWEEN 0 AND 3),
+ADD CONSTRAINT algonex_bot_job_records_max_attempts_check CHECK (max_attempts = 3),
+ADD CONSTRAINT algonex_bot_job_records_lease_generation_check CHECK (lease_generation BETWEEN 0 AND 2147483647)
+`;
+export const BOT_JOB_LEASE_EXPIRY_INDEX_SQL = `
+CREATE INDEX IF NOT EXISTS algonex_bot_job_records_lease_expiry_idx
+ON algonex_bot_job_records (user_id, lease_expires_at)
+WHERE lease_expires_at IS NOT NULL
 `;

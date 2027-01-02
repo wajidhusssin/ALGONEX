@@ -410,7 +410,7 @@ export const CTraderBotSystemView: React.FC = () => {
         </div><p className="text-[10px] text-slate-500">Read-only diagnostics · Worker runtime disabled · Trade execution disabled{jobDiagnostics.truncated ? " · Latest 100 records shown" : ""}</p>
         {jobCancellationError && <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">{jobCancellationError}</p>}
         {jobDiagnostics.jobs.slice(0, 8).map((job, index) => <div key={job.jobId ?? index} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 p-2 text-xs dark:border-slate-700">
-          <div className="min-w-0"><span className="font-mono">{job.jobId ?? "Unknown job ID"}</span><p className="mt-1 text-[10px] text-slate-500">{(job.kind || 'UNKNOWN').replaceAll('_', ' ')} · {job.state.replaceAll('_', ' ')}</p>{job.reason && <p className="mt-1 text-[10px] text-slate-500">{job.reason}</p>}</div>
+          <div className="min-w-0"><span className="font-mono">{job.jobId ?? "Unknown job ID"}</span><p className="mt-1 text-[10px] text-slate-500">{(job.kind || 'UNKNOWN').replaceAll('_', ' ')} · {job.state.replaceAll('_', ' ')} · Lease: {job.leaseState} · Fence: {job.leaseGeneration} · Attempts: {job.attemptCount}/3{job.leaseRecoverable ? ' · Recovery review eligible' : ''}</p>{job.reason && <p className="mt-1 text-[10px] text-slate-500">{job.reason}</p>}</div>
           {role === 'OWNER' && (job.state === 'PENDING_STAGED' || job.state === 'EXPIRED_STAGED') && job.strategyId && job.jobId && <button type="button" onClick={() => void handleCancelBotJob(job.strategyId!, job.jobId!)} disabled={cancellingJobId === job.jobId} className="rounded-lg border border-rose-500 px-2 py-1 text-[10px] font-semibold text-rose-700 disabled:opacity-50 dark:text-rose-300">{cancellingJobId === job.jobId ? 'Cancelling…' : 'Cancel staged job'}</button>}
         </div>)}
         {jobDiagnostics.jobs.length === 0 && <p className="text-xs text-slate-500">No durable job records are currently stored.</p>}</>}
@@ -453,13 +453,16 @@ export const CTraderBotSystemView: React.FC = () => {
               ['Pending jobs', fleetDiagnostics.pendingStagedJobs],
               ['Expired jobs', fleetDiagnostics.expiredStagedJobs],
               ['Cancelled jobs', fleetDiagnostics.cancelledStagedJobs],
+              ['Active leases', fleetDiagnostics.activeLeases],
+              ['Expired leases', fleetDiagnostics.expiredLeases],
+              ['Recovery review', fleetDiagnostics.recoverableLeases],
               ['Invalid jobs', fleetDiagnostics.invalidJobs]
             ].map(([label, value]) => <div key={label} className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800"><p className="text-[10px] text-slate-500">{label}</p><b className="text-lg">{value}</b></div>)}
           </div>
           <div className="space-y-2">
             {fleetDiagnostics.bots.map((bot, index) => <div key={bot.botId || bot.strategyId || index} className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
               <div className="flex flex-wrap items-center justify-between gap-2"><span className="font-mono text-xs">{bot.botId || 'Invalid bot identity'}</span><span className="text-[10px] font-bold">{bot.workerHealth}</span></div>
-              <p className="mt-1 text-[10px] text-slate-500">{bot.pendingStagedJobs} pending · {bot.expiredStagedJobs} expired · {bot.cancelledStagedJobs} cancelled · {bot.invalidJobs} invalid jobs</p>
+              <p className="mt-1 text-[10px] text-slate-500">{bot.pendingStagedJobs} pending · {bot.expiredStagedJobs} expired · {bot.cancelledStagedJobs} cancelled · {bot.activeLeases} active leases · {bot.expiredLeases} expired leases · {bot.invalidJobs} invalid jobs</p>
               {bot.blockers.length > 0 && <ul className="mt-2 list-disc space-y-1 pl-4 text-[10px] text-amber-800 dark:text-amber-200">{bot.blockers.map((blocker, i) => <li key={i}>{blocker}</li>)}</ul>}
             </div>)}
           </div>
