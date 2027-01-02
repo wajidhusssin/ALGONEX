@@ -42,6 +42,7 @@ import { diagnoseBotJobOutcomes } from './server/universal/botWorkerJobOutcomeDi
 import { reconcileBotJobOutcomeDiagnostics } from './server/universal/botWorkerJobOutcomeReconciliation.ts';
 import { validateBotBackgroundJob } from './server/universal/botWorkerJobPolicy.ts';
 import { BACKTEST_REPORTS_OWNER_INDEX_SQL, BACKTEST_REPORTS_TABLE_SQL } from './server/universal/backtestReportRecord.ts';
+import { BACKTEST_REPORT_INTEGRITY_IMMUTABILITY_FUNCTION_SQL, BACKTEST_REPORT_INTEGRITY_IMMUTABILITY_TRIGGER_SQL, BACKTEST_REPORT_INTEGRITY_OWNER_INDEX_SQL, BACKTEST_REPORT_INTEGRITY_TABLE_SQL } from './server/universal/persistedBacktestReportIntegrity.ts';
 import { analyzeBrokerSyncHealth } from './server/universal/brokerSyncHealthTrends.ts';
 import { validateBrokerTelemetryAgainstSnapshot } from './server/universal/brokerTelemetrySnapshotValidation.ts';
 import { BROKER_TELEMETRY_HISTORY_INDEX_SQL, BROKER_TELEMETRY_PRUNE_EXPIRED_SQL, BROKER_TELEMETRY_PRUNE_OWNER_EXPIRED_SQL, BROKER_TELEMETRY_TABLE_SQL, BROKER_TELEMETRY_TRIM_SCOPE_SQL, validateBrokerTelemetryBatch } from './server/universal/brokerTelemetryHistory.ts';
@@ -171,6 +172,10 @@ if (webTerminalDb) {
   await webTerminalDb.unsafe(BOT_LIFECYCLE_AUDIT_INDEX_SQL);
   await webTerminalDb.unsafe(BACKTEST_REPORTS_TABLE_SQL);
   await webTerminalDb.unsafe(BACKTEST_REPORTS_OWNER_INDEX_SQL);
+  await webTerminalDb.unsafe(BACKTEST_REPORT_INTEGRITY_TABLE_SQL);
+  await webTerminalDb.unsafe(BACKTEST_REPORT_INTEGRITY_OWNER_INDEX_SQL);
+  await webTerminalDb.unsafe(BACKTEST_REPORT_INTEGRITY_IMMUTABILITY_FUNCTION_SQL);
+  await webTerminalDb.unsafe(BACKTEST_REPORT_INTEGRITY_IMMUTABILITY_TRIGGER_SQL);
   if (process.env.WEB_TERMINAL_PASSWORD) {
     await webTerminalDb.unsafe(
       'INSERT INTO algonex_web_terminal_credentials (id, password_hash, updated_by) VALUES (1, $1, $2) ON CONFLICT (id) DO NOTHING',
