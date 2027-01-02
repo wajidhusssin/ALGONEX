@@ -142,3 +142,32 @@ test('malformed preflight requests fail closed without throwing', () => {
   assert.equal(result.jobStagingEnabled, false);
   assert.equal(result.executionEnabled, false);
 });
+
+test('active or stale worker metadata blocks preflight while execution remains disabled', () => {
+  const snapshot = approvedSnapshot();
+  const active = assessStrategyBotReadiness({
+    strategy,
+    ownerUserId: 'owner-1',
+    snapshotId: snapshot.snapshotId,
+    approvedSnapshot: snapshot,
+    broker,
+    worker: { workerEnabled: true, heartbeatAt: '2027-01-02T12:00:00.000Z', nowMs: Date.parse('2027-01-02T12:00:10.000Z') }
+  });
+  assert.equal(active.preflightReady, false);
+  assert.equal(active.checks.workerHealth, 'HEALTHY');
+  assert.ok(active.blockers.some(message => message.includes('Worker runtime must remain dormant')));
+  assert.equal(active.workerRuntimeEnabled, false);
+  assert.equal(active.executionEnabled, false);
+
+  const stale = assessStrategyBotReadiness({
+    strategy,
+    ownerUserId: 'owner-1',
+    snapshotId: snapshot.snapshotId,
+    approvedSnapshot: snapshot,
+    broker,
+    worker: { workerEnabled: true, heartbeatAt: '2027-01-02T11:00:00.000Z', nowMs: Date.parse('2027-01-02T12:00:10.000Z') }
+  });
+  assert.equal(stale.preflightReady, false);
+  assert.equal(stale.checks.workerHealth, 'STALE');
+  assert.ok(stale.blockers.some(message => message.includes('Worker runtime must remain dormant')));
+});
