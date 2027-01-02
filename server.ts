@@ -449,7 +449,8 @@ app.get('/api/bots/fleet-diagnostics', async (req, res) => {
        LEFT JOIN algonex_bot_worker_control w ON w.user_id = b.user_id AND w.strategy_id = b.strategy_id
        LEFT JOIN LATERAL (
          SELECT json_agg(job_row) AS jobs FROM (
-           SELECT job.user_id, job.strategy_id, job.bot_id, job.job_id, job.job_kind, job.record_state, job.cancelled_at,
+           SELECT job.user_id, job.strategy_id, job.bot_id, job.job_id, job.job_kind, job.record_state,
+             to_char(job.cancelled_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS cancelled_at,
              job.worker_runtime_enabled, job.execution_enabled,
              to_char(job.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at,
              to_char(job.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS expires_at,
