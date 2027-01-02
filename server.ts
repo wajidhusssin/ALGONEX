@@ -43,7 +43,7 @@ import { reconcileBotJobOutcomeDiagnostics } from './server/universal/botWorkerJ
 import { validateBotBackgroundJob } from './server/universal/botWorkerJobPolicy.ts';
 import { BACKTEST_REPORTS_OWNER_INDEX_SQL, BACKTEST_REPORTS_TABLE_SQL } from './server/universal/backtestReportRecord.ts';
 import { BACKTEST_REPORT_INTEGRITY_IMMUTABILITY_FUNCTION_SQL, BACKTEST_REPORT_INTEGRITY_IMMUTABILITY_TRIGGER_SQL, BACKTEST_REPORT_INTEGRITY_OWNER_INDEX_SQL, BACKTEST_REPORT_INTEGRITY_TABLE_SQL, verifyPersistedBacktestReportRows } from './server/universal/persistedBacktestReportIntegrity.ts';
-import { parseBacktestReportHistoryPagination } from './server/universal/backtestReportHistoryPagination.ts';
+import { buildBacktestReportHistoryQuery, parseBacktestReportHistoryPagination } from './server/universal/backtestReportHistoryPagination.ts';
 import { verifyBacktestReportDetailEvidence } from './server/universal/backtestReportDetailEvidence.ts';
 import { analyzeBrokerSyncHealth } from './server/universal/brokerSyncHealthTrends.ts';
 import { validateBrokerTelemetryAgainstSnapshot } from './server/universal/brokerTelemetrySnapshotValidation.ts';
@@ -2044,15 +2044,8 @@ app.get('/api/strategies/:id/backtest-reports', async (req, res) => {
   if (!pagination.valid) return res.status(400).json({ error: pagination.error });
   const { limit, offset, cursor } = pagination.value;
   try {
-    const rows = cursor
-      ? await webTerminalDb.unsafe(
-          'SELECT run_id, strategy_id, snapshot_id, strategy_content_hash, symbol, timeframe, environment, account_currency, initial_capital, result_payload, created_at FROM algonex_backtest_reports WHERE user_id = $1 AND strategy_id = $2 AND (created_at, run_id) < ($3::timestamptz, $4::bigint) ORDER BY created_at DESC, run_id DESC LIMIT $5',
-          [user.userId, req.params.id, cursor.createdAtUtc, cursor.runId, limit + 1]
-        )
-      : await webTerminalDb.unsafe(
-          'SELECT run_id, strategy_id, snapshot_id, strategy_content_hash, symbol, timeframe, environment, account_currency, initial_capital, result_payload, created_at FROM algonex_backtest_reports WHERE user_id = $1 AND strategy_id = $2 ORDER BY created_at DESC, run_id DESC LIMIT $3 OFFSET $4',
-          [user.userId, req.params.id, limit + 1, offset]
-        );
+    const historyQuery = buildBacktestReportHistoryQuery(user.userId, req.params.id, { limit, offset, cursor });
+    const rows = await webTerminalDb.unsafe(historyQuery.query, historyQuery.parameters);
     const truncated = rows.length > limit;
     const pageRows = rows.slice(0, limit);
     const reports = pageRows.map((row: any) => ({
