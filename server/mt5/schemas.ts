@@ -82,21 +82,32 @@ export const HeartbeatPayloadSchema = z.object({
 });
 
 export const SymbolSnapshotSchema = z.object({
-  symbol: z.string().min(1).max(32),
-  digits: z.number().int().min(0).max(10),
-  point: z.number().positive(),
-  tickSize: z.number().positive(),
-  tickValue: z.number().min(0),
-  contractSize: z.number().positive(),
-  volumeMin: z.number().positive(),
-  volumeMax: z.number().positive(),
-  volumeStep: z.number().positive(),
-  stopsLevel: z.number().int().min(0).default(0),
-  spread: z.number().int().min(0).default(0),
-  bid: z.number().min(0),
-  ask: z.number().min(0),
-  last: z.number().min(0).default(0),
+  symbol: z.string().trim().min(1).max(32).regex(/^[A-Za-z0-9._-]+$/),
+  digits: z.number().finite().int().min(0).max(10),
+  point: z.number().finite().positive(),
+  tickSize: z.number().finite().positive(),
+  tickValue: z.number().finite().min(0),
+  contractSize: z.number().finite().positive(),
+  volumeMin: z.number().finite().positive(),
+  volumeMax: z.number().finite().positive(),
+  volumeStep: z.number().finite().positive(),
+  stopsLevel: z.number().finite().int().min(0).default(0),
+  spread: z.number().finite().int().min(0).default(0),
+  bid: z.number().finite().min(0),
+  ask: z.number().finite().min(0),
+  last: z.number().finite().min(0).default(0),
   tickTimeUtc: z.string().max(64).default('')
+}).superRefine((spec, ctx) => {
+  if (spec.volumeMin > spec.volumeMax) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['volumeMax'], message: 'Maximum volume must be at least minimum volume.' });
+  }
+  if (spec.volumeStep > spec.volumeMax) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['volumeStep'], message: 'Volume step cannot exceed maximum volume.' });
+  }
+  const minSteps = spec.volumeMin / spec.volumeStep;
+  if (!Number.isFinite(minSteps) || Math.abs(minSteps - Math.round(minSteps)) > 1e-8) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['volumeMin'], message: 'Minimum volume must align to the broker volume-step grid anchored at zero.' });
+  }
 });
 
 export const AccountSnapshotPayloadSchema = z.object({
@@ -181,7 +192,16 @@ export const CandleSeriesPayloadSchema = z.object({
 
 export const SyncPayloadSchema = z.object({
   account: AccountSnapshotPayloadSchema,
-  symbols: z.array(SymbolSnapshotSchema).max(100).default([]),
+  symbols: z.array(SymbolSnapshotSchema).max(100).default([]).superRefine((specs, ctx) => {
+    const seen = new Set<string>();
+    specs.forEach((spec, index) => {
+      const key = spec.symbol.toUpperCase();
+      if (seen.has(key)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'symbol'], message: 'Duplicate symbol names are not allowed in one account snapshot.' });
+      }
+      seen.add(key);
+    });
+  }),
   positions: z.array(PositionSnapshotSchema).max(200).default([]),
   orders: z.array(OrderSnapshotSchema).max(200).default([]),
   deals: z.array(DealSnapshotSchema).max(500).default([]),
