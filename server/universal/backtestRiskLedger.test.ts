@@ -101,6 +101,10 @@ test('blocks mismatched currencies, invalid risk, missing pip values and broker 
     minLots: 0.01, maxLots: 10, lotStep: 0.01
   };
   assert.equal(calculateForexVolumeFromPipRisk({ ...base, pipValueCurrency: 'EUR' }).ready, false);
+  assert.equal(calculateForexVolumeFromPipRisk({ ...base, accountCurrency: null } as any).ready, false);
+  assert.equal(calculateForexVolumeFromPipRisk({ ...base, pipValueCurrency: undefined } as any).ready, false);
+  assert.equal(calculateForexVolumeFromPipRisk({ ...base, accountCurrency: 'USDX' }).ready, false);
+  assert.equal(calculateForexVolumeFromPipRisk({ ...base, pipValueCurrency: '12!' }).ready, false);
   assert.equal(calculateForexVolumeFromPipRisk({ ...base, riskPercent: 2.01 }).ready, false);
   assert.equal(calculateForexVolumeFromPipRisk({ ...base, pipValuePerLot: 0 }).ready, false);
   assert.equal(calculateForexVolumeFromPipRisk({ ...base, equity: 100, riskPercent: 0.1, stopDistancePips: 100, minLots: 0.1, maxLots: 10, lotStep: 0.1 }).ready, false);
