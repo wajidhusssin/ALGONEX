@@ -34,7 +34,7 @@ type BotReadinessResult = {
   preflightReady: boolean;
   blockers: string[];
   checks: Record<string, unknown>;
-  brokerEvidence?: { status: string; source: string; ownerSubmittedTelemetryAcceptedAsProof: boolean };
+  brokerEvidence?: { status: string; source: string; ownerSubmittedTelemetryAcceptedAsProof: boolean; checks?: Record<string, boolean>; details?: { symbol?: string | null; historyBars?: number; accountUpdatedAtUtc?: string | null; heartbeatAtUtc?: string | null; lastSyncAtUtc?: string | null }; blockers?: string[] };
   note: string;
 };
 
@@ -370,6 +370,21 @@ export const MyStrategiesView: React.FC = () => {
                       <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">Broker evidence: {botReadinessById[s.id].result?.brokerEvidence?.status || 'NOT VERIFIED'}</p>
                       <p className="text-[11px] mt-1 text-amber-700 dark:text-amber-300">The panel inspects only authenticated MT5 state already stored by the server. It does not poll the terminal. Portfolio-risk approval remains a separate blocked gate.</p>
                     </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                      {[
+                        ['Account', 'brokerAccountConnected'],
+                        ['Freshness', 'brokerAccountFresh'],
+                        ['Symbol map', 'symbolMappingVerified'],
+                        ['Symbol data', 'symbolMetadataFresh'],
+                        ['Live quote', 'quoteFresh'],
+                        ['History', 'historicalDataReady'],
+                        ['Portfolio risk', 'portfolioRiskReady']
+                      ].map(([label, key]) => <div key={key} className="rounded-lg bg-slate-50 p-2 dark:bg-[#0b1727]">
+                        <span className="text-slate-500">{label}</span>
+                        <b className={`block mt-1 ${botReadinessById[s.id].result?.checks[key] ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-300'}`}>{botReadinessById[s.id].result?.checks[key] ? 'Verified' : 'Blocked'}</b>
+                      </div>)}
+                    </div>
+                    {botReadinessById[s.id].result?.brokerEvidence?.details && <p className="text-[11px] text-slate-500">Symbol: {botReadinessById[s.id].result?.brokerEvidence?.details?.symbol || '—'} · Valid history bars: {botReadinessById[s.id].result?.brokerEvidence?.details?.historyBars || 0}</p>}
                     {!!botReadinessById[s.id].result?.blockers?.length && <div className="space-y-1">
                       <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">Remaining blockers ({botReadinessById[s.id].result?.blockers.length})</p>
                       <ul className="list-disc pl-5 space-y-1 text-xs text-slate-600 dark:text-slate-300">{botReadinessById[s.id].result?.blockers.slice(0, 8).map((item, index) => <li key={index}>{item}</li>)}</ul>
