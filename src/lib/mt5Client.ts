@@ -595,7 +595,7 @@ class MT5Client {
     return this.request<MT5UiSnapshot>('/api/mt5/snapshot', { method: 'GET' }, role);
   }
 
-  async reconcileWithBrokerSnapshot(otherSnapshot: BrokerSyncSnapshot, role: 'TRADER' | 'OWNER' = 'OWNER', nowMs = Date.now()) {
+  async reconcileWithBrokerSnapshot(otherSnapshot: BrokerSyncSnapshot, canonicalAccountRef: string, role: 'TRADER' | 'OWNER' = 'OWNER', nowMs = Date.now()) {
     const snapshot = await this.getSnapshot(role);
     const leftRecords = [
       ...snapshot.positions.map(row => ({ kind: 'POSITION' as const, identity: row.ticket, values: {
@@ -613,11 +613,11 @@ class MT5Client {
       }, updatedAtUtc: row.updatedAtUtc }))
     ];
     const accountRefs = [...new Set(snapshot.accounts.map(account => account.accountId))];
-    if (accountRefs.length !== 1) {
-      return { status: 'INVALID_INPUT' as const, reason: 'Reconciliation requires a snapshot containing exactly one MT5 account.', readOnly: true as const, reconciliationApplied: false as const, tradingReady: false as const, executionEnabled: false as const };
+    if (accountRefs.length !== 1 || typeof canonicalAccountRef !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(canonicalAccountRef)) {
+      return { status: 'INVALID_INPUT' as const, reason: 'Reconciliation requires exactly one MT5 account and an explicit owner-authorized canonical account reference.', readOnly: true as const, reconciliationApplied: false as const, tradingReady: false as const, executionEnabled: false as const };
     }
     return reconcileBrokerDataSnapshots({
-      left: { provider: 'MT5', canonicalAccountRef: accountRefs[0], capturedAtUtc: snapshot.serverTimeUtc, records: leftRecords },
+      left: { provider: 'MT5', canonicalAccountRef, capturedAtUtc: snapshot.serverTimeUtc, records: leftRecords },
       right: otherSnapshot,
       nowMs
     });
