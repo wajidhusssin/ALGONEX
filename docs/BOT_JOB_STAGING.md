@@ -40,3 +40,10 @@ ALGONEX can create short-lived, owner-scoped records for three non-trading job t
 - Recovery planning clears the prior lease metadata and increments the attempt count only in its proposed result. The planner does not write to the database, retry a job or dispatch work.
 - Jobs at the attempt ceiling require manual review.
 - There is deliberately no lease-acquisition endpoint, worker process, heartbeat writer, automatic recovery loop or scheduler activation in this change. Worker runtime and broker execution remain hard-disabled.
+
+## Stale-worker fencing contract
+- Every future lease acquisition must increment a durable per-job generation counter; generation values are monotonic and never reset during recovery or cancellation.
+- A completion is eligible for consideration only when owner, strategy, bot, job, authenticated worker identity, lease-token hash, generation, staged state and unexpired lease all match the current record.
+- A worker presenting an older generation or token is stale and must be rejected, even if it later resumes after a pause or network interruption.
+- The generation planner fails closed at the signed 32-bit database limit; manual review is required rather than wrapping the counter.
+- The fence validator is pure and does not apply completion, mutate storage or send broker commands. No completion endpoint or worker runtime is enabled.
