@@ -5,6 +5,7 @@ import { diagnoseStagedBotJob, pageStagedBotJobDiagnostics, summarizeStagedBotJo
 const now = Date.parse('2027-01-01T12:00:00.000Z');
 const valid = {
   job_id: 'job_123',
+  job_kind: 'REFRESH_MARKET_DATA',
   record_state: 'STAGED',
   worker_runtime_enabled: false,
   execution_enabled: false,
@@ -16,6 +17,7 @@ const valid = {
 test('diagnoses valid staged jobs without enabling runtime or execution', () => {
   const result = diagnoseStagedBotJob(valid, now);
   assert.equal(result.state, 'PENDING_STAGED');
+  assert.equal(result.kind, 'REFRESH_MARKET_DATA');
   assert.equal(result.workerRuntimeEnabled, false);
   assert.equal(result.executionEnabled, false);
 });
@@ -76,4 +78,10 @@ test('diagnostic page is truncated only when records exceed the requested limit'
   assert.equal(hasMore.truncated, true);
   assert.throws(() => pageStagedBotJobDiagnostics([], 0));
   assert.throws(() => pageStagedBotJobDiagnostics([], 1.5));
+});
+
+
+test('blocks staged records with missing or disallowed job kinds', () => {
+  assert.equal(diagnoseStagedBotJob({ ...valid, job_kind: 'PLACE_MARKET_ORDER' }, now).state, 'INVALID_RECORD');
+  assert.equal(diagnoseStagedBotJob({ ...valid, job_kind: undefined }, now).state, 'INVALID_RECORD');
 });

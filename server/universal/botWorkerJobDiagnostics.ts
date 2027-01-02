@@ -2,6 +2,7 @@ export type StagedJobDiagnosticState = 'PENDING_STAGED' | 'EXPIRED_STAGED' | 'IN
 
 export interface StagedJobDiagnosticInput {
   job_id?: unknown;
+  job_kind?: unknown;
   record_state?: unknown;
   worker_runtime_enabled?: unknown;
   execution_enabled?: unknown;
@@ -12,6 +13,7 @@ export interface StagedJobDiagnosticInput {
 
 export interface StagedJobDiagnostic {
   jobId: string | null;
+  kind: string | null;
   state: StagedJobDiagnosticState;
   reason: string | null;
   workerRuntimeEnabled: false;
@@ -28,6 +30,7 @@ export function diagnoseStagedBotJob(
 ): StagedJobDiagnostic {
   const invalid = (reason: string): StagedJobDiagnostic => ({
     jobId: typeof record?.job_id === 'string' ? record.job_id : null,
+    kind: typeof record?.job_kind === 'string' ? record.job_kind : null,
     state: 'INVALID_RECORD',
     reason,
     workerRuntimeEnabled: false,
@@ -36,6 +39,7 @@ export function diagnoseStagedBotJob(
 
   if (!record || typeof record !== 'object' || Array.isArray(record)) return invalid('Record must be an object.');
   if (typeof record.job_id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(record.job_id)) return invalid('Job identifier is invalid.');
+  if (!['REFRESH_MARKET_DATA', 'RECONCILE_READ_ONLY_STATE', 'GENERATE_RESEARCH_REPORT'].includes(String(record.job_kind))) return invalid('Job kind is not on the non-trading allowlist.');
   if (record.record_state !== 'STAGED') return invalid('Only STAGED records are permitted.');
   if (record.worker_runtime_enabled !== false || record.execution_enabled !== false) {
     return invalid('Worker runtime and execution flags must both remain false.');
@@ -67,9 +71,9 @@ export function diagnoseStagedBotJob(
   }
 
   if (expiresAt <= nowMs) {
-    return { jobId: record.job_id, state: 'EXPIRED_STAGED', reason: 'Record expired; it remains staged and is not automatically retried or deleted.', workerRuntimeEnabled: false, executionEnabled: false };
+    return { jobId: record.job_id, kind: record.job_kind as string, state: 'EXPIRED_STAGED', reason: 'Record expired; it remains staged and is not automatically retried or deleted.', workerRuntimeEnabled: false, executionEnabled: false };
   }
-  return { jobId: record.job_id, state: 'PENDING_STAGED', reason: null, workerRuntimeEnabled: false, executionEnabled: false };
+  return { jobId: record.job_id, kind: record.job_kind as string, state: 'PENDING_STAGED', reason: null, workerRuntimeEnabled: false, executionEnabled: false };
 }
 
 /** Applies an explicit bounded page and reports truncation only when extra records exist. */

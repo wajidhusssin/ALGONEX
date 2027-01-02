@@ -4,7 +4,7 @@ import { diagnoseBotWorkerFleet } from './botWorkerFleetDiagnostics.ts';
 
 const nowMs = Date.parse('2027-01-02T12:00:00.000Z');
 const staged = {
-  job_id: 'job-1', record_state: 'STAGED', worker_runtime_enabled: false, execution_enabled: false,
+  job_id: 'job-1', job_kind: 'REFRESH_MARKET_DATA', record_state: 'STAGED', worker_runtime_enabled: false, execution_enabled: false,
   created_at: '2027-01-02T11:59:00.000Z', expires_at: '2027-01-02T12:10:00.000Z',
   user_id: 'owner-1', strategy_id: 'strategy-1', bot_id: 'ALG-BOT-strategy-1', payload: { task: 'read-only' }
 };

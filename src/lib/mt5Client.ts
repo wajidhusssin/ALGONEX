@@ -219,7 +219,7 @@ export interface MarketDataResponse {
 export interface BotJobDiagnostics {
   total: number; pendingStaged: number; expiredStaged: number; invalidRecords: number;
   workerRuntimeEnabled: false; executionEnabled: false; readOnly: true; truncated: boolean;
-  jobs: Array<{ jobId: string | null; state: 'PENDING_STAGED' | 'EXPIRED_STAGED' | 'INVALID_RECORD'; reason: string | null; workerRuntimeEnabled: false; executionEnabled: false }>;
+  jobs: Array<{ jobId: string | null; kind: string | null; state: 'PENDING_STAGED' | 'EXPIRED_STAGED' | 'INVALID_RECORD'; reason: string | null; workerRuntimeEnabled: false; executionEnabled: false }>;
 }
 
 export interface BotSchedulerReadinessResponse {
@@ -424,6 +424,37 @@ class MT5Client {
 
   async getBotSchedulerReadiness(role: 'TRADER' | 'OWNER' = 'TRADER'): Promise<BotSchedulerReadinessResponse> {
     return this.request<BotSchedulerReadinessResponse>('/api/bots/scheduler-readiness', { method: 'GET' }, role);
+  }
+
+  async stageBotJob(
+    strategyId: string,
+    kind: 'REFRESH_MARKET_DATA' | 'RECONCILE_READ_ONLY_STATE' | 'GENERATE_RESEARCH_REPORT',
+    idempotencyKey: string
+  ): Promise<{
+    jobId: string;
+    kind: string;
+    strategyId: string;
+    botId: string;
+    created: boolean;
+    reused: boolean;
+    expiresAt: string;
+    state: 'STAGED';
+    readOnly: true;
+    workerRuntimeEnabled: false;
+    schedulerEnabled: false;
+    backtestingEnabled: false;
+    executionEnabled: false;
+    dispatchEnabled: false;
+    jobsClaimed: false;
+  }> {
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(strategyId)) throw new Error('Invalid strategy ID.');
+    if (!['REFRESH_MARKET_DATA', 'RECONCILE_READ_ONLY_STATE', 'GENERATE_RESEARCH_REPORT'].includes(kind)) throw new Error('Unsupported non-trading job kind.');
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(idempotencyKey)) throw new Error('Invalid job idempotency key.');
+    return this.request(
+      '/api/bots/' + encodeURIComponent(strategyId) + '/jobs',
+      { method: 'POST', body: JSON.stringify({ kind, idempotencyKey }) },
+      'OWNER'
+    );
   }
 
   async getBotJobDiagnostics(role: 'TRADER' | 'OWNER' = 'TRADER'): Promise<BotJobDiagnostics> {
