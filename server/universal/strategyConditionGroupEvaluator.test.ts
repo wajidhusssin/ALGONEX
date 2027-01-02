@@ -130,3 +130,13 @@ test('supports completed three-candle fair value gap conditions inside explicit 
   assert.equal(result.supported, true);
   assert.equal(result.matched, true);
 });
+
+
+test('rejects sparse condition arrays instead of treating missing rules as matches', () => {
+  const sparse = new Array(1) as any[];
+  const result = evaluateConditionGroup({ conditions: sparse, matchMode: 'ALL', candles, index: 1 });
+  assert.equal(result.supported, false);
+  assert.equal(result.matched, false);
+  assert.equal(result.evaluated, 0);
+  assert.match(result.reason, /dense array/);
+});
