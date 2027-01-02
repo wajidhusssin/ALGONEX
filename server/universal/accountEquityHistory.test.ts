@@ -91,3 +91,28 @@ test('builds persistence records only from matching authenticated account snapsh
  assert.equal(buildAccountEquityHistoryRecord(snapshot as any,terminal as any)?.bucketAt,'2027-01-02T00:01:00.000Z');
  assert.equal(buildAccountEquityHistoryRecord({...snapshot,source:'OWNER_SUBMITTED'} as any,terminal as any),null);
 });
+
+
+test('rejects future-dated cTrader and MT5 durable equity records', () => {
+ const future = Date.now() + 1;
+ assert.equal(buildCTraderAccountEquityHistoryRecord({
+  ownerUserId:'owner',accountId:'123456',environment:'DEMO',currency:'USD',
+  balance:10000,equity:9900,capturedAt:future
+ }), null);
+ const snapshot={accountId:'acct',terminalId:'term',userId:'owner',maskedLogin:'***',broker:'Broker',server:'Server',accountMode:'DEMO',currency:'USD',leverage:100,balance:10000,equity:9900,margin:1,freeMargin:9899,marginLevel:0,profit:-100,tradeAllowed:false,brokerOffsetSec:0,source:'MT5_AUTHENTICATED',updatedAtUtc:new Date(future).toISOString()};
+ const terminal={terminalId:'term',userId:'owner',accountId:null,registeredAtUtc:'2027-01-02T00:00:00.000Z'};
+ assert.equal(buildAccountEquityHistoryRecord(snapshot as any,terminal as any),null);
+});
+
+test('blocks equity-history verification when the latest sample or account timestamp is in the future', () => {
+ const futureRows = rows.map((row, index) => index === 2
+  ? { ...row, capturedAt:new Date(now + 1).toISOString() }
+  : row);
+ const futureTime = new Date(now + 1).toISOString();
+ assert.equal(assessAccountEquityHistory({
+  ...base, snapshots:futureRows, accountUpdatedAtUtc:futureTime, integrity:integrityFor(futureRows)
+ }).dailyLossVerified, false);
+ assert.equal(assessAccountEquityHistory({
+  ...base, terminalRegisteredAtUtc:futureTime
+ }).maxDrawdownVerified, false);
+});
