@@ -24,7 +24,7 @@ import { isValidYouTubeVideoUrl } from './src/utils/youtubeSourceUrl.ts';
 import { fetchYouTubeTranscript } from './server/universal/youtubeTranscript.ts';
 import { assessStrategyBotLifecycle } from './server/universal/strategyBotLifecycle.ts';
 import { assessStrategyBotReadiness } from './server/universal/strategyBotReadiness.ts';
-import { assessTrustedMt5ReadinessEvidence } from './server/universal/trustedBrokerReadinessEvidence.ts';
+import { assessTrustedMt5ReadinessEvidence, normalizeBrokerSymbol } from './server/universal/trustedBrokerReadinessEvidence.ts';
 import { assessBotWorkerHealth } from './server/universal/botWorkerHealth.ts';
 import { BOT_JOB_CANCELLED_AT_CONSTRAINT_ADD_SQL, BOT_JOB_CANCELLED_AT_CONSTRAINT_DROP_SQL, BOT_JOB_CANCELLED_AT_MIGRATION_SQL, BOT_JOB_EXPIRY_INDEX_SQL, BOT_JOB_LEASE_COLUMNS_MIGRATION_SQL, BOT_JOB_LEASE_CONSTRAINT_ADD_SQL, BOT_JOB_LEASE_CONSTRAINT_DROP_SQL, BOT_JOB_LEASE_EXPIRY_INDEX_SQL, BOT_JOB_RECORDS_TABLE_SQL, BOT_JOB_STATE_MIGRATION_ADD_SQL, BOT_JOB_STATE_MIGRATION_DROP_SQL, validateStoredStagedBotJob } from './server/universal/botWorkerJobPersistence.ts';
 import { pageStagedBotJobDiagnostics, summarizeStagedBotJobs } from './server/universal/botWorkerJobDiagnostics.ts';
@@ -1872,7 +1872,7 @@ app.post('/api/strategies/bot-readiness', async (req, res) => {
       symbols: ownerAccount ? mt5Gateway.store.getSymbols().filter((item) => item.accountId === accountId) as unknown as Array<Record<string, unknown>> : [],
       candles: ownerAccount ? (mt5Gateway.store.getCandles().find((item) =>
         item.accountId === accountId &&
-        item.symbol.toUpperCase() === String(strategy.instrument).trim().toUpperCase() &&
+        normalizeBrokerSymbol(item.symbol) === normalizeBrokerSymbol(strategy.instrument) &&
         item.timeframe.toUpperCase() === String(strategy.timeframe).trim().toUpperCase()
       ) ?? null) as unknown as Record<string, unknown> | null : null,
       positions: ownerAccount ? mt5Gateway.store.getPositions().filter((item) => item.accountId === accountId) as unknown as Array<Record<string, unknown>> : [],
