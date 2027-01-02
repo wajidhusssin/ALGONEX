@@ -98,3 +98,11 @@ ALGONEX can create short-lived, owner-scoped records for three non-trading job t
 - Flags stale streams, excessive synchronization gaps, latency spikes, duplicate timestamps, invalid/future samples, and unusually large record-count drops or surges.
 - Samples and anomaly output are bounded; malformed inputs fail closed. The analyzer does not persist telemetry. A trusted caller must supply retained, normalized samples to build longitudinal trends.
 - Read-only diagnostics only: no broker changes, automated repair, order actions, trading readiness or execution permission.
+
+
+## Persistent broker synchronization telemetry history
+- Added an owner-scoped PostgreSQL ledger for normalized MT5/cTrader heartbeat, account, positions, orders and symbols telemetry. It stores only provider, owner-authorized canonical account reference, stream, observation time, latency and record count; no broker payloads, credentials, tokens or account secrets are accepted or stored.
+- The authenticated Owner-only POST endpoint accepts explicit caller-submitted batches (maximum 100 samples), validates canonical timestamps and bounded metrics, and uses a unique owner/provider/account/stream/timestamp key for idempotent inserts.
+- On each explicit batch ingest, expired telemetry for that owner is purged; each touched owner/provider/account/stream is trimmed to its newest 500 rows. Reads independently exclude samples older than 30 days and return at most 500 rows. There is no background retention worker.
+- Collection is not automatic: no broker polling, background worker, scheduler or broker request is started by this feature. Telemetry persistence is an explicit authenticated API action only.
+- Historical telemetry is diagnostic only. It does not repair broker state, modify orders or positions, enable trading, or grant execution readiness.
