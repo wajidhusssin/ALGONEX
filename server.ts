@@ -1939,7 +1939,7 @@ app.post('/api/strategies/bot-readiness', async (req, res) => {
           currency: String(priorDurableCapital.currency), balance: Number(priorDurableCapital.balance),
           equity: Number(priorDurableCapital.equity), capturedAt: new Date(priorDurableCapital.captured_at).toISOString()
         } : null,
-        nowMs: Date.now(), maxAgeMs: 60_000, maxDriftPercent: 0.25
+        nowMs: Date.now(), minimumCapturedAt: terminal.registeredAtUtc, maxAgeMs: 60_000, maxDriftPercent: 0.25
       });
       equityHistory = assessAccountEquityHistory({
         ownerUserId: user.userId,
