@@ -500,7 +500,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
           symbolMetadataFresh: Boolean(symbolRecord?.symbolId),
           quoteFresh: Boolean(quote),
           historyReady,
-          portfolioRiskReady: Boolean(portfolioRisk && (portfolioRisk as any).portfolioRisk?.ready === true && (portfolioRisk as any).sizing?.ready === true && Number.isSafeInteger((portfolioRisk as any).accountCapital?.openPositionCount) && (portfolioRisk as any).accountCapital.openPositionCount < riskSettings.settings.maxOpenPositions)
+          portfolioRiskReady: Boolean(portfolioRisk && (portfolioRisk as any).portfolioRisk?.ready === true && (portfolioRisk as any).sizing?.ready === true && Number.isSafeInteger((portfolioRisk as any).accountCapital?.openPositionCount) && (portfolioRisk as any).accountCapital.openPositionCount < maxOpenPositions)
         },
         worker: { workerEnabled: false }
       });
