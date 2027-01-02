@@ -72,5 +72,5 @@ test('database supports timestamped cancellation while keeping only safe record 
   assert.match(BOT_JOB_CANCELLED_AT_MIGRATION_SQL, /ADD COLUMN IF NOT EXISTS cancelled_at/);
   assert.match(BOT_JOB_STATE_MIGRATION_ADD_SQL, /record_state IN \('STAGED','CANCELLED'\)/);
   assert.match(BOT_JOB_CANCELLED_AT_CONSTRAINT_DROP_SQL, /DROP CONSTRAINT IF EXISTS/);
-  assert.match(BOT_JOB_CANCELLED_AT_CONSTRAINT_ADD_SQL, /cancelled_at IS NOT NULL/);
+  assert.match(BOT_JOB_CANCELLED_AT_CONSTRAINT_ADD_SQL, /cancelled_at IS NOT NULL AND cancelled_at >= created_at/);
 });
