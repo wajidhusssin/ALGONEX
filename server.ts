@@ -23,6 +23,7 @@ import { buildSourceSignalIndicator } from './server/universal/strategySourcePin
 import { isValidYouTubeVideoUrl } from './src/utils/youtubeSourceUrl.ts';
 import { fetchYouTubeTranscript } from './server/universal/youtubeTranscript.ts';
 import { assessStrategyBotLifecycle } from './server/universal/strategyBotLifecycle.ts';
+import { assessStrategyBotReadiness } from './server/universal/strategyBotReadiness.ts';
 import { assessBotWorkerHealth } from './server/universal/botWorkerHealth.ts';
 import { BOT_JOB_CANCELLED_AT_CONSTRAINT_ADD_SQL, BOT_JOB_CANCELLED_AT_CONSTRAINT_DROP_SQL, BOT_JOB_CANCELLED_AT_MIGRATION_SQL, BOT_JOB_EXPIRY_INDEX_SQL, BOT_JOB_LEASE_COLUMNS_MIGRATION_SQL, BOT_JOB_LEASE_CONSTRAINT_ADD_SQL, BOT_JOB_LEASE_CONSTRAINT_DROP_SQL, BOT_JOB_LEASE_EXPIRY_INDEX_SQL, BOT_JOB_RECORDS_TABLE_SQL, BOT_JOB_STATE_MIGRATION_ADD_SQL, BOT_JOB_STATE_MIGRATION_DROP_SQL, validateStoredStagedBotJob } from './server/universal/botWorkerJobPersistence.ts';
 import { pageStagedBotJobDiagnostics, summarizeStagedBotJobs } from './server/universal/botWorkerJobDiagnostics.ts';
@@ -1815,6 +1816,85 @@ app.post('/api/broker/connect', (_req, res) => {
       protocolVersion: '1.0.0'
     }
   });
+});
+
+// Owner-only combined strategy-to-bot readiness assessment. This is diagnostic only.
+app.post('/api/strategies/bot-readiness', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const user = getStrategyWorkspaceUser(req);
+  if (!user || user.role !== 'OWNER') return res.status(403).json({ error: 'Verified ALGONEX Owner access is required.' });
+  const strategyId = typeof req.body?.strategyId === 'string' ? req.body.strategyId.trim() : '';
+  const snapshotId = typeof req.body?.snapshotId === 'string' ? req.body.snapshotId : '';
+  if (!/^[A-Za-z0-9_-]{1,100}$/.test(strategyId) || !/^[a-f0-9]{64}$/.test(snapshotId)) {
+    return res.status(400).json({ error: 'Provide a valid strategy ID and exact SHA-256 approved snapshot ID.', code: 'INVALID_BOT_READINESS_REQUEST' });
+  }
+  if (!webTerminalDb) return res.status(503).json({ error: 'Strategy readiness storage is unavailable.' });
+  try {
+    const rows = await webTerminalDb.unsafe(
+      `SELECT s.payload AS strategy_payload, snap.payload AS snapshot_payload,
+              w.worker_enabled, w.pause_requested, w.heartbeat_at
+       FROM algonex_strategies s
+       JOIN algonex_strategy_snapshots snap
+         ON snap.user_id = s.user_id AND snap.strategy_id = s.strategy_id AND snap.snapshot_id = $3
+       LEFT JOIN algonex_bot_worker_control w
+         ON w.user_id = s.user_id AND w.strategy_id = s.strategy_id
+       WHERE s.user_id = $1 AND s.strategy_id = $2
+       LIMIT 1`,
+      [user.userId, strategyId, snapshotId]
+    );
+    if (!rows.length) return res.status(404).json({
+      error: 'The owner-scoped strategy or exact approved snapshot was not found.',
+      code: 'STRATEGY_OR_SNAPSHOT_NOT_FOUND',
+      workerRuntimeEnabled: false, schedulerEnabled: false, backtestingEnabled: false, executionEnabled: false
+    });
+    const strategy = validateSavedStrategy(rows[0].strategy_payload);
+    if (!strategy) return res.status(422).json({
+      error: 'The saved strategy failed schema validation.',
+      code: 'SAVED_STRATEGY_INVALID',
+      workerRuntimeEnabled: false, schedulerEnabled: false, backtestingEnabled: false, executionEnabled: false
+    });
+    const report = assessStrategyBotReadiness({
+      strategy,
+      ownerUserId: user.userId,
+      snapshotId,
+      approvedSnapshot: rows[0].snapshot_payload,
+      // No trusted, independently verified broker snapshot is currently connected
+      // to this preflight route. Owner-submitted telemetry is not sufficient proof.
+      broker: {
+        accountConnected: false,
+        accountFresh: false,
+        symbolMapped: false,
+        symbolMetadataFresh: false,
+        quoteFresh: false,
+        historyReady: false,
+        portfolioRiskReady: false
+      },
+      worker: {
+        workerEnabled: rows[0].worker_enabled === true,
+        pauseRequested: rows[0].pause_requested === true,
+        heartbeatAt: rows[0].heartbeat_at ?? undefined
+      }
+    });
+    return res.json({
+      ...report,
+      readOnly: true,
+      brokerEvidence: {
+        status: 'NOT_VERIFIED',
+        source: 'NO_TRUSTED_SERVER_SNAPSHOT',
+        ownerSubmittedTelemetryAcceptedAsProof: false,
+        brokerRequestsMade: false
+      },
+      note: 'Combined preflight only. Broker account, quote, symbol, history and portfolio-risk checks remain blocked until independently verified server-side evidence is available.',
+      workerRuntimeEnabled: false,
+      jobStagingEnabled: false,
+      schedulerEnabled: false,
+      backtestingEnabled: false,
+      executionEnabled: false
+    });
+  } catch (error) {
+    console.error('Strategy bot readiness assessment failed:', error instanceof Error ? error.message : 'unknown');
+    return res.status(503).json({ error: 'Strategy bot readiness could not be assessed safely.' });
+  }
 });
 
 // Exact approved-snapshot binding preflight only. This route never runs a simulation.
