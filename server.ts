@@ -706,7 +706,7 @@ app.get('/api/bots/jobs/diagnostics', async (req, res) => {
       [user.userId]
     );
     const outcomes = diagnoseBotJobOutcomes(outcomeRows, user.userId, Date.now(), 50);
-    const reconciliation = reconcileBotJobOutcomeDiagnostics(outcomes.records, summary.records);
+    const reconciliation = reconcileBotJobOutcomeDiagnostics(outcomes.records, summary.jobs);
     return res.json({
       ...summary,
       sampledRecords: summary.total,
