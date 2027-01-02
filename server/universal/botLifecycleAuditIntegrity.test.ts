@@ -26,9 +26,14 @@ test('hashes canonical metadata independent of object key insertion order', () =
 });
 
 test('rejects malformed timestamps, previous hashes and oversized metadata', () => {
-  assert.equal(buildBotLifecycleAuditHash({ ...base, occurredAt: 'not-a-date', previousHash: null }).valid, false);
-  assert.equal(buildBotLifecycleAuditHash({ ...base, previousHash: 'bad' }).valid, false);
-  assert.equal(buildBotLifecycleAuditHash({ ...base, previousHash: null, metadata: { x: 'x'.repeat(5000) } }).valid, false);
+  const input = {
+    ownerId: base.user_id, strategyId: base.strategy_id, botId: base.bot_id,
+    eventType: base.event_type, lifecycleState: base.lifecycle_state,
+    occurredAt: base.occurred_at, metadata: base.metadata, previousHash: null
+  };
+  assert.equal(buildBotLifecycleAuditHash({ ...input, occurredAt: 'not-a-date' }).valid, false);
+  assert.equal(buildBotLifecycleAuditHash({ ...input, previousHash: 'bad' }).valid, false);
+  assert.equal(buildBotLifecycleAuditHash({ ...input, metadata: { x: 'x'.repeat(5000) } }).valid, false);
 });
 
 test('verifies an ordered owner-scoped hash chain and detects event tampering', () => {
