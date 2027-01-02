@@ -459,7 +459,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       const historyReady = marketData.source === 'cTrader Open API' && marketData.environment === environment &&
         marketData.symbol === symbol && marketData.timeframe === timeframe && marketData.historyComplete === true &&
         Boolean(integrity) && integrity.invalidTimestamps === 0 && integrity.invalidOhlc === 0 &&
-        integrity.duplicateTimestamps === 0 && integrity.outOfOrder === 0 && integrity.completedCandles >= 2;
+        integrity.invalidVolumes === 0 && integrity.duplicateTimestamps === 0 && integrity.outOfOrder === 0 && integrity.completedCandles >= 2;
       let quote: { bid: number; ask: number; observedAt: number } | null = null;
       try {
         quote = await getCTraderSymbolSpotQuote(accessToken, accountId, environment, symbol, 8000);
