@@ -166,9 +166,17 @@ export function calculateForexVolumeFromPipRisk(input: {
   maxLots: number;
   lotStep: number;
 }) {
+  if (typeof input.accountCurrency !== 'string' || typeof input.pipValueCurrency !== 'string') {
+    return {
+      ready: false as const,
+      volume: null,
+      unit: 'STANDARD_LOTS' as const,
+      reason: 'Account and pip-value currencies must be valid three-letter currency codes.'
+    };
+  }
   const accountCurrency = input.accountCurrency.trim().toUpperCase();
   const pipValueCurrency = input.pipValueCurrency.trim().toUpperCase();
-  if (!/^[A-Z]{3}$/.test(accountCurrency) || accountCurrency !== pipValueCurrency) {
+  if (!/^[A-Z]{3}$/.test(accountCurrency) || !/^[A-Z]{3}$/.test(pipValueCurrency) || accountCurrency !== pipValueCurrency) {
     return {
       ready: false as const,
       volume: null,
