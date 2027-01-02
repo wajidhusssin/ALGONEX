@@ -791,7 +791,7 @@ export async function getCTraderCurrencyConversionQuote(
       if (!freshness.ready || !Number.isSafeInteger(quote.timestamp) || quote.timestamp! <= 0 ||
           quote.timestamp! > now || !Number.isFinite(quote.bid) || !Number.isFinite(quote.ask) ||
           quote.bid! <= 0 || quote.ask! < quote.bid!) return;
-      finish(undefined, { bid: quote.bid!, ask: quote.ask!, timestamp: freshness.latestTimestamp, bidTimestamp: freshness.bidTimestamp, askTimestamp: freshness.askTimestamp });
+      finish(undefined, { bid: quote.bid!, ask: quote.ask!, timestamp: freshness.latestTimestamp });
     }, controller.signal).catch((error) => finish(error instanceof Error ? error : new Error('cTrader conversion quote request failed.')));
   });
 }
