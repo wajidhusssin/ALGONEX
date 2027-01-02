@@ -108,6 +108,9 @@ export function validateBacktestReportRecord(input: BacktestReportRecordInput) {
   let totalNet = 0;
   let totalCosts = 0;
   let wins = 0;
+  let netWinningTrades = 0;
+  let netLosingTrades = 0;
+  let maxDrawdown = 0;
   const expectedCurve: Array<{ time: number; equity: number; drawdownPercent: number }> = [];
   let peak = equity;
   for (let index = 0; index < trades.length; index++) {
@@ -126,13 +129,16 @@ export function validateBacktestReportRecord(input: BacktestReportRecordInput) {
     equity += net;
     totalNet += net;
     totalCosts += trade.spreadCost + trade.commissionCost + trade.slippageCost;
-    if (net > 0) wins++;
+    if (net > 0) { wins++; netWinningTrades += net; }
+    else if (net < 0) netLosingTrades += Math.abs(net);
     if (![net, equity, totalNet, totalCosts].every(Number.isFinite) || equity <= 0) {
       errors.push(`Closed trade ${index + 1} causes invalid or exhausted equity.`);
       break;
     }
     peak = Math.max(peak, equity);
-    expectedCurve.push({ time: trade.exitTime, equity, drawdownPercent: peak > 0 ? (peak - equity) / peak * 100 : 100 });
+    const drawdownPercent = peak > 0 ? (peak - equity) / peak * 100 : 100;
+    maxDrawdown = Math.max(maxDrawdown, drawdownPercent);
+    expectedCurve.push({ time: trade.exitTime, equity, drawdownPercent });
   }
   if (errors.length) return { valid: false as const, errors, record: null };
 
@@ -144,12 +150,18 @@ export function validateBacktestReportRecord(input: BacktestReportRecordInput) {
     returnPercent: totalNet / initialCapital * 100,
     winRatePercent: wins / trades.length * 100,
     expectancyPerTrade: totalNet / trades.length,
-    costs: totalCosts
+    costs: totalCosts,
+    maxDrawdownPercent: maxDrawdown
   };
   for (const [key, expected] of Object.entries(expectedMetrics)) {
     if (key === 'tradeCount' ? metrics[key] !== expected : !closeEnough(metrics[key], expected)) {
       errors.push(`Performance metric ${key} does not reconcile with the closed-trade ledger.`);
     }
+  }
+  const expectedProfitFactor = netLosingTrades === 0 ? null : netWinningTrades / netLosingTrades;
+  if (expectedProfitFactor === null ? metrics.profitFactor !== null :
+      typeof metrics.profitFactor !== 'number' || !closeEnough(metrics.profitFactor, expectedProfitFactor)) {
+    errors.push('Profit factor does not reconcile with the closed-trade ledger.');
   }
   for (let index = 0; index < expectedCurve.length; index++) {
     const actual = metrics.equityCurve[index];
