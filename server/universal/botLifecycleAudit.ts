@@ -33,8 +33,7 @@ CREATE TABLE IF NOT EXISTS algonex_bot_lifecycle_audit (
   event_type TEXT NOT NULL CHECK (event_type IN ('STRATEGY_DRAFT_SAVED', 'STRATEGY_DRAFT_UPDATED', 'STRATEGY_SNAPSHOT_APPROVED')),
   lifecycle_state TEXT NOT NULL CHECK (lifecycle_state IN ('NEEDS_CONFIGURATION', 'CONFIGURED_DRAFT', 'PAUSED', 'STOPPED', 'BLOCKED')),
   occurred_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  metadata JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (octet_length(metadata::text) <= 4096),
-  FOREIGN KEY (user_id, strategy_id) REFERENCES algonex_strategy_bots(user_id, strategy_id) ON DELETE CASCADE
+  metadata JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (octet_length(metadata::text) <= 4096)
 )`;
 export const BOT_LIFECYCLE_AUDIT_INDEX_SQL = `
 CREATE INDEX IF NOT EXISTS algonex_bot_lifecycle_audit_owner_time_idx
