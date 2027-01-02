@@ -79,15 +79,16 @@ export function previewApprovedStrategySignal(input: {
   const evaluate = (conditions: SignalCondition[], mode: 'ALL'|'ANY'|undefined, label: string) => {
     if (mode !== 'ALL' && mode !== 'ANY') return { supported:false as const, matched:false, reason: label + ' group must explicitly declare ALL or ANY.' , directions: [] as Array<'LONG'|'SHORT'>};
     if (!conditions.length || conditions.length > 50) return { supported:false as const, matched:false, reason: label + ' group must contain 1–50 conditions.', directions: [] as Array<'LONG'|'SHORT'>};
-    if (conditions.some(condition => !condition || typeof condition !== 'object' ||
+    const normalizedConditions = Array.from(conditions);
+    if (normalizedConditions.some(condition => !condition || typeof condition !== 'object' ||
         !supportedKinds.has(condition.kind) || !['LONG','SHORT','ANY'].includes(condition.side))) {
       return { supported:false as const, matched:false, reason: label + ' group contains a malformed or unsupported condition.', directions: [] as Array<'LONG'|'SHORT'>};
     }
-    const results = conditions.map(condition => evaluateStrategyCondition(condition.kind, condition.side, completed, index, { swingStrength: condition.swingStrength, fastPeriod:condition.fastPeriod, slowPeriod:condition.slowPeriod, indicatorPeriod:condition.indicatorPeriod, threshold:condition.threshold, signalPeriod:condition.signalPeriod }));
+    const results = normalizedConditions.map(condition => evaluateStrategyCondition(condition.kind, condition.side, completed, index, { swingStrength: condition.swingStrength, fastPeriod:condition.fastPeriod, slowPeriod:condition.slowPeriod, indicatorPeriod:condition.indicatorPeriod, threshold:condition.threshold, signalPeriod:condition.signalPeriod }));
     const unsupported = results.find(result => !result.supported);
     if (unsupported) return { supported:false as const, matched:false, reason: unsupported.reason, directions: [] as Array<'LONG'|'SHORT'>};
     const matched = mode === 'ALL' ? results.every(result => result.matched) : results.some(result => result.matched);
-    const matchedConditions = conditions.filter((_condition, i) => results[i].matched);
+    const matchedConditions = normalizedConditions.filter((_condition, i) => results[i].matched);
     const directions = matchedConditions.map(directionFor).filter((value): value is 'LONG'|'SHORT' => value !== null);
     return { supported:true as const, matched, reason: matched ? label + ' conditions matched using ' + mode + ' semantics.' : label + ' conditions did not match using ' + mode + ' semantics.', directions };
   };
