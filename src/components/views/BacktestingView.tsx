@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Clock3, Database, LockKeyhole, RefreshCw, Save, ShieldCheck } from 'lucide-react';
 import { useTrading } from '../../context/TradingContext';
 import { mt5Client } from '../../lib/mt5Client';
-import { Card, InlineBanner, PageHeader, inputBase, labelBase, selectBase, btnPrimary } from '../ui';
+import { Card, InlineBanner, PageHeader, inputBase, labelBase, selectBase, btnPrimary, btnSecondary } from '../ui';
 
 type CTraderAccount = {
   accountId: string;
