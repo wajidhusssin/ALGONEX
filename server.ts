@@ -2143,15 +2143,32 @@ app.get('/api/strategies/:id/backtest-reports/:runId', async (req, res) => {
     const verification = verifyPersistedBacktestReportRows(chainRows, Number(missingRows[0]?.missing_count ?? 0));
     if (!verification.valid) return res.status(409).json({ error: 'Report details are withheld because the owner integrity chain did not verify.', integrityValid: false, errors: verification.errors, readOnly: true, simulationEnabled: false, backtestingEnabled: false, executionEnabled: false });
     const row = reportRows[0];
+    const snapshotRows = await webTerminalDb.unsafe(
+      'SELECT payload FROM algonex_strategy_snapshots WHERE user_id = $1 AND strategy_id = $2 AND snapshot_id = $3 LIMIT 1',
+      [user.userId, req.params.id, String(row.snapshot_id).trim()]
+    );
+    if (!snapshotRows.length) return res.status(409).json({ error: 'Report details are withheld because the approved strategy snapshot is missing.', integrityValid: false, readOnly: true, simulationEnabled: false, backtestingEnabled: false, executionEnabled: false });
+    const snapshot = snapshotRows[0].payload;
+    const snapshotIntegrity = verifyApprovedStrategySnapshot(snapshot, user.userId, req.params.id);
+    if (!snapshotIntegrity.valid || snapshotIntegrity.contentHash !== String(row.strategy_content_hash).trim() ||
+        snapshot.snapshotId !== String(row.snapshot_id).trim()) {
+      return res.status(409).json({ error: 'Report details are withheld because the approved snapshot does not match the report strategy evidence.', integrityValid: false, evidenceValid: false, evidenceError: snapshotIntegrity.valid ? 'Stored report strategy hash does not match the approved snapshot.' : snapshotIntegrity.reason, readOnly: true, simulationEnabled: false, backtestingEnabled: false, executionEnabled: false });
+    }
     const createdAtUtc = row.created_at instanceof Date ? row.created_at.toISOString() : new Date(row.created_at).toISOString();
     return res.json({
       report: {
-        runId: String(row.run_id), strategyId: row.strategy_id, snapshotId: row.snapshot_id,
-        strategyContentHash: row.strategy_content_hash, symbol: row.symbol, timeframe: row.timeframe,
+        runId: String(row.run_id), strategyId: row.strategy_id, snapshotId: String(row.snapshot_id).trim(),
+        strategyContentHash: String(row.strategy_content_hash).trim(), symbol: row.symbol, timeframe: row.timeframe,
         environment: row.environment, accountCurrency: row.account_currency, initialCapital: Number(row.initial_capital),
         result: row.result_payload, createdAtUtc
       },
-      integrityValid: true, integrityCheckedOwnerChainRecords: verification.checked,
+      approvedSnapshot: {
+        snapshotId: snapshot.snapshotId, strategyName: snapshot.strategyName,
+        contentHash: snapshot.contentHash, approvalHash: snapshot.approvalHash,
+        approvedAtUtc: snapshot.approval.approvedAtUtc, approvedByOwner: snapshot.approval.approvedByOwner,
+        readinessStatus: snapshot.approval.readinessStatus
+      },
+      integrityValid: true, evidenceValid: true, integrityCheckedOwnerChainRecords: verification.checked,
       readOnly: true, simulationEnabled: false, backtestingEnabled: false, executionEnabled: false
     });
   } catch (error) {
