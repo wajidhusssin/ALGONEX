@@ -1,3 +1,5 @@
+import { appendPersistedBacktestReportIntegrityInTransaction } from './persistedBacktestReportIntegrity.ts';
+
 export interface BacktestReportRecordInput {
   ownerId: unknown;
   strategyId: unknown;
@@ -204,27 +206,54 @@ export function validateBacktestReportRecord(input: BacktestReportRecordInput) {
 }
 
 
-/** Server-only persistence helper. Never expose this as a client report-upload endpoint. */
+/** Server-only atomic persistence helper. Never expose this as a client report-upload endpoint. */
 export async function persistValidatedBacktestReport(
-  db: { unsafe: (query: string, parameters?: unknown[]) => Promise<any[]> },
+  db: {
+    begin<T>(callback: (transaction: { unsafe: (query: string, parameters?: unknown[]) => Promise<any[]> }) => Promise<T>): Promise<T>
+  },
   input: BacktestReportRecordInput
 ) {
   const checked = validateBacktestReportRecord(input);
   if (!checked.valid) return { stored: false as const, reused: false as const, errors: checked.errors, runId: null };
   const record = checked.record;
-  const inserted = await db.unsafe(
-    'INSERT INTO algonex_backtest_reports (user_id, strategy_id, idempotency_key, snapshot_id, strategy_content_hash, symbol, timeframe, environment, account_currency, initial_capital, result_payload, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::timestamptz) ON CONFLICT (user_id, idempotency_key) DO NOTHING RETURNING run_id',
-    [record.ownerId, record.strategyId, record.idempotencyKey, record.snapshotId, record.strategyContentHash, record.symbol, record.timeframe, record.environment, record.accountCurrency, record.initialCapital, JSON.stringify(record.result), record.createdAtUtc]
-  );
-  const rows = await db.unsafe(
-    'SELECT run_id, strategy_id, snapshot_id, strategy_content_hash, result_payload = $3::jsonb AS same_payload FROM algonex_backtest_reports WHERE user_id = $1 AND idempotency_key = $2 LIMIT 1',
-    [record.ownerId, record.idempotencyKey, JSON.stringify(record.result)]
-  );
-  if (!rows.length) return { stored: false as const, reused: false as const, errors: ['Backtest report was not confirmed in persistent storage.'], runId: null };
-  const row = rows[0];
-  if (row.strategy_id !== record.strategyId || row.snapshot_id !== record.snapshotId ||
-      row.strategy_content_hash !== record.strategyContentHash || row.same_payload !== true) {
-    return { stored: false as const, reused: false as const, errors: ['Idempotency key is already bound to a different report.'], runId: null };
+  try {
+    return await db.begin(async transaction => {
+      const inserted = await transaction.unsafe(
+        'INSERT INTO algonex_backtest_reports (user_id, strategy_id, idempotency_key, snapshot_id, strategy_content_hash, symbol, timeframe, environment, account_currency, initial_capital, result_payload, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::timestamptz) ON CONFLICT (user_id, idempotency_key) DO NOTHING RETURNING run_id',
+        [record.ownerId, record.strategyId, record.idempotencyKey, record.snapshotId, record.strategyContentHash, record.symbol, record.timeframe, record.environment, record.accountCurrency, record.initialCapital, JSON.stringify(record.result), record.createdAtUtc]
+      );
+      const rows = await transaction.unsafe(
+        'SELECT run_id, strategy_id, snapshot_id, strategy_content_hash, result_payload = $3::jsonb AS same_payload FROM algonex_backtest_reports WHERE user_id = $1 AND idempotency_key = $2 LIMIT 1',
+        [record.ownerId, record.idempotencyKey, JSON.stringify(record.result)]
+      );
+      if (!rows.length) throw new Error('Backtest report was not confirmed in persistent storage.');
+      const row = rows[0];
+      if (row.strategy_id !== record.strategyId || row.snapshot_id !== record.snapshotId ||
+          row.strategy_content_hash !== record.strategyContentHash || row.same_payload !== true) {
+        throw new Error('Idempotency key is already bound to a different report.');
+      }
+      const integrity = await appendPersistedBacktestReportIntegrityInTransaction(transaction, {
+        ownerId: record.ownerId,
+        runId: String(row.run_id)
+      });
+      if (!integrity.saved) {
+        throw new Error(integrity.reason || 'Backtest report integrity could not be confirmed.');
+      }
+      return {
+        stored: true as const,
+        reused: inserted.length === 0,
+        errors: [],
+        runId: String(row.run_id),
+        integrityHash: integrity.reportHash,
+        integrityReused: integrity.reused
+      };
+    });
+  } catch (error) {
+    return {
+      stored: false as const,
+      reused: false as const,
+      errors: [error instanceof Error ? error.message : 'Backtest report transaction failed.'],
+      runId: null
+    };
   }
-  return { stored: true as const, reused: inserted.length === 0, errors: [], runId: String(row.run_id) };
 }
