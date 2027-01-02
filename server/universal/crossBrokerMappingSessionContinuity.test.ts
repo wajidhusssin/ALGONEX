@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assessCrossBrokerMappingSessionContinuity } from './crossBrokerMappingSessionContinuity.ts';
 
-const base = {
+const base = {\n  nowMs: Date.parse('2027-01-03T12:00:00.000Z'),
   verifiedMt5TerminalRegisteredAtUtc: '2027-01-03T10:00:00.000Z',
   currentMt5TerminalRegisteredAtUtc: '2027-01-03T10:00:00.000Z',
   verifiedCTraderConnectionCreatedAtUtc: '2027-01-03T10:05:00.000Z',
