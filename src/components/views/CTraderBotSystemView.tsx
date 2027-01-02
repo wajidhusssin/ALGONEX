@@ -194,6 +194,7 @@ const StrategyBotConfigCard: React.FC<{ strategy: Strategy; role: 'TRADER' | 'OW
         </div>
         {stageJobMessage && <p role="status" className="text-[10px] text-emerald-700 dark:text-emerald-300">{stageJobMessage}</p>}
         {stageJobError && <p role="alert" className="text-[10px] text-rose-700 dark:text-rose-300">{stageJobError}</p>}
+        {stageJobError && <button type="button" onClick={() => setStageJobRetryKey(null)} className="text-left text-[10px] font-semibold text-sky-700 underline dark:text-sky-300">Retry with a new job request key</button>}
       </div>}
       <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-[11px] text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
         Broker-confirmed position totals and exact strategy-label attribution are shown in the cTrader connection panel above. This configuration card does not calculate P/L, win rate or profit factor from the local workspace trade feed.
