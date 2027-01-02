@@ -80,6 +80,51 @@ export function buildCTraderAccountEquityHistoryRecord(input: {
   };
 }
 
+/**
+ * Cross-checks the current authenticated broker capital against the newest
+ * durable sample for the exact owner/account/terminal/source/currency scope.
+ * A mismatch or stale sample blocks risk readiness; this never combines accounts.
+ */
+export function assessAccountEquityCapitalCoherence(input: {
+  current: { userId: string; accountId: string; terminalId: string; source: string; currency: string; balance: number; equity: number; capturedAt: number };
+  durable: { userId: string; accountId: string; terminalId: string; source: string; currency: string; balance: number; equity: number; capturedAt: string } | null;
+  nowMs: number;
+  maxAgeMs?: number;
+  maxDriftPercent?: number;
+}) {
+  const maxAgeMs = input.maxAgeMs ?? 60_000;
+  const maxDriftPercent = input.maxDriftPercent ?? 0.25;
+  const blocked = (reason: string) => ({ ready: false as const, balanceDriftPercent: null, equityDriftPercent: null, reason, tradingEnabled: false as const });
+  const current = input.current;
+  const durable = input.durable;
+  if (!durable || !Number.isSafeInteger(input.nowMs) || input.nowMs <= 0 ||
+      !Number.isSafeInteger(maxAgeMs) || maxAgeMs < 0 ||
+      !Number.isFinite(maxDriftPercent) || maxDriftPercent < 0 ||
+      !Number.isSafeInteger(current.capturedAt) || current.capturedAt <= 0 ||
+      !/^[A-Z]{3}$/.test(current.currency) ||
+      ![current.balance, current.equity, durable.balance, durable.equity].every((value) => Number.isFinite(value) && value > 0)) {
+    return blocked('Current and durable account-capital evidence is incomplete or invalid.');
+  }
+  const durableAt = parseUtc(durable.capturedAt);
+  if (durableAt === null || current.userId !== durable.userId || current.accountId !== durable.accountId ||
+      current.terminalId !== durable.terminalId || current.source !== durable.source || current.currency !== durable.currency) {
+    return blocked('Current and durable capital evidence has a mismatched owner, account, terminal, source, currency or timestamp.');
+  }
+  const currentAge = input.nowMs - current.capturedAt;
+  const durableAge = input.nowMs - durableAt;
+  if (currentAge < 0 || durableAge < 0 || currentAge > maxAgeMs || durableAge > maxAgeMs ||
+      Math.abs(current.capturedAt - durableAt) > maxAgeMs) {
+    return blocked('Current and durable account-capital samples are future-dated, stale or too far apart.');
+  }
+  const drift = (a: number, b: number) => Math.abs(a - b) / Math.max(Math.abs(a), Math.abs(b)) * 100;
+  const balanceDriftPercent = drift(current.balance, durable.balance);
+  const equityDriftPercent = drift(current.equity, durable.equity);
+  if (balanceDriftPercent > maxDriftPercent || equityDriftPercent > maxDriftPercent) {
+    return { ready: false as const, balanceDriftPercent, equityDriftPercent, reason: 'Live broker balance or equity materially differs from the durable account-capital sample.', tradingEnabled: false as const };
+  }
+  return { ready: true as const, balanceDriftPercent, equityDriftPercent, reason: 'Live broker balance and equity agree with the recent durable sample for the same account.', tradingEnabled: false as const };
+}
+
 type EquityPoint = { capturedAt: string; currency: string; equity: number; source: string; userId: string; accountId: string; terminalId: string };
 
 const parseUtc = (value: unknown): number | null => {
