@@ -215,8 +215,8 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
   // only; it does not enable broker writes or assume the two accounts are one legal account.
   router.get('/portfolio/cross-broker-mappings', requireWorkspaceUser, async (req, res) => {
     try {
-      await ensureSchema();
       const session = (req as Request & { workspaceUser?: { userId: string; role?: string } }).workspaceUser!;
+      await ensureSchema();
       if (session.role !== 'OWNER') return res.status(403).json({ error: 'Owner access is required to view cross-broker portfolio mappings.' });
       const rows = await database().unsafe(
         'SELECT portfolio_ref, mt5_account_id, mt5_terminal_id, ctrader_account_id, ctrader_environment, account_currency, mt5_account_updated_at, verified_at, created_at, updated_at FROM algonex_cross_broker_portfolio_mappings WHERE user_id = $1 ORDER BY portfolio_ref',
@@ -231,8 +231,8 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
 
   router.post('/portfolio/cross-broker-mappings', requireWorkspaceUser, async (req, res) => {
     try {
-      await ensureSchema();
       const session = (req as Request & { workspaceUser?: { userId: string; role?: string } }).workspaceUser!;
+      await ensureSchema();
       if (session.role !== 'OWNER') return res.status(403).json({ error: 'Owner access is required to create cross-broker portfolio mappings.' });
       const portfolioRef = typeof req.body?.portfolioRef === 'string' ? req.body.portfolioRef.trim() : '';
       const mt5AccountId = typeof req.body?.mt5AccountId === 'string' ? req.body.mt5AccountId.trim() : '';
@@ -293,8 +293,8 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
 
   router.delete('/portfolio/cross-broker-mappings/:portfolioRef', requireWorkspaceUser, async (req, res) => {
     try {
-      await ensureSchema();
       const session = (req as Request & { workspaceUser?: { userId: string; role?: string } }).workspaceUser!;
+      await ensureSchema();
       if (session.role !== 'OWNER') return res.status(403).json({ error: 'Owner access is required to remove cross-broker mappings.' });
       const portfolioRef = typeof req.params.portfolioRef === 'string' ? req.params.portfolioRef : '';
       if (!/^[A-Za-z0-9_-]{1,64}$/.test(portfolioRef)) return res.status(400).json({ error: 'A valid portfolio reference is required.' });
@@ -314,8 +314,8 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
   router.post('/portfolio/cross-broker-risk', requireWorkspaceUser, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     try {
-      await ensureSchema();
       const session = (req as Request & { workspaceUser?: { userId: string; role?: string } }).workspaceUser!;
+      await ensureSchema();
       if (session.role !== 'OWNER') return res.status(403).json({ error: 'Owner access is required.', code: 'OWNER_REQUIRED', executionEnabled: false });
       const portfolioRef = typeof req.body?.portfolioRef === 'string' ? req.body.portfolioRef.trim() : '';
       const strategyId = typeof req.body?.strategyId === 'string' ? req.body.strategyId.trim() : '';
