@@ -70,6 +70,7 @@ export function verifyBacktestReportIntegrityChain(records: unknown) {
   const errors: string[] = [];
   let previousHash: string | null = null;
   const seenRuns = new Set<string>();
+  let checked = 0;
   for (let index = 0; index < records.length; index += 1) {
     const record = records[index] as BacktestReportIntegrityRecord;
     if (!record || typeof record !== 'object' || Array.isArray(record)) {
@@ -96,6 +97,7 @@ export function verifyBacktestReportIntegrityChain(records: unknown) {
       break;
     }
     previousHash = record.reportHash;
+    checked += 1;
   }
-  return { valid: errors.length === 0, checked: errors.length ? Math.max(0, seenRuns.size - 1) : records.length, errors, latestHash: previousHash };
+  return { valid: errors.length === 0, checked, errors, latestHash: previousHash };
 }
