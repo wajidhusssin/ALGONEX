@@ -33,6 +33,7 @@ import { validateBotOperatorControl } from './server/universal/botOperatorLifecy
 import { validateBotJobCancellation } from './server/universal/botWorkerJobCancellation.ts';
 import { BOT_JOB_OUTCOME_TABLE_SQL, BOT_JOB_OUTCOME_INDEX_SQL, BOT_JOB_OUTCOME_IMMUTABILITY_FUNCTION_SQL, BOT_JOB_OUTCOME_IMMUTABILITY_TRIGGER_SQL } from './server/universal/botWorkerJobOutcomes.ts';
 import { diagnoseBotJobOutcomes } from './server/universal/botWorkerJobOutcomeDiagnostics.ts';
+import { reconcileBotJobOutcomeDiagnostics } from './server/universal/botWorkerJobOutcomeReconciliation.ts';
 import { validateBotBackgroundJob } from './server/universal/botWorkerJobPolicy.ts';
 import { BACKTEST_REPORTS_OWNER_INDEX_SQL, BACKTEST_REPORTS_TABLE_SQL } from './server/universal/backtestReportRecord.ts';
 
@@ -705,11 +706,13 @@ app.get('/api/bots/jobs/diagnostics', async (req, res) => {
       [user.userId]
     );
     const outcomes = diagnoseBotJobOutcomes(outcomeRows, user.userId, Date.now(), 50);
+    const reconciliation = reconcileBotJobOutcomeDiagnostics(outcomes.records, summary.records);
     return res.json({
       ...summary,
       sampledRecords: summary.total,
       truncated: page.truncated,
       outcomes,
+      reconciliation,
       readOnly: true,
       workerRuntimeEnabled: false,
       executionEnabled: false
