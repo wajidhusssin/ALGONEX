@@ -940,7 +940,8 @@ export async function getCTraderForexPositionSize(
     quoteObservations.push({ label: `${instrument.symbol} account-currency conversion`, observedAt: instrument.valuation.conversionObservedAt });
   }
   for (const [symbol, marketData] of positionMarketData.entries()) {
-    quoteObservations.push({ label: `${symbol} position quote`, observedAt: marketData.quote.observedAt });
+    quoteObservations.push({ label: `${symbol} position bid`, observedAt: marketData.quote.bidObservedAt });
+    quoteObservations.push({ label: `${symbol} position ask`, observedAt: marketData.quote.askObservedAt });
     if (marketData.valuation.valuation.conversionObservedAt != null) {
       quoteObservations.push({ label: `${symbol} account-currency conversion`, observedAt: marketData.valuation.valuation.conversionObservedAt });
     }
@@ -975,6 +976,7 @@ export async function getCTraderForexPositionSize(
       newestObservedAt: quoteSnapshotDiagnostics.newestObservedAt,
       snapshotSkewMs: quoteSnapshotDiagnostics.snapshotSkewMs,
       maxObservedAgeMs: quoteSnapshotDiagnostics.maxObservedAgeMs,
+      observations: quoteObservations,
       atomicBrokerSnapshot: false
     } : null,
     tradingEnabled: false,
