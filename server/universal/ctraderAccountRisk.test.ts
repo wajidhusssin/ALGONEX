@@ -353,3 +353,36 @@ test('does not let an absolute floating-point tolerance exceed a tiny portfolio 
   assert.equal(result.ready, false);
   if (!result.ready) assert.ok(result.totalAfterProposal > result.portfolioRiskBudget);
 });
+
+
+test('fails closed on null, arrays and primitive portfolio risk inputs', () => {
+  for (const input of [null, undefined, [], 'invalid', 42, true]) {
+    assert.equal(assessCTraderPortfolioRiskCapacity(input).ready, false);
+  }
+});
+
+test('fails closed on array-shaped or malformed portfolio position rows', () => {
+  const base = {
+    sizingCapital: 10000, accountCurrency: 'USD', maxPortfolioRiskPercent: 3,
+    proposedPositionRisk: 100, existingPositions: []
+  };
+  assert.equal(assessCTraderPortfolioRiskCapacity({ ...base, existingPositions: [[]] }).ready, false);
+  assert.equal(assessCTraderPortfolioRiskCapacity({ ...base, existingPositions: [null] }).ready, false);
+  assert.equal(assessCTraderPortfolioRiskCapacity({ ...base, sizingCapital: '10000' }).ready, false);
+  assert.equal(assessCTraderPortfolioRiskCapacity({ ...base, proposedPositionRisk: '100' }).ready, false);
+});
+
+test('fails closed on null, arrays and primitive inventory snapshots', () => {
+  for (const input of [null, undefined, [], 'invalid', 42, true]) {
+    assert.equal(verifyCTraderOpenPositionInventory(input).ready, false);
+  }
+});
+
+test('rejects array-shaped inventory rows instead of treating them as broker records', () => {
+  assert.equal(verifyCTraderOpenPositionInventory({
+    reconcilePositions: [[]], pnlPositions: [], pendingOrders: []
+  }).ready, false);
+  assert.equal(verifyCTraderOpenPositionInventory({
+    reconcilePositions: [], pnlPositions: [[]], pendingOrders: []
+  }).ready, false);
+});
