@@ -516,8 +516,8 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
             `SELECT user_id, account_id, terminal_id, captured_at, currency, equity::float8 AS equity, source
              FROM algonex_account_equity_history
              WHERE user_id = $1 AND account_id = $2 AND terminal_id = $3
-             ORDER BY captured_at ASC
-             LIMIT 100001`,
+             ORDER BY captured_at DESC
+             LIMIT 100000`,
             [session.userId, accountId, 'CTRADER_' + environment]
           );
           equityHistory = assessAccountEquityHistory({
