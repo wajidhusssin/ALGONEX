@@ -18,28 +18,33 @@ export type CTraderSpotQuoteFreshness =
  * timestamp rather than treating the newest event timestamp as proof that
  * both carried-forward prices are fresh.
  */
-export function assessCTraderSpotQuoteFreshness(input: {
-  bidTimestamp: unknown;
-  askTimestamp: unknown;
-  now: number;
-  maxAgeMs?: number;
-  maxSkewMs?: number;
-}): CTraderSpotQuoteFreshness {
-  const maxAgeMs = input.maxAgeMs ?? 60_000;
-  const maxSkewMs = input.maxSkewMs ?? 2_000;
-  if (!Number.isSafeInteger(input.now) || input.now <= 0 ||
-      !Number.isSafeInteger(maxAgeMs) || maxAgeMs < 0 ||
-      !Number.isSafeInteger(maxSkewMs) || maxSkewMs < 0 ||
-      !Number.isSafeInteger(input.bidTimestamp) || (input.bidTimestamp as number) <= 0 ||
-      !Number.isSafeInteger(input.askTimestamp) || (input.askTimestamp as number) <= 0) {
+export function assessCTraderSpotQuoteFreshness(input: unknown): CTraderSpotQuoteFreshness {
+  if (input === null || typeof input !== 'object' || Array.isArray(input)) {
+    return { ready: false, reason: 'Quote freshness input must be an object.' };
+  }
+  const candidate = input as {
+    bidTimestamp?: unknown;
+    askTimestamp?: unknown;
+    now?: unknown;
+    maxAgeMs?: unknown;
+    maxSkewMs?: unknown;
+  };
+  const maxAgeMs = candidate.maxAgeMs ?? 60_000;
+  const maxSkewMs = candidate.maxSkewMs ?? 2_000;
+  if (!Number.isSafeInteger(candidate.now) || (candidate.now as number) <= 0 ||
+      typeof maxAgeMs !== 'number' || !Number.isSafeInteger(maxAgeMs) || maxAgeMs < 0 ||
+      typeof maxSkewMs !== 'number' || !Number.isSafeInteger(maxSkewMs) || maxSkewMs < 0 ||
+      !Number.isSafeInteger(candidate.bidTimestamp) || (candidate.bidTimestamp as number) <= 0 ||
+      !Number.isSafeInteger(candidate.askTimestamp) || (candidate.askTimestamp as number) <= 0) {
     return { ready: false, reason: 'Both broker quote-side timestamps and freshness limits must be valid integers.' };
   }
-  const bidTimestamp = input.bidTimestamp as number;
-  const askTimestamp = input.askTimestamp as number;
-  if (bidTimestamp > input.now || askTimestamp > input.now) {
+  const now = candidate.now as number;
+  const bidTimestamp = candidate.bidTimestamp as number;
+  const askTimestamp = candidate.askTimestamp as number;
+  if (bidTimestamp > now || askTimestamp > now) {
     return { ready: false, reason: 'A broker quote-side timestamp is in the future.' };
   }
-  if (input.now - bidTimestamp > maxAgeMs || input.now - askTimestamp > maxAgeMs) {
+  if (now - bidTimestamp > maxAgeMs || now - askTimestamp > maxAgeMs) {
     return { ready: false, reason: 'One or both broker quote sides are stale.' };
   }
   const sideSkewMs = Math.abs(bidTimestamp - askTimestamp);

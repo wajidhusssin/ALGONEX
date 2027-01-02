@@ -51,3 +51,23 @@ test('normalizes only positive finite broker spot prices at valid precision', as
   }
   assert.equal(normalizeCTraderSpotPrice(1, 8), null);
 });
+
+
+test('fails closed for null, array, primitive and missing freshness request objects', () => {
+  for (const input of [null, undefined, [], 'quote', 42, true, {}]) {
+    const result = assessCTraderSpotQuoteFreshness(input);
+    assert.equal(result.ready, false);
+    if (!result.ready) assert.match(result.reason, /object|timestamps/);
+  }
+});
+
+test('rejects malformed freshness limits without throwing', () => {
+  for (const input of [
+    { bidTimestamp: 99_500, askTimestamp: 100_000, now: 100_000, maxAgeMs: -1 },
+    { bidTimestamp: 99_500, askTimestamp: 100_000, now: 100_000, maxSkewMs: 2_000.5 },
+    { bidTimestamp: 99_500, askTimestamp: 100_000, now: 100_000, maxAgeMs: Number.MAX_SAFE_INTEGER + 1 }
+  ]) {
+    const result = assessCTraderSpotQuoteFreshness(input);
+    assert.equal(result.ready, false);
+  }
+});
