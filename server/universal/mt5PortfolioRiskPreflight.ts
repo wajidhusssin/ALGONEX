@@ -54,10 +54,17 @@ export function assessMt5PortfolioRiskPreflight(input: {
     typeof account?.currency === 'string' && /^[A-Z]{3}$/.test(account.currency) &&
     isPositive(account?.equity) && fresh(account?.updatedAtUtc, nowMs, 300000));
   const symbolMap = new Map<string, Row>();
+  // MT5 tick value is expressed in the account's deposit currency, but it is
+  // only safe to use with a current broker tick. A recently synchronized symbol
+  // record can still contain an old market quote, so validate both clocks.
+  const portfolioValuationTickMaxAgeMs = 15_000;
   for (const spec of symbols) {
     if (spec.accountId === accountId && spec.terminalId === terminalId &&
         spec.userId === input.ownerUserId && spec.source === 'MT5_AUTHENTICATED' &&
-        typeof spec.symbol === 'string' && fresh(spec.updatedAtUtc, nowMs, 300000)) {
+        typeof spec.symbol === 'string' && fresh(spec.updatedAtUtc, nowMs, 300000) &&
+        fresh(spec.tickTimeUtc, nowMs, portfolioValuationTickMaxAgeMs) &&
+        isPositive(spec.bid) && isPositive(spec.ask) && spec.ask >= spec.bid &&
+        isPositive(spec.tickSize) && isPositive(spec.tickValue)) {
       symbolMap.set(spec.symbol.toUpperCase(), spec);
     }
   }
@@ -159,8 +166,11 @@ export function assessMt5PortfolioRiskPreflight(input: {
     proposedRiskPercent,
     projectedCombinedRiskPercent: positionsKnown && ordersKnown ? projectedRiskPercent : null,
     maxCombinedRiskPercent: MAX_COMBINED_RISK_PCT,
+    portfolioValuationTickMaxAgeMs,
+    portfolioValuationTickCurrency: accountCapitalFresh ? account?.currency : null,
     checks: {
       accountCapitalFresh,
+      portfolioValuationTicksFresh: positionsKnown && ordersKnown,
       accountCapitalCoherent: capitalCoherence?.ready === true,
       strategyRiskSettingsValid: settingsResult.ready,
       existingPositionsRiskKnown: positionsKnown,
