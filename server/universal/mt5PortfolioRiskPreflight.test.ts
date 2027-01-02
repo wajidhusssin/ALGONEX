@@ -62,6 +62,25 @@ test('fails closed for cross-owner, stale or invalid account capital', () => {
   assert.equal(assessMt5PortfolioRiskPreflight({ ...base, account: { ...account, userId: 'other' } }).checks.accountCapitalFresh, false);
   assert.equal(assessMt5PortfolioRiskPreflight({ ...base, account: { ...account, updatedAtUtc: '2027-01-02T11:00:00.000Z' } }).checks.accountCapitalFresh, false);
 });
+test('rejects future-dated account, position, pending-order and symbol evidence', () => {
+  const future = '2027-01-02T12:00:01.000Z';
+  assert.equal(assessMt5PortfolioRiskPreflight({
+    ...base, account: { ...account, updatedAtUtc: future }
+  }).checks.accountCapitalFresh, false);
+
+  assert.equal(assessMt5PortfolioRiskPreflight({
+    ...base, positions: [{ ...position, updatedAtUtc: future }]
+  }).checks.existingPositionsRiskKnown, false);
+
+  assert.equal(assessMt5PortfolioRiskPreflight({
+    ...base, orders: [{ ...order, updatedAtUtc: future }]
+  }).checks.pendingOrdersRiskKnown, false);
+
+  assert.equal(assessMt5PortfolioRiskPreflight({
+    ...base, positions: [position], symbols: [{ ...symbol, updatedAtUtc: future }]
+  }).checks.existingPositionsRiskKnown, false);
+});
+
 test('enforces strategy open-position cap and blocks unknown risk settings', () => {
   assert.equal(assessMt5PortfolioRiskPreflight({ ...base, positions: [position, { ...position, ticket: '3' }, { ...position, ticket: '4' }] }).checks.positionCountWithinLimit, false);
   assert.equal(assessMt5PortfolioRiskPreflight({ ...base, strategyRiskSettings: null }).checks.strategyRiskSettingsValid, false);
