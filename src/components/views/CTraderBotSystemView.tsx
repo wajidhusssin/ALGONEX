@@ -413,7 +413,22 @@ export const CTraderBotSystemView: React.FC = () => {
           <div className="min-w-0"><span className="font-mono">{job.jobId ?? "Unknown job ID"}</span><p className="mt-1 text-[10px] text-slate-500">{(job.kind || 'UNKNOWN').replaceAll('_', ' ')} · {job.state.replaceAll('_', ' ')} · Lease: {job.leaseState} · Fence: {job.leaseGeneration} · Attempts: {job.attemptCount}/3{job.leaseRecoverable ? ' · Recovery review eligible' : ''}</p>{job.reason && <p className="mt-1 text-[10px] text-slate-500">{job.reason}</p>}</div>
           {role === 'OWNER' && (job.state === 'PENDING_STAGED' || job.state === 'EXPIRED_STAGED') && job.strategyId && job.jobId && <button type="button" onClick={() => void handleCancelBotJob(job.strategyId!, job.jobId!)} disabled={cancellingJobId === job.jobId} className="rounded-lg border border-rose-500 px-2 py-1 text-[10px] font-semibold text-rose-700 disabled:opacity-50 dark:text-rose-300">{cancellingJobId === job.jobId ? 'Cancelling…' : 'Cancel staged job'}</button>}
         </div>)}
-        {jobDiagnostics.jobs.length === 0 && <p className="text-xs text-slate-500">No durable job records are currently stored.</p>}</>}
+        {jobDiagnostics.jobs.length === 0 && <p className="text-xs text-slate-500">No durable job records are currently stored.</p>}
+        <div className="border-t border-slate-200 pt-3 dark:border-slate-700">
+          <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200">Durable outcome history</h3>
+          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {[["Outcomes", jobDiagnostics.outcomes.total], ["Succeeded", jobDiagnostics.outcomes.succeeded], ["Failed", jobDiagnostics.outcomes.failed], ["Invalid", jobDiagnostics.outcomes.invalid]].map(([label, value]) => <div key={label} className="rounded-lg bg-slate-50 p-2 dark:bg-slate-800"><p className="text-[10px] text-slate-500">{label}</p><b className="text-base">{value}</b></div>)}
+          </div>
+          <p className="mt-2 text-[10px] text-slate-500">Append-only audit · Read-only view · No worker or completion writes enabled{jobDiagnostics.outcomes.truncated ? " · Latest 50 outcomes shown" : ""}</p>
+          <div className="mt-2 space-y-2">
+            {jobDiagnostics.outcomes.records.slice(0, 5).map((outcome, index) => <div key={`${outcome.jobId ?? index}-${outcome.leaseGeneration ?? 0}`} className="rounded-lg border border-slate-200 p-2 text-xs dark:border-slate-700">
+              <span className="font-mono">{outcome.jobId ?? "Unknown job ID"}</span>
+              <p className="mt-1 text-[10px] text-slate-500">{outcome.state === 'VALID' ? `${outcome.outcomeStatus} · ${outcome.resultCode}` : 'Invalid outcome record'} · Fence: {outcome.leaseGeneration ?? '—'} · Attempt: {outcome.attemptCount ?? '—'}{outcome.completedAtUtc ? ` · ${new Date(outcome.completedAtUtc).toLocaleString()}` : ''}</p>
+              {outcome.reason && <p className="mt-1 text-[10px] text-rose-600">{outcome.reason}</p>}
+            </div>)}
+            {jobDiagnostics.outcomes.records.length === 0 && <p className="text-xs text-slate-500">No outcome records have been stored.</p>}
+          </div>
+        </div></>}
       </section>
       <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-[#26364B] dark:bg-[#111C2D] space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
