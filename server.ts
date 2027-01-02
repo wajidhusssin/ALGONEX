@@ -24,7 +24,7 @@ import { isValidYouTubeVideoUrl } from './src/utils/youtubeSourceUrl.ts';
 import { fetchYouTubeTranscript } from './server/universal/youtubeTranscript.ts';
 import { assessStrategyBotLifecycle } from './server/universal/strategyBotLifecycle.ts';
 import { assessBotWorkerHealth } from './server/universal/botWorkerHealth.ts';
-import { BOT_JOB_CANCELLED_AT_CONSTRAINT_ADD_SQL, BOT_JOB_CANCELLED_AT_CONSTRAINT_DROP_SQL, BOT_JOB_CANCELLED_AT_MIGRATION_SQL, BOT_JOB_EXPIRY_INDEX_SQL, BOT_JOB_RECORDS_TABLE_SQL, BOT_JOB_STATE_MIGRATION_ADD_SQL, BOT_JOB_STATE_MIGRATION_DROP_SQL, validateStoredStagedBotJob } from './server/universal/botWorkerJobPersistence.ts';
+import { BOT_JOB_CANCELLED_AT_CONSTRAINT_ADD_SQL, BOT_JOB_CANCELLED_AT_CONSTRAINT_DROP_SQL, BOT_JOB_CANCELLED_AT_MIGRATION_SQL, BOT_JOB_EXPIRY_INDEX_SQL, BOT_JOB_LEASE_COLUMNS_MIGRATION_SQL, BOT_JOB_LEASE_CONSTRAINT_ADD_SQL, BOT_JOB_LEASE_CONSTRAINT_DROP_SQL, BOT_JOB_LEASE_EXPIRY_INDEX_SQL, BOT_JOB_RECORDS_TABLE_SQL, BOT_JOB_STATE_MIGRATION_ADD_SQL, BOT_JOB_STATE_MIGRATION_DROP_SQL, validateStoredStagedBotJob } from './server/universal/botWorkerJobPersistence.ts';
 import { pageStagedBotJobDiagnostics, summarizeStagedBotJobs } from './server/universal/botWorkerJobDiagnostics.ts';
 import { assessBotSchedulerReadiness } from './server/universal/botWorkerSchedulingReadiness.ts';
 import { diagnoseBotWorkerFleet } from './server/universal/botWorkerFleetDiagnostics.ts';
@@ -126,6 +126,10 @@ if (webTerminalDb) {
   await webTerminalDb.unsafe(BOT_JOB_STATE_MIGRATION_ADD_SQL);
   await webTerminalDb.unsafe(BOT_JOB_CANCELLED_AT_CONSTRAINT_DROP_SQL);
   await webTerminalDb.unsafe(BOT_JOB_CANCELLED_AT_CONSTRAINT_ADD_SQL);
+  await webTerminalDb.unsafe(BOT_JOB_LEASE_COLUMNS_MIGRATION_SQL);
+  await webTerminalDb.unsafe(BOT_JOB_LEASE_CONSTRAINT_DROP_SQL);
+  await webTerminalDb.unsafe(BOT_JOB_LEASE_CONSTRAINT_ADD_SQL);
+  await webTerminalDb.unsafe(BOT_JOB_LEASE_EXPIRY_INDEX_SQL);
   await webTerminalDb.unsafe(BOT_JOB_EXPIRY_INDEX_SQL);
   await webTerminalDb.unsafe(BOT_LIFECYCLE_AUDIT_TABLE_SQL);
   await webTerminalDb.unsafe(BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_DROP_SQL);
@@ -682,7 +686,7 @@ app.get('/api/bots/jobs/diagnostics', async (req, res) => {
   try {
     // Owner-scoped, read-only diagnostics. Never claim, retry, mutate, or delete staged jobs.
     const rows = await webTerminalDb.unsafe(
-      'SELECT job_id, strategy_id, bot_id, job_kind, record_state, cancelled_at, worker_runtime_enabled, execution_enabled, created_at, expires_at, payload FROM algonex_bot_job_records WHERE user_id = $1 ORDER BY created_at DESC LIMIT 101',
+      'SELECT job_id, strategy_id, bot_id, job_kind, record_state, cancelled_at, lease_owner_id, lease_token_hash, lease_expires_at, attempt_count, max_attempts, worker_runtime_enabled, execution_enabled, created_at, expires_at, payload FROM algonex_bot_job_records WHERE user_id = $1 ORDER BY created_at DESC LIMIT 101',
       [user.userId]
     );
     const page = pageStagedBotJobDiagnostics(rows, 100);
