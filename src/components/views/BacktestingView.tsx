@@ -73,7 +73,7 @@ export const BacktestingView: React.FC = () => {
   const [checkingIntegrity, setCheckingIntegrity] = useState(false);
   const [reportHistory, setReportHistory] = useState<any[]>([]);
   const [reportHistoryTruncated, setReportHistoryTruncated] = useState(false);
-  const [nextReportHistoryOffset, setNextReportHistoryOffset] = useState<number | null>(null);
+  const [nextReportHistoryCursor, setNextReportHistoryCursor] = useState<{ createdAtUtc: string; runId: string } | null>(null);
   const [reportHistoryLimitReached, setReportHistoryLimitReached] = useState(false);
   const [loadingReportHistory, setLoadingReportHistory] = useState(false);
   const [reportHistoryError, setReportHistoryError] = useState('');
@@ -150,7 +150,7 @@ export const BacktestingView: React.FC = () => {
   useEffect(() => { setHistoryCheck(null); setSpreadAnalysis(null); setSpreadError(''); }, [selectedAccountId, symbol, timeframe, startDate, endDate]);
   useEffect(() => { setSnapshotBindingCheck(null); }, [selectedStrategyId, approvedSnapshot?.snapshotId]);
   useEffect(() => { setIntegrityCheck(null); }, [selectedStrategyId, role]);
-  useEffect(() => { setReportHistory([]); setReportHistoryTruncated(false); setNextReportHistoryOffset(null); setReportHistoryLimitReached(false); setReportHistoryError(''); }, [selectedStrategyId, role]);
+  useEffect(() => { setReportHistory([]); setReportHistoryTruncated(false); setNextReportHistoryCursor(null); setReportHistoryLimitReached(false); setReportHistoryError(''); }, [selectedStrategyId, role]);
   useEffect(() => { setExpandedReportDetails({}); setLoadingReportDetailId(null); }, [selectedStrategyId, role]);
 
   useEffect(() => {
@@ -238,7 +238,7 @@ export const BacktestingView: React.FC = () => {
       setLoadingReportDetailId(null);
     }
   };
-  const loadPersistedReportHistory = async (offset = 0) => {
+  const loadPersistedReportHistory = async (cursor: { createdAtUtc: string; runId: string } | null = null) => {
     if (role !== 'OWNER' || !selectedStrategyId) {
       setReportHistoryError('Owner access and a selected strategy are required.');
       return;
@@ -246,20 +246,33 @@ export const BacktestingView: React.FC = () => {
     setLoadingReportHistory(true);
     setReportHistoryError('');
     try {
-      const result = await request('/api/strategies/' + encodeURIComponent(selectedStrategyId) + '/backtest-reports?limit=20&offset=' + String(offset));
+      const cursorQuery = cursor
+        ? '&cursorCreatedAt=' + encodeURIComponent(cursor.createdAtUtc) + '&cursorRunId=' + encodeURIComponent(cursor.runId)
+        : '';
+      const result = await request('/api/strategies/' + encodeURIComponent(selectedStrategyId) + '/backtest-reports?limit=20' + cursorQuery);
       if (activeRoleRef.current !== 'OWNER' || activeStrategyIdRef.current !== selectedStrategyId) return;
-      if (result.readOnly !== true || result.executionEnabled !== false || result.backtestingEnabled !== false || !Array.isArray(result.reports)) {
-        throw new Error('Report history response did not satisfy the read-only safety contract.');
+      if (result.readOnly !== true || result.executionEnabled !== false || result.backtestingEnabled !== false ||
+          result.paginationMode !== (cursor ? 'cursor' : 'offset') || !Array.isArray(result.reports)) {
+        throw new Error('Report history response did not satisfy the bounded read-only pagination contract.');
       }
-      setReportHistory(previous => offset === 0
+      const nextCursor = result.nextCursor;
+      if (nextCursor !== null && nextCursor !== undefined &&
+          (typeof nextCursor.createdAtUtc !== 'string' || typeof nextCursor.runId !== 'string' ||
+           !/^[1-9][0-9]{0,18}$/.test(nextCursor.runId))) {
+        throw new Error('Report history returned an invalid continuation cursor.');
+      }
+      setReportHistory(previous => cursor === null
         ? result.reports
         : [...previous, ...result.reports.filter((report: any) => !previous.some(existing => existing.runId === report.runId))]);
       setReportHistoryTruncated(result.truncated === true);
-      setNextReportHistoryOffset(Number.isSafeInteger(result.nextOffset) ? result.nextOffset : null);
-      setReportHistoryLimitReached(result.paginationLimitReached === true);
+      setNextReportHistoryCursor(nextCursor || null);
+      setReportHistoryLimitReached(false);
     } catch (error) {
       if (activeRoleRef.current !== 'OWNER' || activeStrategyIdRef.current !== selectedStrategyId) return;
-      if (offset === 0) setReportHistory([]);
+      if (cursor === null) {
+        setReportHistory([]);
+        setNextReportHistoryCursor(null);
+      }
       setReportHistoryError(error instanceof Error ? error.message : 'Persisted report history could not be loaded.');
     } finally {
       setLoadingReportHistory(false);
@@ -640,7 +653,7 @@ export const BacktestingView: React.FC = () => {
             Load saved reports
           </button>
         </div>
-        <p className="text-xs leading-5 text-slate-500">Browse saved reports for the selected strategy in pages of 20. Reports are not generated here; this screen does not start a simulation or place orders.</p>
+        <p className="text-xs leading-5 text-slate-500">Browse saved reports for the selected strategy in stable cursor-based pages of 20. Reports are not generated here; this screen does not start a simulation or place orders.</p>
         {role === 'OWNER' && reportHistoryError && <InlineBanner tone="warning" title="Report history unavailable">{reportHistoryError}</InlineBanner>}
         {role === 'OWNER' && !reportHistoryError && reportHistory.length === 0 && <p className="rounded-lg border border-dashed border-slate-300 p-4 text-xs text-slate-500 dark:border-[#26364B]">No saved reports loaded. Select “Load saved reports” to check the owner-only report archive.</p>}
         {role === 'OWNER' && reportHistory.length > 0 && <div className="space-y-3">
@@ -715,7 +728,7 @@ export const BacktestingView: React.FC = () => {
             </div>;
           })}
           {role === 'OWNER' && reportHistoryLimitReached && <p className="text-[11px] text-amber-700 dark:text-amber-300">The bounded archive view has reached its pagination limit; older reports are not available in this screen.</p>}
-          {reportHistoryTruncated && nextReportHistoryOffset !== null && <button type="button" onClick={() => void loadPersistedReportHistory(nextReportHistoryOffset)} disabled={loadingReportHistory} className={`${btnSecondary} w-full disabled:opacity-50`}>
+          {reportHistoryTruncated && nextReportHistoryCursor !== null && <button type="button" onClick={() => void loadPersistedReportHistory(nextReportHistoryCursor)} disabled={loadingReportHistory} className={`${btnSecondary} w-full disabled:opacity-50`}>
             {loadingReportHistory ? <RefreshCw className="h-4 w-4 animate-spin" /> : null}
             Load older reports
           </button>}
