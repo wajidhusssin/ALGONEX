@@ -82,3 +82,11 @@ ALGONEX can create short-lived, owner-scoped records for three non-trading job t
 - The MT5 client can return integrity reports alongside a fetched gateway snapshot without issuing additional broker requests.
 - Reports classify snapshots as VALID, DEGRADED, or INVALID and never indicate trading readiness. A broker-side tradeAllowed flag is informational only; ALGONEX execution remains disabled.
 - These checks are diagnostic only and do not mutate broker state, place orders, or activate workers.
+
+
+## Cross-broker data synchronization reconciliation
+- Added a provider-neutral reconciliation contract for normalized MT5 and cTrader snapshots. The caller must map each provider's account identifier to the same owner-authorized canonical account reference; raw broker account IDs are not assumed interchangeable.
+- Compares position, order and symbol identities, detects duplicate identities, missing/extra records and field-level differences, and checks snapshot time skew and per-record freshness.
+- Input row counts, issue output and numeric tolerances are bounded. Invalid scope or malformed snapshots fail closed.
+- The MT5 client exposes `reconcileWithBrokerSnapshot()`, using one authenticated MT5 snapshot and a caller-supplied normalized cTrader (or other broker) snapshot.
+- The operation is read-only: it does not merge records, repair broker data, modify orders or positions, and never sets trading readiness or execution permission.
