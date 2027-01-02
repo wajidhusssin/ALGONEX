@@ -35,17 +35,6 @@ test('rejects missing stop loss, invalid target, unsupported timeframe and exces
 });
 
 
-test('blocks an automatic take-profit distance above the supported 100000-pip ceiling', () => {
-  const result = validateStrategyRiskSettings({
-    ...valid,
-    manualStopLossPips: 100000,
-    autoRiskRewardRatio: 10
-  });
-  assert.equal(result.ready, false);
-  assert.ok(result.errors.includes('derivedTakeProfitPips'));
-  assert.equal(result.backtestingEnabled, undefined);
-});
-
 test('manual per-trade risk cannot exceed the configured hard maximum', () => {
   const overCeiling = validateStrategyRiskSettings({
     ...valid,
@@ -73,4 +62,26 @@ test('BOT_MANAGED mode uses its maximum risk ceiling without comparing the unuse
   });
   assert.equal(result.ready, true);
   if (result.ready) assert.equal(result.riskPercent, 1);
+});
+
+
+test('rejects automatic take-profit distances above the hard 100000-pip ceiling', () => {
+  const result = validateStrategyRiskSettings({
+    ...valid,
+    manualStopLossPips: 100000,
+    autoRiskRewardRatio: 10
+  });
+  assert.equal(result.ready, false);
+  assert.ok(result.errors.includes('derivedTakeProfitPips'));
+  assert.equal(result.takeProfitPips, null);
+});
+
+test('accepts an automatic take-profit distance exactly at the hard ceiling', () => {
+  const result = validateStrategyRiskSettings({
+    ...valid,
+    manualStopLossPips: 10000,
+    autoRiskRewardRatio: 10
+  });
+  assert.equal(result.ready, true);
+  if (result.ready) assert.equal(result.takeProfitPips, 100000);
 });
