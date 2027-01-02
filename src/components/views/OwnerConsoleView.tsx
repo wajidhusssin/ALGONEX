@@ -3,6 +3,7 @@ import { useTrading } from '../../context/TradingContext';
 import { NAV_META } from '../../lib/navigation';
 import { Users, Server, Activity, Layers, Search, ShieldCheck, RefreshCw, Ban, Unlock } from 'lucide-react';
 import { mt5Client, type AccessSecuritySnapshot } from '../../lib/mt5Client';
+import { parseBrokerTelemetrySnapshotInput } from '../../utils/brokerTelemetryInput';
 import {
   Card,
   KpiCard,
@@ -129,8 +130,9 @@ const BrokerTelemetryPanel: React.FC = () => {
   const validateSnapshot = async () => {
     setBusy(true); setError(''); setNotice(''); setValidation(null);
     try {
-      const parsed = JSON.parse(snapshotJson);
-      const result = await mt5Client.validateBrokerTelemetrySnapshot(parsed);
+      const parsed = parseBrokerTelemetrySnapshotInput(snapshotJson);
+      if (!parsed.ok) throw new Error(parsed.error);
+      const result = await mt5Client.validateBrokerTelemetrySnapshot(parsed.snapshot);
       setValidation(result);
       setNotice('Snapshot comparison completed. The supplied snapshot was not independently verified by the server.');
     } catch (e) {
