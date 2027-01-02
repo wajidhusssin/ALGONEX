@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { AccessControlError, AccessControlStore, type AccessSessionRecord } from '../accessControl.ts';
@@ -115,6 +115,23 @@ test('missing access-control file initializes a fresh default policy', async () 
     assert.equal(store.isTrustedIpEnforcementEnabled(), false);
     assert.deepEqual(store.listBlockedIps(), []);
     assert.deepEqual(store.listTrustedIps(), []);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+
+test('access-control persistence leaves no temporary files after successful atomic replacement', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'algonex-access-atomic-save-'));
+  try {
+    const store = new AccessControlStore(dir);
+    store.blockIp('192.0.2.10', 'test block', 'owner');
+    store.addTrustedIp('192.0.2.11', 'test trusted', 'owner');
+    const files = await readdir(dir);
+    assert.deepEqual(files, ['access-control.json']);
+    const persisted = JSON.parse(await readFile(path.join(dir, 'access-control.json'), 'utf8'));
+    assert.equal(persisted.blockedIps[0].ipAddress, '192.0.2.10');
+    assert.equal(persisted.trustedIps[0].ipAddress, '192.0.2.11');
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
