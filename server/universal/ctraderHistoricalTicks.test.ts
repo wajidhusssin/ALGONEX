@@ -42,6 +42,21 @@ test('paginates newest-first tick pages using the oldest timestamp and removes i
   ], 5, 1_800_000_000_000, 1_800_000_000_050), /outside the requested time window/);
 });
 
+test('rejects malformed tick-page windows and pagination boundaries before decoding', () => {
+  const validRows = [{ timestamp: 1_800_000_000_000, tick: 1_100_000 }];
+  for (const [from, to] of [[0, 10], [-1, 10], [1.5, 10], [10, 9], [1, Number.MAX_SAFE_INTEGER + 1]] as number[][]) {
+    assert.throws(() => prepareCTraderHistoricalTickPage(validRows, 5, from, to), /time window is invalid/);
+  }
+  for (const boundary of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, 1_799_999_999_999, 1_800_000_000_001]) {
+    assert.throws(() => prepareCTraderHistoricalTickPage(
+      validRows, 5, 1_800_000_000_000, 1_800_000_000_000, boundary
+    ), /pagination boundary is invalid/);
+  }
+  assert.deepEqual(prepareCTraderHistoricalTickPage(
+    validRows, 5, 1_800_000_000_000, 1_800_000_000_000, 1_800_000_000_000
+  ).ticks.map(tick => tick.timeMs), [1_800_000_000_000]);
+});
+
 test('accepts empty tick payloads but rejects malformed non-array payloads', () => {
   assert.deepEqual(normalizeCTraderHistoricalTickRows(undefined), []);
   assert.deepEqual(normalizeCTraderHistoricalTickRows(null), []);
