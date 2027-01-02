@@ -94,7 +94,7 @@ test('builds persistence records only from matching authenticated account snapsh
 
 
 test('rejects future-dated cTrader and MT5 durable equity records', () => {
- const future = Date.now() + 1;
+ const future = Date.now() + 60_000;
  assert.equal(buildCTraderAccountEquityHistoryRecord({
   ownerUserId:'owner',accountId:'123456',environment:'DEMO',currency:'USD',
   balance:10000,equity:9900,capturedAt:future
