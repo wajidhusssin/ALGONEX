@@ -32,8 +32,8 @@ export function assessCTraderSpotQuoteFreshness(input: unknown): CTraderSpotQuot
   const maxAgeMs = candidate.maxAgeMs ?? 60_000;
   const maxSkewMs = candidate.maxSkewMs ?? 2_000;
   if (!Number.isSafeInteger(candidate.now) || (candidate.now as number) <= 0 ||
-      !Number.isSafeInteger(maxAgeMs) || maxAgeMs < 0 ||
-      !Number.isSafeInteger(maxSkewMs) || maxSkewMs < 0 ||
+      typeof maxAgeMs !== 'number' || !Number.isSafeInteger(maxAgeMs) || maxAgeMs < 0 ||
+      typeof maxSkewMs !== 'number' || !Number.isSafeInteger(maxSkewMs) || maxSkewMs < 0 ||
       !Number.isSafeInteger(candidate.bidTimestamp) || (candidate.bidTimestamp as number) <= 0 ||
       !Number.isSafeInteger(candidate.askTimestamp) || (candidate.askTimestamp as number) <= 0) {
     return { ready: false, reason: 'Both broker quote-side timestamps and freshness limits must be valid integers.' };
