@@ -464,7 +464,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         marketData.symbol === symbol && marketData.timeframe === timeframe && marketData.historyComplete === true &&
         Boolean(integrity) && integrity.invalidTimestamps === 0 && integrity.invalidOhlc === 0 &&
         integrity.invalidVolumes === 0 && integrity.duplicateTimestamps === 0 && integrity.outOfOrder === 0 && integrity.completedCandles >= 2;
-      let quote: { bid: number; ask: number; observedAt: number } | null = null;
+      let quote: { bid: number; ask: number; observedAt: number; bidObservedAt: number; askObservedAt: number } | null = null;
       try {
         quote = await getCTraderSymbolSpotQuote(accessToken, accountId, environment, symbol, 8000);
       } catch {
@@ -546,8 +546,8 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       // The quote may have aged during the subsequent portfolio and equity-history requests.
       // Re-check both sides at the actual readiness decision, not only when the stream first returns.
       const quoteFreshness = quote ? assessCTraderSpotQuoteFreshness({
-        bidTimestamp: quote.observedAt, askTimestamp: quote.observedAt,
-        now: Date.now(), maxAgeMs: 15_000, maxSkewMs: 0
+        bidTimestamp: quote.bidObservedAt, askTimestamp: quote.askObservedAt,
+        now: Date.now(), maxAgeMs: 15_000, maxSkewMs: 2_000
       }) : null;
       const quoteFresh = quoteFreshness?.ready === true;
       const portfolioRiskReady = Boolean(quoteFresh && portfolioRisk && (portfolioRisk as any).portfolioRisk?.ready === true &&
@@ -577,7 +577,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       return res.json({
         ...result,
         source: { provider: marketData.source, brokerName: marketData.brokerName, accountId, environment, symbol, symbolId: marketData.symbolId, timeframe, receivedAt: marketData.receivedAt, candleCount: marketData.candles.length, historyComplete: marketData.historyComplete },
-        quote: quote ? { bid: quote.bid, ask: quote.ask, observedAt: quote.observedAt, receivedAt: new Date(quote.observedAt).toISOString(), freshAtReadiness: quoteFresh, freshnessReason: quoteFreshness?.ready ? null : (quoteFreshness?.reason || 'A current broker quote is unavailable.') } : null,
+        quote: quote ? { bid: quote.bid, ask: quote.ask, observedAt: quote.observedAt, receivedAt: new Date(quote.observedAt).toISOString(), bidObservedAt: quote.bidObservedAt, askObservedAt: quote.askObservedAt, freshAtReadiness: quoteFresh, freshnessReason: quoteFreshness?.ready ? null : (quoteFreshness?.reason || 'A current broker quote is unavailable.') } : null,
         portfolioRisk: portfolioRisk ? { ready: portfolioRiskReady, accountCapital: portfolioRisk.accountCapital, sizing: portfolioRisk.sizing, portfolioRisk: portfolioRisk.portfolioRisk, quoteSnapshot: portfolioRisk.quoteSnapshot, equityHistory: equityHistory ? { dailyLossVerified: equityHistory.dailyLossVerified, dailyLossPercent: equityHistory.dailyLossPercent, maxDrawdownVerified: equityHistory.maxDrawdownVerified, observedMaxDrawdownPercent: equityHistory.observedMaxDrawdownPercent, snapshotCount: equityHistory.snapshotCount, maxObservedGapMs: equityHistory.maxObservedGapMs, hashChainIntegrity: equityHistory.hashChainIntegrity, hashChainVerifiedRows: equityHistory.hashChainVerifiedRows, hashChainLegacyRows: equityHistory.hashChainLegacyRows, hashChainInvalidRows: equityHistory.hashChainInvalidRows, scope: 'since cTrader OAuth connection creation', source: equityHistory.source, blockers: equityHistoryBlockers } : { dailyLossVerified: false, maxDrawdownVerified: false, blockers: equityHistoryBlockers }, blockers: [...(Array.isArray((portfolioRisk as any).portfolioRisk?.blockers) ? (portfolioRisk as any).portfolioRisk.blockers : []), ...equityHistoryBlockers], readOnly: true } : { ready: false, reason: portfolioRiskError || equityHistoryError || 'Portfolio risk could not be verified.', equityHistory: { dailyLossVerified: false, maxDrawdownVerified: false, blockers: equityHistoryBlockers }, readOnly: true },
         readOnly: true, workerRuntimeEnabled: false, jobStagingEnabled: false, schedulerEnabled: false, backtestingEnabled: false, executionEnabled: false
       });
