@@ -53,7 +53,7 @@ export function validateBotLifecycleAuditEvent(input: BotLifecycleAuditEventInpu
     return { valid: false as const, reason: 'Unsupported bot lifecycle state.' };
   }
   const occurredAt = input.occurredAt === undefined ? new Date().toISOString() : input.occurredAt;
-  if (typeof occurredAt !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$/.test(occurredAt) ||
+  if (typeof occurredAt !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(occurredAt) ||
       !Number.isFinite(Date.parse(occurredAt)) || new Date(Date.parse(occurredAt)).toISOString() !== occurredAt) {
     return { valid: false as const, reason: 'Audit timestamp must be canonical UTC.' };
   }
