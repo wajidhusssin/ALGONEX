@@ -90,3 +90,11 @@ ALGONEX can create short-lived, owner-scoped records for three non-trading job t
 - Input row counts, issue output and numeric tolerances are bounded. Invalid scope or malformed snapshots fail closed.
 - The MT5 client exposes `reconcileWithBrokerSnapshot()`, using one authenticated MT5 snapshot and a caller-supplied normalized cTrader (or other broker) snapshot.
 - The operation is read-only: it does not merge records, repair broker data, modify orders or positions, and never sets trading readiness or execution permission.
+
+
+## Broker synchronization health trends
+- Added a bounded, deterministic analyzer for caller-supplied MT5 and cTrader telemetry history, grouped by provider, owner-authorized canonical account reference and stream (heartbeat, account, positions, orders, symbols).
+- Reports latest freshness, average/p95/maximum observed latency, average/max synchronization interval and latest record count.
+- Flags stale streams, excessive synchronization gaps, latency spikes, duplicate timestamps, invalid/future samples, and unusually large record-count drops or surges.
+- Samples and anomaly output are bounded; malformed inputs fail closed. The analyzer does not persist telemetry. A trusted caller must supply retained, normalized samples to build longitudinal trends.
+- Read-only diagnostics only: no broker changes, automated repair, order actions, trading readiness or execution permission.
