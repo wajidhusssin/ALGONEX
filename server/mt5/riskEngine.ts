@@ -116,8 +116,10 @@ export function evaluateCommandRisk(input: RiskCheckInput): RiskEvaluationResult
   }
 
   // For position modifications, identify exactly one account-scoped target position.
-  const modifiedPosition = action === 'MODIFY_POSITION'
-    ? positions.find((pos) => pos.ticket === ticket && pos.symbol.toUpperCase() === symbol.toUpperCase())
+  const ticketMatches = action === 'MODIFY_POSITION' ? positions.filter((pos) => pos.ticket === ticket) : [];
+  const modifiedPosition = action === 'MODIFY_POSITION' && ticketMatches.length === 1 &&
+    ticketMatches[0].symbol.toUpperCase() === symbol.toUpperCase()
+    ? ticketMatches[0]
     : undefined;
   if (action === 'MODIFY_POSITION' && (!ticket || !modifiedPosition)) {
     return reject('Position modification requires an existing position ticket matching the requested symbol.');
