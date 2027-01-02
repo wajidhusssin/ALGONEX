@@ -99,7 +99,7 @@ ALTER TABLE algonex_bot_job_records
 ADD CONSTRAINT algonex_bot_job_records_cancelled_at_check
 CHECK ((record_state = 'STAGED' AND cancelled_at IS NULL) OR (record_state = 'CANCELLED' AND cancelled_at IS NOT NULL AND cancelled_at >= created_at))
 `;
- AND lease_expires_at IS NOT NULL AND lease_expires_at > created_at)),
+ AND lease_expires_at IS NOT NULL AND lease_expires_at > created_at) AND (record_state <> 'CANCELLED' OR (lease_owner_id IS NULL AND lease_token_hash IS NULL AND lease_expires_at IS NULL))),
   CHECK (octet_length(payload::text) <= 16384)
 )`;
 export const BOT_JOB_EXPIRY_INDEX_SQL = `
@@ -192,7 +192,16 @@ DROP CONSTRAINT IF EXISTS algonex_bot_job_records_max_attempts_check
 export const BOT_JOB_LEASE_CONSTRAINT_ADD_SQL = `
 ALTER TABLE algonex_bot_job_records
 ADD CONSTRAINT algonex_bot_job_records_lease_fields_check
-CHECK ((lease_owner_id IS NULL AND lease_token_hash IS NULL AND lease_expires_at IS NULL) OR (lease_owner_id IS NOT NULL AND lease_token_hash ~ '^[a-f0-9]{64}$' AND lease_expires_at IS NOT NULL AND lease_expires_at > created_at)),
+CHECK (((lease_owner_id IS NULL AND lease_token_hash IS NULL AND lease_expires_at IS NULL) OR (lease_owner_id IS NOT NULL AND lease_token_hash ~ '^[a-f0-9]{64}
+ADD CONSTRAINT algonex_bot_job_records_attempt_count_check CHECK (attempt_count BETWEEN 0 AND 3),
+ADD CONSTRAINT algonex_bot_job_records_max_attempts_check CHECK (max_attempts = 3)
+`;
+export const BOT_JOB_LEASE_EXPIRY_INDEX_SQL = `
+CREATE INDEX IF NOT EXISTS algonex_bot_job_records_lease_expiry_idx
+ON algonex_bot_job_records (user_id, lease_expires_at)
+WHERE lease_expires_at IS NOT NULL
+`;
+ AND lease_expires_at IS NOT NULL AND lease_expires_at > created_at)) AND (record_state <> 'CANCELLED' OR (lease_owner_id IS NULL AND lease_token_hash IS NULL AND lease_expires_at IS NULL))),
 ADD CONSTRAINT algonex_bot_job_records_attempt_count_check CHECK (attempt_count BETWEEN 0 AND 3),
 ADD CONSTRAINT algonex_bot_job_records_max_attempts_check CHECK (max_attempts = 3)
 `;
