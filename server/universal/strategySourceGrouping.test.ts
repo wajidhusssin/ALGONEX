@@ -85,3 +85,30 @@ test('retains maximum-position and risk-reward statements as source evidence',()
   assert.equal(result.evidence.length,2);
 });
 
+
+test('fails closed for malformed, sparse, or accessor-backed source line input', () => {
+  const empty = {
+    buckets: { entryRules: [], exitRules: [], riskControls: [], managementRules: [] },
+    evidence: [], stopLoss: null, takeProfit: null, positionSizing: null
+  };
+  assert.deepEqual(groupStrategySourceLines(null), empty);
+  assert.deepEqual(groupStrategySourceLines({}), empty);
+  assert.deepEqual(groupStrategySourceLines([null]), empty);
+  assert.deepEqual(groupStrategySourceLines([{ text: 'RSI crosses above 50.' }]), empty);
+  const sparse = new Array(1);
+  assert.deepEqual(groupStrategySourceLines(sparse), empty);
+  const accessorRow = Object.defineProperty({}, 'text', { get() { throw new Error('must not invoke getter'); } });
+  Object.defineProperty(accessorRow, 'locator', { value: 'page 1' });
+  assert.deepEqual(groupStrategySourceLines([accessorRow]), empty);
+});
+
+test('rejects excessive source line count, line length, locator length, and aggregate size', () => {
+  const empty = {
+    buckets: { entryRules: [], exitRules: [], riskControls: [], managementRules: [] },
+    evidence: [], stopLoss: null, takeProfit: null, positionSizing: null
+  };
+  assert.deepEqual(groupStrategySourceLines(Array.from({ length: 5001 }, () => ({ text: 'entry', locator: 'page 1' }))), empty);
+  assert.deepEqual(groupStrategySourceLines([{ text: 'x'.repeat(20001), locator: 'page 1' }]), empty);
+  assert.deepEqual(groupStrategySourceLines([{ text: 'entry', locator: 'x'.repeat(501) }]), empty);
+  assert.deepEqual(groupStrategySourceLines(Array.from({ length: 51 }, () => ({ text: 'x'.repeat(19000), locator: 'page 1' }))), empty);
+});
