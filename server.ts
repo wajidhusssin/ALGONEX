@@ -977,7 +977,11 @@ app.post('/api/strategies/:id/approve-snapshot', async (req, res) => {
     }
     const lifecycle = assessStrategyBotLifecycle(strategy);
     try {
-      await appendBotLifecycleAudit(webTerminalDb, { ownerId: user.userId, strategyId: strategy.id, botId: lifecycle.botId, eventType: 'STRATEGY_SNAPSHOT_APPROVED', lifecycleState: lifecycle.state, metadata: { snapshotId: persistedSnapshot.snapshotId, readinessStatus: readiness.status } });
+      await webTerminalDb.begin(async (tx: any) => appendBotLifecycleAudit(tx, {
+        ownerId: user.userId, strategyId: strategy.id, botId: lifecycle.botId,
+        eventType: 'STRATEGY_SNAPSHOT_APPROVED', lifecycleState: lifecycle.state,
+        metadata: { snapshotId: persistedSnapshot.snapshotId, readinessStatus: readiness.status }
+      }));
     } catch (auditError) {
       // Approval integrity is authoritative; an audit-store outage must not turn
       // a successfully persisted immutable approval into a misleading failure.
