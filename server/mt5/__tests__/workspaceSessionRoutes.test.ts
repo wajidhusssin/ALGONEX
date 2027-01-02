@@ -85,7 +85,9 @@ test('UI WebSocket authenticates with a first frame and never places the bearer 
     const snapshot = await snapshotPromise;
     assert.equal(snapshot.type, 'gateway.snapshot');
     assert.ok(snapshot.data);
+    const socketClosed = new Promise<void>((resolve) => ws.once('close', () => resolve()));
     ws.close();
+    await socketClosed;
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
     gateway.destroy();
