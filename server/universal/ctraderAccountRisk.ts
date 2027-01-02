@@ -199,6 +199,57 @@ export function assessCTraderOpenSlotCapacity(input: {
 
 
 /**
+ * Conservative currency-leg concentration diagnostic. Each verified stop-risk
+ * amount is attributed in full to both currencies in its pair; opposing legs
+ * are never netted because stop outcomes and correlations are not deterministic.
+ */
+export function assessCTraderCurrencyRiskConcentration(input: { exposures: unknown }) {
+  const blocked = (reason: string) => ({ ready: false as const, exposureCount: 0, currencies: [], reason });
+  if (!Array.isArray(input.exposures) || input.exposures.length > 100) {
+    return blocked('An explicit bounded currency-risk exposure array is required.');
+  }
+  const currencies = new Map<string, { grossStopRisk: number; exposureCount: number; buyRisk: number; sellRisk: number }>();
+  const ids = new Set<string>();
+  for (const [index, raw] of input.exposures.entries()) {
+    if (!raw || typeof raw !== 'object') return blocked('Currency-risk exposure ' + (index + 1) + ' is malformed.');
+    const row = raw as Record<string, unknown>;
+    const id = safeDecimalId(row.id);
+    const symbol = typeof row.symbol === 'string' ? row.symbol.trim().toUpperCase() : '';
+    const side = row.tradeSide === 1 || row.tradeSide === 'BUY' ? 'BUY'
+      : row.tradeSide === 2 || row.tradeSide === 'SELL' ? 'SELL' : null;
+    const risk = row.riskAtStop;
+    if (!id || ids.has(id) || !/^[A-Z]{6}$/.test(symbol) || !side ||
+        typeof risk !== 'number' || !Number.isFinite(risk) || risk <= 0) {
+      return blocked('Currency-risk exposure ' + (index + 1) + ' has an invalid identity, Forex pair, side or verified stop-risk amount.');
+    }
+    ids.add(id);
+    const base = symbol.slice(0, 3);
+    const quote = symbol.slice(3, 6);
+    for (const [currency, direction] of [[base, side === 'BUY' ? 'buyRisk' : 'sellRisk'], [quote, side === 'BUY' ? 'sellRisk' : 'buyRisk']] as const) {
+      const entry = currencies.get(currency) ?? { grossStopRisk: 0, exposureCount: 0, buyRisk: 0, sellRisk: 0 };
+      entry.grossStopRisk += risk;
+      entry.exposureCount += 1;
+      entry[direction] += risk;
+      if (![entry.grossStopRisk, entry.buyRisk, entry.sellRisk].every(Number.isFinite)) return blocked('Currency-leg stop-risk aggregation exceeded safe numeric range.');
+      currencies.set(currency, entry);
+    }
+  }
+  const rows = Array.from(currencies.entries()).map(([currency, value]) => ({
+    currency, grossStopRisk: value.grossStopRisk, exposureCount: value.exposureCount,
+    buyRisk: value.buyRisk, sellRisk: value.sellRisk
+  })).sort((a, b) => b.grossStopRisk - a.grossStopRisk || a.currency.localeCompare(b.currency));
+  return {
+    ready: true as const,
+    exposureCount: input.exposures.length,
+    currencyCount: rows.length,
+    currencies: rows,
+    nettingApplied: false as const,
+    reason: 'Verified stop risk is attributed conservatively to both Forex currency legs; no opposing exposure is netted.'
+  };
+}
+
+
+/**
  * Portfolio-level risk reservation gate. Existing position risk must already
  * be calculated from broker-verified position, stop and valuation metadata.
  * Any unprotected or unverified open position blocks a new risk allocation.
