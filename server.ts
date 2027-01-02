@@ -380,7 +380,7 @@ app.post('/api/strategies/validate', (req, res) => {
 });
 
 const appendBotLifecycleAudit = async (tx: any, input: {
-  ownerId: string; strategyId: string; botId: string; eventType: string; lifecycleState: string; metadata?: Record<string, unknown>;
+  ownerId: string; strategyId: string; botId: string | null; eventType: string; lifecycleState: string; metadata?: Record<string, unknown>;
 }) => {
   const checked = validateBotLifecycleAuditEvent(input);
   if (!checked.valid) throw new Error(checked.reason);
