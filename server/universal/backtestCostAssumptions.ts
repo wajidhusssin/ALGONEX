@@ -21,8 +21,11 @@ export function isCanonicalUtcTimestamp(value: unknown): value is string {
   }
 }
 
-export function validateBacktestCostAssumptions(input: unknown, options: { nowMs?: number; maxAgeMs?: number; accountCurrency?: string } = {}) {
-  const value = input && typeof input === 'object' ? input as Record<string, unknown> : {};
+export function validateBacktestCostAssumptions(input: unknown, options: unknown = {}) {
+  const value = input && typeof input === 'object' && !Array.isArray(input) ? input as Record<string, unknown> : {};
+  const optionValues = options && typeof options === 'object' && !Array.isArray(options)
+    ? options as Record<string, unknown> : {};
+  const optionsValid = options === undefined || (options !== null && typeof options === 'object' && !Array.isArray(options));
   const missing: string[] = [];
   const finiteNonNegative = (key: string) =>
     typeof value[key] === 'number' && Number.isFinite(value[key]) && (value[key] as number) >= 0;
@@ -40,12 +43,15 @@ export function validateBacktestCostAssumptions(input: unknown, options: { nowMs
   const observedAt = isCanonicalUtcTimestamp(value.observedAtUtc) ? Date.parse(value.observedAtUtc) : NaN;
   if (!isCanonicalUtcTimestamp(value.observedAtUtc)) missing.push('observedAtUtc');
   else {
-    const nowMs = options.nowMs ?? Date.now();
-    const maxAgeMs = options.maxAgeMs ?? 24 * 60 * 60 * 1000;
-    if (!Number.isFinite(nowMs) || !Number.isFinite(maxAgeMs) || maxAgeMs <= 0 || observedAt > nowMs) missing.push('observedAtUtc must not be in the future');
+    const nowMs = optionValues.nowMs === undefined ? Date.now() : optionValues.nowMs;
+    const maxAgeMs = optionValues.maxAgeMs === undefined ? 24 * 60 * 60 * 1000 : optionValues.maxAgeMs;
+    if (!optionsValid || typeof nowMs !== 'number' || !Number.isSafeInteger(nowMs) || nowMs <= 0 ||
+        typeof maxAgeMs !== 'number' || !Number.isSafeInteger(maxAgeMs) || maxAgeMs <= 0 || observedAt > nowMs) missing.push('observedAtUtc must not be in the future or validation clock/options are invalid');
     else if (nowMs - observedAt > maxAgeMs) missing.push('observedAtUtc is stale for backtesting');
   }
-  if (options.accountCurrency !== undefined && (!/^[A-Z]{3}$/.test(options.accountCurrency) || value.commissionCurrency !== options.accountCurrency)) missing.push('commissionCurrency must match the account currency');
+  if (optionValues.accountCurrency !== undefined &&
+      (typeof optionValues.accountCurrency !== 'string' || !/^[A-Z]{3}$/.test(optionValues.accountCurrency) ||
+       value.commissionCurrency !== optionValues.accountCurrency)) missing.push('commissionCurrency must match the account currency');
   if (value.approvedByOwner !== true) missing.push('approvedByOwner');
 
   return {
