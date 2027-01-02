@@ -19,6 +19,7 @@ import { persistAccountEquityHistorySnapshot, verifyAccountEquityHistoryChain } 
 import { assessCTraderSpotQuoteFreshness } from './ctraderSpotQuote.ts';
 import { assessCTraderPortfolioQuoteFreshness } from './ctraderForexValuation.ts';
 import { assessCTraderOpenSlotCapacity } from './ctraderAccountRisk.ts';
+import { validateCrossBrokerPortfolioMapping } from './crossBrokerPortfolioMapping.ts';
 
 const DEFAULT_REDIRECT_URI = 'https://algonex-21df.onrender.com/api/ctrader/oauth/callback';
 const AUTHORIZATION_ENDPOINT = 'https://id.ctrader.com/my/settings/openapi/grantingaccess/';
@@ -45,6 +46,10 @@ async function ensureSchema() {
       await sql.unsafe('CREATE TABLE IF NOT EXISTS algonex_strategies (user_id TEXT NOT NULL, strategy_id TEXT NOT NULL, payload JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (user_id, strategy_id))');
       await sql.unsafe('CREATE TABLE IF NOT EXISTS algonex_strategy_snapshots (user_id TEXT NOT NULL, strategy_id TEXT NOT NULL, snapshot_id TEXT NOT NULL, payload JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (user_id, strategy_id, snapshot_id))');
       await sql.unsafe('CREATE TABLE IF NOT EXISTS ctrader_backtest_cost_assumptions (user_id TEXT NOT NULL, account_id TEXT NOT NULL, environment TEXT NOT NULL, symbol TEXT NOT NULL, payload JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (user_id, account_id, environment, symbol))');
+      await sql.unsafe('CREATE TABLE IF NOT EXISTS algonex_cross_broker_portfolio_mappings (user_id TEXT NOT NULL, portfolio_ref TEXT NOT NULL, mt5_account_id TEXT NOT NULL, mt5_terminal_id TEXT NOT NULL, ctrader_account_id TEXT NOT NULL, ctrader_environment TEXT NOT NULL CHECK (ctrader_environment IN (''DEMO'', ''REAL'')), account_currency CHAR(3) NOT NULL, mt5_account_updated_at TIMESTAMPTZ NOT NULL, verified_at TIMESTAMPTZ NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (user_id, portfolio_ref))');
+      await sql.unsafe('CREATE UNIQUE INDEX IF NOT EXISTS algonex_cross_broker_mt5_account_unique ON algonex_cross_broker_portfolio_mappings (user_id, mt5_account_id)');
+      await sql.unsafe('CREATE UNIQUE INDEX IF NOT EXISTS algonex_cross_broker_ctrader_account_unique ON algonex_cross_broker_portfolio_mappings (user_id, ctrader_account_id, ctrader_environment)');
+
     })().catch((error) => { schemaReady = null; throw error; });
   }
   return schemaReady;
@@ -198,6 +203,105 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       return res.json({ ...result, tradingEnabled: false });
     } catch {
       return res.status(503).json({ error: 'Could not discover cTrader accounts. Check the connection and try again.', code: 'CTRADER_ACCOUNT_DISCOVERY_FAILED' });
+    }
+  });
+
+
+  // Explicit owner-authorized MT5/cTrader account pairing. This records identity
+  // only; it does not enable broker writes or assume the two accounts are one legal account.
+  router.get('/portfolio/cross-broker-mappings', requireWorkspaceUser, async (req, res) => {
+    try {
+      await ensureSchema();
+      const session = (req as Request & { workspaceUser?: { userId: string; role?: string } }).workspaceUser!;
+      if (session.role !== 'OWNER') return res.status(403).json({ error: 'Owner access is required to view cross-broker portfolio mappings.' });
+      const rows = await database().unsafe(
+        'SELECT portfolio_ref, mt5_account_id, mt5_terminal_id, ctrader_account_id, ctrader_environment, account_currency, mt5_account_updated_at, verified_at, created_at, updated_at FROM algonex_cross_broker_portfolio_mappings WHERE user_id = $1 ORDER BY portfolio_ref',
+        [session.userId]
+      );
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({ mappings: rows, readOnly: true, tradingEnabled: false, executionEnabled: false });
+    } catch {
+      return res.status(503).json({ error: 'Could not read owner-scoped cross-broker mappings.', code: 'CROSS_BROKER_MAPPING_READ_FAILED' });
+    }
+  });
+
+  router.post('/portfolio/cross-broker-mappings', requireWorkspaceUser, async (req, res) => {
+    try {
+      await ensureSchema();
+      const session = (req as Request & { workspaceUser?: { userId: string; role?: string } }).workspaceUser!;
+      if (session.role !== 'OWNER') return res.status(403).json({ error: 'Owner access is required to create cross-broker portfolio mappings.' });
+      const portfolioRef = typeof req.body?.portfolioRef === 'string' ? req.body.portfolioRef.trim() : '';
+      const mt5AccountId = typeof req.body?.mt5AccountId === 'string' ? req.body.mt5AccountId.trim() : '';
+      const ctraderAccountId = typeof req.body?.ctraderAccountId === 'string' ? req.body.ctraderAccountId.trim() : '';
+      const environment = req.body?.ctraderEnvironment === 'DEMO' ? 'DEMO' : req.body?.ctraderEnvironment === 'REAL' ? 'REAL' : '';
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(portfolioRef) ||
+          !/^[A-Za-z0-9_-]{1,128}$/.test(mt5AccountId) ||
+          !/^\d{1,24}$/.test(ctraderAccountId) || !environment) {
+        return res.status(400).json({ error: 'Provide a portfolio reference, authenticated MT5 account ID, cTrader account ID and exact DEMO/REAL environment.', code: 'CROSS_BROKER_MAPPING_INVALID' });
+      }
+      const mt5Accounts = authGateway.store.getAccounts().filter((account) =>
+        account.accountId === mt5AccountId && account.userId === session.userId
+      );
+      if (mt5Accounts.length !== 1) return res.status(409).json({ error: 'The MT5 account is not uniquely present in this owner workspace.', code: 'MT5_ACCOUNT_NOT_VERIFIED' });
+      const mt5Account = mt5Accounts[0];
+      const connectionRows = await database().unsafe(
+        'SELECT access_token_encrypted FROM ctrader_oauth_connections WHERE user_id = $1',
+        [session.userId]
+      );
+      if (connectionRows.length !== 1) return res.status(409).json({ error: 'Connect cTrader before mapping an account.', code: 'CTRADER_NOT_CONNECTED' });
+      const accessToken = decryptSecret(String((connectionRows[0] as { access_token_encrypted: string }).access_token_encrypted));
+      const discovered = await discoverCTraderAccounts(accessToken);
+      const selected = discovered.accounts.find((account) =>
+        account.accountId === ctraderAccountId && account.environment === environment
+      );
+      if (!selected || typeof selected.accountCurrency !== 'string') {
+        return res.status(409).json({ error: 'The selected cTrader account was not independently verified for this environment or its deposit currency is unavailable.', code: 'CTRADER_ACCOUNT_NOT_VERIFIED' });
+      }
+      const mapping = validateCrossBrokerPortfolioMapping({
+        ownerUserId: session.userId, portfolioRef, mt5AccountId,
+        mt5TerminalId: mt5Account.terminalId,
+        mt5AccountUserId: mt5Account.userId,
+        mt5AccountCurrency: mt5Account.currency,
+        mt5AccountSource: mt5Account.source,
+        mt5AccountUpdatedAtUtc: mt5Account.updatedAtUtc,
+        ctraderAccountId, ctraderEnvironment: environment,
+        ctraderAccountCurrency: selected.accountCurrency,
+        nowMs: Date.now(), maxAccountAgeMs: 15_000
+      });
+      if (!mapping.ready) return res.status(409).json({ error: mapping.reason, code: 'CROSS_BROKER_MAPPING_EVIDENCE_INVALID' });
+      const saved = await database().begin(async (tx) => {
+        await tx.unsafe('SELECT pg_advisory_xact_lock(hashtext($1))', [session.userId + ':' + portfolioRef]);
+        return tx.unsafe(
+          'INSERT INTO algonex_cross_broker_portfolio_mappings (user_id, portfolio_ref, mt5_account_id, mt5_terminal_id, ctrader_account_id, ctrader_environment, account_currency, mt5_account_updated_at, verified_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::timestamptz, $9::timestamptz) ON CONFLICT (user_id, portfolio_ref) DO UPDATE SET mt5_account_id = EXCLUDED.mt5_account_id, mt5_terminal_id = EXCLUDED.mt5_terminal_id, ctrader_account_id = EXCLUDED.ctrader_account_id, ctrader_environment = EXCLUDED.ctrader_environment, account_currency = EXCLUDED.account_currency, mt5_account_updated_at = EXCLUDED.mt5_account_updated_at, verified_at = EXCLUDED.verified_at, updated_at = NOW() RETURNING portfolio_ref, mt5_account_id, mt5_terminal_id, ctrader_account_id, ctrader_environment, account_currency, mt5_account_updated_at, verified_at, created_at, updated_at',
+          [session.userId, portfolioRef, mt5AccountId, mt5Account.terminalId, ctraderAccountId, environment, mapping.accountCurrency, mapping.mt5AccountUpdatedAtUtc, mapping.verifiedAtUtc]
+        );
+      });
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(200).json({ mapping: saved[0], mappingVerified: true, readOnly: true, tradingEnabled: false, executionEnabled: false });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      if (message.includes('algonex_cross_broker_') || message.includes('duplicate key')) {
+        return res.status(409).json({ error: 'One of these broker accounts is already linked to another portfolio. Remove or update the existing mapping first.', code: 'CROSS_BROKER_ACCOUNT_ALREADY_MAPPED' });
+      }
+      return res.status(503).json({ error: 'Could not verify and save the cross-broker account mapping.', code: 'CROSS_BROKER_MAPPING_SAVE_FAILED' });
+    }
+  });
+
+  router.delete('/portfolio/cross-broker-mappings/:portfolioRef', requireWorkspaceUser, async (req, res) => {
+    try {
+      await ensureSchema();
+      const session = (req as Request & { workspaceUser?: { userId: string; role?: string } }).workspaceUser!;
+      if (session.role !== 'OWNER') return res.status(403).json({ error: 'Owner access is required to remove cross-broker mappings.' });
+      const portfolioRef = typeof req.params.portfolioRef === 'string' ? req.params.portfolioRef : '';
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(portfolioRef)) return res.status(400).json({ error: 'A valid portfolio reference is required.' });
+      const deleted = await database().unsafe(
+        'DELETE FROM algonex_cross_broker_portfolio_mappings WHERE user_id = $1 AND portfolio_ref = $2 RETURNING portfolio_ref',
+        [session.userId, portfolioRef]
+      );
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({ removed: deleted.length === 1, readOnly: true, tradingEnabled: false, executionEnabled: false });
+    } catch {
+      return res.status(503).json({ error: 'Could not remove the owner-scoped cross-broker mapping.', code: 'CROSS_BROKER_MAPPING_DELETE_FAILED' });
     }
   });
 
