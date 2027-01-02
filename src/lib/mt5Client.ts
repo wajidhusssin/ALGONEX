@@ -5,6 +5,7 @@
 
 import type { Strategy } from '../types/trading';
 import { inspectBrokerConnectionIntegrity } from '../../server/universal/brokerConnectionIntegrity.ts';
+import { reconcileBrokerDataSnapshots, type BrokerSyncSnapshot } from '../../server/universal/brokerDataSyncReconciliation.ts';
 
 export type MT5AccountMode = 'DEMO' | 'CONTEST' | 'REAL';
 export type MT5TerminalStatus = 'AWAITING_PAIRING' | 'CONNECTED' | 'DEGRADED' | 'DISCONNECTED' | 'REVOKED';
@@ -592,6 +593,34 @@ class MT5Client {
 
   async getSnapshot(role: 'TRADER' | 'OWNER' = 'TRADER'): Promise<MT5UiSnapshot> {
     return this.request<MT5UiSnapshot>('/api/mt5/snapshot', { method: 'GET' }, role);
+  }
+
+  async reconcileWithBrokerSnapshot(otherSnapshot: BrokerSyncSnapshot, canonicalAccountRef: string, role: 'TRADER' | 'OWNER' = 'OWNER', nowMs = Date.now()) {
+    const snapshot = await this.getSnapshot(role);
+    const leftRecords = [
+      ...snapshot.positions.map(row => ({ kind: 'POSITION' as const, identity: row.ticket, values: {
+        symbol: row.symbol, side: row.side, volume: row.volume, openPrice: row.openPrice,
+        currentPrice: row.currentPrice, stopLoss: row.stopLoss, takeProfit: row.takeProfit
+      }, updatedAtUtc: row.updatedAtUtc })),
+      ...snapshot.orders.map(row => ({ kind: 'ORDER' as const, identity: row.ticket, values: {
+        symbol: row.symbol, orderType: row.orderType, volume: row.volume, openPrice: row.openPrice,
+        stopLoss: row.stopLoss, takeProfit: row.takeProfit, state: row.state
+      }, updatedAtUtc: row.updatedAtUtc })),
+      ...snapshot.symbols.map(row => ({ kind: 'SYMBOL' as const, identity: row.symbol, values: {
+        digits: row.digits, point: row.point, tickSize: row.tickSize, tickValue: row.tickValue,
+        contractSize: row.contractSize, volumeMin: row.volumeMin, volumeMax: row.volumeMax,
+        volumeStep: row.volumeStep, bid: row.bid, ask: row.ask
+      }, updatedAtUtc: row.updatedAtUtc }))
+    ];
+    const accountRefs = [...new Set(snapshot.accounts.map(account => account.accountId))];
+    if (accountRefs.length !== 1 || typeof canonicalAccountRef !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(canonicalAccountRef)) {
+      return { status: 'INVALID_INPUT' as const, reason: 'Reconciliation requires exactly one MT5 account and an explicit owner-authorized canonical account reference.', readOnly: true as const, reconciliationApplied: false as const, tradingReady: false as const, executionEnabled: false as const };
+    }
+    return reconcileBrokerDataSnapshots({
+      left: { provider: 'MT5', canonicalAccountRef, capturedAtUtc: snapshot.serverTimeUtc, records: leftRecords },
+      right: otherSnapshot,
+      nowMs
+    });
   }
 
   async getSnapshotIntegrity(role: 'TRADER' | 'OWNER' = 'TRADER', nowMs = Date.now()) {
