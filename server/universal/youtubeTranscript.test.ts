@@ -28,3 +28,36 @@ test('reports unavailable public captions instead of inventing transcript text',
   const fetcher=async (url:string) => new Response('<html><title>Video - YouTube</title></html>',{status:200,headers:{'content-type':'text/html'}}) as Response;
   await assert.rejects(fetchYouTubeTranscript('https://youtu.be/abcdefgh',fetcher),/no publicly accessible captions/);
 });
+
+test('rejects non-HTTPS caption URLs before fetching them', async () => {
+  const html = '<script>{"captionTracks":[{"baseUrl":"http://www.youtube.com/api/timedtext?lang=en","languageCode":"en"}]}</script>';
+  let calls = 0;
+  const fetcher = async (url: string) => {
+    calls++;
+    return new Response(html, { status: 200 }) as Response;
+  };
+  await assert.rejects(fetchYouTubeTranscript('https://youtu.be/abcdefgh', fetcher), /outside its allowed domain/);
+  assert.equal(calls, 1);
+});
+
+test('stops reading a streamed caption response as soon as its byte limit is exceeded', async () => {
+  const html = '<script>{"captionTracks":[{"baseUrl":"https://www.youtube.com/api/timedtext?lang=en","languageCode":"en"}]}</script>';
+  let cancelled = false;
+  let calls = 0;
+  const fetcher = async () => {
+    calls++;
+    if (calls === 1) return new Response(html, { status: 200 }) as Response;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(2 * 1024 * 1024));
+        controller.enqueue(new Uint8Array(1024 * 1024 + 1));
+        controller.close();
+      },
+      cancel() { cancelled = true; }
+    });
+    return new Response(body, { status: 200 }) as Response;
+  };
+  await assert.rejects(fetchYouTubeTranscript('https://youtu.be/abcdefgh', fetcher), /safe download limit/);
+  assert.equal(calls, 2);
+  assert.equal(cancelled, true);
+});
