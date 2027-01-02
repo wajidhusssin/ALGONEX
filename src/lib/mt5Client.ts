@@ -627,15 +627,18 @@ class MT5Client {
     const open = () => {
       if (closed) return;
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const url = `${proto}//${window.location.host}/ws/ui?token=${encodeURIComponent(token)}`;
+      const url = `${proto}//${window.location.host}/ws/ui`;
       ws = new WebSocket(url);
 
-      ws.onopen = () => onStatus(true);
+      ws.onopen = () => {
+        ws?.send(JSON.stringify({ type: 'auth', accessToken: token }));
+      };
       ws.onmessage = (event) => {
         try {
           const msg = JSON.parse(event.data);
           if (msg?.type === 'gateway.snapshot' && msg.data) {
             onSnapshot(msg.data as MT5UiSnapshot);
+            onStatus(true);
           }
         } catch {
           // Ignore malformed WS frame
