@@ -33,6 +33,7 @@ export function assessMt5PortfolioRiskPreflight(input: {
   positions: unknown;
   orders: unknown;
   symbols: unknown;
+  equityHistory?: { dailyLossVerified: boolean; maxDrawdownVerified: boolean; dailyLossPercent: number | null; observedMaxDrawdownPercent: number | null; snapshotCount: number; maxObservedGapMs: number | null; blockers: string[] } | null;
   nowMs?: number;
 }) {
   const nowMs = input.nowMs ?? Date.now();
@@ -128,11 +129,15 @@ export function assessMt5PortfolioRiskPreflight(input: {
   const positionCountWithinLimit = Boolean(settingsResult.ready && positionsKnown && ordersKnown &&
     positions.length + orders.length < settingsResult.settings.maxOpenPositions);
   if (settingsResult.ready && positionsKnown && ordersKnown && !positionCountWithinLimit) blockers.push('Existing positions and pending orders already meet the strategy maximum-open-position limit.');
-  // These controls require complete daily PnL and persisted equity high-water history.
-  const dailyLossLimitVerified = false;
-  const maxDrawdownVerified = false;
-  blockers.push('Daily loss limit is not verified against a complete broker deal ledger.');
-  blockers.push('Maximum drawdown is not verified against a persisted equity high-water mark.');
+  const equityHistory = input.equityHistory ?? null;
+  const dailyLossLimitVerified = Boolean(equityHistory?.dailyLossVerified && settingsResult.ready &&
+    equityHistory.dailyLossPercent !== null && equityHistory.dailyLossPercent <= settingsResult.settings.dailyLossLimitPercent);
+  const maxDrawdownVerified = Boolean(equityHistory?.maxDrawdownVerified && settingsResult.ready &&
+    equityHistory.observedMaxDrawdownPercent !== null && equityHistory.observedMaxDrawdownPercent <= settingsResult.settings.maxDrawdownPercent);
+  if (!equityHistory) blockers.push('Durable authenticated account equity history is unavailable.');
+  else blockers.push(...equityHistory.blockers);
+  if (equityHistory?.dailyLossVerified && !dailyLossLimitVerified) blockers.push('The observed current UTC-day equity loss exceeds the configured daily loss limit.');
+  if (equityHistory?.maxDrawdownVerified && !maxDrawdownVerified) blockers.push('The observed account-lifetime drawdown exceeds the configured maximum drawdown limit.');
   const exposureKnown = Boolean(accountCapitalFresh && settingsResult.ready && positionsKnown && ordersKnown);
   return {
     status: exposureKnown ? 'EXPOSURE_ASSESSED_WITH_MANDATORY_GATES' as const : 'EXPOSURE_UNKNOWN' as const,
@@ -157,7 +162,13 @@ export function assessMt5PortfolioRiskPreflight(input: {
       maxDrawdownVerified
     },
     exposureKnown,
-    portfolioRiskReady: false as const,
+    dailyLossPercent: equityHistory?.dailyLossPercent ?? null,
+    dailyLossLimitPercent: settingsResult.ready ? settingsResult.settings.dailyLossLimitPercent : null,
+    observedMaxDrawdownPercent: equityHistory?.observedMaxDrawdownPercent ?? null,
+    maxDrawdownLimitPercent: settingsResult.ready ? settingsResult.settings.maxDrawdownPercent : null,
+    equityHistorySnapshotCount: equityHistory?.snapshotCount ?? 0,
+    equityHistoryMaxGapMs: equityHistory?.maxObservedGapMs ?? null,
+    portfolioRiskReady: Boolean(exposureKnown && withinCombinedRiskCeiling && positionCountWithinLimit && dailyLossLimitVerified && maxDrawdownVerified),
     blockers,
     readOnly: true as const,
     brokerRequestsMade: false as const,
