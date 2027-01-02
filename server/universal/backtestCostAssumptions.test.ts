@@ -91,3 +91,22 @@ test('rejects non-canonical UTC timestamps and impossible calendar dates', () =>
     assert.ok(result.missing.includes('observedAtUtc'));
   }
 });
+
+
+test('fails closed on malformed runtime validation options', () => {
+  const nowMs = Date.parse('2027-01-01T13:00:00.000Z');
+  for (const options of [null, [], 'invalid', 7]) {
+    const result = validateBacktestCostAssumptions(valid, options as never);
+    assert.equal(result.ready, false);
+    assert.ok(result.missing.some(item => item.includes('validation clock/options')));
+  }
+  for (const nowMsValue of [NaN, Infinity, 0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+    const result = validateBacktestCostAssumptions(valid, { nowMs: nowMsValue });
+    assert.equal(result.ready, false);
+  }
+  for (const maxAgeMs of [NaN, Infinity, 0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+    const result = validateBacktestCostAssumptions(valid, { nowMs, maxAgeMs });
+    assert.equal(result.ready, false);
+  }
+  assert.equal(validateBacktestCostAssumptions(valid, { nowMs }).ready, true);
+});
