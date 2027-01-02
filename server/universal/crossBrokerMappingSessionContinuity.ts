@@ -7,7 +7,7 @@ export interface CrossBrokerMappingSessionContinuityInput {
 }
 
 function timestamp(value: unknown): number | null {
-  if (typeof value !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$/.test(value)) return null;
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) return null;
   const parsed = Date.parse(value);
   return Number.isFinite(parsed) && new Date(parsed).toISOString() === value ? parsed : null;
 }
@@ -18,8 +18,9 @@ export function assessCrossBrokerMappingSessionContinuity(input: CrossBrokerMapp
   const currentMt5 = timestamp(input.currentMt5TerminalRegisteredAtUtc);
   const verifiedCTrader = timestamp(input.verifiedCTraderConnectionCreatedAtUtc);
   const currentCTrader = timestamp(input.currentCTraderConnectionCreatedAtUtc);
-  if (!Number.isFinite(input.nowMs) || [verifiedMt5, currentMt5, verifiedCTrader, currentCTrader].some((value) => value === null) ||
-      [verifiedMt5, currentMt5, verifiedCTrader, currentCTrader].some((value) => value! > input.nowMs)) {
+  const timestamps = [verifiedMt5, currentMt5, verifiedCTrader, currentCTrader];
+  if (!Number.isFinite(input.nowMs) || timestamps.some((value) => value === null) ||
+      timestamps.some((value) => value !== null && value > input.nowMs)) {
     return { ready: false as const, reason: 'Saved broker-session identity is missing, invalid or future-dated; re-verify the account mapping.' };
   }
   if (verifiedMt5 !== currentMt5) {
