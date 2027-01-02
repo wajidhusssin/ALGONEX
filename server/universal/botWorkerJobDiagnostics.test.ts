@@ -123,7 +123,7 @@ test('summarizes cancelled staged jobs without counting them as pending or expir
 
 test('reports active and expired lease health without dispatching jobs', () => {
   const active = diagnoseStagedBotJob({
-    ...valid, lease_owner_id: 'worker_1', lease_token_hash: 'a'.repeat(64),
+    ...valid, lease_owner_id: 'worker_1', lease_token_hash: 'a'.repeat(64), lease_started_at: '2027-01-01T11:59:30.000Z',
     lease_expires_at: '2027-01-01T12:04:00.000Z', attempt_count: 1, max_attempts: 3
   }, now);
   assert.equal(active.state, 'PENDING_STAGED');
@@ -132,7 +132,7 @@ test('reports active and expired lease health without dispatching jobs', () => {
   assert.equal(active.attemptCount, 1);
   assert.equal(active.workerRuntimeEnabled, false);
   const expired = diagnoseStagedBotJob({
-    ...valid, lease_owner_id: 'worker_1', lease_token_hash: 'b'.repeat(64),
+    ...valid, lease_owner_id: 'worker_1', lease_token_hash: 'b'.repeat(64), lease_started_at: '2027-01-01T11:59:00.000Z',
     lease_expires_at: '2027-01-01T11:59:30.000Z', attempt_count: 1, max_attempts: 3
   }, now);
   assert.equal(expired.leaseState, 'EXPIRED');
@@ -141,7 +141,7 @@ test('reports active and expired lease health without dispatching jobs', () => {
 
 test('rejects incomplete lease metadata, unhashed tokens and exceeded attempt counts', () => {
   assert.equal(diagnoseStagedBotJob({ ...valid, lease_owner_id: 'worker_1' }, now).state, 'INVALID_RECORD');
-  assert.equal(diagnoseStagedBotJob({ ...valid, lease_owner_id: 'worker_1', lease_token_hash: 'plain-token', lease_expires_at: '2027-01-01T12:04:00.000Z' }, now).state, 'INVALID_RECORD');
+  assert.equal(diagnoseStagedBotJob({ ...valid, lease_owner_id: 'worker_1', lease_token_hash: 'plain-token', lease_started_at: '2027-01-01T11:59:30.000Z', lease_expires_at: '2027-01-01T12:04:00.000Z' }, now).state, 'INVALID_RECORD');
   assert.equal(diagnoseStagedBotJob({ ...valid, attempt_count: 4 }, now).state, 'INVALID_RECORD');
   assert.equal(diagnoseStagedBotJob({ ...valid, max_attempts: 4 }, now).state, 'INVALID_RECORD');
 });
