@@ -521,6 +521,12 @@ export class MT5GatewayService {
     if (terminal.accountMode === 'CONTEST' || input.accountMode === 'CONTEST') {
       throw new GatewayError(403, 'ACCOUNT_MODE_UNSUPPORTED', 'CONTEST accounts are not supported.');
     }
+    if (typeof input.refreshToken !== 'string' || input.refreshToken.length === 0 || input.refreshToken.length > 512) {
+      throw new GatewayError(400, 'INVALID_REFRESH_TOKEN_FORMAT', 'A valid refresh token value is required.');
+    }
+    // Refresh is an unauthenticated credential endpoint. Bound attempts by terminal
+    // identity so random guesses cannot repeatedly trigger expensive session scans.
+    this.assertRate('refresh:' + input.terminalId, 10, 60_000);
 
     const tokenHash = sha256Hex(input.refreshToken);
     const sessions = this.store.getSessions();
@@ -562,17 +568,12 @@ export class MT5GatewayService {
         throw new GatewayError(401, 'REFRESH_TOKEN_REUSED', 'Refresh token was already rotated or revoked. All terminal sessions have been invalidated; please re-pair.');
       }
 
-      // Any invalid refresh must not silently leave the terminal marked CONNECTED
-      terminal.status = 'DISCONNECTED';
-      terminal.transport = 'NONE';
-      terminal.terminalConnected = false;
-      terminal.disconnectedAtUtc = nowIso;
-      this.store.saveTerminals(terminals);
-      this.audit('WARN', 'REFRESH_REJECTED', `Refresh token rejected for terminal ${input.terminalId}.`, {
+      // An unknown token is not proof that the legitimate connector is offline.
+      // Only reuse of a known revoked token above invalidates the session family.
+      this.audit('WARN', 'REFRESH_REJECTED', `Unknown refresh token rejected for terminal ${input.terminalId}.`, {
         userId: terminal.userId,
         terminalId: terminal.terminalId
       });
-      this.broadcastUiState(terminal.userId);
       throw new GatewayError(401, 'INVALID_REFRESH_TOKEN', 'Invalid or rotated refresh token.');
     }
     if (Date.parse(active.refreshExpiresAtUtc) <= this.now()) {
