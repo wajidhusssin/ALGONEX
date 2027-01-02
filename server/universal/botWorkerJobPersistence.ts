@@ -92,5 +92,5 @@ DROP CONSTRAINT IF EXISTS algonex_bot_job_records_cancelled_at_check
 export const BOT_JOB_CANCELLED_AT_CONSTRAINT_ADD_SQL = `
 ALTER TABLE algonex_bot_job_records
 ADD CONSTRAINT algonex_bot_job_records_cancelled_at_check
-CHECK ((record_state = 'STAGED' AND cancelled_at IS NULL) OR (record_state = 'CANCELLED' AND cancelled_at IS NOT NULL))
+CHECK ((record_state = 'STAGED' AND cancelled_at IS NULL) OR (record_state = 'CANCELLED' AND cancelled_at IS NOT NULL AND cancelled_at >= created_at))
 `;
