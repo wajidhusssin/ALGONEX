@@ -31,7 +31,24 @@ export interface StrategyBotReadinessInput {
  * runs a backtest, sends a broker command or places an order.
  */
 export function assessStrategyBotReadiness(input: StrategyBotReadinessInput) {
-  const strategy = input.strategy;
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    return {
+      status: 'BLOCKED' as const,
+      preflightReady: false,
+      blockers: ['Readiness request must be an object.'],
+      checks: { strategyRulesReady: false, strategyBotConfigured: false, approvedSnapshotBound: false, brokerAccountConnected: false, brokerAccountFresh: false, symbolMappingVerified: false, symbolMetadataFresh: false, quoteFresh: false, historicalDataReady: false, workerHealth: 'DORMANT' as const },
+      botId: null,
+      snapshotId: null,
+      workerRuntimeEnabled: false as const,
+      jobStagingEnabled: false as const,
+      schedulerEnabled: false as const,
+      backtestingEnabled: false as const,
+      executionEnabled: false as const,
+      note: 'Malformed request rejected. No runtime or trading capability is enabled.'
+    };
+  }
+  const strategy = input.strategy && typeof input.strategy === 'object' && !Array.isArray(input.strategy)
+    ? input.strategy : {};
   const strategyReadiness = assessStrategyReadiness({
     instrument: strategy.instrument,
     timeframe: strategy.timeframe,
