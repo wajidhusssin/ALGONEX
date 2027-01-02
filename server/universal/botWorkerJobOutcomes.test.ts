@@ -12,7 +12,7 @@ const fence = {
   recordState: 'STAGED', workerRuntimeEnabled: false, executionEnabled: false,
   leaseOwnerId: 'worker_1', workerId: 'worker_1', leaseTokenHash: 'a'.repeat(64), presentedTokenHash: 'a'.repeat(64),
   leaseGeneration: 4, expectedLeaseGeneration: 4, leaseExpiresAt: '2027-01-02T12:05:00.000Z',
-  nowMs: Date.parse('2027-01-02T12:02:00.000Z')
+  nowMs: Date.parse('2027-01-02T12:04:00.000Z')
 };
 const input = {
   fence, attemptCount: 2, leaseStartedAt: '2027-01-02T12:00:00.000Z',
@@ -50,6 +50,7 @@ test('rejects stale fences, bad timestamps, invalid codes and malformed digests'
     { fence: { ...fence, expectedLeaseGeneration: 3 } },
     { attemptCount: 4 },
     { completedAt: '2027-01-02T12:06:00.000Z' },
+    { completedAt: '2027-01-02T12:04:01.000Z' },
     { completedAt: '2027-01-02T12:03:00Z' },
     { idempotencyKey: 'contains spaces' },
     { outcomeStatus: 'SUCCEEDED', resultCode: 'TIMEOUT' },
