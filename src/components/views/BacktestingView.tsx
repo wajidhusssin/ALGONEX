@@ -69,6 +69,12 @@ export const BacktestingView: React.FC = () => {
   const [spreadAnalysis, setSpreadAnalysis] = useState<any>(null);
   const [spreadError, setSpreadError] = useState('');
   const [snapshotBindingCheck, setSnapshotBindingCheck] = useState<any>(null);
+  const [integrityCheck, setIntegrityCheck] = useState<any>(null);
+  const [checkingIntegrity, setCheckingIntegrity] = useState(false);
+  const [reportHistory, setReportHistory] = useState<any[]>([]);
+  const [reportHistoryTruncated, setReportHistoryTruncated] = useState(false);
+  const [loadingReportHistory, setLoadingReportHistory] = useState(false);
+  const [reportHistoryError, setReportHistoryError] = useState('');
   const [checkingSnapshotBinding, setCheckingSnapshotBinding] = useState(false);
   const [message, setMessage] = useState<{ tone: 'success' | 'error' | 'info'; text: string } | null>(null);
 
@@ -80,6 +86,10 @@ export const BacktestingView: React.FC = () => {
   const savedCostAgeMs = savedCosts?.observedAtUtc ? Date.now() - Date.parse(savedCosts.observedAtUtc) : NaN;
   const savedCostIsFresh = Number.isFinite(savedCostAgeMs) && savedCostAgeMs >= 0 && savedCostAgeMs <= 24 * 60 * 60 * 1000;
   const strategyIds = useMemo(() => strategies.map(strategy => strategy.id).join('|'), [strategies]);
+  const activeRoleRef = React.useRef(role);
+  const activeStrategyIdRef = React.useRef(selectedStrategyId);
+  activeRoleRef.current = role;
+  activeStrategyIdRef.current = selectedStrategyId;
 
   const request = useCallback(async (path: string, method = 'GET', body?: Record<string, unknown>) => {
     let token = await mt5Client.ensureSession(role);
@@ -135,6 +145,8 @@ export const BacktestingView: React.FC = () => {
 
   useEffect(() => { setHistoryCheck(null); setSpreadAnalysis(null); setSpreadError(''); }, [selectedAccountId, symbol, timeframe, startDate, endDate]);
   useEffect(() => { setSnapshotBindingCheck(null); }, [selectedStrategyId, approvedSnapshot?.snapshotId]);
+  useEffect(() => { setIntegrityCheck(null); }, [selectedStrategyId, role]);
+  useEffect(() => { setReportHistory([]); setReportHistoryTruncated(false); setReportHistoryError(''); }, [selectedStrategyId, role]);
 
   useEffect(() => {
     if (!selectedStrategy) return;
@@ -200,6 +212,50 @@ export const BacktestingView: React.FC = () => {
     }
   };
 
+  const loadPersistedReportHistory = async () => {
+    if (role !== 'OWNER' || !selectedStrategyId) {
+      setReportHistoryError('Owner access and a selected strategy are required.');
+      return;
+    }
+    setLoadingReportHistory(true);
+    setReportHistoryError('');
+    try {
+      const result = await request('/api/strategies/' + encodeURIComponent(selectedStrategyId) + '/backtest-reports?limit=20');
+      if (activeRoleRef.current !== 'OWNER' || activeStrategyIdRef.current !== selectedStrategyId) return;
+      if (result.readOnly !== true || result.executionEnabled !== false || result.backtestingEnabled !== false || !Array.isArray(result.reports)) {
+        throw new Error('Report history response did not satisfy the read-only safety contract.');
+      }
+      setReportHistory(result.reports);
+      setReportHistoryTruncated(result.truncated === true);
+    } catch (error) {
+      if (activeRoleRef.current !== 'OWNER' || activeStrategyIdRef.current !== selectedStrategyId) return;
+      setReportHistory([]);
+      setReportHistoryError(error instanceof Error ? error.message : 'Persisted report history could not be loaded.');
+    } finally {
+      setLoadingReportHistory(false);
+    }
+  };
+  const verifyPersistedReports = async () => {
+    if (role !== 'OWNER' || !selectedStrategyId) {
+      setIntegrityCheck({ integrityValid: false, errors: ['Owner access and a selected strategy are required.'] });
+      return;
+    }
+    setCheckingIntegrity(true);
+    setIntegrityCheck(null);
+    try {
+      const result = await request('/api/strategies/' + encodeURIComponent(selectedStrategyId) + '/backtest-reports/integrity');
+      if (activeRoleRef.current !== 'OWNER' || activeStrategyIdRef.current !== selectedStrategyId) return;
+      if (result.readOnly !== true || result.executionEnabled !== false || result.backtestingEnabled !== false) {
+        throw new Error('Integrity verification response did not satisfy the read-only safety contract.');
+      }
+      setIntegrityCheck(result);
+    } catch (error) {
+      if (activeRoleRef.current !== 'OWNER' || activeStrategyIdRef.current !== selectedStrategyId) return;
+      setIntegrityCheck({ integrityValid: false, errors: [error instanceof Error ? error.message : 'Persisted report integrity verification failed.'] });
+    } finally {
+      setCheckingIntegrity(false);
+    }
+  };
   const checkBrokerHistory = async () => {
     if (!selectedAccount || !validRange || !symbol || !timeframe) {
       setMessage({ tone: 'error', text: 'Select a cTrader account, symbol and valid date range first.' });
@@ -543,6 +599,91 @@ export const BacktestingView: React.FC = () => {
         </div>}
       </Card>
 
+      <Card padding="lg" className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Database className="h-5 w-5 text-sky-600" />
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Saved backtest report history</h3>
+          </div>
+          <button type="button" onClick={() => void loadPersistedReportHistory()} disabled={loadingReportHistory || role !== "OWNER" || !selectedStrategyId} className={`${btnPrimary} disabled:opacity-50`}>
+            {loadingReportHistory ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Database className="h-4 w-4" />}
+            Load saved reports
+          </button>
+        </div>
+        <p className="text-xs leading-5 text-slate-500">Read the latest 20 persisted reports for the selected strategy. Reports are not generated here; this screen does not start a simulation or place orders.</p>
+        {role === 'OWNER' && reportHistoryError && <InlineBanner tone="warning" title="Report history unavailable">{reportHistoryError}</InlineBanner>}
+        {role === 'OWNER' && !reportHistoryError && reportHistory.length === 0 && <p className="rounded-lg border border-dashed border-slate-300 p-4 text-xs text-slate-500 dark:border-[#26364B]">No saved reports loaded. Select “Load saved reports” to check the owner-only report archive.</p>}
+        {role === 'OWNER' && reportHistory.length > 0 && <div className="space-y-3">
+          {reportHistory.map((report: any) => {
+            const metrics = report.result?.metrics || {};
+            const money = (value: unknown) => Number.isFinite(Number(value)) ? Number(value).toFixed(2) : "—";
+            return <div key={report.runId} className="rounded-xl border border-slate-200 p-3 dark:border-[#26364B]">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <p className="text-sm font-semibold text-slate-900 dark:text-white">{report.symbol} · {report.timeframe} · {report.environment}</p>
+                  <p className="mt-1 text-[11px] text-slate-500">Run #{report.runId} · {report.accountCurrency} · {new Date(report.createdAtUtc).toLocaleString()}</p>
+                </div>
+                <span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-600 dark:bg-[#142238] dark:text-slate-300">Read only</span>
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
+                {[
+                  ["Net profit", money(metrics.netProfit)],
+                  ["Return", Number.isFinite(Number(metrics.returnPercent)) ? `${money(metrics.returnPercent)}%` : "—"],
+                  ["Max drawdown", Number.isFinite(Number(metrics.maxDrawdownPercent)) ? `${money(metrics.maxDrawdownPercent)}%` : "—"],
+                  ["Win rate", Number.isFinite(Number(metrics.winRatePercent)) ? `${money(metrics.winRatePercent)}%` : "—"],
+                  ["Closed trades", Number.isFinite(Number(metrics.tradeCount)) ? Number(metrics.tradeCount).toLocaleString() : "—"]
+                ].map(([label, value]) => <div key={label} className="rounded-lg bg-slate-50 p-2 dark:bg-[#142238]">
+                  <p className="text-[10px] text-slate-500">{label}</p>
+                  <p className="mt-1 break-all text-xs font-semibold tabular-nums text-slate-900 dark:text-white">{value}</p>
+                </div>)}
+              </div>
+              <p className="mt-2 break-all text-[10px] text-slate-500">Approved snapshot: {report.snapshotId} · Strategy content: {report.strategyContentHash}</p>
+            </div>;
+          })}
+          {reportHistoryTruncated && <p className="text-[11px] text-slate-500">Showing the latest 20 reports. Older reports are not included in this view.</p>}
+        </div>}
+        <p className="text-[11px] text-slate-500">Stored metrics are historical report data, not a forecast or a guarantee of future performance.</p>
+      </Card>
+      <Card padding="lg" className="space-y-4">
+        <div className="flex items-center gap-2">
+          <ShieldCheck className="h-5 w-5 text-sky-600" />
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Persisted backtest report integrity</h3>
+        </div>
+        <p className="text-xs leading-5 text-slate-500">
+          Verify the immutable report hash chain stored for your Owner workspace. The server checks persisted report contents, predecessor hashes, owner identity and missing ledger entries. This checks existing records only; it does not run a backtest.
+        </p>
+        <button type="button" onClick={() => void verifyPersistedReports()} disabled={checkingIntegrity || role !== "OWNER" || !selectedStrategyId} className={`${btnPrimary} w-full sm:w-auto disabled:opacity-50`}>
+          {checkingIntegrity ? <RefreshCw className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
+          Verify persisted report integrity
+        </button>
+        {role === 'OWNER' && integrityCheck && <div className={`rounded-xl border p-4 ${integrityCheck.integrityValid ? "border-emerald-200 bg-emerald-50 dark:border-emerald-900/50 dark:bg-emerald-950/20" : "border-amber-200 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/20"}`}>
+          <div className="flex items-center gap-2">
+            {integrityCheck.integrityValid ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <LockKeyhole className="h-4 w-4 text-amber-600" />}
+            <p className={`text-sm font-semibold ${integrityCheck.integrityValid ? "text-emerald-800 dark:text-emerald-300" : "text-amber-800 dark:text-amber-300"}`}>
+              {integrityCheck.integrityValid ? "Persisted integrity chain verified" : "Integrity verification failed or is unavailable"}
+            </p>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {[
+              ["Owner-chain records", integrityCheck.ownerChainRecords ?? 0],
+              ["Verified records", integrityCheck.checkedOwnerChainRecords ?? 0],
+              ["Strategy reports", integrityCheck.strategyReportCount ?? 0],
+              ["Missing ledger entries", integrityCheck.ownerReportsMissingIntegrity ?? "—"]
+            ].map(([label, value]) => <div key={label} className="rounded-lg bg-white/70 p-2 dark:bg-[#142238]">
+              <p className="text-[11px] text-slate-500">{label}</p>
+              <p className="mt-1 text-sm font-semibold tabular-nums text-slate-900 dark:text-white">{value}</p>
+            </div>)}
+          </div>
+          {integrityCheck.latestIntegrityHash && <p className="mt-3 break-all text-[11px] text-slate-500">Latest chain hash: {integrityCheck.latestIntegrityHash}</p>}
+          {Array.isArray(integrityCheck.errors) && integrityCheck.errors.length > 0 && <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-amber-800 dark:text-amber-300">
+            {integrityCheck.errors.map((error: string, index: number) => <li key={`${index}-${error}`}>{error}</li>)}
+          </ul>}
+          <p className="mt-3 text-[11px] text-slate-500">Read-only verification · Simulation: {integrityCheck.simulationEnabled === false ? "disabled" : "not confirmed"} · Backtesting: {integrityCheck.backtestingEnabled === false ? "disabled" : "not confirmed"} · Execution: {integrityCheck.executionEnabled === false ? "disabled" : "not confirmed"}.</p>
+        </div>}
+        <InlineBanner tone="info" title="Integrity verification is read-only">
+          A valid chain establishes that stored report data matches its recorded hashes. It does not establish that market data, strategy assumptions or simulated performance are economically accurate.
+        </InlineBanner>
+      </Card>
       <Card padding="lg" className="space-y-3">
         <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Preparation checklist</h3>
         <div className="grid gap-2 sm:grid-cols-2">
