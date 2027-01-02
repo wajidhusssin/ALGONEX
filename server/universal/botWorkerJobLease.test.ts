@@ -5,7 +5,7 @@ import { assessBotJobLease, planExpiredBotJobLeaseRecovery, BOT_JOB_LEASE_MAX_MS
 const nowMs = Date.parse('2027-01-02T12:00:00.000Z');
 const base = {
   jobId: 'job_1', recordState: 'STAGED', workerRuntimeEnabled: false, executionEnabled: false,
-  createdAt: '2027-01-02T11:59:00.000Z', nowMs, attemptCount: 0, maxAttempts: BOT_JOB_MAX_ATTEMPTS
+  createdAt: '2027-01-02T11:59:00.000Z', jobExpiresAt: '2027-01-02T12:10:00.000Z', nowMs, attemptCount: 0, maxAttempts: BOT_JOB_MAX_ATTEMPTS
 };
 
 test('classifies an unleased staged record without enabling worker runtime', () => {
@@ -48,6 +48,7 @@ test('recovery plan is explicit, bounded and never dispatches', () => {
   if (result.valid) {
     assert.equal(result.recovery.nextAttemptCount, 2);
     assert.equal(result.recovery.automaticRetry, false);
+    assert.equal(result.recovery.clearedLeaseStartedAt, true);
     assert.equal(result.recovery.dispatchEnabled, false);
     assert.equal(result.recovery.workerRuntimeEnabled, false);
     assert.equal(result.recovery.executionEnabled, false);
@@ -64,4 +65,16 @@ test('requires manual review at the fixed attempt limit and rejects unexpired re
 test('rejects leases with issue times after now or expiry more than five minutes later', () => {
   assert.equal(assessBotJobLease({ ...base, leaseOwnerId: 'worker_1', leaseTokenHash: 'a'.repeat(64), leaseStartedAt: '2027-01-02T12:00:01.000Z', leaseExpiresAt: '2027-01-02T12:04:00.000Z' }).valid, false);
   assert.equal(assessBotJobLease({ ...base, leaseOwnerId: 'worker_1', leaseTokenHash: 'a'.repeat(64), leaseStartedAt: '2027-01-02T11:59:30.000Z', leaseExpiresAt: '2027-01-02T12:04:30.001Z' }).valid, false);
+});
+
+test('does not recover leases for jobs whose own staging window has expired', () => {
+  const expiredJob = {
+    ...base, jobExpiresAt: '2027-01-02T11:59:45.000Z',
+    leaseOwnerId: 'worker_1', leaseTokenHash: 'a'.repeat(64),
+    leaseStartedAt: '2027-01-02T11:59:00.000Z', leaseExpiresAt: '2027-01-02T11:59:30.000Z'
+  };
+  const assessment = assessBotJobLease(expiredJob);
+  assert.equal(assessment.valid && assessment.state, 'EXPIRED');
+  assert.equal(assessment.valid && assessment.recoverable, false);
+  assert.equal(planExpiredBotJobLeaseRecovery(expiredJob).valid, false);
 });
