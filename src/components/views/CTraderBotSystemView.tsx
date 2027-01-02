@@ -400,7 +400,7 @@ export const CTraderBotSystemView: React.FC = () => {
 
       <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-[#26364B] dark:bg-[#111C2D] space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div><h2 className="text-sm font-bold text-slate-900 dark:text-white">Staged bot-job diagnostics</h2><p className="text-xs text-slate-500 dark:text-slate-400">Read-only job status. Expired jobs are not retried or deleted.</p></div>
+          <div><h2 className="text-sm font-bold text-slate-900 dark:text-white">Staged bot-job diagnostics</h2><p className="text-xs text-slate-500 dark:text-slate-400">Owner can cancel pending staged records; diagnostics never dispatch jobs. Expired and cancelled records remain stored.</p></div>
           <button type="button" onClick={() => void refreshJobDiagnostics()} disabled={jobDiagnosticsLoading} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-50 dark:border-slate-600">{jobDiagnosticsLoading ? "Refreshing…" : "Refresh diagnostics"}</button>
         </div>
         {jobDiagnosticsError && <p role="status" className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">{jobDiagnosticsError}</p>}
