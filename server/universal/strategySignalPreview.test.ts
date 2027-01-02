@@ -241,3 +241,29 @@ test('blocks malformed runtime inputs and malformed approved conditions without 
     assert.equal(result.signal, 'BLOCKED');
   }
 });
+
+test('blocks sparse condition arrays instead of treating missing rules as matched', () => {
+  const sparseConditions = new Array(1);
+  const malformed = {
+    ...strategy,
+    executionSpec: {
+      ...strategy.executionSpec,
+      entryConditions: sparseConditions
+    }
+  };
+  const snap = createApprovedStrategySnapshot({
+    strategy: malformed,
+    ownerUserId,
+    approvedByOwner: true,
+    approvedAtUtc: '2027-01-01T10:00:00.000Z',
+    readinessStatus: 'RULES_REVIEW_REQUIRED'
+  });
+  if (snap.ready) {
+    const result = previewApprovedStrategySignal({
+      ownerUserId, strategyId: malformed.id, snapshotId: snap.snapshot.snapshotId,
+      snapshot: snap.snapshot, currentStrategy: malformed, candles, timeframe: 'M5', nowMs
+    });
+    assert.equal(result.ready, false);
+    assert.equal(result.signal, 'BLOCKED');
+  }
+});
