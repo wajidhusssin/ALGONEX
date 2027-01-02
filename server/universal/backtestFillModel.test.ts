@@ -69,3 +69,21 @@ test('rejects invalid pip size, slippage and directionally inverted brackets', (
     stopPrice: 111, targetPrice: 110, pipSize: 0.01, slippagePips: 0
   }));
 });
+
+test('rejects timestamps outside the safe integer range', () => {
+  assert.equal(validateBacktestCandles([
+    candle(1, 10, 11, 9, 10),
+    candle(Number.MAX_SAFE_INTEGER + 1, 10, 11, 9, 10)
+  ]).valid, false);
+});
+
+test('rejects non-positive prices and unsupported runtime trade directions', () => {
+  assert.throws(() => resolveBracketExit({
+    candle: candle(2, -100, -90, -110, -95), direction: 'LONG',
+    stopPrice: -105, targetPrice: -80, pipSize: 0.01, slippagePips: 0
+  }));
+  assert.throws(() => resolveBracketExit({
+    candle: candle(2, 100, 104, 98, 102), direction: 'SIDEWAYS' as any,
+    stopPrice: 95, targetPrice: 110, pipSize: 0.01, slippagePips: 0
+  }));
+});

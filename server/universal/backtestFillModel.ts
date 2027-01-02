@@ -34,7 +34,7 @@ export function validateBacktestCandles(input: unknown) {
       return;
     }
     const [time, open, high, low, close] = values as number[];
-    if (!Number.isInteger(time) || time <= 0) errors.push(`Candle ${index + 1} has an invalid timestamp.`);
+    if (!Number.isSafeInteger(time) || time <= 0) errors.push(`Candle ${index + 1} has an invalid timestamp.`);
     if (time <= previousTime) errors.push(`Candle ${index + 1} is not strictly later than the previous candle.`);
     previousTime = time;
     if (low <= 0 || open <= 0 || high <= 0 || close <= 0 ||
@@ -61,8 +61,13 @@ export function resolveBracketExit(input: {
 }): BracketExit | null {
   const { candle, direction, stopPrice, targetPrice, pipSize, slippagePips } = input;
   if (![candle.time, candle.open, candle.high, candle.low, candle.close, stopPrice, targetPrice, pipSize, slippagePips]
-    .every(Number.isFinite) || candle.time <= 0 || pipSize <= 0 || slippagePips < 0) {
+    .every(Number.isFinite) || !Number.isSafeInteger(candle.time) || candle.time <= 0 ||
+      candle.open <= 0 || candle.high <= 0 || candle.low <= 0 || candle.close <= 0 ||
+      stopPrice <= 0 || targetPrice <= 0 || pipSize <= 0 || slippagePips < 0) {
     throw new Error('Invalid candle, bracket, pip size, or slippage input.');
+  }
+  if (direction !== 'LONG' && direction !== 'SHORT') {
+    throw new Error('Trade direction must be LONG or SHORT.');
   }
   if (candle.low > Math.min(candle.open, candle.close) ||
       candle.high < Math.max(candle.open, candle.close) || candle.low > candle.high) {
