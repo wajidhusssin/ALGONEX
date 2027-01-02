@@ -434,12 +434,10 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
           MT5: { ready: mt5RiskReady, portfolioRisk: mt5Risk, capitalCoherence: mt5CapitalCoherence, equityHistory: mt5EquityHistory },
           CTRADER: { ready: ctraderRiskReady, portfolioRisk: ctraderRisk, capitalCoherence: ctraderCapitalCoherence, equityHistory: ctraderEquityHistory, quoteFresh: ctraderQuotesFresh }
         },
-        ready, blockers, readOnly: true, brokerWritesEnabled: false,
-        workerRuntimeEnabled: false, schedulerEnabled: false, backtestingEnabled: false, tradingEnabled: false, executionEnabled: false
+        ready, blockers, ...unifiedReadiness,
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Combined portfolio-risk assessment failed.';
-      return res.status(503).json({ error: message, code: 'CROSS_BROKER_RISK_ASSESSMENT_FAILED', readOnly: true, tradingEnabled: false, executionEnabled: false });
+      return res.status(503).json({ error: 'Combined portfolio-risk assessment could not be completed safely.', code: 'CROSS_BROKER_RISK_ASSESSMENT_FAILED', readOnly: true, tradingEnabled: false, executionEnabled: false });
     }
   });
 
