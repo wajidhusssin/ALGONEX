@@ -111,3 +111,38 @@ test('UI WebSocket rejects malformed Origin headers before completing the handsh
     await rm(dataDir, { recursive: true, force: true });
   }
 });
+
+
+test('UI WebSocket accepts a matching browser Origin', async () => {
+  const dataDir = await mkdtemp(path.join(tmpdir(), 'algonex-ui-ws-same-origin-'));
+  const gateway = new MT5GatewayService({ dataDir, enableSweepTimer: false });
+  const server = express().listen(0, '127.0.0.1');
+  gateway.attachWebSockets(server);
+  let ws: import('ws').WebSocket | undefined;
+  try {
+    await once(server, 'listening');
+    const address = server.address();
+    assert.ok(address && typeof address === 'object');
+    const session = gateway.issueWorkspaceSession({ userId: 'usr_same_origin', ipAddress: '127.0.0.1' });
+    const { WebSocket } = await import('ws');
+    ws = new WebSocket('ws://127.0.0.1:' + address.port + '/ws/ui', {
+      headers: { Origin: 'http://127.0.0.1:' + address.port }
+    });
+    await new Promise<void>((resolve, reject) => {
+      ws!.once('open', resolve);
+      ws!.once('error', reject);
+    });
+    const snapshotPromise = new Promise<any>((resolve, reject) => {
+      ws!.once('message', (data) => resolve(JSON.parse(data.toString('utf8'))));
+      ws!.once('error', reject);
+    });
+    ws.send(JSON.stringify({ type: 'auth', accessToken: session.sessionToken }));
+    const snapshot = await snapshotPromise;
+    assert.equal(snapshot.type, 'gateway.snapshot');
+  } finally {
+    if (ws && ws.readyState !== 3) ws.terminate();
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    gateway.destroy();
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
