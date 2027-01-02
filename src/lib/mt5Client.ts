@@ -328,6 +328,13 @@ class MT5Client {
     }, 'OWNER');
   }
 
+  async assessStrategyBotReadiness(strategyId: string, snapshotId: string): Promise<any> {
+    return this.request('/api/strategies/bot-readiness', {
+      method: 'POST',
+      body: JSON.stringify({ strategyId, snapshotId })
+    }, 'OWNER');
+  }
+
   async getBrokerTelemetryHistory(provider?: 'MT5' | 'CTRADER', accountRef?: string): Promise<any> {
     const params = new URLSearchParams({ limit: '500' });
     if (provider) params.set('provider', provider);
