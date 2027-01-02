@@ -217,9 +217,9 @@ export interface MarketDataResponse {
 }
 
 export interface BotJobDiagnostics {
-  total: number; pendingStaged: number; expiredStaged: number; invalidRecords: number;
+  total: number; pendingStaged: number; expiredStaged: number; cancelledStaged: number; invalidRecords: number;
   workerRuntimeEnabled: false; executionEnabled: false; readOnly: true; truncated: boolean;
-  jobs: Array<{ jobId: string | null; kind: string | null; state: 'PENDING_STAGED' | 'EXPIRED_STAGED' | 'INVALID_RECORD'; reason: string | null; workerRuntimeEnabled: false; executionEnabled: false }>;
+  jobs: Array<{ jobId: string | null; strategyId: string | null; botId: string | null; kind: string | null; state: 'PENDING_STAGED' | 'EXPIRED_STAGED' | 'CANCELLED_STAGED' | 'INVALID_RECORD'; reason: string | null; cancelledAtUtc: string | null; workerRuntimeEnabled: false; executionEnabled: false }>;
 }
 
 export interface BotSchedulerReadinessResponse {
@@ -410,9 +410,10 @@ class MT5Client {
     staleWorkers: number;
     pendingStagedJobs: number;
     expiredStagedJobs: number;
+    cancelledStagedJobs: number;
     invalidJobs: number;
     blockers: string[];
-    bots: Array<{ botId: string | null; strategyId: string | null; workerHealth: string; pendingStagedJobs: number; expiredStagedJobs: number; invalidJobs: number; blockers: string[] }>;
+    bots: Array<{ botId: string | null; strategyId: string | null; workerHealth: string; pendingStagedJobs: number; expiredStagedJobs: number; cancelledStagedJobs: number; invalidJobs: number; blockers: string[] }>;
     truncated: boolean;
     schedulerEnabled: false;
     workerRuntimeEnabled: false;
@@ -424,6 +425,32 @@ class MT5Client {
 
   async getBotSchedulerReadiness(role: 'TRADER' | 'OWNER' = 'TRADER'): Promise<BotSchedulerReadinessResponse> {
     return this.request<BotSchedulerReadinessResponse>('/api/bots/scheduler-readiness', { method: 'GET' }, role);
+  }
+
+  async cancelBotJob(strategyId: string, jobId: string): Promise<{
+    success: true;
+    jobId: string;
+    strategyId: string;
+    botId: string;
+    cancelledAtUtc: string;
+    unchanged: boolean;
+    recordState: 'CANCELLED';
+    readOnlyControlPlane: true;
+    workerRuntimeEnabled: false;
+    schedulerEnabled: false;
+    backtestingEnabled: false;
+    executionEnabled: false;
+    brokerOrdersCancelled: false;
+    positionsChanged: false;
+  }> {
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(strategyId) || !/^[A-Za-z0-9_-]{1,128}$/.test(jobId)) {
+      throw new Error('Invalid strategy or job identity.');
+    }
+    return this.request(
+      '/api/bots/' + encodeURIComponent(strategyId) + '/jobs/' + encodeURIComponent(jobId) + '/cancel',
+      { method: 'POST', body: '{}' },
+      'OWNER'
+    );
   }
 
   async stageBotJob(

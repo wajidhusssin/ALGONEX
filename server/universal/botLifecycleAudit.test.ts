@@ -37,6 +37,7 @@ test('database schema is append-only by API contract, owner scoped and indexed b
   assert.match(BOT_LIFECYCLE_AUDIT_TABLE_SQL, /BOT_PAUSED/);
   assert.match(BOT_LIFECYCLE_AUDIT_TABLE_SQL, /BOT_STOPPED/);
   assert.match(BOT_LIFECYCLE_AUDIT_TABLE_SQL, /BOT_RETURNED_TO_DRAFT/);
+  assert.match(BOT_LIFECYCLE_AUDIT_TABLE_SQL, /BOT_JOB_CANCELLED/);
   assert.match(BOT_LIFECYCLE_AUDIT_INDEX_SQL, /\(user_id, occurred_at DESC, event_id DESC\)/);
 });
 
@@ -45,7 +46,8 @@ test('accepts and validates all owner bot operator audit events', () => {
   for (const [eventType, lifecycleState] of [
     ['BOT_PAUSED', 'PAUSED'],
     ['BOT_STOPPED', 'STOPPED'],
-    ['BOT_RETURNED_TO_DRAFT', 'CONFIGURED_DRAFT']
+    ['BOT_RETURNED_TO_DRAFT', 'CONFIGURED_DRAFT'],
+    ['BOT_JOB_CANCELLED', 'CONFIGURED_DRAFT']
   ] as const) {
     const result = validateBotLifecycleAuditEvent({
       ownerId: 'owner_1', strategyId: 'strategy_1', botId: 'ALG-BOT-strategy_1',
@@ -60,6 +62,7 @@ test('existing audit databases receive a separate safe event allowlist migration
   assert.match(BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_DROP_SQL, /DROP CONSTRAINT IF EXISTS/);
   assert.match(BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_ADD_SQL, /ADD CONSTRAINT/);
   assert.match(BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_ADD_SQL, /BOT_RETURNED_TO_DRAFT/);
+  assert.match(BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_ADD_SQL, /BOT_JOB_CANCELLED/);
   assert.equal(BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_DROP_SQL.includes(';'), false);
   assert.equal(BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_ADD_SQL.includes(';'), false);
 });
