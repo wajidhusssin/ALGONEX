@@ -1896,13 +1896,38 @@ app.post('/api/strategies/bot-readiness', async (req, res) => {
       positions: ownerAccount ? mt5Gateway.store.getPositions().filter((item) => item.accountId === accountId) as unknown as Array<Record<string, unknown>> : [],
       orders: ownerAccount ? mt5Gateway.store.getOrders().filter((item) => item.accountId === accountId) as unknown as Array<Record<string, unknown>> : []
     });
+    let equityHistory = null;
+    if (ownerAccount && webTerminalDb && terminal) {
+      const historyRows = await webTerminalDb.unsafe(
+        `SELECT user_id, account_id, terminal_id, captured_at, currency, equity::float8 AS equity, source
+         FROM algonex_account_equity_history
+         WHERE user_id = $1 AND account_id = $2 AND terminal_id = $3
+         ORDER BY captured_at ASC
+         LIMIT 100001`,
+        [user.userId, accountId, terminal.terminalId]
+      );
+      equityHistory = assessAccountEquityHistory({
+        ownerUserId: user.userId,
+        accountId,
+        terminalId: terminal.terminalId,
+        accountCurrency: account.currency,
+        accountUpdatedAtUtc: account.updatedAtUtc,
+        terminalRegisteredAtUtc: terminal.registeredAtUtc,
+        snapshots: historyRows.map((row) => ({
+          userId: row.user_id, accountId: row.account_id, terminalId: row.terminal_id,
+          capturedAt: new Date(row.captured_at).toISOString(), currency: row.currency,
+          equity: Number(row.equity), source: row.source
+        }))
+      });
+    }
     const portfolioRisk = assessMt5PortfolioRiskPreflight({
       ownerUserId: user.userId,
       account: ownerAccount ? account : null,
       strategyRiskSettings: strategy.botSettings,
       positions: ownerAccount ? mt5Gateway.store.getPositions().filter((item) => item.accountId === accountId) : [],
       orders: ownerAccount ? mt5Gateway.store.getOrders().filter((item) => item.accountId === accountId) : [],
-      symbols: ownerAccount ? mt5Gateway.store.getSymbols().filter((item) => item.accountId === accountId) : []
+      symbols: ownerAccount ? mt5Gateway.store.getSymbols().filter((item) => item.accountId === accountId) : [],
+      equityHistory
     });
     const brokerChecks = { ...evidence.checks, portfolioRiskReady: portfolioRisk.portfolioRiskReady };
     const report = assessStrategyBotReadiness({
