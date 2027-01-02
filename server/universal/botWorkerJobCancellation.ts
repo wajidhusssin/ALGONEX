@@ -4,6 +4,7 @@ export interface BotJobCancellationInput {
   botId: unknown;
   jobId: unknown;
   recordState: unknown;
+  cancelledAt?: unknown;
   workerRuntimeEnabled: unknown;
   executionEnabled: unknown;
   nowMs: unknown;
@@ -21,8 +22,21 @@ export function validateBotJobCancellation(input: BotJobCancellationInput) {
   if (input.recordState !== 'STAGED' && input.recordState !== 'CANCELLED') errors.push('Only staged or already-cancelled job records can be changed.');
   if (input.workerRuntimeEnabled !== false || input.executionEnabled !== false) errors.push('Worker runtime and execution must remain explicitly disabled.');
   if (!Number.isSafeInteger(input.nowMs) || (input.nowMs as number) <= 0) errors.push('A valid server timestamp is required.');
-  if (errors.length) return { valid: false as const, errors, cancellation: null };
   const unchanged = input.recordState === 'CANCELLED';
+  let existingCancelledAtMs = Number.NaN;
+  if (unchanged) {
+    if (input.cancelledAt instanceof Date) existingCancelledAtMs = input.cancelledAt.getTime();
+    else if (typeof input.cancelledAt === 'string') {
+      const parsed = Date.parse(input.cancelledAt);
+      if (Number.isFinite(parsed) && new Date(parsed).toISOString() === input.cancelledAt) existingCancelledAtMs = parsed;
+    }
+    if (!Number.isFinite(existingCancelledAtMs) || existingCancelledAtMs <= 0 || existingCancelledAtMs > (input.nowMs as number)) {
+      errors.push('Existing cancellation timestamp is missing, malformed or future-dated.');
+    }
+  } else if (input.cancelledAt !== undefined && input.cancelledAt !== null) {
+    errors.push('A staged job cannot already have a cancellation timestamp.');
+  }
+  if (errors.length) return { valid: false as const, errors, cancellation: null };
   return {
     valid: true as const,
     errors: [],
@@ -33,7 +47,7 @@ export function validateBotJobCancellation(input: BotJobCancellationInput) {
       jobId: input.jobId as string,
       previousState: input.recordState as 'STAGED' | 'CANCELLED',
       recordState: 'CANCELLED' as const,
-      cancelledAtUtc: unchanged ? null : new Date(input.nowMs as number).toISOString(),
+      cancelledAtUtc: unchanged ? new Date(existingCancelledAtMs).toISOString() : new Date(input.nowMs as number).toISOString(),
       unchanged,
       workerRuntimeEnabled: false as const,
       schedulerEnabled: false as const,
