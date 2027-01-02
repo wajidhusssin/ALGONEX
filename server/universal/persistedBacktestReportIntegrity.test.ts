@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { appendPersistedBacktestReportIntegrity } from './persistedBacktestReportIntegrity.ts';
+import { appendPersistedBacktestReportIntegrity, verifyPersistedBacktestReportRows } from './persistedBacktestReportIntegrity.ts';
+import { buildBacktestReportIntegrityRecord } from './backtestReportIntegrity.ts';
 
 const report = {
   run_id: '42', user_id: 'owner_1', strategy_id: 'strategy_1',
@@ -63,4 +64,62 @@ test('rejects malformed owner and run identifiers before opening a transaction',
   const result = await appendPersistedBacktestReportIntegrity(sql, { ownerId: '../owner', runId: -1 });
   assert.equal(result.saved, false);
   assert.equal(sql.calls.length, 0);
+});
+
+
+test('verifies persisted owner-chain rows against joined report payloads', () => {
+  const envelope = {
+    ownerId: report.user_id, strategyId: report.strategy_id, runId: report.run_id,
+    snapshotId: report.snapshot_id, strategyContentHash: report.strategy_content_hash,
+    createdAtUtc: report.created_at.toISOString(), result: report.result_payload
+  };
+  const expected = buildBacktestReportIntegrityRecord(envelope, null);
+  const result = verifyPersistedBacktestReportRows([{
+    ...report,
+    report_user_id: report.user_id,
+    report_strategy_id: report.strategy_id,
+    integrity_user_id: report.user_id,
+    integrity_strategy_id: report.strategy_id,
+    previous_hash: null,
+    report_hash: expected.reportHash
+  }], 0);
+  assert.equal(result.valid, true);
+  assert.equal(result.checked, 1);
+  assert.equal(result.latestHash, expected.reportHash);
+});
+
+test('fails verification when a persisted report payload has been changed', () => {
+  const envelope = {
+    ownerId: report.user_id, strategyId: report.strategy_id, runId: report.run_id,
+    snapshotId: report.snapshot_id, strategyContentHash: report.strategy_content_hash,
+    createdAtUtc: report.created_at.toISOString(), result: report.result_payload
+  };
+  const expected = buildBacktestReportIntegrityRecord(envelope, null);
+  const result = verifyPersistedBacktestReportRows([{
+    ...report,
+    report_user_id: report.user_id,
+    report_strategy_id: report.strategy_id,
+    integrity_user_id: report.user_id,
+    integrity_strategy_id: report.strategy_id,
+    previous_hash: null,
+    report_hash: expected.reportHash
+  }].map(row => ({ ...row, result_payload: { metrics: { netProfit: 999 }, trades: [] } })), 0);
+  assert.equal(result.valid, false);
+  assert.match(result.errors[0], /hash does not match/);
+});
+
+test('fails verification for owner mismatches and reports missing ledger entries', () => {
+  const result = verifyPersistedBacktestReportRows([{
+    ...report,
+    report_user_id: report.user_id,
+    report_strategy_id: report.strategy_id,
+    integrity_user_id: 'other_owner',
+    integrity_strategy_id: report.strategy_id,
+    previous_hash: null,
+    report_hash: 'c'.repeat(64)
+  }], 2);
+  assert.equal(result.valid, false);
+  assert.equal(result.missingCount, 2);
+  assert.ok(result.errors.some(error => error.includes('owner or strategy identity')));
+  assert.ok(result.errors.some(error => error.includes('no integrity ledger entry')));
 });
