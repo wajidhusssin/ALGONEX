@@ -634,7 +634,7 @@ app.post('/api/bots/:strategyId/jobs/:jobId/cancel', async (req, res) => {
       const nowMs = Date.now();
       const checked = validateBotJobCancellation({
         ownerId: user.userId, strategyId, botId: bot.botId, jobId,
-        recordState: job.recordState, workerRuntimeEnabled: job.workerRuntimeEnabled,
+        recordState: job.recordState, cancelledAt: job.cancelledAt, workerRuntimeEnabled: job.workerRuntimeEnabled,
         executionEnabled: job.executionEnabled, nowMs
       });
       if (!checked.valid) return { ok: false as const, status: 409, error: checked.errors.join(' ') };
@@ -642,7 +642,7 @@ app.post('/api/bots/:strategyId/jobs/:jobId/cancel', async (req, res) => {
       if (cancellation.unchanged) {
         return {
           ok: true as const, jobId, strategyId, botId: bot.botId,
-          cancelledAtUtc: job.cancelledAt instanceof Date ? job.cancelledAt.toISOString() : new Date(job.cancelledAt).toISOString(),
+          cancelledAtUtc: cancellation.cancelledAtUtc,
           unchanged: true
         };
       }
