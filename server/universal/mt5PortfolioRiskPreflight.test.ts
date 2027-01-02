@@ -5,7 +5,7 @@ const now = Date.parse('2027-01-02T12:00:00.000Z');
 const recent = '2027-01-02T11:59:30.000Z';
 const account = { userId: 'owner-1', accountId: 'acct-1', terminalId: 'term-1', source: 'MT5_AUTHENTICATED', currency: 'USD', equity: 10000, updatedAtUtc: recent };
 const settings = { riskMode: 'MANUAL', manualRiskPerTradePercent: 0.5, maxRiskPerTradePercent: 1, dailyLossLimitPercent: 2, maxDrawdownPercent: 5, maxOpenPositions: 3, executionTimeframe: 'M15', takeProfitMode: 'AUTO', autoRiskRewardRatio: 2, manualStopLossPips: 20, manualTakeProfitPips: null };
-const symbol = { userId: 'owner-1', accountId: 'acct-1', terminalId: 'term-1', source: 'MT5_AUTHENTICATED', symbol: 'EURUSD', updatedAtUtc: recent, tickSize: 0.0001, tickValue: 10 };
+const symbol = { userId: 'owner-1', accountId: 'acct-1', terminalId: 'term-1', source: 'MT5_AUTHENTICATED', symbol: 'EURUSD', updatedAtUtc: recent, tickTimeUtc: recent, bid: 1.0999, ask: 1.1001, tickSize: 0.0001, tickValue: 10 };
 const capitalCoherence = { ready: true, reason: 'Live and durable capital agree.', balanceDriftPercent: 0, equityDriftPercent: 0 };
 const base = { ownerUserId: 'owner-1', account, strategyRiskSettings: settings, positions: [], orders: [], symbols: [symbol], capitalCoherence, nowMs: now };
 const position = { userId: 'owner-1', accountId: 'acct-1', terminalId: 'term-1', ticket: '1', symbol: 'EURUSD', side: 'BUY', volume: 0.1, openPrice: 1.1, stopLoss: 1.09, currentPrice: 1.1, updatedAtUtc: recent };
@@ -63,6 +63,30 @@ test('fails closed for cross-owner, stale or invalid account capital', () => {
   assert.equal(assessMt5PortfolioRiskPreflight({ ...base, account: { ...account, userId: 'other' } }).checks.accountCapitalFresh, false);
   assert.equal(assessMt5PortfolioRiskPreflight({ ...base, account: { ...account, updatedAtUtc: '2027-01-02T11:00:00.000Z' } }).checks.accountCapitalFresh, false);
 });
+test('requires a fresh, valid authenticated market tick for every portfolio symbol valuation', () => {
+  const staleTick = assessMt5PortfolioRiskPreflight({
+    ...base, positions: [position], symbols: [{ ...symbol, tickTimeUtc: '2027-01-02T11:58:00.000Z' }]
+  });
+  assert.equal(staleTick.checks.existingPositionsRiskKnown, false);
+  assert.equal(staleTick.exposureKnown, false);
+  assert.equal(staleTick.portfolioRiskReady, false);
+
+  const futureTick = assessMt5PortfolioRiskPreflight({
+    ...base, positions: [position], symbols: [{ ...symbol, tickTimeUtc: '2027-01-02T12:00:01.000Z' }]
+  });
+  assert.equal(futureTick.checks.existingPositionsRiskKnown, false);
+
+  const crossedMarket = assessMt5PortfolioRiskPreflight({
+    ...base, positions: [position], symbols: [{ ...symbol, bid: 1.2, ask: 1.1 }]
+  });
+  assert.equal(crossedMarket.checks.existingPositionsRiskKnown, false);
+
+  const missingBid = assessMt5PortfolioRiskPreflight({
+    ...base, positions: [position], symbols: [{ ...symbol, bid: 0 }]
+  });
+  assert.equal(missingBid.checks.existingPositionsRiskKnown, false);
+});
+
 test('rejects future-dated account, position, pending-order and symbol evidence', () => {
   const future = '2027-01-02T12:00:01.000Z';
   assert.equal(assessMt5PortfolioRiskPreflight({
