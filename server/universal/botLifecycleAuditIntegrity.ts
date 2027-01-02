@@ -78,7 +78,7 @@ BEGIN
       CHECK (
         (hash_version = 0 AND previous_hash IS NULL AND event_hash IS NULL) OR
         (hash_version = 1 AND (previous_hash IS NULL OR previous_hash ~ '^[a-f0-9]{64}$')
-          AND event_hash IS NOT NULL AND event_hash ~ '^[a-f0-9]{64}
+          AND event_hash IS NOT NULL AND event_hash ~ '^[a-f0-9]{64}$')
       );
   END IF;
 END $$`;
