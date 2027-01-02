@@ -79,8 +79,13 @@ export function validateBotBackgroundJob(
 
 /** Enforces exact tenant/bot/strategy binding before a future worker may inspect a job. */
 export function matchesBotJobScope(job: unknown, expected: BotJobScope): boolean {
-  if (!job || typeof job !== 'object' || Array.isArray(job)) return false;
+  if (!job || typeof job !== 'object' || Array.isArray(job) ||
+      !expected || typeof expected !== 'object' || Array.isArray(expected)) return false;
   const value = job as Record<string, unknown>;
+  for (const field of ['ownerId', 'botId', 'strategyId'] as const) {
+    if (typeof value[field] !== 'string' || !ID_PATTERN.test(value[field] as string) ||
+        typeof expected[field] !== 'string' || !ID_PATTERN.test(expected[field])) return false;
+  }
   return value.ownerId === expected.ownerId &&
     value.botId === expected.botId &&
     value.strategyId === expected.strategyId;
