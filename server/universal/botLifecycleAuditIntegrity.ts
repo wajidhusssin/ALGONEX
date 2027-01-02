@@ -78,7 +78,75 @@ BEGIN
       CHECK (
         (hash_version = 0 AND previous_hash IS NULL AND event_hash IS NULL) OR
         (hash_version = 1 AND (previous_hash IS NULL OR previous_hash ~ '^[a-f0-9]{64}$')
-          AND event_hash ~ '^[a-f0-9]{64}$')
+          AND event_hash IS NOT NULL AND event_hash ~ '^[a-f0-9]{64}
+      );
+  END IF;
+END $$`;
+export const BOT_LIFECYCLE_AUDIT_IMMUTABILITY_FUNCTION_SQL = `
+CREATE OR REPLACE FUNCTION algonex_reject_bot_lifecycle_audit_mutation()
+RETURNS trigger AS $$
+BEGIN
+  RAISE EXCEPTION 'Bot lifecycle audit events are append-only';
+END;
+$$ LANGUAGE plpgsql
+`;
+export const BOT_LIFECYCLE_AUDIT_IMMUTABILITY_TRIGGER_SQL = `
+DROP TRIGGER IF EXISTS algonex_bot_lifecycle_audit_immutable ON algonex_bot_lifecycle_audit;
+CREATE TRIGGER algonex_bot_lifecycle_audit_immutable
+BEFORE UPDATE OR DELETE ON algonex_bot_lifecycle_audit
+FOR EACH ROW EXECUTE FUNCTION algonex_reject_bot_lifecycle_audit_mutation()
+`;
+
+export function verifyBotLifecycleAuditChain(rows: unknown) {
+  const empty = {
+    total: 0, verified: 0, legacyUnverified: 0, invalid: 0,
+    readOnly: true as const, writesPerformed: false as const,
+    workerRuntimeEnabled: false as const, executionEnabled: false as const
+  };
+  if (!Array.isArray(rows) || rows.length > 1000) {
+    return { ...empty, invalid: 1, reason: 'Audit verification requires a bounded array of at most 1,000 rows.' };
+  }
+  const lastHashByOwner = new Map<string, string>();
+  let verified = 0, legacyUnverified = 0, invalid = 0;
+  let priorEventId = 0;
+  for (const row of rows as BotLifecycleAuditIntegrityRow[]) {
+    const eventId = Number(row?.event_id);
+    if (!Number.isSafeInteger(eventId) || eventId <= priorEventId ||
+        typeof row?.user_id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(row.user_id)) {
+      invalid++;
+      continue;
+    }
+    priorEventId = eventId;
+    if (row.hash_version === 0 && row.previous_hash == null && row.event_hash == null) {
+      legacyUnverified++;
+      continue;
+    }
+    const expectedPrevious = lastHashByOwner.get(row.user_id) ?? null;
+    if (row.hash_version !== 1 || row.previous_hash !== expectedPrevious || typeof row.event_hash !== 'string' || !HASH_PATTERN.test(row.event_hash)) {
+      invalid++;
+      continue;
+    }
+    const occurredAt = row.occurred_at instanceof Date ? row.occurred_at.toISOString() : row.occurred_at;
+    const calculated = buildBotLifecycleAuditHash({
+      ownerId: row.user_id, strategyId: row.strategy_id, botId: row.bot_id,
+      eventType: row.event_type, lifecycleState: row.lifecycle_state,
+      occurredAt, metadata: row.metadata, previousHash: row.previous_hash
+    });
+    if (!calculated.valid || calculated.hash !== row.event_hash) {
+      invalid++;
+      continue;
+    }
+    lastHashByOwner.set(row.user_id, row.event_hash);
+    verified++;
+  }
+  return {
+    total: rows.length, verified, legacyUnverified, invalid,
+    integrity: invalid === 0 ? (legacyUnverified ? 'PARTIALLY_VERIFIABLE' as const : 'VERIFIED' as const) : 'TAMPER_OR_GAP_DETECTED' as const,
+    readOnly: true as const, writesPerformed: false as const,
+    workerRuntimeEnabled: false as const, executionEnabled: false as const
+  };
+}
+)
       );
   END IF;
 END $$`;
