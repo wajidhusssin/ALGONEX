@@ -321,6 +321,14 @@ test('supports pending stop orders and both trade directions', () => {
   assert.equal(buyStop.ready, true);
   assert.equal(sellLimit.ready, true);
   assert.equal(sellStop.ready, true);
+  const brokerEnumLimit = calculateCTraderPendingForexOrderRisk({
+    ...pendingForexOrderInput, orderType: 2, tradeSide: 1
+  });
+  const brokerEnumStop = calculateCTraderPendingForexOrderRisk({
+    ...pendingForexOrderInput, orderType: 3, tradeSide: 2, orderPrice: 1.099, stopLoss: 1.1
+  });
+  assert.equal(brokerEnumLimit.ready, true);
+  assert.equal(brokerEnumStop.ready, true);
 });
 
 test('blocks stale, future, invalid, marketable or unprotected pending orders', () => {
