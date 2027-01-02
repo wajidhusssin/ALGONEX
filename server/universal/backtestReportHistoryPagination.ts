@@ -58,3 +58,28 @@ export function parseBacktestReportHistoryPagination(
   }
   return { valid: true, value: { limit, offset, cursor } };
 }
+
+
+export interface BacktestReportHistoryQuery {
+  query: string;
+  parameters: Array<string | number>;
+}
+
+/** Builds fixed SQL with bound parameters; cursor pages use a stable descending tuple boundary. */
+export function buildBacktestReportHistoryQuery(
+  ownerId: string,
+  strategyId: string,
+  pagination: BacktestReportHistoryPagination
+): BacktestReportHistoryQuery {
+  const columns = 'SELECT run_id, strategy_id, snapshot_id, strategy_content_hash, symbol, timeframe, environment, account_currency, initial_capital, result_payload, created_at FROM algonex_backtest_reports WHERE user_id = $1 AND strategy_id = $2';
+  if (pagination.cursor) {
+    return {
+      query: columns + ' AND (created_at, run_id) < ($3::timestamptz, $4::bigint) ORDER BY created_at DESC, run_id DESC LIMIT $5',
+      parameters: [ownerId, strategyId, pagination.cursor.createdAtUtc, pagination.cursor.runId, pagination.limit + 1]
+    };
+  }
+  return {
+    query: columns + ' ORDER BY created_at DESC, run_id DESC LIMIT $3 OFFSET $4',
+    parameters: [ownerId, strategyId, pagination.limit + 1, pagination.offset]
+  };
+}
