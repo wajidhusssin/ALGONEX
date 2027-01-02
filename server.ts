@@ -24,7 +24,7 @@ import { isValidYouTubeVideoUrl } from './src/utils/youtubeSourceUrl.ts';
 import { fetchYouTubeTranscript } from './server/universal/youtubeTranscript.ts';
 import { assessStrategyBotLifecycle } from './server/universal/strategyBotLifecycle.ts';
 import { assessBotWorkerHealth } from './server/universal/botWorkerHealth.ts';
-import { BOT_JOB_EXPIRY_INDEX_SQL, BOT_JOB_RECORDS_TABLE_SQL } from './server/universal/botWorkerJobPersistence.ts';
+import { BOT_JOB_EXPIRY_INDEX_SQL, BOT_JOB_RECORDS_TABLE_SQL, validateStoredStagedBotJob } from './server/universal/botWorkerJobPersistence.ts';
 import { pageStagedBotJobDiagnostics, summarizeStagedBotJobs } from './server/universal/botWorkerJobDiagnostics.ts';
 import { assessBotSchedulerReadiness } from './server/universal/botWorkerSchedulingReadiness.ts';
 import { diagnoseBotWorkerFleet } from './server/universal/botWorkerFleetDiagnostics.ts';
@@ -557,20 +557,15 @@ app.post('/api/bots/:strategyId/jobs', async (req, res) => {
         [user.userId, strategyId, row.botId, jobId, idempotencyKey, checked.kind, JSON.stringify(payload), createdAt, expiresAt]
       );
       const existing = await tx.unsafe(
-        'SELECT job_id AS "jobId", strategy_id AS "strategyId", bot_id AS "botId", job_kind AS "kind", payload = $3::jsonb AS "samePayload", record_state AS "recordState", worker_runtime_enabled AS "workerRuntimeEnabled", execution_enabled AS "executionEnabled", expires_at AS "expiresAt" FROM algonex_bot_job_records WHERE user_id = $1 AND idempotency_key = $2 LIMIT 1',
+        'SELECT user_id AS "ownerId", job_id AS "jobId", strategy_id AS "strategyId", bot_id AS "botId", job_kind AS "kind", payload = $3::jsonb AS "samePayload", record_state AS "recordState", worker_runtime_enabled AS "workerRuntimeEnabled", execution_enabled AS "executionEnabled", expires_at AS "expiresAt" FROM algonex_bot_job_records WHERE user_id = $1 AND idempotency_key = $2 LIMIT 1',
         [user.userId, idempotencyKey, JSON.stringify(payload)]
       );
       if (!existing.length) return { ok: false as const, status: 503, error: 'Staged job was not confirmed in persistent storage.' };
       const stored = existing[0];
-      if (stored.strategyId !== strategyId || stored.botId !== row.botId || stored.kind !== kind ||
-          stored.samePayload !== true || stored.recordState !== 'STAGED' ||
-          stored.workerRuntimeEnabled !== false || stored.executionEnabled !== false) {
-        return { ok: false as const, status: 409, error: 'Idempotency key is already bound to a different or unsafe job record.' };
-      }
-      const storedExpiry = stored.expiresAt instanceof Date ? stored.expiresAt.getTime() : Date.parse(stored.expiresAt);
-      if (!Number.isFinite(storedExpiry) || storedExpiry <= nowMs) {
-        return { ok: false as const, status: 409, error: 'This idempotency key belongs to an expired staged job. Use a new key to create a fresh record.' };
-      }
+      const storedValidation = validateStoredStagedBotJob(stored, {
+        ownerId: user.userId, strategyId, botId: row.botId, kind
+      }, nowMs);
+      if (!storedValidation.valid) return { ok: false as const, status: 409, error: storedValidation.reason };
       return {
         ok: true as const,
         jobId: stored.jobId,
@@ -579,7 +574,7 @@ app.post('/api/bots/:strategyId/jobs', async (req, res) => {
         botId: row.botId,
         created: inserted.length > 0,
         reused: inserted.length === 0,
-        expiresAt: stored.expiresAt instanceof Date ? stored.expiresAt.toISOString() : new Date(stored.expiresAt).toISOString()
+        expiresAt: storedValidation.expiresAtUtc
       };
     });
     if (!outcome.ok) return res.status(outcome.status).json({ error: outcome.error, workerRuntimeEnabled: false, schedulerEnabled: false, executionEnabled: false });
