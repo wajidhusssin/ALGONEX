@@ -227,7 +227,7 @@ export const BacktestingView: React.FC = () => {
     try {
       const result = await request('/api/strategies/' + encodeURIComponent(selectedStrategyId) + '/backtest-reports/' + encodeURIComponent(runId));
       if (activeRoleRef.current !== 'OWNER' || activeStrategyIdRef.current !== selectedStrategyId) return;
-      if (result.readOnly !== true || result.integrityValid !== true || result.executionEnabled !== false || result.backtestingEnabled !== false || !result.report) {
+      if (result.readOnly !== true || result.integrityValid !== true || result.evidenceValid !== true || result.executionEnabled !== false || result.backtestingEnabled !== false || !result.report) {
         throw new Error('Report detail response did not satisfy the verified read-only safety contract.');
       }
       setExpandedReportDetails(previous => ({ ...previous, [runId]: result.report }));
@@ -677,6 +677,12 @@ export const BacktestingView: React.FC = () => {
                   <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">Verified report details</p>
                   <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">Owner chain verified · read only</span>
                 </div>
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-900/50 dark:bg-emerald-950/20">
+                  <p className="text-xs font-semibold text-emerald-800 dark:text-emerald-300">Approved strategy evidence verified</p>
+                  <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-300">{expandedReportDetails[report.runId].approvedSnapshot?.strategyName} · Owner approved {expandedReportDetails[report.runId].approvedSnapshot?.approvedAtUtc ? new Date(expandedReportDetails[report.runId].approvedSnapshot.approvedAtUtc).toLocaleString() : "—"}</p>
+                  <p className="mt-1 break-all text-[10px] text-slate-500">Approval fingerprint: {expandedReportDetails[report.runId].approvedSnapshot?.approvalHash}</p>
+                  <p className="mt-1 text-[10px] text-slate-500">The persisted report snapshot ID and strategy content hash match the immutable owner-approved snapshot.</p>
+                </div>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   {[
                     ["Initial capital", `${expandedReportDetails[report.runId].accountCurrency} ${Number(expandedReportDetails[report.runId].initialCapital).toFixed(2)}`],
@@ -691,7 +697,7 @@ export const BacktestingView: React.FC = () => {
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[680px] text-left text-[11px]">
                     <thead><tr className="border-b border-slate-200 text-slate-500 dark:border-[#26364B]"><th className="py-2 pr-3">#</th><th className="py-2 pr-3">Direction</th><th className="py-2 pr-3">Entry → Exit</th><th className="py-2 pr-3">Volume</th><th className="py-2 pr-3">Gross P/L</th><th className="py-2 pr-3">Costs</th><th className="py-2">Net P/L</th></tr></thead>
-                    <tbody>{(expandedReportDetails[report.runId].result?.trades || []).map((trade: any, index: number) => {
+                    <tbody>{(expandedReportDetails[report.runId].result?.trades || []).slice(0, 100).map((trade: any, index: number) => {
                       const costs = Number(trade.spreadCost || 0) + Number(trade.commissionCost || 0) + Number(trade.slippageCost || 0);
                       return <tr key={`${trade.entryTime}-${trade.exitTime}-${index}`} className="border-b border-slate-100 dark:border-[#26364B]">
                         <td className="py-2 pr-3 text-slate-500">{index + 1}</td><td className="py-2 pr-3 font-semibold text-slate-800 dark:text-slate-100">{trade.direction}</td>
@@ -703,6 +709,7 @@ export const BacktestingView: React.FC = () => {
                     })}</tbody>
                   </table>
                 </div>
+                {(expandedReportDetails[report.runId].result?.trades || []).length > 100 && <p className="text-[10px] text-slate-500">Showing the first 100 of {(expandedReportDetails[report.runId].result?.trades || []).length} verified trades in this view.</p>}
                 <p className="text-[10px] text-slate-500">Trade rows are returned only after the full persisted Owner integrity chain verifies. Historical simulation results do not predict future outcomes.</p>
               </div>}
             </div>;
