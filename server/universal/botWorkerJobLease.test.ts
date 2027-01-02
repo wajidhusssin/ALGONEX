@@ -36,7 +36,7 @@ test('rejects partial, malformed, overlong and unsafe leases', () => {
     { leaseOwnerId: 'worker_1', leaseTokenHash: 'e'.repeat(64), leaseStartedAt: '2027-01-02T11:59:30.000Z', leaseExpiresAt: 'bad' },
     { leaseOwnerId: 'worker_1', leaseTokenHash: 'f'.repeat(64), leaseStartedAt: '2027-01-02T11:59:30.000Z', leaseExpiresAt: '2027-01-02T12:01:00.000Z', workerRuntimeEnabled: true },
     { leaseOwnerId: 'worker_1', leaseTokenHash: 'a'.repeat(64), leaseStartedAt: '2027-01-02T11:59:30.000Z', leaseExpiresAt: '2027-01-02T12:01:00.000Z', executionEnabled: true },
-    { leaseOwnerId: 'worker_1', leaseTokenHash: 'a'.repeat(64), leaseExpiresAt: '2027-01-02T12:01:00.000Z', maxAttempts: 99 }
+    { leaseOwnerId: 'worker_1', leaseTokenHash: 'a'.repeat(64), leaseStartedAt: '2027-01-02T11:59:30.000Z', leaseExpiresAt: '2027-01-02T12:01:00.000Z', maxAttempts: 99 }
   ];
   for (const changed of invalid) assert.equal(assessBotJobLease({ ...base, ...changed }).valid, false);
 });
