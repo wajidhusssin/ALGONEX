@@ -791,7 +791,7 @@ export async function getCTraderCurrencyConversionQuote(
       if (!freshness.ready || !Number.isSafeInteger(quote.timestamp) || quote.timestamp! <= 0 ||
           quote.timestamp! > now || !Number.isFinite(quote.bid) || !Number.isFinite(quote.ask) ||
           quote.bid! <= 0 || quote.ask! < quote.bid!) return;
-      finish(undefined, { bid: quote.bid!, ask: quote.ask!, timestamp: freshness.latestTimestamp });
+      finish(undefined, { bid: quote.bid!, ask: quote.ask!, timestamp: freshness.latestTimestamp, bidTimestamp: freshness.bidTimestamp, askTimestamp: freshness.askTimestamp });
     }, controller.signal).catch((error) => finish(error instanceof Error ? error : new Error('cTrader conversion quote request failed.')));
   });
 }
@@ -1158,15 +1158,18 @@ export async function getCTraderDealHistory(
 /** Read one complete fresh quote for an exact broker-listed symbol. */
 export async function getCTraderSymbolSpotQuote(accessToken: string, accountId: string, environment: CTraderEnvironment, symbolName: string, timeoutMs = 20_000) {
   const controller = new AbortController();
-  return new Promise<{ bid: number; ask: number; observedAt: number }>((resolve, reject) => {
+  return new Promise<{ bid: number; ask: number; observedAt: number; bidObservedAt: number; askObservedAt: number }>((resolve, reject) => {
     let settled = false;
-    const finish = (error?: Error, quote?: { bid: number; ask: number; timestamp: number }) => {
+    const finish = (error?: Error, quote?: { bid: number; ask: number; timestamp: number; bidTimestamp: number; askTimestamp: number }) => {
       if (settled) return;
       settled = true;
       clearTimeout(timeout);
       controller.abort();
       if (error) reject(error);
-      else if (quote) resolve({ bid: quote.bid, ask: quote.ask, observedAt: quote.timestamp });
+      else if (quote) resolve({
+        bid: quote.bid, ask: quote.ask, observedAt: quote.timestamp,
+        bidObservedAt: quote.bidTimestamp, askObservedAt: quote.askTimestamp
+      });
       else reject(new Error('No complete broker spot quote was received.'));
     };
     const safeTimeoutMs = Number.isSafeInteger(timeoutMs) && timeoutMs >= 1_000 && timeoutMs <= 30_000 ? timeoutMs : 20_000;
