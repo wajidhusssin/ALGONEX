@@ -240,6 +240,75 @@ export function assessCTraderPortfolioRiskCapacity(input: {
 }
 
 
+/** Calculate contingent stop risk for a Forex LIMIT or STOP order from verified broker inputs. */
+export function calculateCTraderPendingForexOrderRisk(input: {
+  orderId: unknown;
+  orderType: unknown;
+  tradeSide: unknown;
+  instrumentType: unknown;
+  orderPrice: unknown;
+  stopLoss: unknown;
+  stopLossTriggerMethod: unknown;
+  bid: number;
+  ask: number;
+  quoteCapturedAt: number;
+  now: number;
+  maxQuoteAgeMs?: number;
+  volumeCents: unknown;
+  lotSizeCents: unknown;
+  pipSize: number;
+  pipValuePerLot: number;
+  accountCurrency: string;
+  valuationCurrency: string;
+}) {
+  const blocked = (reason: string) => ({
+    ready: false as const, orderId: null, orderType: null, volumeLots: null,
+    stopDistancePips: null, riskAtStop: null, accountCurrency: input.accountCurrency, reason
+  });
+  const id = safeDecimalId(input.orderId);
+  const volume = safeInt64(input.volumeCents);
+  const lotSize = safeInt64(input.lotSizeCents);
+  const side = input.tradeSide === 1 || input.tradeSide === 'BUY' ? 'BUY'
+    : input.tradeSide === 2 || input.tradeSide === 'SELL' ? 'SELL' : null;
+  const orderType = input.orderType === 'LIMIT' || input.orderType === 'STOP' ? input.orderType : null;
+  const maxQuoteAgeMs = input.maxQuoteAgeMs ?? 15_000;
+  const quoteAgeMs = input.now - input.quoteCapturedAt;
+  if (!id || !orderType || !side || input.instrumentType !== 'FOREX' ||
+      typeof input.orderPrice !== 'number' || !Number.isFinite(input.orderPrice) || input.orderPrice <= 0 ||
+      typeof input.stopLoss !== 'number' || !Number.isFinite(input.stopLoss) || input.stopLoss <= 0 ||
+      ![1, 2].includes(input.stopLossTriggerMethod as number) ||
+      !Number.isFinite(input.bid) || !Number.isFinite(input.ask) || input.bid <= 0 || input.ask < input.bid ||
+      !Number.isSafeInteger(input.now) || !Number.isSafeInteger(input.quoteCapturedAt) ||
+      !Number.isSafeInteger(maxQuoteAgeMs) || maxQuoteAgeMs < 0 || quoteAgeMs < 0 || quoteAgeMs > maxQuoteAgeMs ||
+      volume === null || volume <= 0 || lotSize === null || lotSize <= 0 ||
+      !Number.isFinite(input.pipSize) || input.pipSize <= 0 ||
+      !Number.isFinite(input.pipValuePerLot) || input.pipValuePerLot <= 0 ||
+      !/^[A-Z]{3}$/.test(input.accountCurrency) || input.valuationCurrency !== input.accountCurrency) {
+    return blocked('Pending order is missing valid Forex type, side, entry, protective stop, fresh quote, broker volume, pip valuation or account-currency metadata.');
+  }
+  const orderStillPending = orderType === 'LIMIT'
+    ? side === 'BUY' ? input.orderPrice < input.ask : input.orderPrice > input.bid
+    : side === 'BUY' ? input.orderPrice > input.ask : input.orderPrice < input.bid;
+  const stopOnRiskSide = side === 'BUY' ? input.stopLoss < input.orderPrice : input.stopLoss > input.orderPrice;
+  if (!orderStillPending || !stopOnRiskSide) {
+    return blocked('Pending order entry is already marketable/triggered or its protective stop is not on the risk side of the entry price.');
+  }
+  const volumeLots = volume / lotSize;
+  const stopDistancePips = Math.abs(input.orderPrice - input.stopLoss) / input.pipSize;
+  const riskAtStop = volumeLots * stopDistancePips * input.pipValuePerLot;
+  if (![volumeLots, stopDistancePips, riskAtStop].every(value => Number.isFinite(value) && value > 0)) {
+    return blocked('Pending order volume or contingent stop risk is outside valid numeric range.');
+  }
+  return {
+    ready: true as const, orderId: id, orderType, tradeSide: side, volumeLots,
+    entryPrice: input.orderPrice, stopDistancePips, riskAtStop,
+    accountCurrency: input.accountCurrency, quoteAgeMs,
+    stopLossTriggerMethod: input.stopLossTriggerMethod as number,
+    reason: 'Contingent Forex order risk calculated from broker entry/stop, volume, account-currency pip value and a fresh quote confirming the order remains pending.'
+  };
+}
+
+
 /** Cross-check the PnL position list against cTrader's authoritative reconcile inventory. */
 export function verifyCTraderOpenPositionInventory(input: {
   reconcilePositions: unknown;
