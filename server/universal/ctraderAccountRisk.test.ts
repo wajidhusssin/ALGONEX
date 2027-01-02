@@ -116,6 +116,36 @@ test('reserves existing verified stop risk before approving proposed portfolio r
   }
 });
 
+test('includes independently verified pending-order risk in portfolio capacity', () => {
+  const result = assessCTraderPortfolioRiskCapacity({
+    sizingCapital: 10000, accountCurrency: 'USD', maxPortfolioRiskPercent: 3,
+    proposedPositionRisk: 100,
+    existingPositions: [{ positionId: '1', riskAtStop: 100, accountCurrency: 'USD', stopLossVerified: true, metadataVerified: true }],
+    pendingOrders: [{ orderId: '90', riskAtStop: 50, accountCurrency: 'USD', stopLossVerified: true, metadataVerified: true }]
+  });
+  assert.equal(result.ready, true);
+  if (result.ready) {
+    assert.equal(result.totalExistingRisk, 150);
+    assert.equal(result.totalPendingOrderRisk, 50);
+    assert.equal(result.pendingOrderCount, 1);
+    assert.equal(result.totalAfterProposal, 250);
+  }
+});
+
+test('blocks portfolio capacity for unknown, duplicate or wrong-currency pending-order risk', () => {
+  const base = {
+    sizingCapital: 10000, accountCurrency: 'USD', maxPortfolioRiskPercent: 3,
+    proposedPositionRisk: 100, existingPositions: [],
+    pendingOrders: [{ orderId: '90', riskAtStop: 50, accountCurrency: 'USD', stopLossVerified: true, metadataVerified: true }]
+  };
+  assert.equal(assessCTraderPortfolioRiskCapacity({ ...base, pendingOrders: null }).ready, false);
+  assert.equal(assessCTraderPortfolioRiskCapacity({ ...base, pendingOrders: [base.pendingOrders[0], base.pendingOrders[0]] }).ready, false);
+  assert.equal(assessCTraderPortfolioRiskCapacity({ ...base, pendingOrders: [{ ...base.pendingOrders[0], accountCurrency: 'EUR' }] }).ready, false);
+  assert.equal(assessCTraderPortfolioRiskCapacity({ ...base, pendingOrders: [{ ...base.pendingOrders[0], stopLossVerified: false }] }).ready, false);
+  assert.equal(assessCTraderPortfolioRiskCapacity({ ...base, pendingOrders: [{ ...base.pendingOrders[0], riskAtStop: 0 }] }).ready, false);
+  assert.equal(assessCTraderPortfolioRiskCapacity({ ...base, pendingOrders: [{ ...base.pendingOrders[0], orderId: '01' }, { ...base.pendingOrders[0], orderId: '1' }] }).ready, false);
+});
+
 test('blocks new risk when an open position has no verified stop or valuation', () => {
   const base = {
     sizingCapital: 10000, accountCurrency: 'USD', maxPortfolioRiskPercent: 3,
