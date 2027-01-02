@@ -219,7 +219,7 @@ export interface MarketDataResponse {
 export interface BotJobDiagnostics {
   total: number; pendingStaged: number; expiredStaged: number; invalidRecords: number;
   workerRuntimeEnabled: false; executionEnabled: false; readOnly: true; truncated: boolean;
-  jobs: Array<{ jobId: string | null; state: 'PENDING_STAGED' | 'EXPIRED_STAGED' | 'INVALID_RECORD'; reason: string | null; workerRuntimeEnabled: false; executionEnabled: false }>;
+  jobs: Array<{ jobId: string | null; kind: string | null; state: 'PENDING_STAGED' | 'EXPIRED_STAGED' | 'INVALID_RECORD'; reason: string | null; workerRuntimeEnabled: false; executionEnabled: false }>;
 }
 
 export interface BotSchedulerReadinessResponse {
