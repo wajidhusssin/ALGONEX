@@ -57,7 +57,10 @@ export function assessMt5PortfolioRiskPreflight(input: {
   for (const spec of symbols) {
     if (spec.accountId === accountId && spec.terminalId === terminalId &&
         spec.userId === input.ownerUserId && spec.source === 'MT5_AUTHENTICATED' &&
-        typeof spec.symbol === 'string' && fresh(spec.updatedAtUtc, nowMs, 300000)) {
+        typeof spec.symbol === 'string' && fresh(spec.updatedAtUtc, nowMs, 300000) &&
+        fresh(spec.tickTimeUtc, nowMs, 15000) &&
+        isPositive(spec.bid) && isPositive(spec.ask) && (spec.ask as number) >= (spec.bid as number) &&
+        isPositive(spec.tickSize) && isPositive(spec.tickValue)) {
       symbolMap.set(spec.symbol.toUpperCase(), spec);
     }
   }
