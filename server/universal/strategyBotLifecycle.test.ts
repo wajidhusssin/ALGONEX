@@ -108,3 +108,48 @@ test('strategy bot registry accepts risk that matches the effective bot setting'
   assert.equal(result.state, 'CONFIGURED_DRAFT');
   assert.equal(result.ready, true);
 });
+
+
+test('malformed lifecycle containers fail closed without throwing', () => {
+  for (const input of [null, undefined, 0, 'Draft', [], new Date()]) {
+    const result = assessStrategyBotLifecycle(input as never);
+    assert.equal(result.state, 'BLOCKED');
+    assert.equal(result.ready, false);
+    assert.equal(result.executionEnabled, false);
+    assert.equal(result.backtestingEnabled, false);
+  }
+});
+
+test('does not invoke accessor-backed lifecycle fields', () => {
+  let getterCalls = 0;
+  const input = Object.defineProperties({}, {
+    id: { enumerable: true, get() { getterCalls += 1; throw new Error('id getter must not run'); } },
+    state: { enumerable: true, get() { getterCalls += 1; throw new Error('state getter must not run'); } },
+    botSettings: { enumerable: true, get() { getterCalls += 1; throw new Error('settings getter must not run'); } }
+  });
+  const result = assessStrategyBotLifecycle(input as never);
+  assert.equal(result.state, 'BLOCKED');
+  assert.equal(result.executionEnabled, false);
+  assert.equal(getterCalls, 0);
+});
+
+test('rejects control characters and oversized strategy identities', () => {
+  for (const id of ['strategy\\nunsafe', 'x'.repeat(129)]) {
+    const result = assessStrategyBotLifecycle({ id, state: 'Draft', rules: { riskPercent: 0.5 }, botSettings: settings });
+    assert.equal(result.state, 'BLOCKED');
+    assert.equal(result.botId, null);
+    assert.equal(result.executionEnabled, false);
+  }
+});
+
+test('does not invoke accessor-backed nested risk fields', () => {
+  let getterCalls = 0;
+  const rules = Object.defineProperty({}, 'riskPercent', {
+    enumerable: true,
+    get() { getterCalls += 1; throw new Error('risk getter must not run'); }
+  });
+  const result = assessStrategyBotLifecycle({ id: 'strategy-a', state: 'Draft', rules, botSettings: settings } as never);
+  assert.equal(result.state, 'BLOCKED');
+  assert.equal(result.ready, false);
+  assert.equal(getterCalls, 0);
+});
