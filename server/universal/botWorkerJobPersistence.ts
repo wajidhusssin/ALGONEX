@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS algonex_bot_job_records (
   CHECK (length(idempotency_key) BETWEEN 1 AND 128),
   CHECK (expires_at > created_at),
   CHECK (expires_at <= created_at + INTERVAL '15 minutes'),
-  CHECK ((record_state = 'STAGED' AND cancelled_at IS NULL) OR (record_state = 'CANCELLED' AND cancelled_at IS NOT NULL)),
+  CONSTRAINT algonex_bot_job_records_cancelled_at_check CHECK ((record_state = 'STAGED' AND cancelled_at IS NULL) OR (record_state = 'CANCELLED' AND cancelled_at IS NOT NULL)),
   CHECK (octet_length(payload::text) <= 16384)
 )`;
 export const BOT_JOB_EXPIRY_INDEX_SQL = `
