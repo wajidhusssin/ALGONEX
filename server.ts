@@ -595,6 +595,9 @@ app.post('/api/bots/:strategyId/control', async (req, res) => {
       });
       if (!checked.valid) return { ok: false as const, status: 409, error: checked.errors.join(' ') };
       const transition = checked.transition;
+      if (row.lifecycleState === transition.lifecycleState && row.pauseRequested === transition.pauseRequested) {
+        return { ok: true as const, transition, unchanged: true };
+      }
       await tx.unsafe(
         'UPDATE algonex_strategy_bots SET lifecycle_state = $3, updated_at = NOW() WHERE user_id = $1 AND strategy_id = $2',
         [user.userId, strategyId, transition.lifecycleState]
@@ -609,10 +612,10 @@ app.post('/api/bots/:strategyId/control', async (req, res) => {
         eventType: transition.eventType, lifecycleState: transition.lifecycleState,
         metadata: { action: transition.action, previousState: transition.previousState, workerRuntimeEnabled: false, executionEnabled: false }
       });
-      return { ok: true as const, transition };
+      return { ok: true as const, transition, unchanged: false };
     });
     if (!outcome.ok) return res.status(outcome.status).json({ error: outcome.error, workerRuntimeEnabled: false, backtestingEnabled: false, executionEnabled: false });
-    return res.json({ ...outcome.transition, success: true, readOnlyControlPlane: true });
+    return res.json({ ...outcome.transition, success: true, unchanged: outcome.unchanged, readOnlyControlPlane: true });
   } catch (error) {
     console.error('Bot operator lifecycle control failed:', error instanceof Error ? error.message : 'unknown');
     return res.status(503).json({ error: 'Bot lifecycle control could not be safely saved.' });
