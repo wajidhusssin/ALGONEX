@@ -100,3 +100,20 @@ test('bounds per-bot job pages and keeps diagnostic results read-only', () => {
   assert.equal(result.workerRuntimeEnabled, false);
   assert.equal(result.executionEnabled, false);
 });
+
+
+test('counts cancelled jobs separately from pending, expired and invalid records', () => {
+  const cancelled = {
+    ...staged, job_id: 'job-cancelled', record_state: 'CANCELLED',
+    cancelled_at: '2027-01-02T11:59:30.000Z'
+  };
+  const result = diagnoseBotWorkerFleet({
+    ownerId: 'owner-1',
+    records: [{ ...bot, jobs: [staged, cancelled, { ...staged, job_id: 'job-expired', expires_at: '2027-01-02T11:59:30.000Z' }] }],
+    nowMs
+  });
+  assert.equal(result.pendingStagedJobs, 1);
+  assert.equal(result.cancelledStagedJobs, 1);
+  assert.equal(result.expiredStagedJobs, 1);
+  assert.equal(result.invalidJobs, 0);
+});
