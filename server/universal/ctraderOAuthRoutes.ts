@@ -449,11 +449,12 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       const accessToken = decryptSecret(String((tokenRows[0] as { access_token_encrypted: string }).access_token_encrypted));
       const accounts = await discoverCTraderAccounts(accessToken);
       const account = accounts.accounts.find(item => String(item.accountId) === accountId && item.environment === environment);
+      if (!account) return res.status(409).json({ error: 'The selected cTrader account was not freshly verified in the requested environment.', code: 'CTRADER_ACCOUNT_NOT_VERIFIED', readOnly: true, executionEnabled: false });
       const [marketData, symbols] = await Promise.all([
         getCTraderMarketData(accessToken, accountId, symbol, timeframe, environment, 500),
         listCTraderSymbols(accessToken, accountId, environment, true)
       ]);
-      const symbolRecord = symbols.find((item: any) => String(item.symbolName || '').toUpperCase() === symbol && item.enabled !== false);
+      const symbolRecord = symbols.find((item: any) => String(item.name || '').trim().toUpperCase() === symbol);
       const integrity = marketData.candleIntegrity;
       const historyReady = marketData.source === 'cTrader Open API' && marketData.environment === environment &&
         marketData.symbol === symbol && marketData.timeframe === timeframe && marketData.historyComplete === true &&
@@ -487,8 +488,8 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         strategy: currentStrategy as Record<string, unknown>, ownerUserId: session.userId, snapshotId,
         approvedSnapshot: snapshot,
         broker: {
-          accountConnected: Boolean(account),
-          accountFresh: Boolean(account && accounts.environmentErrors?.[environment] === null),
+          accountConnected: true,
+          accountFresh: accounts.environmentErrors?.[environment] === null,
           symbolMapped: Boolean(symbolRecord?.symbolId && marketData.symbolId === Number(symbolRecord.symbolId)),
           // The forced symbol-list request above bypasses cached metadata and refreshes it from cTrader.
           symbolMetadataFresh: Boolean(symbolRecord?.symbolId),
