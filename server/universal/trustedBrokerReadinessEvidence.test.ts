@@ -30,6 +30,11 @@ test('rejects stale heartbeat, account and quotes', () => {
   assert.equal(assessTrustedMt5ReadinessEvidence({ ...base, account: { ...account, updatedAtUtc: '2027-01-02T11:50:00.000Z' } }).checks.accountFresh, false);
   assert.equal(assessTrustedMt5ReadinessEvidence({ ...base, symbols: [{ ...symbol, tickTimeUtc: '2027-01-02T11:50:00.000Z' }] }).checks.quoteFresh, false);
 });
+test('normalizes common separators in forex symbol names without fuzzy matching', () => {
+  const result = assessTrustedMt5ReadinessEvidence({ ...base, strategyInstrument: 'EUR/USD' });
+  assert.equal(result.checks.symbolMapped, true);
+  assert.equal(assessTrustedMt5ReadinessEvidence({ ...base, strategyInstrument: 'EURGBP' }).checks.symbolMapped, false);
+});
 test('requires exact symbol and valid symbol specification', () => {
   assert.equal(assessTrustedMt5ReadinessEvidence({ ...base, symbols: [{ ...symbol, symbol: 'GBPUSD' }] }).checks.symbolMapped, false);
   assert.equal(assessTrustedMt5ReadinessEvidence({ ...base, symbols: [{ ...symbol, volumeStep: 0 }] }).checks.symbolMetadataFresh, false);
