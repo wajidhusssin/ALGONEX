@@ -338,7 +338,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       const [mappingRows, strategyRows, tokenRows] = await Promise.all([
         database().unsafe('SELECT portfolio_ref, mt5_account_id, mt5_terminal_id, ctrader_account_id, ctrader_environment, account_currency, mt5_terminal_registered_at, ctrader_connection_created_at, updated_at FROM algonex_cross_broker_portfolio_mappings WHERE user_id = $1 AND portfolio_ref = $2', [session.userId, portfolioRef]),
         database().unsafe('SELECT payload, updated_at FROM algonex_strategies WHERE user_id = $1 AND strategy_id = $2', [session.userId, strategyId]),
-        database().unsafe('SELECT access_token_encrypted, created_at FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId])
+        database().unsafe('SELECT access_token_encrypted, created_at, updated_at, token_expires_at FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId])
       ]);
       if (mappingRows.length !== 1) return res.status(404).json({ error: 'No unique owner-scoped broker mapping exists.', code: 'CROSS_BROKER_MAPPING_NOT_FOUND', executionEnabled: false });
       if (strategyRows.length !== 1) return res.status(404).json({ error: 'The owner-scoped strategy was not found.', code: 'STRATEGY_NOT_FOUND', executionEnabled: false });
@@ -392,8 +392,17 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         mappingUpdatedAt: new Date(mapping.updated_at).toISOString(),
         strategyUpdatedAt: new Date(strategyRows[0].updated_at).toISOString(),
         ctraderConnectionCreatedAt: new Date(tokenRows[0].created_at).toISOString(),
+        ctraderTokenUpdatedAt: new Date(tokenRows[0].updated_at).toISOString(),
+        ctraderTokenExpiresAt: new Date(tokenRows[0].token_expires_at).toISOString(),
         mt5InventoryIdentity: mt5InventoryIdentity()
       };
+      const initialOAuthContinuity = assessCrossBrokerSnapshotContinuity({
+        initial: initialSnapshotIdentity, current: initialSnapshotIdentity, nowMs: Date.now()
+      });
+      if (!initialOAuthContinuity.ready) return res.status(409).json({
+        error: initialOAuthContinuity.reason, code: 'CTRADER_OAUTH_SESSION_INVALID',
+        readOnly: true, tradingEnabled: false, executionEnabled: false
+      });
       const mt5Orders = authGateway.store.getOrders().filter((item) => item.accountId === mt5Account.accountId);
       const mt5Symbols = authGateway.store.getSymbols().filter((item) => item.accountId === mt5Account.accountId);
       const mt5HistoryRows = await database().unsafe('SELECT user_id, account_id, terminal_id, bucket_at, captured_at, currency, balance::text AS balance, equity::float8 AS equity, source, hash_version, previous_hash, record_hash FROM algonex_account_equity_history WHERE user_id = $1 AND account_id = $2 AND terminal_id = $3 ORDER BY captured_at DESC LIMIT 100000', [session.userId, mt5Account.accountId, mt5Terminal.terminalId]);
@@ -488,18 +497,21 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       const [currentMappingRows, currentStrategyRows, currentTokenRows] = await Promise.all([
         database().unsafe('SELECT updated_at FROM algonex_cross_broker_portfolio_mappings WHERE user_id = $1 AND portfolio_ref = $2', [session.userId, portfolioRef]),
         database().unsafe('SELECT updated_at FROM algonex_strategies WHERE user_id = $1 AND strategy_id = $2', [session.userId, strategyId]),
-        database().unsafe('SELECT created_at FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId])
+        database().unsafe('SELECT created_at, updated_at, token_expires_at FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId])
       ]);
       if (currentMappingRows.length !== 1 || currentStrategyRows.length !== 1 || currentTokenRows.length !== 1) {
         return res.status(409).json({ error: 'A broker mapping, strategy or cTrader session changed during assessment; retry after refreshing.', code: 'CROSS_BROKER_SNAPSHOT_CHANGED', readOnly: true, tradingEnabled: false, executionEnabled: false });
       }
       const snapshotContinuity = assessCrossBrokerSnapshotContinuity({
         initial: initialSnapshotIdentity,
+        nowMs: Date.now(),
         current: {
           ownerUserId: session.userId, portfolioRef,
           mappingUpdatedAt: new Date(currentMappingRows[0].updated_at).toISOString(),
           strategyUpdatedAt: new Date(currentStrategyRows[0].updated_at).toISOString(),
           ctraderConnectionCreatedAt: new Date(currentTokenRows[0].created_at).toISOString(),
+          ctraderTokenUpdatedAt: new Date(currentTokenRows[0].updated_at).toISOString(),
+          ctraderTokenExpiresAt: new Date(currentTokenRows[0].token_expires_at).toISOString(),
           mt5InventoryIdentity: mt5InventoryIdentity()
         }
       });
