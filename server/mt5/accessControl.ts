@@ -58,6 +58,7 @@ export function normalizeClientIp(value: string | null | undefined): string {
 }
 
 const MAX_ACTIVE_SESSION_RECORDS = 10_000;
+const MAX_IP_RULE_RECORDS = 500;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -69,6 +70,7 @@ function isValidTimestamp(value: unknown): value is string {
 
 function validateIpRules(value: unknown, field: string): IpRule[] {
   if (!Array.isArray(value)) throw new Error(`Invalid access-control state: ${field} must be an array.`);
+  if (value.length > MAX_IP_RULE_RECORDS) throw new Error(`Invalid access-control state: ${field} exceeds its capacity.`);
   for (const rule of value) {
     if (!isRecord(rule) ||
       typeof rule.ipAddress !== 'string' ||
@@ -84,6 +86,7 @@ function validateIpRules(value: unknown, field: string): IpRule[] {
 
 function validateSessions(value: unknown): AccessSessionRecord[] {
   if (!Array.isArray(value)) throw new Error('Invalid access-control state: sessions must be an array.');
+  if (value.length > MAX_ACTIVE_SESSION_RECORDS) throw new Error('Invalid access-control state: sessions exceed their capacity.');
   for (const session of value) {
     if (!isRecord(session) ||
       typeof session.sessionId !== 'string' || !session.sessionId ||
@@ -232,6 +235,9 @@ export class AccessControlStore {
     const ipAddress = normalizeClientIp(ipValue);
     if (ipAddress === 'unknown') throw new AccessControlError(400, 'INVALID_IP', 'Enter a valid IPv4 or IPv6 address.');
     if (!this.data.blockedIps.some((rule) => rule.ipAddress === ipAddress)) {
+      if (this.data.blockedIps.length >= MAX_IP_RULE_RECORDS) {
+        throw new AccessControlError(429, 'IP_RULE_CAPACITY_REACHED', 'The blocked IP list has reached its capacity.');
+      }
       this.data.blockedIps.push({ ipAddress, reason: reason.slice(0, 240), createdAtUtc: new Date().toISOString(), createdBy: actor });
       this.save();
     }
@@ -250,6 +256,9 @@ export class AccessControlStore {
     const ipAddress = normalizeClientIp(ipValue);
     if (ipAddress === 'unknown') throw new AccessControlError(400, 'INVALID_IP', 'Enter a valid IPv4 or IPv6 address.');
     if (!this.data.trustedIps.some((rule) => rule.ipAddress === ipAddress)) {
+      if (this.data.trustedIps.length >= MAX_IP_RULE_RECORDS) {
+        throw new AccessControlError(429, 'IP_RULE_CAPACITY_REACHED', 'The trusted IP list has reached its capacity.');
+      }
       this.data.trustedIps.push({ ipAddress, reason: reason.slice(0, 240), createdAtUtc: new Date().toISOString(), createdBy: actor });
       this.save();
     }
