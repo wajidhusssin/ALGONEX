@@ -80,8 +80,13 @@ export function assessMt5PortfolioRiskPreflight(input: {
       const side = row.side;
       const spec = typeof row.symbol === 'string' ? symbolMap.get(row.symbol.toUpperCase()) : undefined;
       const risk = exposureCurrency(row.openPrice, row.stopLoss, row.volume, spec);
-      const stopDirectionValid = side === 'BUY' ? isPositive(row.stopLoss) && isPositive(row.openPrice) && (row.stopLoss as number) < (row.openPrice as number)
-        : side === 'SELL' ? isPositive(row.stopLoss) && isPositive(row.openPrice) && (row.stopLoss as number) > (row.openPrice as number) : false;
+      const stopDirectionValid = side === 'BUY'
+        ? isPositive(row.stopLoss) && isPositive(row.openPrice) && isPositive(row.currentPrice) &&
+          (row.stopLoss as number) < (row.openPrice as number) && (row.stopLoss as number) < (row.currentPrice as number)
+        : side === 'SELL'
+          ? isPositive(row.stopLoss) && isPositive(row.openPrice) && isPositive(row.currentPrice) &&
+            (row.stopLoss as number) > (row.openPrice as number) && (row.stopLoss as number) > (row.currentPrice as number)
+          : false;
       if (!ticket || seenPositions.has(ticket) || row.accountId !== accountId || row.terminalId !== terminalId ||
           row.userId !== input.ownerUserId || !fresh(row.updatedAtUtc, nowMs, 300000) || !stopDirectionValid || risk === null) {
         positionsKnown = false; break;
