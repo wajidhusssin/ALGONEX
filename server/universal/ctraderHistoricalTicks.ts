@@ -214,8 +214,7 @@ export function summarizeCTraderTickCadence(ticks: Array<{ timeMs: number }>) {
   const longGapCounts = { over1Second: 0, over5Seconds: 0, over30Seconds: 0, over60Seconds: 0 };
   let sum = 0;
   for (let index = 0; index < ticks.length; index += 1) {
-    const tick = ticks[index];
-    const timeMs = ownDataField(tick, 'timeMs');
+    const timeMs = ownDataField(ticks[index], 'timeMs');
     if (!Number.isSafeInteger(timeMs) || (timeMs as number) <= previous) {
       throw new Error('Historical tick series is invalid or not strictly chronological.');
     }
