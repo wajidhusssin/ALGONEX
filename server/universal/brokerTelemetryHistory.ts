@@ -43,7 +43,7 @@ export function validateBrokerTelemetryBatch(input: unknown, nowMs = Date.now())
   for (const raw of input) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return invalid('Each telemetry sample must be an object.');
     const row = raw as Record<string, unknown>;
-    if (!['MT5','CTRADER'].includes(String(row.provider)) ||
+    if (typeof row.provider !== 'string' || !['MT5','CTRADER'].includes(row.provider) ||
         typeof row.canonicalAccountRef !== 'string' || !ACCOUNT_REF.test(row.canonicalAccountRef) ||
         typeof row.stream !== 'string' || !STREAMS.has(row.stream)) return invalid('Telemetry provider, account reference or stream is invalid.');
     const observedMs = parseCanonicalUtc(row.observedAtUtc);
