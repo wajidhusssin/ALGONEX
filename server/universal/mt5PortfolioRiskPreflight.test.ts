@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assessMt5PortfolioRiskPreflight } from './mt5PortfolioRiskPreflight.ts';
+import { assessMt5CurrencyRiskConcentration, assessMt5PortfolioRiskPreflight } from './mt5PortfolioRiskPreflight.ts';
 const now = Date.parse('2027-01-02T12:00:00.000Z');
 const recent = '2027-01-02T11:59:30.000Z';
 const recentTick = '2027-01-02T11:59:55.000Z';
@@ -11,6 +11,50 @@ const capitalCoherence = { ready: true, reason: 'Live and durable capital agree.
 const base = { ownerUserId: 'owner-1', account, strategyRiskSettings: settings, positions: [], orders: [], symbols: [symbol], capitalCoherence, nowMs: now };
 const position = { userId: 'owner-1', accountId: 'acct-1', terminalId: 'term-1', ticket: '1', symbol: 'EURUSD', side: 'BUY', volume: 0.1, openPrice: 1.1, stopLoss: 1.09, currentPrice: 1.1, updatedAtUtc: recent };
 const order = { userId: 'owner-1', accountId: 'acct-1', terminalId: 'term-1', ticket: '2', symbol: 'EURUSD', orderType: 'SELL_LIMIT', volume: 0.1, openPrice: 1.11, stopLoss: 1.12, state: 'PENDING', updatedAtUtc: recent };
+test('aggregates MT5 stop risk across shared Forex currency legs without netting', () => {
+  const result = assessMt5CurrencyRiskConcentration({ exposures: [
+    { kind: 'POSITION', id: '1', symbol: 'EURUSD', side: 'BUY', riskAtStop: 100 },
+    { kind: 'ORDER', id: '2', symbol: 'GBPUSD', side: 'BUY', riskAtStop: 75 },
+    { kind: 'POSITION', id: '3', symbol: 'USDJPY', side: 'SELL', riskAtStop: 50 }
+  ] });
+  assert.equal(result.ready, true);
+  if (result.ready) {
+    assert.equal(result.exposureCount, 3);
+    assert.equal(result.currencyCount, 4);
+    assert.deepEqual(result.currencies.find((row) => row.currency === 'USD'),
+      { currency: 'USD', grossStopRisk: 225, exposureCount: 3, buyRisk: 50, sellRisk: 175 });
+    assert.equal(result.nettingApplied, false);
+  }
+});
+
+test('blocks invalid and duplicate MT5 currency-risk evidence', () => {
+  assert.equal(assessMt5CurrencyRiskConcentration({ exposures: [
+    { kind: 'POSITION', id: '1', symbol: 'EURUSD', side: 'BUY', riskAtStop: 10 },
+    { kind: 'POSITION', id: '1', symbol: 'GBPUSD', side: 'SELL', riskAtStop: 10 }
+  ] }).ready, false);
+  assert.equal(assessMt5CurrencyRiskConcentration({ exposures: [
+    { kind: 'ORDER', id: '2', symbol: 'EUR/USD', side: 'BUY', riskAtStop: 10 }
+  ] }).ready, false);
+  assert.equal(assessMt5CurrencyRiskConcentration({ exposures: [
+    { kind: 'ORDER', id: '3', symbol: 'EURUSD', side: 'BUY', riskAtStop: 0 }
+  ] }).ready, false);
+});
+
+test('includes open positions and pending orders in MT5 currency concentration output', () => {
+  const result = assessMt5PortfolioRiskPreflight({ ...base, positions: [position], orders: [order] });
+  assert.equal(result.currencyRiskConcentration.ready, true);
+  assert.equal(result.currencyRiskExposures.length, 2);
+  assert.deepEqual(result.currencyRiskExposures.map((item) => item.kind), ['POSITION', 'ORDER']);
+  if (result.currencyRiskConcentration.ready) {
+    const eur = result.currencyRiskConcentration.currencies.find((row) => row.currency === 'EUR');
+    const usd = result.currencyRiskConcentration.currencies.find((row) => row.currency === 'USD');
+    assert.equal(eur?.grossStopRisk, 200);
+    assert.equal(usd?.grossStopRisk, 200);
+    assert.equal(usd?.buyRisk, 100);
+    assert.equal(usd?.sellRisk, 100);
+  }
+});
+
 test('calculates existing and proposed risk under the immutable combined ceiling', () => {
   const result = assessMt5PortfolioRiskPreflight({ ...base, positions: [position] });
   assert.equal(result.exposureKnown, true);

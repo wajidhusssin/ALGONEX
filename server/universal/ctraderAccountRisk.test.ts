@@ -1,6 +1,38 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { calculateCTraderForexPositionSize, calculateCTraderSizingCapital } from './ctraderAccountRisk.ts';
+import { assessCTraderCurrencyRiskConcentration, calculateCTraderForexPositionSize, calculateCTraderSizingCapital } from './ctraderAccountRisk.ts';
+
+test('aggregates gross stop-risk concentration across shared Forex currency legs without netting', () => {
+  const result = assessCTraderCurrencyRiskConcentration({ exposures: [
+    { id: '1', symbol: 'EURUSD', tradeSide: 'BUY', riskAtStop: 100 },
+    { id: '2', symbol: 'GBPUSD', tradeSide: 'BUY', riskAtStop: 75 },
+    { id: '3', symbol: 'USDJPY', tradeSide: 'SELL', riskAtStop: 50 }
+  ] });
+  assert.equal(result.ready, true);
+  if (result.ready) {
+    assert.equal(result.exposureCount, 3);
+    assert.equal(result.currencyCount, 4);
+    const usd = result.currencies.find((row) => row.currency === 'USD');
+    assert.deepEqual(usd, { currency: 'USD', grossStopRisk: 225, exposureCount: 3, buyRisk: 50, sellRisk: 175 });
+    assert.equal(result.nettingApplied, false);
+  }
+});
+
+test('keeps position and pending-order ID namespaces separate and accepts broker symbol suffixes', () => {
+  const result = assessCTraderCurrencyRiskConcentration({ exposures: [
+    { kind: 'POSITION', id: '9', symbol: 'EURUSD.raw', tradeSide: 1, riskAtStop: 20 },
+    { kind: 'ORDER', id: '9', symbol: 'GBPUSD.pro', tradeSide: 2, riskAtStop: 30 }
+  ] });
+  assert.equal(result.ready, true);
+  if (result.ready) assert.equal(result.exposureCount, 2);
+});
+
+test('blocks malformed and duplicate currency-risk exposure evidence', () => {
+  assert.equal(assessCTraderCurrencyRiskConcentration({ exposures: [{ id: '1', symbol: 'EURUSD', tradeSide: 'BUY', riskAtStop: 10 }, { id: '1', symbol: 'GBPUSD', tradeSide: 'SELL', riskAtStop: 10 }] }).ready, false);
+  assert.equal(assessCTraderCurrencyRiskConcentration({ exposures: [{ id: '2', symbol: 'EUR/USD', tradeSide: 'BUY', riskAtStop: 10 }] }).ready, false);
+  assert.equal(assessCTraderCurrencyRiskConcentration({ exposures: [{ id: '3', symbol: 'EURUSD', tradeSide: 'BUY', riskAtStop: 0 }] }).ready, false);
+  assert.equal(assessCTraderCurrencyRiskConcentration({ exposures: 'not-an-array' }).ready, false);
+});
 
 test('derives conservative sizing capital from broker balance and net unrealized PnL', () => {
   const result = calculateCTraderSizingCapital({
@@ -96,6 +128,26 @@ test('blocks non-positive derived equity and unsafe numeric position IDs', () =>
 });
 
 
+import { assessCTraderOpenSlotCapacity } from './ctraderAccountRisk.ts';
+
+test('reserves broker position slots for both open positions and pending entries', () => {
+  const available = assessCTraderOpenSlotCapacity({ openPositionCount: 2, pendingOrderCount: 1, maxOpenPositions: 5 });
+  assert.equal(available.ready, true);
+  assert.equal(available.exposureCount, 3);
+  assert.equal(available.remainingSlots, 2);
+  const full = assessCTraderOpenSlotCapacity({ openPositionCount: 2, pendingOrderCount: 3, maxOpenPositions: 5 });
+  assert.equal(full.ready, false);
+  assert.equal(full.exposureCount, 5);
+  assert.equal(full.remainingSlots, 0);
+});
+
+test('blocks invalid or unsafe broker position slot counts', () => {
+  assert.equal(assessCTraderOpenSlotCapacity({ openPositionCount: -1, pendingOrderCount: 0, maxOpenPositions: 5 }).ready, false);
+  assert.equal(assessCTraderOpenSlotCapacity({ openPositionCount: 1, pendingOrderCount: null, maxOpenPositions: 5 }).ready, false);
+  assert.equal(assessCTraderOpenSlotCapacity({ openPositionCount: 1.5, pendingOrderCount: 0, maxOpenPositions: 5 }).ready, false);
+  assert.equal(assessCTraderOpenSlotCapacity({ openPositionCount: 1, pendingOrderCount: 0, maxOpenPositions: 101 }).ready, false);
+});
+
 import { assessCTraderPortfolioRiskCapacity } from './ctraderAccountRisk.ts';
 
 test('reserves existing verified stop risk before approving proposed portfolio risk', () => {
@@ -114,6 +166,36 @@ test('reserves existing verified stop risk before approving proposed portfolio r
     assert.equal(result.portfolioRiskBudget, 300);
     assert.equal(result.remainingRiskCapacity, 150);
   }
+});
+
+test('includes independently verified pending-order risk in portfolio capacity', () => {
+  const result = assessCTraderPortfolioRiskCapacity({
+    sizingCapital: 10000, accountCurrency: 'USD', maxPortfolioRiskPercent: 3,
+    proposedPositionRisk: 100,
+    existingPositions: [{ positionId: '1', riskAtStop: 100, accountCurrency: 'USD', stopLossVerified: true, metadataVerified: true }],
+    pendingOrders: [{ orderId: '90', riskAtStop: 50, accountCurrency: 'USD', stopLossVerified: true, metadataVerified: true }]
+  });
+  assert.equal(result.ready, true);
+  if (result.ready) {
+    assert.equal(result.totalExistingRisk, 150);
+    assert.equal(result.totalPendingOrderRisk, 50);
+    assert.equal(result.pendingOrderCount, 1);
+    assert.equal(result.totalAfterProposal, 250);
+  }
+});
+
+test('blocks portfolio capacity for unknown, duplicate or wrong-currency pending-order risk', () => {
+  const base = {
+    sizingCapital: 10000, accountCurrency: 'USD', maxPortfolioRiskPercent: 3,
+    proposedPositionRisk: 100, existingPositions: [],
+    pendingOrders: [{ orderId: '90', riskAtStop: 50, accountCurrency: 'USD', stopLossVerified: true, metadataVerified: true }]
+  };
+  assert.equal(assessCTraderPortfolioRiskCapacity({ ...base, pendingOrders: null }).ready, false);
+  assert.equal(assessCTraderPortfolioRiskCapacity({ ...base, pendingOrders: [base.pendingOrders[0], base.pendingOrders[0]] }).ready, false);
+  assert.equal(assessCTraderPortfolioRiskCapacity({ ...base, pendingOrders: [{ ...base.pendingOrders[0], accountCurrency: 'EUR' }] }).ready, false);
+  assert.equal(assessCTraderPortfolioRiskCapacity({ ...base, pendingOrders: [{ ...base.pendingOrders[0], stopLossVerified: false }] }).ready, false);
+  assert.equal(assessCTraderPortfolioRiskCapacity({ ...base, pendingOrders: [{ ...base.pendingOrders[0], riskAtStop: 0 }] }).ready, false);
+  assert.equal(assessCTraderPortfolioRiskCapacity({ ...base, pendingOrders: [{ ...base.pendingOrders[0], orderId: '01' }, { ...base.pendingOrders[0], orderId: '1' }] }).ready, false);
 });
 
 test('blocks new risk when an open position has no verified stop or valuation', () => {
@@ -157,16 +239,27 @@ test('verifies broker reconcile positions match unrealized PnL inventory exactly
   if (result.ready) assert.deepEqual(result.positionIds.sort(), ['1', '2']);
 });
 
-test('blocks mismatched or malformed inventory and any pending orders', () => {
+test('blocks mismatched or malformed position inventory and malformed pending-order IDs', () => {
   assert.equal(verifyCTraderOpenPositionInventory({
     reconcilePositions: [{ positionId: '1' }],
     pnlPositions: [],
     pendingOrders: []
   }).ready, false);
-  assert.equal(verifyCTraderOpenPositionInventory({
+  const pending = verifyCTraderOpenPositionInventory({
     reconcilePositions: [{ positionId: '1' }],
     pnlPositions: [{ positionId: '1' }],
     pendingOrders: [{ orderId: '8' }]
+  });
+  assert.equal(pending.ready, true);
+  if (pending.ready) {
+    assert.equal(pending.pendingOrderCount, 1);
+    assert.deepEqual(pending.pendingOrderIds, ['8']);
+  }
+  assert.equal(verifyCTraderOpenPositionInventory({
+    reconcilePositions: [], pnlPositions: [], pendingOrders: [{ orderId: '01' }, { orderId: '1' }]
+  }).ready, false);
+  assert.equal(verifyCTraderOpenPositionInventory({
+    reconcilePositions: [], pnlPositions: [], pendingOrders: [{ orderId: null }]
   }).ready, false);
   assert.equal(verifyCTraderOpenPositionInventory({
     reconcilePositions: [{ positionId: Number.MAX_SAFE_INTEGER + 1 }],
@@ -244,6 +337,78 @@ test('accepts an explicitly empty reconciliation position inventory', () => {
   if (result.ready) assert.equal(result.positions.length, 0);
 });
 
+
+import { calculateCTraderPendingForexOrderRisk } from './ctraderAccountRisk.ts';
+
+const pendingForexOrderInput = {
+  orderId: '900', orderType: 'LIMIT', tradeSide: 'BUY', instrumentType: 'FOREX',
+  orderPrice: 1.099, stopLoss: 1.098, stopLossTriggerMethod: 1,
+  bid: 1.1, ask: 1.1002, quoteCapturedAt: 1_800_000_000_000,
+  now: 1_800_000_000_005, volumeCents: 10_000_000, lotSizeCents: 10_000_000,
+  pipSize: 0.0001, pipValuePerLot: 10, accountCurrency: 'USD', valuationCurrency: 'USD'
+};
+
+test('calculates contingent risk for a verified pending Forex limit order', () => {
+  const result = calculateCTraderPendingForexOrderRisk(pendingForexOrderInput);
+  assert.equal(result.ready, true);
+  if (result.ready) {
+    assert.equal(result.orderId, '900');
+    assert.equal(result.volumeLots, 1);
+    assert.ok(Math.abs(result.stopDistancePips - 10) < 1e-9);
+    assert.ok(Math.abs(result.riskAtStop - 100) < 1e-8);
+    assert.equal(result.accountCurrency, 'USD');
+  }
+});
+
+test('supports pending stop orders and both trade directions', () => {
+  const buyStop = calculateCTraderPendingForexOrderRisk({
+    ...pendingForexOrderInput, orderType: 'STOP', tradeSide: 'BUY', orderPrice: 1.101, stopLoss: 1.1
+  });
+  const sellLimit = calculateCTraderPendingForexOrderRisk({
+    ...pendingForexOrderInput, tradeSide: 'SELL', orderPrice: 1.102, stopLoss: 1.103
+  });
+  const sellStop = calculateCTraderPendingForexOrderRisk({
+    ...pendingForexOrderInput, orderType: 'STOP', tradeSide: 'SELL', orderPrice: 1.099, stopLoss: 1.1
+  });
+  assert.equal(buyStop.ready, true);
+  assert.equal(sellLimit.ready, true);
+  assert.equal(sellStop.ready, true);
+  const brokerEnumLimit = calculateCTraderPendingForexOrderRisk({
+    ...pendingForexOrderInput, orderType: 2, tradeSide: 1
+  });
+  const brokerEnumStop = calculateCTraderPendingForexOrderRisk({
+    ...pendingForexOrderInput, orderType: 3, tradeSide: 2, orderPrice: 1.099, stopLoss: 1.1
+  });
+  assert.equal(brokerEnumLimit.ready, true);
+  assert.equal(brokerEnumStop.ready, true);
+});
+
+test('blocks stale, future, invalid, marketable or unprotected pending orders', () => {
+  assert.equal(calculateCTraderPendingForexOrderRisk({
+    ...pendingForexOrderInput, quoteCapturedAt: pendingForexOrderInput.now - 15_001
+  }).ready, false);
+  assert.equal(calculateCTraderPendingForexOrderRisk({
+    ...pendingForexOrderInput, quoteCapturedAt: pendingForexOrderInput.now + 1
+  }).ready, false);
+  assert.equal(calculateCTraderPendingForexOrderRisk({
+    ...pendingForexOrderInput, orderPrice: 1.101
+  }).ready, false);
+  assert.equal(calculateCTraderPendingForexOrderRisk({
+    ...pendingForexOrderInput, stopLoss: 1.1
+  }).ready, false);
+  assert.equal(calculateCTraderPendingForexOrderRisk({
+    ...pendingForexOrderInput, stopLoss: null
+  }).ready, false);
+  assert.equal(calculateCTraderPendingForexOrderRisk({
+    ...pendingForexOrderInput, valuationCurrency: 'EUR'
+  }).ready, false);
+  assert.equal(calculateCTraderPendingForexOrderRisk({
+    ...pendingForexOrderInput, maxQuoteAgeMs: 15_001
+  }).ready, false);
+  assert.equal(calculateCTraderPendingForexOrderRisk({
+    ...pendingForexOrderInput, orderType: 'STOP_LIMIT'
+  }).ready, false);
+});
 
 import { calculateCTraderOpenForexPositionRisk } from './ctraderAccountRisk.ts';
 const openPositionRiskInput = {

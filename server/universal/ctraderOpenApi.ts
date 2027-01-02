@@ -9,7 +9,7 @@ import { assessCTraderSpotQuoteFreshness, normalizeCTraderSpotPrice } from './ct
 import { normalizeCTraderDealHistory } from './ctraderDealHistory.ts';
 import { aggregateCTraderPositionDeals } from './ctraderPositionHistory.ts';
 import { appendCTraderHistoricalTicks, appendCTraderHistoricalTickPages, decodeCTraderHistoricalTicks, normalizeCTraderHistoricalTickRows, planCTraderHistoricalTickWindows, prepareCTraderHistoricalTickPage, mergeCTraderBidAskTicks, assertCTraderTickWindowComplete, summarizeCTraderTickCadence } from './ctraderHistoricalTicks.ts';
-import { assessCTraderPortfolioRiskCapacity, assessCTraderAccountSnapshotFreshness, calculateCTraderForexPositionSize, calculateCTraderSizingCapital, calculateCTraderOpenForexPositionRisk, verifyCTraderOpenPositionInventory, indexCTraderSymbolsById } from './ctraderAccountRisk.ts';
+import { assessCTraderPortfolioRiskCapacity, assessCTraderCurrencyRiskConcentration, assessCTraderAccountSnapshotFreshness, calculateCTraderForexPositionSize, calculateCTraderSizingCapital, calculateCTraderOpenForexPositionRisk, calculateCTraderPendingForexOrderRisk, verifyCTraderOpenPositionInventory, indexCTraderSymbolsById } from './ctraderAccountRisk.ts';
 
 type CTraderEnvironment = 'DEMO' | 'REAL';
 function getWsUrl(environment: CTraderEnvironment) {
@@ -883,7 +883,7 @@ export async function getCTraderForexPositionSize(
   });
   if (!sizing.ready) throw new Error(sizing.reason);
   const symbols = await listCTraderSymbols(accessToken, accountId, environment);
-  if (capital.openPositions.length > 20) throw new Error('More than 20 open positions require a smaller, staged risk review.');
+  if (capital.openPositions.length > 20 || capital.pendingOrders.length > 20) throw new Error('More than 20 combined open positions or pending orders require a smaller, staged risk review.');
   const symbolIndex = indexCTraderSymbolsById(symbols);
   if (!symbolIndex.ready) throw new Error(symbolIndex.reason);
   const positionSymbolById = symbolIndex.symbolsById;
@@ -898,8 +898,23 @@ export async function getCTraderForexPositionSize(
     if (!symbolId || !positionSymbol) throw new Error('An open position has no unique broker symbol mapping.');
     return { position, tradeData, positionSymbol };
   });
+  const resolvedPendingOrders = capital.pendingOrders.map((rawOrder) => {
+    if (!rawOrder || typeof rawOrder !== 'object') throw new Error('Broker returned a malformed pending order.');
+    const order = rawOrder as Record<string, any>;
+    const tradeData = order.tradeData && typeof order.tradeData === 'object' ? order.tradeData as Record<string, any> : {};
+    const symbolId = typeof tradeData.symbolId === 'string' && /^\d{1,24}$/.test(tradeData.symbolId)
+      ? tradeData.symbolId
+      : (typeof tradeData.symbolId === 'number' && Number.isSafeInteger(tradeData.symbolId) && tradeData.symbolId >= 0 ? String(tradeData.symbolId) : '');
+    const orderType = order.orderType === 2 ? 'LIMIT' : order.orderType === 3 ? 'STOP' : null;
+    const orderSymbol = positionSymbolById.get(symbolId);
+    if (!symbolId || !orderSymbol || !orderType) throw new Error('A pending order has an unsupported type or no unique broker symbol mapping.');
+    return { order, tradeData, orderSymbol, orderType };
+  });
   const positionMarketData = new Map<string, { valuation: Awaited<ReturnType<typeof getCTraderForexPipValue>>; quote: Awaited<ReturnType<typeof getCTraderSymbolSpotQuote>> }>();
-  const uniquePositionSymbols = Array.from(new Map(resolvedPositions.map((item) => [item.positionSymbol.name, item.positionSymbol])).values());
+  const uniquePositionSymbols = Array.from(new Map([
+    ...resolvedPositions.map((item) => [item.positionSymbol.name, item.positionSymbol] as const),
+    ...resolvedPendingOrders.map((item) => [item.orderSymbol.name, item.orderSymbol] as const)
+  ]).values());
   await Promise.all(uniquePositionSymbols.map(async (positionSymbol) => {
     const [valuation, quote] = await Promise.all([
       getCTraderForexPipValue(accessToken, accountId, environment, positionSymbol.name),
@@ -933,7 +948,40 @@ export async function getCTraderForexPositionSize(
       valuationCurrency: marketData.valuation.valuation.accountCurrency
     });
     if (!risk.ready || !risk.positionId) throw new Error(risk.reason);
-    return { positionId: risk.positionId, stopLossVerified: true, metadataVerified: true, accountCurrency: risk.accountCurrency, riskAtStop: risk.riskAtStop };
+    return { positionId: risk.positionId, symbol: positionSymbol.name, tradeSide: tradeData.tradeSide, stopLossVerified: true, metadataVerified: true, accountCurrency: risk.accountCurrency, riskAtStop: risk.riskAtStop };
+  });
+  const pendingOrders = resolvedPendingOrders.map(({ order, tradeData, orderSymbol, orderType }) => {
+    const marketData = positionMarketData.get(orderSymbol.name);
+    if (!marketData) throw new Error('Fresh broker valuation and quote are unavailable for a pending order.');
+    if (marketData.valuation.valuation.quoteCurrency !== capital.accountCurrency) {
+      const coherence = assessCTraderForexValuationQuoteCoherence({
+        positionQuoteObservedAt: marketData.quote.observedAt,
+        conversionQuoteObservedAt: marketData.valuation.valuation.conversionObservedAt
+      });
+      if (!coherence.ready) throw new Error(coherence.reason);
+    }
+    const orderPrice = orderType === 'LIMIT' ? order.limitPrice : order.stopPrice;
+    const risk = calculateCTraderPendingForexOrderRisk({
+      orderId: order.orderId,
+      orderType,
+      tradeSide: tradeData.tradeSide,
+      instrumentType: orderSymbol.instrumentClassification?.instrumentType,
+      orderPrice,
+      stopLoss: order.stopLoss,
+      stopLossTriggerMethod: order.stopLossTriggerMethod,
+      bid: marketData.quote.bid,
+      ask: marketData.quote.ask,
+      quoteCapturedAt: marketData.quote.observedAt,
+      now: Date.now(),
+      volumeCents: tradeData.volume,
+      lotSizeCents: marketData.valuation.volumeLimits?.rawCents?.lotSize,
+      pipSize: marketData.valuation.valuation.pipSize,
+      pipValuePerLot: marketData.valuation.valuation.valuePerLot,
+      accountCurrency: capital.accountCurrency,
+      valuationCurrency: marketData.valuation.valuation.accountCurrency
+    });
+    if (!risk.ready || !risk.orderId) throw new Error(risk.reason);
+    return { orderId: risk.orderId, symbol: orderSymbol.name, tradeSide: tradeData.tradeSide, stopLossVerified: true, metadataVerified: true, accountCurrency: risk.accountCurrency, riskAtStop: risk.riskAtStop };
   });
   const quoteObservations: Array<{ label: string; observedAt: unknown }> = [];
   if (instrument.valuation.conversionObservedAt != null) {
@@ -946,6 +994,16 @@ export async function getCTraderForexPositionSize(
       quoteObservations.push({ label: `${symbol} account-currency conversion`, observedAt: marketData.valuation.valuation.conversionObservedAt });
     }
   }
+  for (const { order, orderSymbol } of resolvedPendingOrders) {
+    const marketData = positionMarketData.get(orderSymbol.name);
+    if (marketData) {
+      quoteObservations.push({ label: 'Pending order ' + String(order.orderId) + ' ' + orderSymbol.name + ' bid', observedAt: marketData.quote.bidObservedAt });
+      quoteObservations.push({ label: 'Pending order ' + String(order.orderId) + ' ' + orderSymbol.name + ' ask', observedAt: marketData.quote.askObservedAt });
+      if (marketData.valuation.valuation.conversionObservedAt != null) {
+        quoteObservations.push({ label: 'Pending order ' + String(order.orderId) + ' ' + orderSymbol.name + ' account-currency conversion', observedAt: marketData.valuation.valuation.conversionObservedAt });
+      }
+    }
+  }
   let quoteSnapshotDiagnostics: ReturnType<typeof assessCTraderPortfolioQuoteFreshness> | null = null;
   if (quoteObservations.length) {
     const quoteFreshness = assessCTraderPortfolioQuoteFreshness({ observations: quoteObservations, now: Date.now() });
@@ -954,15 +1012,23 @@ export async function getCTraderForexPositionSize(
   }
   const capitalFreshness = assessCTraderAccountSnapshotFreshness({ capturedAt: capital.capturedAt, now: Date.now() });
   if (!capitalFreshness.ready) throw new Error(capitalFreshness.reason);
+  const currencyRiskConcentration = assessCTraderCurrencyRiskConcentration({
+    exposures: [
+      ...existingPositions.map((position) => ({ kind: 'POSITION', id: position.positionId, symbol: position.symbol, tradeSide: position.tradeSide, riskAtStop: position.riskAtStop })),
+      ...pendingOrders.map((order) => ({ kind: 'ORDER', id: order.orderId, symbol: order.symbol, tradeSide: order.tradeSide, riskAtStop: order.riskAtStop }))
+    ]
+  });
+  if (!currencyRiskConcentration.ready) throw new Error(currencyRiskConcentration.reason);
   const portfolioRisk = assessCTraderPortfolioRiskCapacity({
     sizingCapital: capital.sizingCapital,
     accountCurrency: capital.accountCurrency,
     maxPortfolioRiskPercent,
     proposedPositionRisk: sizing.estimatedRisk,
-    existingPositions
+    existingPositions,
+    pendingOrders
   });
   if (!portfolioRisk.ready) throw new Error(portfolioRisk.reason);
-  const { openPositions: _openPositions, ...accountCapital } = capital;
+  const { openPositions: _openPositions, pendingOrders: _pendingOrders, ...accountCapital } = capital;
   return {
     symbol: instrument.symbol,
     environment,
@@ -970,6 +1036,11 @@ export async function getCTraderForexPositionSize(
     pipValuation: instrument.valuation,
     sizing,
     portfolioRisk,
+    currencyRiskConcentration,
+    riskExposures: [
+      ...existingPositions.map((position) => ({ kind: 'POSITION' as const, id: position.positionId, symbol: position.symbol, side: position.tradeSide, riskAtStop: position.riskAtStop })),
+      ...pendingOrders.map((order) => ({ kind: 'ORDER' as const, id: order.orderId, symbol: order.symbol, side: order.tradeSide, riskAtStop: order.riskAtStop }))
+    ],
     quoteSnapshot: quoteSnapshotDiagnostics?.ready ? {
       quoteCount: quoteSnapshotDiagnostics.quoteCount,
       oldestObservedAt: quoteSnapshotDiagnostics.oldestObservedAt,
@@ -981,7 +1052,7 @@ export async function getCTraderForexPositionSize(
     } : null,
     tradingEnabled: false,
     backtestingEnabled: false,
-    note: 'Advisory sizing only. Verified existing Forex stop risk is included; unsupported or unprotected positions and pending orders block the calculation. Closing commission, slippage and gap risk are not included. No order is submitted.'
+    note: 'Advisory sizing only. Verified existing Forex position and pending-order stop risk is included; unsupported or unprotected broker exposure blocks the calculation. Closing commission, slippage and gap risk are not included. No order is submitted.'
   };
 }
 
@@ -1050,7 +1121,7 @@ export async function getCTraderAccountSizingCapital(
       capturedAt: capitalSnapshotStartedAt
     });
     if (!snapshot.ready) return snapshot;
-    return { ...snapshot, openPositionCount: inventory.positionIds.length, openPositionIds: inventory.positionIds, pendingOrderCount: inventory.pendingOrderCount, openPositions: reconcileResponse.position };
+    return { ...snapshot, openPositionCount: inventory.positionIds.length, openPositionIds: inventory.positionIds, pendingOrderCount: inventory.pendingOrderCount, openPositions: reconcileResponse.position, pendingOrders: reconcileResponse.order ?? [] };
   } finally {
     if (socket.readyState === WebSocket.OPEN) socket.close();
     else if (socket.readyState === WebSocket.CONNECTING) socket.terminate();

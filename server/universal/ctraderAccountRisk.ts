@@ -168,6 +168,89 @@ export function calculateCTraderForexPositionSize(input: {
 }
 
 
+/** Count open positions and pending entries against the broker position-slot limit. */
+export function assessCTraderOpenSlotCapacity(input: {
+  openPositionCount: unknown;
+  pendingOrderCount: unknown;
+  maxOpenPositions: unknown;
+}) {
+  const counts = [input.openPositionCount, input.pendingOrderCount, input.maxOpenPositions];
+  if (!counts.every(value => typeof value === 'number' && Number.isSafeInteger(value)) ||
+      (input.openPositionCount as number) < 0 ||
+      (input.pendingOrderCount as number) < 0 ||
+      (input.maxOpenPositions as number) < 1 ||
+      (input.maxOpenPositions as number) > 100) {
+    return { ready: false as const, exposureCount: null, remainingSlots: null, reason: 'Verified non-negative open-position and pending-order counts plus a bounded broker slot limit are required.' };
+  }
+  const exposureCount = (input.openPositionCount as number) + (input.pendingOrderCount as number);
+  if (!Number.isSafeInteger(exposureCount)) {
+    return { ready: false as const, exposureCount: null, remainingSlots: null, reason: 'Combined open-position and pending-order count exceeds safe numeric range.' };
+  }
+  const remainingSlots = (input.maxOpenPositions as number) - exposureCount;
+  return {
+    ready: remainingSlots > 0,
+    exposureCount,
+    remainingSlots: Math.max(0, remainingSlots),
+    reason: remainingSlots > 0
+      ? 'Open positions and contingent pending entries fit within the configured position-slot limit.'
+      : 'Open positions and pending entries leave no available position slots.'
+  };
+}
+
+
+/**
+ * Conservative currency-leg concentration diagnostic. Each verified stop-risk
+ * amount is attributed in full to both currencies in its pair; opposing legs
+ * are never netted because stop outcomes and correlations are not deterministic.
+ */
+export function assessCTraderCurrencyRiskConcentration(input: { exposures: unknown }) {
+  const blocked = (reason: string) => ({ ready: false as const, exposureCount: 0, currencies: [], reason });
+  if (!Array.isArray(input.exposures) || input.exposures.length > 100) {
+    return blocked('An explicit bounded currency-risk exposure array is required.');
+  }
+  const currencies = new Map<string, { grossStopRisk: number; exposureCount: number; buyRisk: number; sellRisk: number }>();
+  const ids = new Set<string>();
+  for (const [index, raw] of input.exposures.entries()) {
+    if (!raw || typeof raw !== 'object') return blocked('Currency-risk exposure ' + (index + 1) + ' is malformed.');
+    const row = raw as Record<string, unknown>;
+    const id = safeDecimalId(row.id);
+    const symbol = typeof row.symbol === 'string' ? row.symbol.trim().toUpperCase() : '';
+    const kind = row.kind === 'POSITION' || row.kind === 'ORDER' ? row.kind : 'EXPOSURE';
+    const side = row.tradeSide === 1 || row.tradeSide === 'BUY' ? 'BUY'
+      : row.tradeSide === 2 || row.tradeSide === 'SELL' ? 'SELL' : null;
+    const risk = row.riskAtStop;
+    const identity = kind + ':' + id;
+    if (!id || ids.has(identity) || !/^[A-Z]{6}(?:[._-][A-Z0-9]+)?$/.test(symbol) || !side ||
+        typeof risk !== 'number' || !Number.isFinite(risk) || risk <= 0) {
+      return blocked('Currency-risk exposure ' + (index + 1) + ' has an invalid identity, Forex pair, side or verified stop-risk amount.');
+    }
+    ids.add(identity);
+    const base = symbol.slice(0, 3);
+    const quote = symbol.slice(3, 6);
+    for (const [currency, direction] of [[base, side === 'BUY' ? 'buyRisk' : 'sellRisk'], [quote, side === 'BUY' ? 'sellRisk' : 'buyRisk']] as const) {
+      const entry = currencies.get(currency) ?? { grossStopRisk: 0, exposureCount: 0, buyRisk: 0, sellRisk: 0 };
+      entry.grossStopRisk += risk;
+      entry.exposureCount += 1;
+      entry[direction] += risk;
+      if (![entry.grossStopRisk, entry.buyRisk, entry.sellRisk].every(Number.isFinite)) return blocked('Currency-leg stop-risk aggregation exceeded safe numeric range.');
+      currencies.set(currency, entry);
+    }
+  }
+  const rows = Array.from(currencies.entries()).map(([currency, value]) => ({
+    currency, grossStopRisk: value.grossStopRisk, exposureCount: value.exposureCount,
+    buyRisk: value.buyRisk, sellRisk: value.sellRisk
+  })).sort((a, b) => b.grossStopRisk - a.grossStopRisk || a.currency.localeCompare(b.currency));
+  return {
+    ready: true as const,
+    exposureCount: input.exposures.length,
+    currencyCount: rows.length,
+    currencies: rows,
+    nettingApplied: false as const,
+    reason: 'Verified stop risk is attributed conservatively to both Forex currency legs; no opposing exposure is netted.'
+  };
+}
+
+
 /**
  * Portfolio-level risk reservation gate. Existing position risk must already
  * be calculated from broker-verified position, stop and valuation metadata.
@@ -179,6 +262,7 @@ export function assessCTraderPortfolioRiskCapacity(input: {
   maxPortfolioRiskPercent: number;
   proposedPositionRisk: number;
   existingPositions: unknown;
+  pendingOrders?: unknown;
 }) {
   const blocked = (reason: string) => ({
     ready: false as const,
@@ -199,7 +283,10 @@ export function assessCTraderPortfolioRiskCapacity(input: {
     return blocked('Valid sizing capital, account currency, explicit portfolio risk limit, proposed risk and open-position data are required.');
   }
   let totalExistingRisk = 0;
+  let totalPendingOrderRisk = 0;
   const seen = new Set<string>();
+  const pendingOrders = input.pendingOrders === undefined ? [] : input.pendingOrders;
+  if (!Array.isArray(pendingOrders)) return blocked('Pending-order risk inventory must be an explicit array when supplied.');
   for (const [index, raw] of input.existingPositions.entries()) {
     if (!raw || typeof raw !== 'object') return blocked('Open position ' + (index + 1) + ' is malformed.');
     const position = raw as Record<string, unknown>;
@@ -218,24 +305,113 @@ export function assessCTraderPortfolioRiskCapacity(input: {
     totalExistingRisk += position.riskAtStop;
     if (!Number.isFinite(totalExistingRisk)) return blocked('Total existing portfolio risk exceeds safe numeric range.');
   }
+  const pendingIds = new Set<string>();
+  for (const [index, raw] of pendingOrders.entries()) {
+    if (!raw || typeof raw !== 'object') return blocked('Pending order ' + (index + 1) + ' is malformed.');
+    const order = raw as Record<string, unknown>;
+    const id = safeDecimalId(order.orderId);
+    if (!id || pendingIds.has(id)) return blocked('Pending order ' + (index + 1) + ' has a missing or duplicate broker order ID.');
+    pendingIds.add(id);
+    if (order.stopLossVerified !== true || order.metadataVerified !== true) {
+      return blocked('Pending order ' + id + ' has no verified protective stop or complete broker valuation metadata; contingent risk is unknown.');
+    }
+    if (order.accountCurrency !== input.accountCurrency) {
+      return blocked('Pending order ' + id + ' risk is not denominated in the selected account currency.');
+    }
+    if (typeof order.riskAtStop !== 'number' || !Number.isFinite(order.riskAtStop) || order.riskAtStop <= 0) {
+      return blocked('Pending order ' + id + ' has invalid contingent stop-risk data.');
+    }
+    totalPendingOrderRisk += order.riskAtStop;
+    if (!Number.isFinite(totalPendingOrderRisk)) return blocked('Total pending-order risk exceeds safe numeric range.');
+  }
+  totalExistingRisk += totalPendingOrderRisk;
   const portfolioRiskBudget = input.sizingCapital * input.maxPortfolioRiskPercent / 100;
   const totalAfterProposal = totalExistingRisk + input.proposedPositionRisk;
   const remainingRiskCapacity = portfolioRiskBudget - totalExistingRisk;
   if (!Number.isFinite(portfolioRiskBudget) || totalAfterProposal > portfolioRiskBudget + Number.EPSILON * Math.max(Math.abs(totalAfterProposal), Math.abs(portfolioRiskBudget)) * 8) {
     return {
-      ready: false as const, totalExistingRisk, proposedPositionRisk: input.proposedPositionRisk,
+      ready: false as const, totalExistingRisk, totalPendingOrderRisk, pendingOrderCount: pendingOrders.length, proposedPositionRisk: input.proposedPositionRisk,
       totalAfterProposal, portfolioRiskBudget, remainingRiskCapacity: Math.max(0, remainingRiskCapacity),
       reason: 'Existing and proposed stop risk exceed the explicitly configured portfolio risk budget.',
       tradingEnabled: false, backtestingEnabled: false
     };
   }
   return {
-    ready: true as const, totalExistingRisk, proposedPositionRisk: input.proposedPositionRisk,
+    ready: true as const, totalExistingRisk, totalPendingOrderRisk, pendingOrderCount: pendingOrders.length, proposedPositionRisk: input.proposedPositionRisk,
     totalAfterProposal, portfolioRiskBudget, remainingRiskCapacity,
     accountCurrency: input.accountCurrency,
     maxPortfolioRiskPercent: input.maxPortfolioRiskPercent,
     reason: 'Proposed risk fits within the explicitly configured portfolio risk budget.',
     tradingEnabled: false, backtestingEnabled: false
+  };
+}
+
+
+/** Calculate contingent stop risk for a Forex LIMIT or STOP order from verified broker inputs. */
+export function calculateCTraderPendingForexOrderRisk(input: {
+  orderId: unknown;
+  orderType: unknown;
+  tradeSide: unknown;
+  instrumentType: unknown;
+  orderPrice: unknown;
+  stopLoss: unknown;
+  stopLossTriggerMethod: unknown;
+  bid: number;
+  ask: number;
+  quoteCapturedAt: number;
+  now: number;
+  maxQuoteAgeMs?: number;
+  volumeCents: unknown;
+  lotSizeCents: unknown;
+  pipSize: number;
+  pipValuePerLot: number;
+  accountCurrency: string;
+  valuationCurrency: string;
+}) {
+  const blocked = (reason: string) => ({
+    ready: false as const, orderId: null, orderType: null, volumeLots: null,
+    stopDistancePips: null, riskAtStop: null, accountCurrency: input.accountCurrency, reason
+  });
+  const id = safeDecimalId(input.orderId);
+  const volume = safeInt64(input.volumeCents);
+  const lotSize = safeInt64(input.lotSizeCents);
+  const side = input.tradeSide === 1 || input.tradeSide === 'BUY' ? 'BUY'
+    : input.tradeSide === 2 || input.tradeSide === 'SELL' ? 'SELL' : null;
+  const orderType = input.orderType === 'LIMIT' || input.orderType === 2 ? 'LIMIT' : input.orderType === 'STOP' || input.orderType === 3 ? 'STOP' : null;
+  const maxQuoteAgeMs = input.maxQuoteAgeMs ?? 15_000;
+  const quoteAgeMs = input.now - input.quoteCapturedAt;
+  if (!id || !orderType || !side || input.instrumentType !== 'FOREX' ||
+      typeof input.orderPrice !== 'number' || !Number.isFinite(input.orderPrice) || input.orderPrice <= 0 ||
+      typeof input.stopLoss !== 'number' || !Number.isFinite(input.stopLoss) || input.stopLoss <= 0 ||
+      ![1, 2].includes(input.stopLossTriggerMethod as number) ||
+      !Number.isFinite(input.bid) || !Number.isFinite(input.ask) || input.bid <= 0 || input.ask < input.bid ||
+      !Number.isSafeInteger(input.now) || input.now <= 0 || !Number.isSafeInteger(input.quoteCapturedAt) || input.quoteCapturedAt <= 0 ||
+      !Number.isSafeInteger(maxQuoteAgeMs) || maxQuoteAgeMs < 0 || maxQuoteAgeMs > 15_000 || quoteAgeMs < 0 || quoteAgeMs > maxQuoteAgeMs ||
+      volume === null || volume <= 0 || lotSize === null || lotSize <= 0 ||
+      !Number.isFinite(input.pipSize) || input.pipSize <= 0 ||
+      !Number.isFinite(input.pipValuePerLot) || input.pipValuePerLot <= 0 ||
+      !/^[A-Z]{3}$/.test(input.accountCurrency) || input.valuationCurrency !== input.accountCurrency) {
+    return blocked('Pending order is missing valid Forex type, side, entry, protective stop, fresh quote, broker volume, pip valuation or account-currency metadata.');
+  }
+  const orderStillPending = orderType === 'LIMIT'
+    ? side === 'BUY' ? input.orderPrice < input.ask : input.orderPrice > input.bid
+    : side === 'BUY' ? input.orderPrice > input.ask : input.orderPrice < input.bid;
+  const stopOnRiskSide = side === 'BUY' ? input.stopLoss < input.orderPrice : input.stopLoss > input.orderPrice;
+  if (!orderStillPending || !stopOnRiskSide) {
+    return blocked('Pending order entry is already marketable/triggered or its protective stop is not on the risk side of the entry price.');
+  }
+  const volumeLots = volume / lotSize;
+  const stopDistancePips = Math.abs(input.orderPrice - input.stopLoss) / input.pipSize;
+  const riskAtStop = volumeLots * stopDistancePips * input.pipValuePerLot;
+  if (![volumeLots, stopDistancePips, riskAtStop].every(value => Number.isFinite(value) && value > 0)) {
+    return blocked('Pending order volume or contingent stop risk is outside valid numeric range.');
+  }
+  return {
+    ready: true as const, orderId: id, orderType, tradeSide: side, volumeLots,
+    entryPrice: input.orderPrice, stopDistancePips, riskAtStop,
+    accountCurrency: input.accountCurrency, quoteAgeMs,
+    stopLossTriggerMethod: input.stopLossTriggerMethod as number,
+    reason: 'Contingent Forex order risk calculated from broker entry/stop, volume, account-currency pip value and a fresh quote confirming the order remains pending.'
   };
 }
 
@@ -276,19 +452,21 @@ export function verifyCTraderOpenPositionInventory(input: {
   if (reconcileIds.length !== pnlIds.length || reconcileIds.some((id) => !pnl.seen.has(id))) {
     return blocked('cTrader reconcile positions and unrealized PnL inventory do not match exactly.');
   }
-  if (input.pendingOrders.length > 0) {
-    return {
-      ready: false as const,
-      positionIds: reconcileIds,
-      pendingOrderCount: input.pendingOrders.length,
-      reason: 'Pending orders exist; their contingent risk is not yet included in the portfolio risk calculation.'
-    };
+  const pendingOrderIds: string[] = [];
+  const pendingSeen = new Set<string>();
+  for (const [index, raw] of input.pendingOrders.entries()) {
+    if (!raw || typeof raw !== 'object') return blocked('cTrader pending order ' + (index + 1) + ' is malformed.');
+    const id = safeDecimalId((raw as Record<string, unknown>).orderId, 24);
+    if (!id || pendingSeen.has(id)) return blocked('cTrader pending order inventory contains a missing or duplicate broker order ID.');
+    pendingSeen.add(id);
+    pendingOrderIds.push(id);
   }
   return {
     ready: true as const,
     positionIds: reconcileIds,
-    pendingOrderCount: 0,
-    reason: 'cTrader reconcile position inventory exactly matches the unrealized PnL inventory and no pending orders exist.'
+    pendingOrderIds,
+    pendingOrderCount: pendingOrderIds.length,
+    reason: 'cTrader reconcile position inventory exactly matches the unrealized PnL inventory; pending-order IDs are unique and ready for separate contingent-risk valuation.'
   };
 }
 
