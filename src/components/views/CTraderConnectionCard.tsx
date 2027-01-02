@@ -348,15 +348,30 @@ export const CTraderConnectionCard: React.FC<Props> = ({ role }) => {
                 {dealHistory.positionHistory.botPerformance.filter((summary: any) => summary.positionCount > 0).map((summary: any) => <article key={summary.strategyId} className="rounded-lg border border-sky-200 bg-sky-50/40 p-3 text-xs dark:border-sky-900/50 dark:bg-sky-950/10">
                   <div className="flex flex-wrap items-center justify-between gap-2"><b className="text-slate-900 dark:text-white">Strategy {summary.strategyId}</b><span className="rounded bg-slate-100 px-2 py-1 text-[10px] font-semibold dark:bg-slate-800">{summary.positionCount} attributed positions</span></div>
                   <p className="mt-1 text-[10px] text-slate-500">Closed {summary.closedPositionCount} · Open {summary.openPositionCount} · Incomplete {summary.incompletePositionCount} · Invalid {summary.invalidPositionCount}</p>
-                  <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-6">
+                  <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">
                     <div><p className="text-[10px] text-slate-500">Realized gross</p><b>{summary.realizedGrossProfit === null || !selectedCurrencyCode ? 'Unavailable' : summary.realizedGrossProfit.toFixed(2) + ' ' + selectedCurrencyCode}</b></div>
                     <div><p className="text-[10px] text-slate-500">cTrader net before conversion fee</p><b>{summary.netProfitBeforeConversionFee === null || !selectedCurrencyCode ? 'Unavailable' : summary.netProfitBeforeConversionFee.toFixed(2) + ' ' + selectedCurrencyCode}</b></div>
                     <div><p className="text-[10px] text-slate-500">Swap</p><b>{summary.realizedSwap === null || !selectedCurrencyCode ? 'Unavailable' : summary.realizedSwap.toFixed(2) + ' ' + selectedCurrencyCode}</b></div>
                     <div><p className="text-[10px] text-slate-500">Close commission</p><b>{summary.closeCommission === null || !selectedCurrencyCode ? 'Unavailable' : summary.closeCommission.toFixed(2) + ' ' + selectedCurrencyCode}</b></div>
                     <div><p className="text-[10px] text-slate-500">Conversion fee</p><b>{summary.pnlConversionFee === null || !selectedCurrencyCode ? 'Unavailable' : summary.pnlConversionFee.toFixed(2) + ' ' + selectedCurrencyCode}</b></div>
                     <div><p className="text-[10px] text-slate-500">Deal commission</p><b>{summary.dealCommission === null || !selectedCurrencyCode ? 'Unavailable' : summary.dealCommission.toFixed(2) + ' ' + selectedCurrencyCode}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Pre-fee win rate</p><b>{summary.preConversionFeeWinRatePercent === null ? 'Unavailable' : summary.preConversionFeeWinRatePercent.toFixed(1) + '%'}</b></div>
+                    <div><p className="text-[10px] text-slate-500">Pre-fee profit factor</p><b>{!summary.preConversionFeeAnalyticsReady ? 'Unavailable' : summary.preConversionFeeProfitFactor === null ? 'No losses' : summary.preConversionFeeProfitFactor.toFixed(2)}</b></div>
                   </div>
-                  <p className="mt-2 text-[10px] text-slate-500">cTrader net before conversion fee is shown separately; after-conversion net P/L, win rate and profit factor remain withheld until conversion-fee treatment is verified.</p>
+                  <p className="mt-2 text-[10px] text-slate-500">Pre-fee win rate and profit factor use complete closed positions only; they exclude conversion fees and separately reported deal commissions. Fully netted after-fee P/L and ratios remain withheld until broker fee treatment is verified.</p>
+                  {summary.monthlyPreConversionPerformance.length > 0 && <div className="mt-3 space-y-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Monthly performance · UTC · pre-conversion fee</p>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                      {summary.monthlyPreConversionPerformance.map((month) => <div key={month.monthUtc} className="rounded-lg border border-slate-200 p-2 dark:border-slate-700">
+                        <div className="flex items-center justify-between gap-2"><b className="text-xs">{month.monthUtc}</b><span className="text-[10px] text-slate-500">{month.closedPositionCount} closed</span></div>
+                        <div className="mt-1 grid grid-cols-3 gap-1 text-[10px]">
+                          <span>Net<br/><b>{month.netProfitBeforeConversionFee === null ? '—' : month.netProfitBeforeConversionFee.toFixed(2)}</b></span>
+                          <span>Win rate<br/><b>{month.winRatePercent === null ? '—' : month.winRatePercent.toFixed(1) + '%'}</b></span>
+                          <span>PF<br/><b>{!month.ready ? '—' : month.profitFactor === null ? 'No losses' : month.profitFactor.toFixed(2)}</b></span>
+                        </div>
+                      </div>)}
+                    </div>
+                  </div>}
                 </article>)}
               </div>}
               {dealHistory.positionHistory?.positions?.length > 0 && <div className="space-y-2">

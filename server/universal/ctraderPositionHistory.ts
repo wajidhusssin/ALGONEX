@@ -44,6 +44,18 @@ export interface CTraderBotPositionPerformance {
   netPnl: null;
   winRate: null;
   profitFactor: null;
+  preConversionFeeWinRatePercent: number | null;
+  preConversionFeeProfitFactor: number | null;
+  preConversionFeeAnalyticsReady: boolean;
+  analyticsBasis: 'CLOSED_POSITION_NET_BEFORE_CONVERSION_FEE_EXCLUDING_SEPARATE_DEAL_COMMISSION' | null;
+  monthlyPreConversionPerformance: Array<{
+    monthUtc: string;
+    closedPositionCount: number;
+    netProfitBeforeConversionFee: number | null;
+    winRatePercent: number | null;
+    profitFactor: number | null;
+    ready: boolean;
+  }>;
   analyticsReady: false;
 }
 
@@ -122,6 +134,56 @@ export function aggregateCTraderBotPositionPerformance(
     const dealCommission = !complete || attributed.some(position => position.dealCommission === null)
       ? null
       : attributed.reduce((sum, position) => sum + (position.dealCommission ?? 0), 0);
+    const closedPositions = attributed.filter(position => position.status === 'CLOSED');
+    const closedResultsReady = complete && closedPositions.length > 0 &&
+      closedPositions.every(position => typeof position.realizedNetProfitBeforeConversionFee === 'number' &&
+        Number.isFinite(position.realizedNetProfitBeforeConversionFee));
+    const closedResults = closedResultsReady
+      ? closedPositions.map(position => position.realizedNetProfitBeforeConversionFee as number)
+      : [];
+    const preConversionWinners = closedResults.filter(value => value > 0);
+    const preConversionLosers = closedResults.filter(value => value < 0);
+    const preConversionWinningTotal = preConversionWinners.reduce((sum, value) => sum + value, 0);
+    const preConversionLosingTotal = preConversionLosers.reduce((sum, value) => sum + Math.abs(value), 0);
+    const preConversionMetricsReady = closedResultsReady &&
+      Number.isFinite(preConversionWinningTotal) && Number.isFinite(preConversionLosingTotal);
+    const monthlyGroups = new Map<string, number[]>();
+    const monthlyHistoryReady = complete && closedPositions.length > 0 && closedPositions.every(position => {
+      if (!Number.isSafeInteger(position.closedAtMs) ||
+          typeof position.realizedNetProfitBeforeConversionFee !== 'number' ||
+          !Number.isFinite(position.realizedNetProfitBeforeConversionFee)) return false;
+      const timestamp = new Date(position.closedAtMs as number).getTime();
+      return Number.isFinite(timestamp);
+    });
+    if (monthlyHistoryReady) {
+      for (const position of closedPositions) {
+        const monthUtc = new Date(position.closedAtMs as number).toISOString().slice(0, 7);
+        const values = monthlyGroups.get(monthUtc) || [];
+        values.push(position.realizedNetProfitBeforeConversionFee as number);
+        monthlyGroups.set(monthUtc, values);
+      }
+    }
+    const monthlyPreConversionPerformance = [...monthlyGroups.entries()]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .slice(-12)
+      .map(([monthUtc, values]) => {
+        const wins = values.filter(value => value > 0);
+        const losses = values.filter(value => value < 0);
+        const netProfit = values.reduce((sum, value) => sum + value, 0);
+        const grossWins = wins.reduce((sum, value) => sum + value, 0);
+        const grossLosses = losses.reduce((sum, value) => sum + Math.abs(value), 0);
+        const factor = grossLosses > 0 ? grossWins / grossLosses : null;
+        const ready = values.length > 0 && [netProfit, grossWins, grossLosses].every(Number.isFinite) &&
+          (factor === null || Number.isFinite(factor));
+        return {
+          monthUtc,
+          closedPositionCount: values.length,
+          netProfitBeforeConversionFee: ready ? netProfit : null,
+          winRatePercent: ready ? wins.length / values.length * 100 : null,
+          profitFactor: ready && factor !== null && Number.isFinite(factor) ? factor : null,
+          ready
+        };
+      });
     return {
       strategyId,
       positionCount: attributed.length,
@@ -141,6 +203,14 @@ export function aggregateCTraderBotPositionPerformance(
       netPnl: null,
       winRate: null,
       profitFactor: null,
+      preConversionFeeWinRatePercent: preConversionMetricsReady ? preConversionWinners.length / closedResults.length * 100 : null,
+      preConversionFeeProfitFactor: !preConversionMetricsReady || preConversionLosingTotal === 0 ||
+        !Number.isFinite(preConversionWinningTotal / preConversionLosingTotal)
+        ? null : preConversionWinningTotal / preConversionLosingTotal,
+      preConversionFeeAnalyticsReady: preConversionMetricsReady,
+      analyticsBasis: preConversionMetricsReady
+        ? 'CLOSED_POSITION_NET_BEFORE_CONVERSION_FEE_EXCLUDING_SEPARATE_DEAL_COMMISSION' as const : null,
+      monthlyPreConversionPerformance,
       analyticsReady: false
     };
   });
@@ -243,6 +313,6 @@ export function aggregateCTraderPositionDeals(
     incompletePositionCount: count('INCOMPLETE'),
     invalidPositionCount: count('INVALID'),
     analyticsReady: false,
-    note: 'Position volume is reconciled by broker position ID, including partial closes. cTrader net profit before conversion fee is gross profit plus swap plus close commission; conversion fee and deal-level commission remain separately reported. Full after-fee P/L and win-rate analytics remain withheld.'
+    note: 'Position volume is reconciled by broker position ID, including partial closes. cTrader net profit before conversion fee is gross profit plus swap plus close commission; conversion fee and deal-level commission remain separately reported. Pre-conversion win rate and profit factor are calculated only from complete closed positions; they exclude conversion fees and separately reported deal-level commissions. Fully netted after-fee analytics remain withheld.'
   };
 }
