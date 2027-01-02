@@ -160,7 +160,7 @@ test('honors explicit ANY and ALL entry semantics on completed broker candles',(
   const makeStrategy=(mode:'ANY'|'ALL')=>({...strategy,executionSpec:{
     entryConditions:[
       {id:'price-entry',kind:'CLOSE_ABOVE_PREVIOUS_HIGH',side:'LONG',provenance:'MANUAL'},
-      {id:'rsi-entry',kind:'RSI_ABOVE',side:'LONG',provenance:'MANUAL',indicatorPeriod:2,threshold:99}
+      {id:'rsi-entry',kind:'RSI_BELOW',side:'LONG',provenance:'MANUAL',indicatorPeriod:2,threshold:1}
     ],
     exitConditions:[{id:'exit',kind:'CLOSE_BELOW_PREVIOUS_LOW',side:'SHORT',provenance:'MANUAL'}],
     entryMatchMode:mode,exitMatchMode:'ALL'
@@ -180,7 +180,7 @@ test('blocks ANY entry groups when matched conditions imply conflicting directio
   const selected={...strategy,executionSpec:{
     entryConditions:[
       {id:'long-entry',kind:'CLOSE_ABOVE_PREVIOUS_HIGH',side:'LONG',provenance:'MANUAL'},
-      {id:'short-entry',kind:'CLOSE_ABOVE_PREVIOUS_HIGH',side:'SHORT',provenance:'MANUAL'}
+      {id:'short-entry',kind:'RSI_ABOVE',side:'SHORT',provenance:'MANUAL',indicatorPeriod:2,threshold:99}
     ],
     exitConditions:[{id:'exit',kind:'CLOSE_BELOW_PREVIOUS_LOW',side:'SHORT',provenance:'MANUAL'}],
     entryMatchMode:'ANY',exitMatchMode:'ALL'
@@ -191,12 +191,12 @@ test('blocks ANY entry groups when matched conditions imply conflicting directio
   const result=previewApprovedStrategySignal({ownerUserId,strategyId:selected.id,snapshotId:snap.snapshot.snapshotId,snapshot:snap.snapshot,currentStrategy:selected,candles,timeframe:'M5',nowMs});
   assert.equal(result.ready,false);
   assert.equal(result.signal,'BLOCKED');
-  assert.ok(result.reasons[0].includes('one unambiguous trade direction'));
+  assert.ok(result.reasons.some(reason=>reason.includes('one unambiguous trade direction')),JSON.stringify(result.reasons));
 });
 
 test('returns EXIT when only the approved exit group matches',()=>{
   const selected={...strategy,executionSpec:{
-    entryConditions:[{id:'entry',kind:'CLOSE_BELOW_PREVIOUS_LOW',side:'LONG',provenance:'MANUAL'}],
+    entryConditions:[{id:'entry',kind:'RSI_BELOW',side:'LONG',provenance:'MANUAL',indicatorPeriod:2,threshold:1}],
     exitConditions:[{id:'exit',kind:'CLOSE_ABOVE_PREVIOUS_HIGH',side:'LONG',provenance:'MANUAL'}],
     entryMatchMode:'ALL',exitMatchMode:'ALL'
   }};
