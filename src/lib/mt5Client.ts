@@ -359,6 +359,27 @@ class MT5Client {
     return result.strategies;
   }
 
+  async getBotFleetDiagnostics(): Promise<{
+    status: 'OBSERVABLE' | 'BLOCKED';
+    totalBots: number;
+    healthyWorkers: number;
+    dormantWorkers: number;
+    pausedWorkers: number;
+    staleWorkers: number;
+    pendingStagedJobs: number;
+    expiredStagedJobs: number;
+    invalidJobs: number;
+    blockers: string[];
+    bots: Array<{ botId: string | null; strategyId: string | null; workerHealth: string; pendingStagedJobs: number; expiredStagedJobs: number; invalidJobs: number; blockers: string[] }>;
+    truncated: boolean;
+    schedulerEnabled: false;
+    workerRuntimeEnabled: false;
+    executionEnabled: false;
+    readOnly: true;
+  }> {
+    return this.request('/api/bots/fleet-diagnostics', { method: 'GET' }, 'OWNER');
+  }
+
   async getBotSchedulerReadiness(role: 'TRADER' | 'OWNER' = 'TRADER'): Promise<BotSchedulerReadinessResponse> {
     return this.request<BotSchedulerReadinessResponse>('/api/bots/scheduler-readiness', { method: 'GET' }, role);
   }
