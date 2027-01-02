@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assessAccountEquityHistory, buildAccountEquityHistoryRecord } from './accountEquityHistory.ts';
+import { assessAccountEquityHistory, buildAccountEquityHistoryRecord, buildCTraderAccountEquityHistoryRecord } from './accountEquityHistory.ts';
 
 const now = Date.parse('2027-01-02T00:02:00.000Z');
 const rows = [
