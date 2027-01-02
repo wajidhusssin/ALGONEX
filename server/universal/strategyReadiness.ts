@@ -15,7 +15,7 @@ export type StrategyReadinessInput = {
   };
 };
 
-function isSafeReadinessDataTree(value: unknown, seen = new Set<object>()): boolean {
+function inspectReadinessDataTree(value: unknown, seen = new Set<object>()): boolean {
   if (value === null || ['string', 'number', 'boolean', 'undefined'].includes(typeof value)) {
     return typeof value !== 'number' || Number.isFinite(value);
   }
@@ -30,7 +30,7 @@ function isSafeReadinessDataTree(value: unknown, seen = new Set<object>()): bool
     for (let index = 0; index < value.length; index += 1) {
       if (!Object.prototype.hasOwnProperty.call(value, index)) return false;
       const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
-      if (!descriptor || !('value' in descriptor) || !isSafeReadinessDataTree(descriptor.value, new Set([...seen, object]))) return false;
+      if (!descriptor || !('value' in descriptor) || !inspectReadinessDataTree(descriptor.value, new Set([...seen, object]))) return false;
     }
     return true;
   }
@@ -41,6 +41,14 @@ function isSafeReadinessDataTree(value: unknown, seen = new Set<object>()): bool
     if (!descriptor || !('value' in descriptor) || !isSafeReadinessDataTree(descriptor.value, new Set([...seen, object]))) return false;
   }
   return true;
+}
+
+function isSafeReadinessDataTree(value: unknown): boolean {
+  try {
+    return inspectReadinessDataTree(value);
+  } catch {
+    return false;
+  }
 }
 
 const ALLOWED_TIMEFRAMES = new Set(['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 'W1']);
