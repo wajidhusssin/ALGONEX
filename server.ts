@@ -27,6 +27,7 @@ import { assessBotWorkerHealth } from './server/universal/botWorkerHealth.ts';
 import { BOT_JOB_EXPIRY_INDEX_SQL, BOT_JOB_RECORDS_TABLE_SQL } from './server/universal/botWorkerJobPersistence.ts';
 import { pageStagedBotJobDiagnostics, summarizeStagedBotJobs } from './server/universal/botWorkerJobDiagnostics.ts';
 import { assessBotSchedulerReadiness } from './server/universal/botWorkerSchedulingReadiness.ts';
+import { diagnoseBotWorkerFleet } from './server/universal/botWorkerFleetDiagnostics.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -387,6 +388,26 @@ const persistStrategyBotRecord = async (tx: any, userId: string, strategy: any) 
     [userId, strategy.id]
   );
 };
+
+app.get('/api/bots/fleet-diagnostics', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const user = getWebTerminalOwner(req);
+  if (!user) return res.status(403).json({ error: 'Owner access is required for fleet-wide diagnostics.', code: 'OWNER_REQUIRED' });
+  if (!webTerminalDb) return res.status(503).json({ error: 'Bot registry storage is unavailable because DATABASE_URL is not configured.' });
+  try {
+    // Read-only bounded query. Each bot receives at most 1,001 newest job rows;
+    // the extra row lets the diagnostic layer fail closed on an oversized page.
+    const rows = await webTerminalDb.unsafe(
+      "SELECT b.user_id AS owner_id, b.strategy_id, b.bot_id, w.worker_enabled, w.pause_requested, w.heartbeat_at, COALESCE(j.jobs, '[]'::json) AS jobs FROM algonex_strategy_bots b LEFT JOIN algonex_bot_worker_control w ON w.user_id = b.user_id AND w.strategy_id = b.strategy_id LEFT JOIN LATERAL (SELECT json_agg(job_row) AS jobs FROM (SELECT job.user_id, job.strategy_id, job.bot_id, job.job_id, job.record_state, job.worker_runtime_enabled, job.execution_enabled, to_char(job.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\\"T\\"HH24:MI:SS.MS\\"Z\\"') AS created_at, to_char(job.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\\"T\\"HH24:MI:SS.MS\\"Z\\"') AS expires_at, job.payload FROM algonex_bot_job_records job WHERE job.user_id = b.user_id AND job.strategy_id = b.strategy_id ORDER BY job.created_at DESC LIMIT 1001) job_row) j ON TRUE WHERE b.user_id = $1 ORDER BY b.updated_at DESC LIMIT 251",
+      [user.userId]
+    );
+    const report = diagnoseBotWorkerFleet({ ownerId: user.userId, records: rows, nowMs: Date.now(), maxBots: 250, maxJobsPerBot: 1000 });
+    return res.json({ ...report, readOnly: true, truncated: rows.length > 250 || rows.some((row: any) => Array.isArray(row.jobs) && row.jobs.length > 1000), schedulerEnabled: false, workerRuntimeEnabled: false, executionEnabled: false });
+  } catch (error) {
+    console.error('Bot fleet diagnostics failed:', error instanceof Error ? error.message : 'unknown');
+    return res.status(503).json({ error: 'Bot fleet diagnostics are temporarily unavailable.' });
+  }
+});
 
 app.get('/api/bots/scheduler-readiness', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
