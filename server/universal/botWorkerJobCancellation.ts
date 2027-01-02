@@ -4,6 +4,7 @@ export interface BotJobCancellationInput {
   botId: unknown;
   jobId: unknown;
   recordState: unknown;
+  createdAt?: unknown;
   cancelledAt?: unknown;
   workerRuntimeEnabled: unknown;
   executionEnabled: unknown;
@@ -25,12 +26,18 @@ export function validateBotJobCancellation(input: BotJobCancellationInput) {
   const unchanged = input.recordState === 'CANCELLED';
   let existingCancelledAtMs = Number.NaN;
   if (unchanged) {
+    let createdAtMs = Number.NaN;
+    if (input.createdAt instanceof Date) createdAtMs = input.createdAt.getTime();
+    else if (typeof input.createdAt === 'string') {
+      const created = Date.parse(input.createdAt);
+      if (Number.isFinite(created) && new Date(created).toISOString() === input.createdAt) createdAtMs = created;
+    }
     if (input.cancelledAt instanceof Date) existingCancelledAtMs = input.cancelledAt.getTime();
     else if (typeof input.cancelledAt === 'string') {
       const parsed = Date.parse(input.cancelledAt);
       if (Number.isFinite(parsed) && new Date(parsed).toISOString() === input.cancelledAt) existingCancelledAtMs = parsed;
     }
-    if (!Number.isFinite(existingCancelledAtMs) || existingCancelledAtMs <= 0 || existingCancelledAtMs > (input.nowMs as number)) {
+    if (!Number.isFinite(createdAtMs) || createdAtMs <= 0 || !Number.isFinite(existingCancelledAtMs) || existingCancelledAtMs < createdAtMs || existingCancelledAtMs > (input.nowMs as number)) {
       errors.push('Existing cancellation timestamp is missing, malformed or future-dated.');
     }
   } else if (input.cancelledAt !== undefined && input.cancelledAt !== null) {
