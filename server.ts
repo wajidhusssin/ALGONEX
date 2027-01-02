@@ -1867,16 +1867,16 @@ app.post('/api/strategies/bot-readiness', async (req, res) => {
       ownerUserId: user.userId,
       strategyInstrument: strategy.instrument,
       strategyTimeframe: strategy.timeframe,
-      account: ownerAccount ? account : null,
-      terminal: ownerAccount ? terminal : null,
-      symbols: ownerAccount ? mt5Gateway.store.getSymbols().filter((item) => item.accountId === accountId) : [],
-      candles: ownerAccount ? mt5Gateway.store.getCandles().find((item) =>
+      account: ownerAccount ? account as unknown as Record<string, unknown> : null,
+      terminal: ownerAccount ? terminal as unknown as Record<string, unknown> : null,
+      symbols: ownerAccount ? mt5Gateway.store.getSymbols().filter((item) => item.accountId === accountId) as unknown as Array<Record<string, unknown>> : [],
+      candles: ownerAccount ? (mt5Gateway.store.getCandles().find((item) =>
         item.accountId === accountId &&
         item.symbol.toUpperCase() === String(strategy.instrument).trim().toUpperCase() &&
         item.timeframe.toUpperCase() === String(strategy.timeframe).trim().toUpperCase()
-      ) ?? null : null,
-      positions: ownerAccount ? mt5Gateway.store.getPositions().filter((item) => item.accountId === accountId) : [],
-      orders: ownerAccount ? mt5Gateway.store.getOrders().filter((item) => item.accountId === accountId) : []
+      ) ?? null) as unknown as Record<string, unknown> | null : null,
+      positions: ownerAccount ? mt5Gateway.store.getPositions().filter((item) => item.accountId === accountId) as unknown as Array<Record<string, unknown>> : [],
+      orders: ownerAccount ? mt5Gateway.store.getOrders().filter((item) => item.accountId === accountId) as unknown as Array<Record<string, unknown>> : []
     });
     const report = assessStrategyBotReadiness({
       strategy,
