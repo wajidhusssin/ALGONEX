@@ -202,3 +202,42 @@ test('keeps Forex sizing blocked when broker lotSize is absent', () => {
   assert.equal(result.checks.contractSize, false);
   assert.ok(result.missing.includes('contractSize'));
 });
+
+
+test('extracts symbol fields without invoking accessor-backed broker metadata', () => {
+  let getterCalls = 0;
+  const symbol = Object.defineProperty({ pipPosition: 4, lotSize: 100000 }, 'digits', {
+    enumerable: true,
+    get() { getterCalls += 1; throw new Error('getter must not run'); }
+  });
+  const spec = extractCTraderSymbolSpecification(symbol);
+  assert.equal(spec.digits, null);
+  assert.equal(spec.pipPosition, 4);
+  assert.equal(getterCalls, 0);
+});
+
+test('fails closed for malformed symbol containers', () => {
+  for (const input of [null, undefined, 7, 'EURUSD', [], new Date()]) {
+    const spec = extractCTraderSymbolSpecification(input);
+    assert.equal(spec.digits, null);
+    assert.equal(spec.lotSize, null);
+    assert.equal(assessCTraderSymbolSpecification(spec).completeForSizing, false);
+  }
+});
+
+test('does not invoke getters while resolving broker asset identifiers or names', () => {
+  let getterCalls = 0;
+  const asset = Object.defineProperties({}, {
+    assetId: { enumerable: true, get() { getterCalls += 1; throw new Error('assetId getter must not run'); } },
+    name: { enumerable: true, get() { getterCalls += 1; throw new Error('name getter must not run'); } }
+  });
+  assert.equal(resolveCTraderAsset('1', [asset]).ready, false);
+  assert.equal(getterCalls, 0);
+});
+
+test('rejects sparse and malformed broker asset-list rows', () => {
+  const sparse = new Array(2);
+  sparse[1] = { assetId: '1', name: 'USD' };
+  assert.equal(resolveCTraderAsset('1', sparse).ready, false);
+  assert.equal(resolveCTraderAsset('1', [{ assetId: '1', name: 'USD' }, null]).ready, false);
+});
