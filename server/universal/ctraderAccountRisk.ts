@@ -168,6 +168,36 @@ export function calculateCTraderForexPositionSize(input: {
 }
 
 
+/** Count open positions and pending entries against the broker position-slot limit. */
+export function assessCTraderOpenSlotCapacity(input: {
+  openPositionCount: unknown;
+  pendingOrderCount: unknown;
+  maxOpenPositions: unknown;
+}) {
+  const counts = [input.openPositionCount, input.pendingOrderCount, input.maxOpenPositions];
+  if (!counts.every(Number.isSafeInteger) ||
+      (input.openPositionCount as number) < 0 ||
+      (input.pendingOrderCount as number) < 0 ||
+      (input.maxOpenPositions as number) < 1 ||
+      (input.maxOpenPositions as number) > 100) {
+    return { ready: false as const, exposureCount: null, remainingSlots: null, reason: 'Verified non-negative open-position and pending-order counts plus a bounded broker slot limit are required.' };
+  }
+  const exposureCount = (input.openPositionCount as number) + (input.pendingOrderCount as number);
+  if (!Number.isSafeInteger(exposureCount)) {
+    return { ready: false as const, exposureCount: null, remainingSlots: null, reason: 'Combined open-position and pending-order count exceeds safe numeric range.' };
+  }
+  const remainingSlots = (input.maxOpenPositions as number) - exposureCount;
+  return {
+    ready: remainingSlots > 0,
+    exposureCount,
+    remainingSlots: Math.max(0, remainingSlots),
+    reason: remainingSlots > 0
+      ? 'Open positions and contingent pending entries fit within the configured position-slot limit.'
+      : 'Open positions and pending entries leave no available position slots.'
+  };
+}
+
+
 /**
  * Portfolio-level risk reservation gate. Existing position risk must already
  * be calculated from broker-verified position, stop and valuation metadata.
