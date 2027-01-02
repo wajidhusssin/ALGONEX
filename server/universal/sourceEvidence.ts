@@ -10,14 +10,17 @@ export type SourceEvidenceParseResult = {
 };
 
 const MAX_EVIDENCE_LINES = 500;
+const MAX_SOURCE_CHARS = 2_000_000;
 const LOCATOR = /(?:\b\d{1,2}:\d{2}(?::\d{2})?\b|\bpage\s+\d+\b|\bchapter\s+[\w.-]+\b|\bsection\s+[\w.-]+\b|\bparagraph\s+\d+\b)/i;
 const LOCATOR_ONLY = /^(?:(?:page\s+\d+)|(?:chapter\s+[\w.-]+)|(?:section\s+[\w.-]+)|(?:paragraph\s+\d+)|(?:\d{1,2}:\d{2}(?::\d{2})?))\s*[:.-]?$/i;
 
-export function buildSourceEvidenceLines(source: string): SourceEvidenceParseResult {
+export function buildSourceEvidenceLines(source: unknown): SourceEvidenceParseResult {
+  if (typeof source !== 'string') return { lines: [], truncated: false };
   const result: SourceEvidenceLine[] = [];
   let activeLocator = '';
-  let truncated = false;
-  const physicalLines = source.split(/\r?\n/);
+  const sourceWasCapped = source.length > MAX_SOURCE_CHARS;
+  let truncated = sourceWasCapped;
+  const physicalLines = source.slice(0, MAX_SOURCE_CHARS).split(/\r\n|\n|\r/);
 
   for (let index = 0; index < physicalLines.length; index += 1) {
     const trimmed = physicalLines[index].trim();
