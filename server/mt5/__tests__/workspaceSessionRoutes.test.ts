@@ -56,3 +56,65 @@ test('public workspace session endpoint always issues isolated TRADER identities
     await rm(dataDir, { recursive: true, force: true });
   }
 });
+
+
+test('UI WebSocket authenticates with a first frame and never places the bearer token in its URL', async () => {
+  const dataDir = await mkdtemp(path.join(tmpdir(), 'algonex-ui-ws-auth-'));
+  const gateway = new MT5GatewayService({ dataDir, enableSweepTimer: false });
+  const app = express();
+  const server = app.listen(0, '127.0.0.1');
+  gateway.attachWebSockets(server);
+  try {
+    await once(server, 'listening');
+    const address = server.address();
+    assert.ok(address && typeof address === 'object');
+    const session = gateway.issueWorkspaceSession({ userId: 'usr_ws_test', ipAddress: '127.0.0.1' });
+    const socketUrl = 'ws://127.0.0.1:' + address.port + '/ws/ui';
+    assert.equal(new URL(socketUrl).search, '');
+
+    const ws = new (await import('ws')).WebSocket(socketUrl);
+    const snapshotPromise = new Promise<any>((resolve, reject) => {
+      ws.once('error', reject);
+      ws.once('message', (data) => resolve(JSON.parse(data.toString('utf8'))));
+    });
+    await new Promise<void>((resolve, reject) => {
+      ws.once('open', resolve);
+      ws.once('error', reject);
+    });
+    ws.send(JSON.stringify({ type: 'auth', accessToken: session.sessionToken }));
+    const snapshot = await snapshotPromise;
+    assert.equal(snapshot.type, 'gateway.snapshot');
+    assert.ok(snapshot.data);
+    ws.close();
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    gateway.destroy();
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('UI WebSocket rejects malformed first-frame authentication', async () => {
+  const dataDir = await mkdtemp(path.join(tmpdir(), 'algonex-ui-ws-invalid-'));
+  const gateway = new MT5GatewayService({ dataDir, enableSweepTimer: false });
+  const app = express();
+  const server = app.listen(0, '127.0.0.1');
+  gateway.attachWebSockets(server);
+  try {
+    await once(server, 'listening');
+    const address = server.address();
+    assert.ok(address && typeof address === 'object');
+    const { WebSocket } = await import('ws');
+    const ws = new WebSocket('ws://127.0.0.1:' + address.port + '/ws/ui');
+    await new Promise<void>((resolve, reject) => {
+      ws.once('open', resolve);
+      ws.once('error', reject);
+    });
+    const closed = new Promise<number>((resolve) => ws.once('close', (code) => resolve(code)));
+    ws.send(JSON.stringify({ type: 'snapshot.request' }));
+    assert.equal(await closed, 4001);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    gateway.destroy();
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
