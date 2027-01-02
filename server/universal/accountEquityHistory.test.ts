@@ -44,6 +44,19 @@ test('blocks mismatched owner, account, source and currency', () => {
   assert.equal(result.dailyLossVerified,false);
  }
 });
+test('allows daily checks after a legacy prefix only when every current-day sample is hashed', () => {
+ const integrity = { total:3, verified:2, legacyUnverified:1, invalid:0, verifiedCapturedAt:[rows[1].capturedAt,rows[2].capturedAt] };
+ const result=assessAccountEquityHistory({...base,integrity});
+ assert.equal(result.dailyLossVerified,true);
+ assert.equal(result.maxDrawdownVerified,false);
+ const incomplete = { ...integrity, verified:1, verifiedCapturedAt:[rows[2].capturedAt] };
+ assert.equal(assessAccountEquityHistory({...base,integrity:incomplete}).dailyLossVerified,false);
+});
+test('blocks risk when the durable hash chain reports tampering', () => {
+ const result=assessAccountEquityHistory({...base,integrity:{...integrityFor(rows),invalid:1}});
+ assert.equal(result.dailyLossVerified,false);
+ assert.equal(result.maxDrawdownVerified,false);
+});
 test('requires equity history to begin at terminal registration for drawdown', () => {
  const result=assessAccountEquityHistory({...base,terminalRegisteredAtUtc:'2027-01-01T00:00:00.000Z'});
  assert.equal(result.dailyLossVerified,true);
