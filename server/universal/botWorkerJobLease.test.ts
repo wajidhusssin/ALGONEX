@@ -5,7 +5,7 @@ import { assessBotJobLease, planExpiredBotJobLeaseRecovery, BOT_JOB_LEASE_MAX_MS
 const nowMs = Date.parse('2027-01-02T12:00:00.000Z');
 const base = {
   jobId: 'job_1', recordState: 'STAGED', workerRuntimeEnabled: false, executionEnabled: false,
-  createdAt: '2027-01-02T11:59:00.000Z', jobExpiresAt: '2027-01-02T12:10:00.000Z', nowMs, attemptCount: 0, maxAttempts: BOT_JOB_MAX_ATTEMPTS
+  createdAt: '2027-01-02T11:59:00.000Z', leaseGeneration: 1, jobExpiresAt: '2027-01-02T12:10:00.000Z', nowMs, attemptCount: 0, maxAttempts: BOT_JOB_MAX_ATTEMPTS
 };
 
 test('classifies an unleased staged record without enabling worker runtime', () => {
@@ -47,6 +47,8 @@ test('recovery plan is explicit, bounded and never dispatches', () => {
   assert.equal(result.valid, true);
   if (result.valid) {
     assert.equal(result.recovery.nextAttemptCount, 2);
+    assert.equal(result.recovery.previousLeaseGeneration, 1);
+    assert.equal(result.recovery.nextLeaseGeneration, 2);
     assert.equal(result.recovery.automaticRetry, false);
     assert.equal(result.recovery.clearedLeaseStartedAt, true);
     assert.equal(result.recovery.dispatchEnabled, false);
@@ -69,7 +71,7 @@ test('rejects leases with issue times after now or expiry more than five minutes
 
 test('does not recover leases for jobs whose own staging window has expired', () => {
   const expiredJob = {
-    ...base, jobExpiresAt: '2027-01-02T11:59:45.000Z',
+    ...base, jobExpiresAt: '2027-01-02T11:59:45.000Z', leaseGeneration: 1,
     leaseOwnerId: 'worker_1', leaseTokenHash: 'a'.repeat(64),
     leaseStartedAt: '2027-01-02T11:59:00.000Z', leaseExpiresAt: '2027-01-02T11:59:30.000Z'
   };
