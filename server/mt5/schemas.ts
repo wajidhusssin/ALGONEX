@@ -128,32 +128,32 @@ export const AccountSnapshotPayloadSchema = z.object({
 });
 
 export const PositionSnapshotSchema = z.object({
-  ticket: z.string().min(1).max(32),
-  symbol: z.string().min(1).max(32),
+  ticket: z.string().min(1).max(32).regex(/^[A-Za-z0-9_-]+$/),
+  symbol: z.string().min(1).max(32).regex(/^[A-Za-z0-9._-]+$/),
   side: z.enum(['BUY', 'SELL']),
-  volume: z.number().positive(),
-  openPrice: z.number().positive(),
-  currentPrice: z.number().min(0).default(0),
-  stopLoss: z.number().min(0).default(0),
-  takeProfit: z.number().min(0).default(0),
+  volume: z.number().finite().positive(),
+  openPrice: z.number().finite().positive(),
+  currentPrice: z.number().finite().min(0).default(0),
+  stopLoss: z.number().finite().min(0).default(0),
+  takeProfit: z.number().finite().min(0).default(0),
   profit: z.number().finite().default(0),
   swap: z.number().finite().default(0),
   commission: z.number().finite().default(0),
-  magic: z.number().int().default(0),
+  magic: z.number().finite().int().default(0),
   comment: z.string().max(128).default(''),
   openTimeUtc: z.string().max(64).default('')
 });
 
 export const OrderSnapshotSchema = z.object({
-  ticket: z.string().min(1).max(32),
-  symbol: z.string().min(1).max(32),
-  orderType: z.string().min(1).max(40),
-  volume: z.number().positive(),
-  openPrice: z.number().positive(),
-  stopLoss: z.number().min(0).default(0),
-  takeProfit: z.number().min(0).default(0),
-  state: z.string().max(40).default('ORDER_STATE_PLACED'),
-  magic: z.number().int().default(0),
+  ticket: z.string().min(1).max(32).regex(/^[A-Za-z0-9_-]+$/),
+  symbol: z.string().min(1).max(32).regex(/^[A-Za-z0-9._-]+$/),
+  orderType: z.string().min(1).max(40).regex(/^[A-Za-z0-9_-]+$/),
+  volume: z.number().finite().positive(),
+  openPrice: z.number().finite().positive(),
+  stopLoss: z.number().finite().min(0).default(0),
+  takeProfit: z.number().finite().min(0).default(0),
+  state: z.string().max(40).regex(/^[A-Za-z0-9_-]*$/).default('ORDER_STATE_PLACED'),
+  magic: z.number().finite().int().default(0),
   comment: z.string().max(128).default(''),
   setupTimeUtc: z.string().max(64).default('')
 });
@@ -202,8 +202,24 @@ export const SyncPayloadSchema = z.object({
       seen.add(key);
     });
   }),
-  positions: z.array(PositionSnapshotSchema).max(200).default([]),
-  orders: z.array(OrderSnapshotSchema).max(200).default([]),
+  positions: z.array(PositionSnapshotSchema).max(200).default([]).superRefine((items, ctx) => {
+    const seen = new Set<string>();
+    items.forEach((item, index) => {
+      if (seen.has(item.ticket)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'ticket'], message: 'Duplicate position tickets are not allowed in one account snapshot.' });
+      }
+      seen.add(item.ticket);
+    });
+  }),
+  orders: z.array(OrderSnapshotSchema).max(200).default([]).superRefine((items, ctx) => {
+    const seen = new Set<string>();
+    items.forEach((item, index) => {
+      if (seen.has(item.ticket)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'ticket'], message: 'Duplicate order tickets are not allowed in one account snapshot.' });
+      }
+      seen.add(item.ticket);
+    });
+  }),
   deals: z.array(DealSnapshotSchema).max(500).default([]),
   candleSeries: z.array(CandleSeriesPayloadSchema).max(30).default([])
 });
