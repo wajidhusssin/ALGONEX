@@ -85,3 +85,37 @@ test('blocks staged records with missing or disallowed job kinds', () => {
   assert.equal(diagnoseStagedBotJob({ ...valid, job_kind: 'PLACE_MARKET_ORDER' }, now).state, 'INVALID_RECORD');
   assert.equal(diagnoseStagedBotJob({ ...valid, job_kind: undefined }, now).state, 'INVALID_RECORD');
 });
+
+
+test('classifies explicitly cancelled jobs separately from pending and expired jobs', () => {
+  const cancelled = diagnoseStagedBotJob({
+    ...valid, strategy_id: 'strategy_1', bot_id: 'ALG-BOT-strategy_1',
+    record_state: 'CANCELLED', cancelled_at: '2027-01-01T11:59:30.000Z'
+  }, now);
+  assert.equal(cancelled.state, 'CANCELLED_STAGED');
+  assert.equal(cancelled.strategyId, 'strategy_1');
+  assert.equal(cancelled.botId, 'ALG-BOT-strategy_1');
+  assert.equal(cancelled.cancelledAtUtc, '2027-01-01T11:59:30.000Z');
+  assert.equal(cancelled.workerRuntimeEnabled, false);
+  assert.equal(cancelled.executionEnabled, false);
+});
+
+test('rejects missing, malformed, future and contradictory cancellation timestamps', () => {
+  const base = { ...valid, record_state: 'CANCELLED', cancelled_at: '2027-01-01T11:59:30.000Z' };
+  assert.equal(diagnoseStagedBotJob({ ...base, cancelled_at: null }, now).state, 'INVALID_RECORD');
+  assert.equal(diagnoseStagedBotJob({ ...base, cancelled_at: 'bad' }, now).state, 'INVALID_RECORD');
+  assert.equal(diagnoseStagedBotJob({ ...base, cancelled_at: '2027-01-01T12:01:00.000Z' }, now).state, 'INVALID_RECORD');
+  assert.equal(diagnoseStagedBotJob({ ...valid, cancelled_at: '2027-01-01T11:59:30.000Z' }, now).state, 'INVALID_RECORD');
+});
+
+test('summarizes cancelled staged jobs without counting them as pending or expired', () => {
+  const result = summarizeStagedBotJobs([
+    valid,
+    { ...valid, job_id: 'expired_1', expires_at: '2027-01-01T11:59:30.000Z' },
+    { ...valid, job_id: 'cancelled_1', record_state: 'CANCELLED', cancelled_at: '2027-01-01T11:59:30.000Z' }
+  ], now);
+  assert.deepEqual(
+    [result.total, result.pendingStaged, result.expiredStaged, result.cancelledStaged, result.invalidRecords],
+    [3, 1, 1, 1, 0]
+  );
+});
