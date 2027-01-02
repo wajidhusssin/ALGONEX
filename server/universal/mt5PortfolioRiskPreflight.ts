@@ -24,7 +24,7 @@ const exposureCurrency = (entry: unknown, stop: unknown, volume: unknown, spec: 
 /**
  * Calculates current MT5 stop-risk against the immutable 2% combined ceiling.
  * This is a read-only diagnostic. Daily-loss and high-water drawdown proof are
- * intentionally separate mandatory gates and are never inferred from a capped deals cache.
+ * mandatory gates sourced only from durable authenticated one-minute equity history.
  */
 export function assessMt5PortfolioRiskPreflight(input: {
   ownerUserId: string;
