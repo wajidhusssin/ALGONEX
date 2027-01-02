@@ -190,7 +190,10 @@ export class BrokerAdapterManager {
       }
       return adapter.cancelOrder(user, req);
     }
-    return adapter.placeOrder(user, req);
+    if (req.action === 'PLACE_MARKET_ORDER') {
+      return adapter.placeOrder(user, req);
+    }
+    throw new UniversalGatewayError(422, 'ACTION_UNSUPPORTED', 'The requested broker command action is not supported.');
   }
 
   /**
