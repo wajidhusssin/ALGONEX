@@ -401,7 +401,7 @@ export const CTraderBotSystemView: React.FC = () => {
       </section>}
       {role === 'OWNER' && <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-[#26364B] dark:bg-[#111C2D] space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div><h2 className="text-sm font-bold text-slate-900 dark:text-white">Bot lifecycle audit history</h2><p className="text-xs text-slate-500 dark:text-slate-400">Append-only record of strategy saves, updates and owner snapshot approvals.</p></div>
+          <div><h2 className="text-sm font-bold text-slate-900 dark:text-white">Bot lifecycle audit history</h2><p className="text-xs text-slate-500 dark:text-slate-400">Append-only record of strategy saves, snapshot approvals and owner pause/stop/draft lifecycle actions.</p></div>
           <button type="button" onClick={() => void refreshLifecycleEvents()} disabled={lifecycleEventsLoading} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-50 dark:border-slate-600">{lifecycleEventsLoading ? 'Loading…' : 'Refresh history'}</button>
         </div>
         {lifecycleEventsError && <p role="status" className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">{lifecycleEventsError}</p>}
