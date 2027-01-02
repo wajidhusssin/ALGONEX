@@ -188,3 +188,33 @@ test('portfolio risk verification is a mandatory preflight gate', () => {
   assert.ok(result.blockers.includes('Account capital or existing-position portfolio risk could not be verified within the strategy risk limits.'));
   assert.equal(result.executionEnabled, false);
 });
+
+test('unverified broker evidence always blocks server preflight while preserving all runtime safety gates', () => {
+  const snapshot = approvedSnapshot();
+  const result = assessStrategyBotReadiness({
+    strategy,
+    ownerUserId: 'owner-1',
+    snapshotId: snapshot.snapshotId,
+    approvedSnapshot: snapshot,
+    broker: {
+      accountConnected: false,
+      accountFresh: false,
+      symbolMapped: false,
+      symbolMetadataFresh: false,
+      quoteFresh: false,
+      historyReady: false,
+      portfolioRiskReady: false
+    },
+    worker: { workerEnabled: false, pauseRequested: false, nowMs: 1_000_000 }
+  });
+  assert.equal(result.preflightReady, false);
+  assert.equal(result.status, 'BLOCKED');
+  assert.equal(result.checks.brokerAccountConnected, false);
+  assert.equal(result.checks.quoteFresh, false);
+  assert.equal(result.checks.portfolioRiskReady, false);
+  assert.equal(result.workerRuntimeEnabled, false);
+  assert.equal(result.jobStagingEnabled, false);
+  assert.equal(result.schedulerEnabled, false);
+  assert.equal(result.backtestingEnabled, false);
+  assert.equal(result.executionEnabled, false);
+});
