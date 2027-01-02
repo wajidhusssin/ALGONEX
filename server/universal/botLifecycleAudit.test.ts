@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BOT_LIFECYCLE_AUDIT_INDEX_SQL, BOT_LIFECYCLE_AUDIT_TABLE_SQL, validateBotLifecycleAuditEvent } from './botLifecycleAudit.ts';
+import { BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_ADD_SQL, BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_DROP_SQL, BOT_LIFECYCLE_AUDIT_INDEX_SQL, BOT_LIFECYCLE_AUDIT_TABLE_SQL, validateBotLifecycleAuditEvent } from './botLifecycleAudit.ts';
 
 const valid = {
   ownerId: 'owner_1', strategyId: 'strategy_1', botId: 'ALG-BOT-strategy_1',
@@ -53,4 +53,13 @@ test('accepts and validates all owner bot operator audit events', () => {
     });
     assert.equal(result.valid, true);
   }
+});
+
+
+test('existing audit databases receive a separate safe event allowlist migration', () => {
+  assert.match(BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_DROP_SQL, /DROP CONSTRAINT IF EXISTS/);
+  assert.match(BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_ADD_SQL, /ADD CONSTRAINT/);
+  assert.match(BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_ADD_SQL, /BOT_RETURNED_TO_DRAFT/);
+  assert.equal(BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_DROP_SQL.includes(';'), false);
+  assert.equal(BOT_LIFECYCLE_AUDIT_EVENT_MIGRATION_ADD_SQL.includes(';'), false);
 });
