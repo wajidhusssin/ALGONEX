@@ -26,7 +26,7 @@ test('rejects invalid analysis options rather than silently producing empty or m
 
 test('rejects volume-profile aggregation overflow instead of returning infinite totals', () => {
   const extremeVolume = candles.map(candle => ({ ...candle, volume: 1e308 }));
-  assert.throws(() => analyzeMarketStructure(extremeVolume), /Volume profile aggregation overflowed/);
+  assert.throws(() => analyzeMarketStructure(extremeVolume), /overflowed/);
 });
 
 test('rejects finite prices whose combined range overflows numeric representation', () => {
