@@ -51,6 +51,14 @@ test('rechecks quote age at the readiness decision with a strict 15-second limit
   });
   assert.equal(agedDuringPreflight.ready, false);
   if (!agedDuringPreflight.ready) assert.match(agedDuringPreflight.reason, /stale/);
+
+  // A recently updated ask must not hide an older carried-forward bid side.
+  const staleBidWithFreshAsk = assessCTraderSpotQuoteFreshness({
+    bidTimestamp: 99_000, askTimestamp: 114_000,
+    now: 115_000, maxAgeMs: 15_000, maxSkewMs: 2_000
+  });
+  assert.equal(staleBidWithFreshAsk.ready, false);
+  if (!staleBidWithFreshAsk.ready) assert.match(staleBidWithFreshAsk.reason, /stale/);
 });
 
 test('normalizes only positive finite broker spot prices at valid precision', async () => {
