@@ -38,7 +38,7 @@ import { reconcileBotJobOutcomeDiagnostics } from './server/universal/botWorkerJ
 import { validateBotBackgroundJob } from './server/universal/botWorkerJobPolicy.ts';
 import { BACKTEST_REPORTS_OWNER_INDEX_SQL, BACKTEST_REPORTS_TABLE_SQL } from './server/universal/backtestReportRecord.ts';
 import { analyzeBrokerSyncHealth } from './server/universal/brokerSyncHealthTrends.ts';
-import { BROKER_TELEMETRY_HISTORY_INDEX_SQL, BROKER_TELEMETRY_PRUNE_EXPIRED_SQL, BROKER_TELEMETRY_TABLE_SQL, BROKER_TELEMETRY_TRIM_SCOPE_SQL, validateBrokerTelemetryBatch } from './server/universal/brokerTelemetryHistory.ts';
+import { BROKER_TELEMETRY_HISTORY_INDEX_SQL, BROKER_TELEMETRY_PRUNE_EXPIRED_SQL, BROKER_TELEMETRY_PRUNE_OWNER_EXPIRED_SQL, BROKER_TELEMETRY_TABLE_SQL, BROKER_TELEMETRY_TRIM_SCOPE_SQL, validateBrokerTelemetryBatch } from './server/universal/brokerTelemetryHistory.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -745,6 +745,7 @@ app.post('/api/brokers/sync-health-history', async (req, res) => {
   if (!checked.valid) return res.status(400).json({ error: checked.reason, persisted: false });
   try {
     const result = await webTerminalDb.begin(async (tx) => {
+      await tx.unsafe(BROKER_TELEMETRY_PRUNE_OWNER_EXPIRED_SQL, [user.userId]);
       let inserted = 0;
       const scopes = new Map<string, { provider: string; accountRef: string; stream: string }>();
       for (const sample of checked.samples) {
@@ -789,7 +790,7 @@ app.get('/api/brokers/sync-health-history', async (req, res) => {
   }
   try {
     const rows = await webTerminalDb.unsafe(
-      'SELECT provider, canonical_account_ref AS "canonicalAccountRef", stream, to_char(observed_at AT TIME ZONE \'UTC\', \'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"\') AS "observedAtUtc", latency_ms AS "latencyMs", record_count::int AS "recordCount" FROM algonex_broker_sync_telemetry WHERE user_id = $1 AND ($2::text IS NULL OR provider = $2) AND ($3::text IS NULL OR canonical_account_ref = $3) ORDER BY observed_at DESC, telemetry_id DESC LIMIT $4',
+      'SELECT provider, canonical_account_ref AS "canonicalAccountRef", stream, to_char(observed_at AT TIME ZONE \'UTC\', \'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"\') AS "observedAtUtc", latency_ms AS "latencyMs", record_count::int AS "recordCount" FROM algonex_broker_sync_telemetry WHERE user_id = $1 AND observed_at >= NOW() - INTERVAL '30 days' AND ($2::text IS NULL OR provider = $2) AND ($3::text IS NULL OR canonical_account_ref = $3) ORDER BY observed_at DESC, telemetry_id DESC LIMIT $4',
       [user.userId, provider, accountRef, limit + 1]
     );
     const truncated = rows.length > limit;
