@@ -39,6 +39,20 @@ test('rejects missing, invalid and future quote-side timestamps', () => {
   }
 });
 
+test('rechecks quote age at the readiness decision with a strict 15-second limit', () => {
+  const capturedAt = 100_000;
+  assert.equal(assessCTraderSpotQuoteFreshness({
+    bidTimestamp: capturedAt, askTimestamp: capturedAt,
+    now: 115_000, maxAgeMs: 15_000, maxSkewMs: 0
+  }).ready, true);
+  const agedDuringPreflight = assessCTraderSpotQuoteFreshness({
+    bidTimestamp: capturedAt, askTimestamp: capturedAt,
+    now: 115_001, maxAgeMs: 15_000, maxSkewMs: 0
+  });
+  assert.equal(agedDuringPreflight.ready, false);
+  if (!agedDuringPreflight.ready) assert.match(agedDuringPreflight.reason, /stale/);
+});
+
 test('normalizes only positive finite broker spot prices at valid precision', async () => {
   const { normalizeCTraderSpotPrice } = await import('./ctraderSpotQuote.ts');
   assert.equal(normalizeCTraderSpotPrice(123456, 5), 1.23456);
