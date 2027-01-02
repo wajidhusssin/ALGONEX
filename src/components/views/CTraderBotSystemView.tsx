@@ -322,6 +322,7 @@ export const CTraderBotSystemView: React.FC = () => {
 
   const handleCancelBotJob = async (strategyId: string, jobId: string) => {
     if (role !== 'OWNER') throw new Error('Owner access is required.');
+    if (!window.confirm('Cancel this staged queue record? This does not cancel broker orders or change open positions.')) return;
     setCancellingJobId(jobId); setJobCancellationError('');
     try {
       const result = await mt5Client.cancelBotJob(strategyId, jobId);
