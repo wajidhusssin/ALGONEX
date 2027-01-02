@@ -420,6 +420,17 @@ export const CTraderBotSystemView: React.FC = () => {
             {[["Outcomes", jobDiagnostics.outcomes.total], ["Succeeded", jobDiagnostics.outcomes.succeeded], ["Failed", jobDiagnostics.outcomes.failed], ["Invalid", jobDiagnostics.outcomes.invalid]].map(([label, value]) => <div key={label} className="rounded-lg bg-slate-50 p-2 dark:bg-slate-800"><p className="text-[10px] text-slate-500">{label}</p><b className="text-base">{value}</b></div>)}
           </div>
           <p className="mt-2 text-[10px] text-slate-500">Append-only audit · Read-only view · No worker or completion writes enabled{jobDiagnostics.outcomes.truncated ? " · Latest 50 outcomes shown" : ""}</p>
+          <div className="mt-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+            <h4 className="text-xs font-semibold">Outcome reconciliation</h4>
+            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {[["Historical", jobDiagnostics.reconciliation.consistentHistorical], ["Review", jobDiagnostics.reconciliation.pendingReview], ["Inconsistent", jobDiagnostics.reconciliation.inconsistent], ["Unverified", jobDiagnostics.reconciliation.unverified]].map(([label, value]) => <div key={label} className="rounded bg-slate-50 p-2 dark:bg-slate-800"><p className="text-[10px] text-slate-500">{label}</p><b className="text-sm">{value}</b></div>)}
+            </div>
+            <p className="mt-2 text-[10px] text-slate-500">Sampled reconciliation only · Not a complete ledger verification · No job state changes</p>
+            <div className="mt-2 space-y-1">
+              {jobDiagnostics.reconciliation.records.slice(0, 5).map((item, index) => <p key={`${item.jobId ?? index}-${item.leaseGeneration ?? 0}`} className="text-[10px]"><span className="font-mono">{item.jobId ?? "Unknown job"}</span> · {item.state.replaceAll('_', ' ')}{item.reason ? ` — ${item.reason}` : ""}</p>)}
+              {jobDiagnostics.reconciliation.records.length === 0 && <p className="text-[10px] text-slate-500">No outcomes to reconcile.</p>}
+            </div>
+          </div>
           <div className="mt-2 space-y-2">
             {jobDiagnostics.outcomes.records.slice(0, 5).map((outcome, index) => <div key={`${outcome.jobId ?? index}-${outcome.leaseGeneration ?? 0}`} className="rounded-lg border border-slate-200 p-2 text-xs dark:border-slate-700">
               <span className="font-mono">{outcome.jobId ?? "Unknown job ID"}</span>
