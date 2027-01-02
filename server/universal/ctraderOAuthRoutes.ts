@@ -3,7 +3,7 @@ import postgres from 'postgres';
 import { createCipheriv, createDecipheriv, randomBytes, createHash } from 'crypto';
 import type { MT5GatewayService } from '../mt5/gateway.ts';
 import { analyzeMarketStructure } from './marketResearch.ts';
-import { discoverCTraderAccounts, getCTraderCurrencyConversionQuote, getCTraderForexPipValue, getCTraderForexPositionSize, getCTraderOpenPositions, getCTraderMarketData, getCTraderHistoricalBidAskQuotes, getCTraderDealHistory, listCTraderSymbols, streamCTraderSpot } from './ctraderOpenApi.ts';
+import { discoverCTraderAccounts, getCTraderCurrencyConversionQuote, getCTraderForexPipValue, getCTraderForexPositionSize, getCTraderOpenPositions, getCTraderMarketData, getCTraderHistoricalBidAskQuotes, getCTraderDealHistory, listCTraderSymbols, getCTraderSymbolSpotQuote } from './ctraderOpenApi.ts';
 import { normalizeClientIp } from '../mt5/accessControl.ts';
 import { runOfflineForexBacktest } from './offlineForexBacktest.ts';
 import { previewApprovedStrategySignal } from './strategySignalPreview.ts';
@@ -460,30 +460,13 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         marketData.symbol === symbol && marketData.timeframe === timeframe && marketData.historyComplete === true &&
         Boolean(integrity) && integrity.invalidTimestamps === 0 && integrity.invalidOhlc === 0 &&
         integrity.duplicateTimestamps === 0 && integrity.outOfOrder === 0 && integrity.completedCandles >= 2;
-      const controller = new AbortController();
-      let quote: any = null;
-      const quoteTimer = setTimeout(() => controller.abort(), 8000);
+      let quote: { bid: number; ask: number; observedAt: number } | null = null;
       try {
-        await streamCTraderSpot(accessToken, accountId, symbol, environment, (nextQuote) => {
-          const normalizeQuoteTime = (value: unknown) => {
-            const raw = Number(value);
-            if (!Number.isSafeInteger(raw) || raw <= 0) return null;
-            // cTrader deployments may expose Unix seconds or milliseconds.
-            return raw < 10_000_000_000 ? raw * 1000 : raw;
-          };
-          const bidTime = normalizeQuoteTime(nextQuote.bidTimestamp);
-          const askTime = normalizeQuoteTime(nextQuote.askTimestamp);
-          const received = Date.parse(nextQuote.receivedAt);
-          const now = Date.now();
-          const freshTimestamp = (value: number | null) => value !== null && value <= now + 5000 && now - value <= 30000;
-          if (Number.isFinite(nextQuote.bid) && Number.isFinite(nextQuote.ask) && nextQuote.bid > 0 &&
-              nextQuote.ask >= nextQuote.bid && freshTimestamp(bidTime) && freshTimestamp(askTime) &&
-              Number.isFinite(received) && Math.abs(now - received) <= 30000) {
-            quote = nextQuote;
-            controller.abort();
-          }
-        }, controller.signal);
-      } finally { clearTimeout(quoteTimer); }
+        quote = await getCTraderSymbolSpotQuote(accessToken, accountId, environment, symbol, 8000);
+      } catch {
+        // A missing or stale live quote is a readiness blocker, not an execution fallback.
+        quote = null;
+      }
       const result = assessStrategyBotReadiness({
         strategy: currentStrategy as Record<string, unknown>, ownerUserId: session.userId, snapshotId,
         approvedSnapshot: snapshot,
@@ -501,7 +484,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       return res.json({
         ...result,
         source: { provider: marketData.source, brokerName: marketData.brokerName, accountId, environment, symbol, symbolId: marketData.symbolId, timeframe, receivedAt: marketData.receivedAt, candleCount: marketData.candles.length, historyComplete: marketData.historyComplete },
-        quote: quote ? { bid: quote.bid, ask: quote.ask, receivedAt: quote.receivedAt, bidTimestamp: quote.bidTimestamp, askTimestamp: quote.askTimestamp } : null,
+        quote: quote ? { bid: quote.bid, ask: quote.ask, observedAt: quote.observedAt, receivedAt: new Date(quote.observedAt).toISOString() } : null,
         readOnly: true, workerRuntimeEnabled: false, jobStagingEnabled: false, schedulerEnabled: false, backtestingEnabled: false, executionEnabled: false
       });
     } catch (error) {
