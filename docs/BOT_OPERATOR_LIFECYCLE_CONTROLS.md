@@ -12,7 +12,7 @@ ALGONEX supports owner-only lifecycle intent controls for each registered strate
 - The strategy row and bot row are locked in a database transaction, in the same order as strategy updates, before transition validation.
 - Current worker, backtesting and execution flags must each be explicitly false.
 - Invalid transitions, blocked bots, missing worker-control rows and unready strategies fail closed.
-- Every accepted change appends a lifecycle audit event in the same transaction.
+- Every changed state appends a lifecycle audit event in the same transaction; repeated identical pause/stop requests are idempotent and do not create duplicate audit entries.
 - The lazy bot registry synchronization preserves operator-selected `PAUSED` and `STOPPED` states while a saved strategy remains a valid draft; invalid configuration can still move the record to a blocked/configuration-needed state.
 - The API never enables worker runtime, scheduler, backtesting, job dispatch, broker commands or order execution.
 
