@@ -84,13 +84,19 @@ export function assessStrategyBotReadiness(input: StrategyBotReadinessInput) {
   const brokerBlockers = brokerLabels
     .filter(([key]) => input.broker?.[key] !== true)
     .map(([, message]) => message);
+  // This preflight is deliberately a staging assessment, not a runtime
+  // authorization. Any active, paused or stale worker state must block it.
+  const workerBlockers = workerHealth.state === 'DORMANT'
+    ? []
+    : ['Worker runtime must remain dormant during preflight; active, paused or stale worker state is not accepted.'];
 
   const blockers = [
     ...strategyReadiness.missingRequirements,
     ...strategyReadiness.unsupportedRules,
     ...lifecycle.errors,
     ...binding.errors,
-    ...brokerBlockers
+    ...brokerBlockers,
+    ...workerBlockers
   ];
   const uniqueBlockers = [...new Set(blockers)];
   const preflightReady = uniqueBlockers.length === 0;
