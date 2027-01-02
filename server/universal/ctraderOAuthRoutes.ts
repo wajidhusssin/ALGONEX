@@ -469,6 +469,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         quote = null;
       }
       const riskSettings = validateStrategyRiskSettings((currentStrategy as any)?.botSettings);
+      const maxOpenPositions = riskSettings.ready ? riskSettings.settings.maxOpenPositions : 0;
       let portfolioRisk: Record<string, unknown> | null = null;
       let portfolioRiskError: string | null = null;
       if (riskSettings.ready) {
@@ -480,7 +481,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
           portfolioRisk = await getCTraderForexPositionSize(
             accessToken, accountId, environment, symbol,
             riskSettings.riskPercent, riskSettings.stopLossPips,
-            Math.min(5, riskSettings.riskPercent * riskSettings.settings.maxOpenPositions)
+            Math.min(5, riskSettings.riskPercent * maxOpenPositions)
           ) as unknown as Record<string, unknown>;
         } catch (error) {
           portfolioRiskError = error instanceof Error ? error.message : 'Portfolio risk verification failed.';
