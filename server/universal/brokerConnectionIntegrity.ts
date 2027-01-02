@@ -66,7 +66,11 @@ export function inspectBrokerConnectionIntegrity(input: BrokerConnectionIntegrit
     add('MARGIN_TOTAL_EXCEEDS_EQUITY','WARNING','account','Reported margin plus free margin exceeds equity beyond rounding tolerance.');
   }
   if (typeof account.currency !== 'string' || !/^[A-Z]{3}$/.test(account.currency)) add('ACCOUNT_CURRENCY_INVALID','ERROR','account','Account currency must be a three-letter ISO-style code.');
-  if (canonicalUtc(account.updatedAtUtc) === null) add('ACCOUNT_TIMESTAMP_INVALID','ERROR','account','Account update timestamp is missing or invalid.');
+  const accountUpdated = canonicalUtc(account.updatedAtUtc);
+  if (accountUpdated === null) add('ACCOUNT_TIMESTAMP_INVALID','ERROR','account','Account update timestamp is missing or invalid.');
+  else if (accountUpdated > nowMs + 30000) add('ACCOUNT_TIMESTAMP_FUTURE','ERROR','account','Account update timestamp is unexpectedly in the future.');
+  else if (nowMs - accountUpdated > 300000) add('ACCOUNT_DATA_STALE','WARNING','account','Account values are older than five minutes.');
+  if (!nonNegative(account.marginLevel)) add('MARGIN_LEVEL_INVALID','ERROR','account','Margin level must be a finite non-negative number.');
   const checkRows = (rows: any[] | undefined, kind: 'symbol'|'position'|'order') => {
     const seen = new Set<string>();
     for (const row of rows ?? []) {
@@ -78,6 +82,9 @@ export function inspectBrokerConnectionIntegrity(input: BrokerConnectionIntegrit
       if (ticket) seen.add(ticket);
       if (canonicalUtc(row.updatedAtUtc) === null) add('ROW_TIMESTAMP_INVALID','ERROR',scope,'A broker row has a missing or invalid update timestamp.');
       if (kind === 'symbol') {
+        const tickTime = canonicalUtc(row.tickTimeUtc);
+        if (tickTime === null || tickTime > nowMs + 30000) add('SYMBOL_TICK_TIME_INVALID','ERROR',scope,'Symbol tick timestamp is missing, invalid, or in the future.');
+        else if (nowMs - tickTime > 300000) add('SYMBOL_TICK_STALE','WARNING',scope,'Symbol quote is older than five minutes.');
         if (!Number.isSafeInteger(row.digits) || row.digits < 0 || row.digits > 12 ||
           !positive(row.point) || !positive(row.tickSize) || !positive(row.contractSize) ||
           !positive(row.volumeMin) || !positive(row.volumeMax) || !positive(row.volumeStep) ||
