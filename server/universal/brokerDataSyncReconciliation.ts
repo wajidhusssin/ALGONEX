@@ -119,3 +119,104 @@ export function reconcileBrokerDataSnapshots(input: {
     readOnly:true as const,reconciliationApplied:false as const,tradingReady:false as const,executionEnabled:false as const
   };
 }
+
+
+export interface BrokerAccountCapitalSnapshot {
+  provider: BrokerDataProvider;
+  canonicalAccountRef: string;
+  capturedAtUtc: string;
+  currency: string;
+  balance: number;
+  equity: number;
+}
+
+/**
+ * Compare normalized account capital from MT5 and cTrader. Any identity,
+ * currency, freshness or material capital discrepancy fails closed.
+ * This is diagnostic-only and never authorizes trading.
+ */
+export function reconcileBrokerAccountCapital(input: {
+  left: BrokerAccountCapitalSnapshot;
+  right: BrokerAccountCapitalSnapshot;
+  nowMs?: number;
+  maxAgeMs?: number;
+  maxSnapshotSkewMs?: number;
+  numericTolerance?: number;
+}) {
+  const nowMs = input.nowMs ?? Date.now();
+  const maxAgeMs = input.maxAgeMs ?? 60_000;
+  const maxSnapshotSkewMs = input.maxSnapshotSkewMs ?? 5_000;
+  const tolerance = input.numericTolerance ?? 0.0001;
+  const invalid = (reason: string) => ({
+    status: 'INVALID' as const,
+    ready: false as const,
+    reason,
+    mismatches: [] as Array<{ field: string; left: number | string; right: number | string; difference?: number }>,
+    readOnly: true as const,
+    reconciliationApplied: false as const,
+    tradingReady: false as const,
+    executionEnabled: false as const
+  });
+  const { left, right } = input;
+  if (!left || !right || !['MT5', 'CTRADER'].includes(left.provider) ||
+      !['MT5', 'CTRADER'].includes(right.provider) || left.provider === right.provider ||
+      !left.canonicalAccountRef || left.canonicalAccountRef !== right.canonicalAccountRef ||
+      !Number.isSafeInteger(nowMs) || nowMs <= 0 ||
+      !Number.isSafeInteger(maxAgeMs) || maxAgeMs < 0 ||
+      !Number.isSafeInteger(maxSnapshotSkewMs) || maxSnapshotSkewMs < 0 ||
+      !Number.isFinite(tolerance) || tolerance < 0) {
+    return invalid('Two different broker capital snapshots for the same authorized account and valid freshness limits are required.');
+  }
+  for (const snapshot of [left, right]) {
+    if (!/^[A-Z]{3}$/.test(snapshot.currency) ||
+        !Number.isFinite(snapshot.balance) || snapshot.balance <= 0 ||
+        !Number.isFinite(snapshot.equity) || snapshot.equity <= 0) {
+      return invalid('Broker account currency, balance or equity is missing or invalid.');
+    }
+  }
+  if (left.currency !== right.currency) {
+    return invalid('MT5 and cTrader account currencies differ; capital values cannot be compared safely.');
+  }
+  const leftTime = timestamp(left.capturedAtUtc);
+  const rightTime = timestamp(right.capturedAtUtc);
+  if (leftTime === null || rightTime === null) {
+    return invalid('A broker account-capital capture timestamp is missing or invalid.');
+  }
+  if (leftTime > nowMs || rightTime > nowMs) {
+    return invalid('A broker account-capital snapshot is dated in the future.');
+  }
+  if (nowMs - leftTime > maxAgeMs || nowMs - rightTime > maxAgeMs) {
+    return invalid('A broker account-capital snapshot is stale; refresh both broker snapshots.');
+  }
+  const snapshotSkewMs = Math.abs(leftTime - rightTime);
+  if (snapshotSkewMs > maxSnapshotSkewMs) {
+    return invalid('MT5 and cTrader account-capital snapshots are too far apart in time for a reliable comparison.');
+  }
+  const mismatches: Array<{ field: string; left: number | string; right: number | string; difference?: number }> = [];
+  for (const field of ['balance', 'equity'] as const) {
+    const a = left[field];
+    const b = right[field];
+    const difference = Math.abs(a - b);
+    if (difference > tolerance * Math.max(1, Math.abs(a), Math.abs(b))) {
+      mismatches.push({ field, left: a, right: b, difference });
+    }
+  }
+  return {
+    status: mismatches.length ? 'DIVERGENT' as const : 'CONSISTENT' as const,
+    ready: mismatches.length === 0,
+    leftProvider: left.provider,
+    rightProvider: right.provider,
+    canonicalAccountRef: left.canonicalAccountRef,
+    currency: left.currency,
+    snapshotSkewMs,
+    maxSnapshotAgeMs: Math.max(nowMs - leftTime, nowMs - rightTime),
+    mismatches,
+    reason: mismatches.length
+      ? 'Broker balance or equity differs beyond the configured tolerance; risk calculations must not combine these capital snapshots.'
+      : 'Broker account currency, balance and equity agree within tolerance and both snapshots are fresh and temporally coherent.',
+    readOnly: true as const,
+    reconciliationApplied: false as const,
+    tradingReady: false as const,
+    executionEnabled: false as const
+  };
+}
