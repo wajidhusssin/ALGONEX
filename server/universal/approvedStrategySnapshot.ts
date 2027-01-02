@@ -59,6 +59,9 @@ export interface ApprovedStrategySnapshotInput {
  * it does not assert broker/data/cost readiness or enable simulation/execution.
  */
 export function createApprovedStrategySnapshot(input: ApprovedStrategySnapshotInput) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    return { ready: false as const, errors: ['A valid approval request object is required.'], snapshot: null };
+  }
   const errors: string[] = [];
   if (input.approvedByOwner !== true) errors.push('Explicit owner approval is required.');
   if (typeof input.ownerUserId !== 'string' || !input.ownerUserId.trim()) errors.push('A verified owner identity is required.');
