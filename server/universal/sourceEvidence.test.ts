@@ -58,7 +58,7 @@ test('fails closed for non-string source input without throwing', () => {
 });
 
 test('supports classic Mac carriage-return line endings', () => {
-  const { lines } = buildSourceEvidenceLines('Page 4\\rEnter after a bullish close.\\rPage 5\\rMove stop below support.');
+  const { lines } = buildSourceEvidenceLines('Page 4\rEnter after a bullish close.\rPage 5\rMove stop below support.');
   assert.deepEqual(lines.map(line => line.locator), ['Page 4', 'Page 5']);
   assert.equal(lines[1].text, 'Move stop below support.');
 });
