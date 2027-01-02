@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BOT_JOB_CANCELLED_AT_CONSTRAINT_ADD_SQL, BOT_JOB_CANCELLED_AT_CONSTRAINT_DROP_SQL, BOT_JOB_CANCELLED_AT_MIGRATION_SQL, BOT_JOB_EXPIRY_INDEX_SQL, BOT_JOB_RECORDS_TABLE_SQL, BOT_JOB_STATE_MIGRATION_ADD_SQL, BOT_JOB_STATE_MIGRATION_DROP_SQL, validateStoredStagedBotJob } from './botWorkerJobPersistence.ts';
+import { BOT_JOB_CANCELLED_AT_CONSTRAINT_ADD_SQL, BOT_JOB_CANCELLED_AT_CONSTRAINT_DROP_SQL, BOT_JOB_CANCELLED_AT_MIGRATION_SQL, BOT_JOB_EXPIRY_INDEX_SQL, BOT_JOB_RECORDS_TABLE_SQL, BOT_JOB_STATE_MIGRATION_ADD_SQL, BOT_JOB_STATE_MIGRATION_DROP_SQL, BOT_JOB_LEASE_COLUMNS_MIGRATION_SQL, BOT_JOB_LEASE_CONSTRAINT_ADD_SQL, BOT_JOB_LEASE_CONSTRAINT_DROP_SQL, BOT_JOB_LEASE_EXPIRY_INDEX_SQL, validateStoredStagedBotJob } from './botWorkerJobPersistence.ts';
 
 test('durable bot job records enforce owner-scoped idempotency and strategy binding', () => {
   assert.match(BOT_JOB_RECORDS_TABLE_SQL, /PRIMARY KEY \(user_id, job_id\)/);
@@ -73,4 +73,17 @@ test('database supports timestamped cancellation while keeping only safe record 
   assert.match(BOT_JOB_STATE_MIGRATION_ADD_SQL, /record_state IN \('STAGED','CANCELLED'\)/);
   assert.match(BOT_JOB_CANCELLED_AT_CONSTRAINT_DROP_SQL, /DROP CONSTRAINT IF EXISTS/);
   assert.match(BOT_JOB_CANCELLED_AT_CONSTRAINT_ADD_SQL, /cancelled_at IS NOT NULL AND cancelled_at >= created_at/);
+});
+
+
+test('database enforces bounded lease metadata, hashed tokens and attempt limits', () => {
+  assert.match(BOT_JOB_RECORDS_TABLE_SQL, /lease_token_hash TEXT/);
+  assert.match(BOT_JOB_RECORDS_TABLE_SQL, /attempt_count INTEGER NOT NULL DEFAULT 0 CHECK \(attempt_count BETWEEN 0 AND 3\)/);
+  assert.match(BOT_JOB_RECORDS_TABLE_SQL, /max_attempts INTEGER NOT NULL DEFAULT 3 CHECK \(max_attempts = 3\)/);
+  assert.match(BOT_JOB_RECORDS_TABLE_SQL, /lease_token_hash ~ '\^\[a-f0-9\]\{64\}\$'/);
+  assert.match(BOT_JOB_LEASE_COLUMNS_MIGRATION_SQL, /ADD COLUMN IF NOT EXISTS lease_expires_at/);
+  assert.match(BOT_JOB_LEASE_CONSTRAINT_DROP_SQL, /DROP CONSTRAINT IF EXISTS/);
+  assert.match(BOT_JOB_LEASE_CONSTRAINT_ADD_SQL, /attempt_count BETWEEN 0 AND 3/);
+  assert.match(BOT_JOB_LEASE_CONSTRAINT_ADD_SQL, /max_attempts = 3/);
+  assert.match(BOT_JOB_LEASE_EXPIRY_INDEX_SQL, /lease_expires_at/);
 });
