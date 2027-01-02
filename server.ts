@@ -627,7 +627,7 @@ app.post('/api/bots/:strategyId/jobs/:jobId/cancel', async (req, res) => {
         return { ok: false as const, status: 409, error: 'Worker runtime, backtesting and broker execution must remain explicitly disabled.' };
       }
       const jobs = await tx.unsafe(
-        'SELECT job_id AS "jobId", record_state AS "recordState", worker_runtime_enabled AS "workerRuntimeEnabled", execution_enabled AS "executionEnabled", cancelled_at AS "cancelledAt" FROM algonex_bot_job_records WHERE user_id = $1 AND strategy_id = $2 AND bot_id = $3 AND job_id = $4 FOR UPDATE',
+        'SELECT job_id AS "jobId", record_state AS "recordState", created_at AS "createdAt", worker_runtime_enabled AS "workerRuntimeEnabled", execution_enabled AS "executionEnabled", cancelled_at AS "cancelledAt" FROM algonex_bot_job_records WHERE user_id = $1 AND strategy_id = $2 AND bot_id = $3 AND job_id = $4 FOR UPDATE',
         [user.userId, strategyId, bot.botId, jobId]
       );
       if (!jobs.length) return { ok: false as const, status: 404, error: 'Staged job was not found for this bot.' };
@@ -635,7 +635,7 @@ app.post('/api/bots/:strategyId/jobs/:jobId/cancel', async (req, res) => {
       const nowMs = Date.now();
       const checked = validateBotJobCancellation({
         ownerId: user.userId, strategyId, botId: bot.botId, jobId,
-        recordState: job.recordState, cancelledAt: job.cancelledAt, workerRuntimeEnabled: job.workerRuntimeEnabled,
+        recordState: job.recordState, createdAt: job.createdAt, cancelledAt: job.cancelledAt, workerRuntimeEnabled: job.workerRuntimeEnabled,
         executionEnabled: job.executionEnabled, nowMs
       });
       if (!checked.valid) return { ok: false as const, status: 409, error: checked.errors.join(' ') };
