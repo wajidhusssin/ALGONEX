@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useTrading } from '../../context/TradingContext';
 import { ShieldAlert } from 'lucide-react';
+import { CrossBrokerPortfolioPanel } from './CrossBrokerPortfolioPanel';
 import { validateWorkspaceRiskForm } from '../../utils/workspaceRiskSettingsInput';
 import {
   Card,
@@ -95,6 +96,8 @@ export const RiskManagementView: React.FC = () => {
           subtext={`$${account.margin.toLocaleString()} used`}
         />
       </div>
+
+      <CrossBrokerPortfolioPanel />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         {/* Exposure Bars */}
