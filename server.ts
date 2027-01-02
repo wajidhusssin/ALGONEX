@@ -2115,6 +2115,50 @@ app.get('/api/strategies/:id/backtest-reports/integrity', async (req, res) => {
     return res.status(503).json({ error: 'Backtest report integrity could not be verified safely.' });
   }
 });
+/** Owner-only report detail; refuses to disclose details unless the full owner chain verifies. */
+app.get('/api/strategies/:id/backtest-reports/:runId', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const user = getStrategyWorkspaceUser(req);
+  if (!user || user.role !== 'OWNER') return res.status(403).json({ error: 'Verified ALGONEX Owner access is required.' });
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(req.params.id) || !/^[1-9][0-9]{0,18}$/.test(req.params.runId)) {
+    return res.status(400).json({ error: 'Invalid strategy or report identifier.' });
+  }
+  if (!webTerminalDb) return res.status(503).json({ error: 'Backtest report storage is unavailable.' });
+  try {
+    const [chainRows, missingRows, reportRows] = await Promise.all([
+      webTerminalDb.unsafe(
+        'SELECT i.chain_position, i.run_id, i.user_id AS integrity_user_id, i.strategy_id AS integrity_strategy_id, i.previous_hash, i.report_hash, r.user_id AS report_user_id, r.strategy_id AS report_strategy_id, r.snapshot_id, r.strategy_content_hash, r.result_payload, r.created_at FROM algonex_backtest_report_integrity i INNER JOIN algonex_backtest_reports r ON r.run_id = i.run_id WHERE i.user_id = $1 ORDER BY i.chain_position ASC',
+        [user.userId]
+      ),
+      webTerminalDb.unsafe(
+        'SELECT COUNT(*)::int AS missing_count FROM algonex_backtest_reports r LEFT JOIN algonex_backtest_report_integrity i ON i.run_id = r.run_id WHERE r.user_id = $1 AND i.run_id IS NULL',
+        [user.userId]
+      ),
+      webTerminalDb.unsafe(
+        'SELECT run_id, strategy_id, snapshot_id, strategy_content_hash, symbol, timeframe, environment, account_currency, initial_capital, result_payload, created_at FROM algonex_backtest_reports WHERE user_id = $1 AND strategy_id = $2 AND run_id = $3 LIMIT 1',
+        [user.userId, req.params.id, req.params.runId]
+      )
+    ]);
+    if (!reportRows.length) return res.status(404).json({ error: 'Saved report was not found for this Owner strategy.' });
+    const verification = verifyPersistedBacktestReportRows(chainRows, Number(missingRows[0]?.missing_count ?? 0));
+    if (!verification.valid) return res.status(409).json({ error: 'Report details are withheld because the owner integrity chain did not verify.', integrityValid: false, errors: verification.errors, readOnly: true, simulationEnabled: false, backtestingEnabled: false, executionEnabled: false });
+    const row = reportRows[0];
+    const createdAtUtc = row.created_at instanceof Date ? row.created_at.toISOString() : new Date(row.created_at).toISOString();
+    return res.json({
+      report: {
+        runId: String(row.run_id), strategyId: row.strategy_id, snapshotId: row.snapshot_id,
+        strategyContentHash: row.strategy_content_hash, symbol: row.symbol, timeframe: row.timeframe,
+        environment: row.environment, accountCurrency: row.account_currency, initialCapital: Number(row.initial_capital),
+        result: row.result_payload, createdAtUtc
+      },
+      integrityValid: true, integrityCheckedOwnerChainRecords: verification.checked,
+      readOnly: true, simulationEnabled: false, backtestingEnabled: false, executionEnabled: false
+    });
+  } catch (error) {
+    console.error('Backtest report detail read failed:', error instanceof Error ? error.message : 'unknown');
+    return res.status(503).json({ error: 'Backtest report details could not be loaded safely.' });
+  }
+});
 
 // Vite middleware integration for development
 if (process.env.NODE_ENV !== 'production') {
