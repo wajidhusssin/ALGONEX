@@ -26,7 +26,7 @@ import { assessStrategyBotLifecycle } from './server/universal/strategyBotLifecy
 import { assessStrategyBotReadiness } from './server/universal/strategyBotReadiness.ts';
 import { assessTrustedMt5ReadinessEvidence, normalizeBrokerSymbol } from './server/universal/trustedBrokerReadinessEvidence.ts';
 import { assessMt5PortfolioRiskPreflight } from './server/universal/mt5PortfolioRiskPreflight.ts';
-import { ACCOUNT_EQUITY_HISTORY_INDEX_SQL, ACCOUNT_EQUITY_HISTORY_TABLE_SQL, assessAccountEquityHistory, buildAccountEquityHistoryRecord } from './server/universal/accountEquityHistory.ts';
+import { ACCOUNT_EQUITY_HISTORY_INDEX_SQL, ACCOUNT_EQUITY_HISTORY_SOURCE_MIGRATION_SQL, ACCOUNT_EQUITY_HISTORY_TABLE_SQL, assessAccountEquityHistory, buildAccountEquityHistoryRecord } from './server/universal/accountEquityHistory.ts';
 import { assessBotWorkerHealth } from './server/universal/botWorkerHealth.ts';
 import { BOT_JOB_CANCELLED_AT_CONSTRAINT_ADD_SQL, BOT_JOB_CANCELLED_AT_CONSTRAINT_DROP_SQL, BOT_JOB_CANCELLED_AT_MIGRATION_SQL, BOT_JOB_EXPIRY_INDEX_SQL, BOT_JOB_LEASE_COLUMNS_MIGRATION_SQL, BOT_JOB_LEASE_CONSTRAINT_ADD_SQL, BOT_JOB_LEASE_CONSTRAINT_DROP_SQL, BOT_JOB_LEASE_EXPIRY_INDEX_SQL, BOT_JOB_RECORDS_TABLE_SQL, BOT_JOB_STATE_MIGRATION_ADD_SQL, BOT_JOB_STATE_MIGRATION_DROP_SQL, validateStoredStagedBotJob } from './server/universal/botWorkerJobPersistence.ts';
 import { pageStagedBotJobDiagnostics, summarizeStagedBotJobs } from './server/universal/botWorkerJobDiagnostics.ts';
@@ -133,6 +133,7 @@ if (webTerminalDb) {
   // Durable staged records only: no dispatcher, claim path, or worker runtime is enabled.
   await webTerminalDb.unsafe(ACCOUNT_EQUITY_HISTORY_TABLE_SQL);
   await webTerminalDb.unsafe(ACCOUNT_EQUITY_HISTORY_INDEX_SQL);
+  await webTerminalDb.unsafe(ACCOUNT_EQUITY_HISTORY_SOURCE_MIGRATION_SQL);
   await webTerminalDb.unsafe(BOT_JOB_RECORDS_TABLE_SQL);
   await webTerminalDb.unsafe(BOT_JOB_STATE_MIGRATION_DROP_SQL);
   await webTerminalDb.unsafe(BOT_JOB_CANCELLED_AT_MIGRATION_SQL);
