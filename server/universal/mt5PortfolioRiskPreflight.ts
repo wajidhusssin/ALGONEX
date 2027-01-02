@@ -33,7 +33,7 @@ export function assessMt5PortfolioRiskPreflight(input: {
   positions: unknown;
   orders: unknown;
   symbols: unknown;
-  equityHistory?: { dailyLossVerified: boolean; maxDrawdownVerified: boolean; dailyLossPercent: number | null; observedMaxDrawdownPercent: number | null; snapshotCount: number; maxObservedGapMs: number | null; blockers: string[] } | null;
+  equityHistory?: { dailyLossVerified: boolean; maxDrawdownVerified: boolean; dailyLossPercent: number | null; observedMaxDrawdownPercent: number | null; snapshotCount: number; maxObservedGapMs: number | null; hashChainIntegrity?: string; hashChainVerifiedRows?: number; hashChainLegacyRows?: number; hashChainInvalidRows?: number; blockers: string[] } | null;
   nowMs?: number;
 }) {
   const nowMs = input.nowMs ?? Date.now();
