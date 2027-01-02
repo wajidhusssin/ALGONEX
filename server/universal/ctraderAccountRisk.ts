@@ -146,7 +146,7 @@ export function calculateCTraderForexPositionSize(input: {
     return { ready: false as const, volumeLots: null, riskBudget: sizing.riskBudget, estimatedRisk: null, reason: sizing.reason, tradingEnabled: false };
   }
   const estimatedRisk = sizing.volume * input.stopLossPips * input.pipValuePerLot;
-  if (!Number.isFinite(estimatedRisk) || estimatedRisk > sizing.riskBudget + Number.EPSILON * Math.max(Math.abs(estimatedRisk), Math.abs(sizing.riskBudget)) * 8) {
+  if (!Number.isFinite(estimatedRisk) || estimatedRisk > sizing.riskBudget) {
     return { ready: false as const, volumeLots: null, riskBudget: sizing.riskBudget, estimatedRisk: null, reason: 'Rounded broker volume would exceed the requested risk budget.', tradingEnabled: false };
   }
   return {
