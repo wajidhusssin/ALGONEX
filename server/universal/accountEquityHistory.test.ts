@@ -53,6 +53,24 @@ test('rejects duplicate timestamps, invalid values and oversized history', () =>
  assert.equal(assessAccountEquityHistory({...base,snapshots:rows.map((r,i)=>i===1?{...r,equity:0}:r)}).dailyLossVerified,false);
  assert.equal(assessAccountEquityHistory({...base,snapshots:Array(100001).fill(rows[0])}).dailyLossVerified,false);
 });
+test('builds cTrader equity records with owner, environment and authenticated provenance', () => {
+ const record=buildCTraderAccountEquityHistoryRecord({
+  ownerUserId:'owner',accountId:'123456',environment:'DEMO',currency:'USD',
+  balance:10000,equity:9900,capturedAt:now
+ });
+ assert.equal(record?.terminalId,'CTRADER_DEMO');
+ assert.equal(record?.source,'CTRADER_OAUTH_AUTHENTICATED');
+ assert.equal(record?.bucketAt,'2027-01-02T00:02:00.000Z');
+ assert.equal(buildCTraderAccountEquityHistoryRecord({ownerUserId:'owner',accountId:'x',environment:'DEMO',currency:'USD',balance:10000,equity:9900,capturedAt:now}),null);
+});
+test('assesses cTrader equity history only when the expected authenticated source matches', () => {
+ const ctraderRows=rows.map((row)=>({...row,terminalId:'CTRADER_DEMO',source:'CTRADER_OAUTH_AUTHENTICATED'}));
+ const result=assessAccountEquityHistory({...base,terminalId:'CTRADER_DEMO',snapshots:ctraderRows,source:'CTRADER_OAUTH_AUTHENTICATED'});
+ assert.equal(result.dailyLossVerified,true);
+ assert.equal(result.maxDrawdownVerified,true);
+ assert.equal(result.source,'CTRADER_OAUTH_AUTHENTICATED_EQUITY_HISTORY');
+ assert.equal(assessAccountEquityHistory({...base,terminalId:'CTRADER_DEMO',snapshots:ctraderRows,source:'MT5_AUTHENTICATED'}).dailyLossVerified,false);
+});
 test('builds persistence records only from matching authenticated account snapshots', () => {
  const snapshot={accountId:'acct',terminalId:'term',userId:'owner',maskedLogin:'***',broker:'Broker',server:'Server',accountMode:'DEMO',currency:'USD',leverage:100,balance:10000,equity:9900,margin:1,freeMargin:9899,marginLevel:0,profit:-100,tradeAllowed:false,brokerOffsetSec:0,source:'MT5_AUTHENTICATED',updatedAtUtc:'2027-01-02T00:01:10.000Z'};
  const terminal={terminalId:'term',userId:'owner',accountId:null,registeredAtUtc:'2027-01-02T00:00:00.000Z'};
