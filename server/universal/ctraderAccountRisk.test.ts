@@ -18,6 +18,15 @@ test('aggregates gross stop-risk concentration across shared Forex currency legs
   }
 });
 
+test('keeps position and pending-order ID namespaces separate and accepts broker symbol suffixes', () => {
+  const result = assessCTraderCurrencyRiskConcentration({ exposures: [
+    { kind: 'POSITION', id: '9', symbol: 'EURUSD.raw', tradeSide: 1, riskAtStop: 20 },
+    { kind: 'ORDER', id: '9', symbol: 'GBPUSD.pro', tradeSide: 2, riskAtStop: 30 }
+  ] });
+  assert.equal(result.ready, true);
+  if (result.ready) assert.equal(result.exposureCount, 2);
+});
+
 test('blocks malformed and duplicate currency-risk exposure evidence', () => {
   assert.equal(assessCTraderCurrencyRiskConcentration({ exposures: [{ id: '1', symbol: 'EURUSD', tradeSide: 'BUY', riskAtStop: 10 }, { id: '1', symbol: 'GBPUSD', tradeSide: 'SELL', riskAtStop: 10 }] }).ready, false);
   assert.equal(assessCTraderCurrencyRiskConcentration({ exposures: [{ id: '2', symbol: 'EUR/USD', tradeSide: 'BUY', riskAtStop: 10 }] }).ready, false);
