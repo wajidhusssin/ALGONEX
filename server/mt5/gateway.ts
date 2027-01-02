@@ -1564,25 +1564,44 @@ export class MT5GatewayService {
       this.terminalSockets.set(auth.terminal.terminalId, ws);
     }
 
+    // Terminals using in-band auth must authenticate promptly; do not retain
+    // unauthenticated sockets indefinitely. Header-authenticated connectors
+    // bypass this deadline because they are already verified.
+    let authTimeout: ReturnType<typeof setTimeout> | null = null;
+    if (!auth) {
+      authTimeout = setTimeout(() => {
+        if (!auth) ws.close(4001, 'Authentication timeout');
+      }, 5000);
+      authTimeout.unref();
+    }
+
     ws.on('message', (data) => {
       try {
         const msg = JSON.parse(data.toString('utf8')) as Record<string, unknown>;
-        // Allow initial in-band auth frame if Authorization header was absent
+        // Allow exactly one initial in-band auth frame if Authorization header was absent.
         if (!auth) {
-          if (msg.type === 'auth' && typeof msg.accessToken === 'string') {
-            auth = this.verifyTerminalAccessToken(msg.accessToken);
-            this.terminalSockets.set(auth.terminal.terminalId, ws);
-            ws.send(JSON.stringify({
-              protocolVersion: PROTOCOL_VERSION,
-              type: 'auth.ok',
-              terminalId: auth.terminal.terminalId,
-              accountId: auth.session.accountId,
-              emergencyStop: this.store.getState().emergencyStop,
-              timestampUtc: this.nowIso()
-            }));
+          if (authTimeout) clearTimeout(authTimeout);
+          authTimeout = null;
+          if (msg.type !== 'auth' || typeof msg.accessToken !== 'string' ||
+              msg.accessToken.length < 20 || msg.accessToken.length > 4096) {
+            ws.close(4001, 'Authentication required');
             return;
           }
-          ws.close(4001, 'Authentication required');
+          try {
+            auth = this.verifyTerminalAccessToken(msg.accessToken);
+          } catch {
+            ws.close(4001, 'Unauthorized');
+            return;
+          }
+          this.terminalSockets.set(auth.terminal.terminalId, ws);
+          ws.send(JSON.stringify({
+            protocolVersion: PROTOCOL_VERSION,
+            type: 'auth.ok',
+            terminalId: auth.terminal.terminalId,
+            accountId: auth.session.accountId,
+            emergencyStop: this.store.getState().emergencyStop,
+            timestampUtc: this.nowIso()
+          }));
           return;
         }
 
@@ -1600,12 +1619,19 @@ export class MT5GatewayService {
           ws.send(JSON.stringify({ type: 'error', code: 'UNKNOWN_TYPE', message: `Unsupported message type: ${type}` }));
         }
       } catch (err) {
+        if (!auth) {
+          if (authTimeout) clearTimeout(authTimeout);
+          authTimeout = null;
+          ws.close(4001, 'Unauthorized');
+          return;
+        }
         const message = redactString(err instanceof Error ? err.message : 'Invalid frame');
         ws.send(JSON.stringify({ type: 'error', code: 'FRAME_ERROR', message }));
       }
     });
 
     ws.on('close', () => {
+      if (authTimeout) clearTimeout(authTimeout);
       if (auth && this.terminalSockets.get(auth.terminal.terminalId) === ws) {
         this.terminalSockets.delete(auth.terminal.terminalId);
       }

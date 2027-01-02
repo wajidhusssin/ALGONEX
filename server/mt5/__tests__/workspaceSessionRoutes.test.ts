@@ -56,3 +56,59 @@ test('public workspace session endpoint always issues isolated TRADER identities
     await rm(dataDir, { recursive: true, force: true });
   }
 });
+
+
+test('MT5 terminal WebSocket closes clients that do not authenticate within the deadline', async () => {
+  const dataDir = await mkdtemp(path.join(tmpdir(), 'algonex-mt5-ws-timeout-'));
+  const gateway = new MT5GatewayService({ dataDir, enableSweepTimer: false });
+  const app = express();
+  const server = app.listen(0, '127.0.0.1');
+  gateway.attachWebSockets(server);
+  let ws: import('ws').WebSocket | undefined;
+  try {
+    await once(server, 'listening');
+    const address = server.address();
+    assert.ok(address && typeof address === 'object');
+    const { WebSocket } = await import('ws');
+    ws = new WebSocket('ws://127.0.0.1:' + address.port + '/ws/mt5');
+    await new Promise<void>((resolve, reject) => {
+      ws!.once('open', resolve);
+      ws!.once('error', reject);
+    });
+    const closeCode = new Promise<number>((resolve) => ws!.once('close', (code) => resolve(code)));
+    assert.equal(await closeCode, 4001);
+  } finally {
+    if (ws && ws.readyState !== 3) ws.terminate();
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    gateway.destroy();
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('MT5 terminal WebSocket rejects malformed or invalid first-frame authentication', async () => {
+  const dataDir = await mkdtemp(path.join(tmpdir(), 'algonex-mt5-ws-invalid-'));
+  const gateway = new MT5GatewayService({ dataDir, enableSweepTimer: false });
+  const app = express();
+  const server = app.listen(0, '127.0.0.1');
+  gateway.attachWebSockets(server);
+  let ws: import('ws').WebSocket | undefined;
+  try {
+    await once(server, 'listening');
+    const address = server.address();
+    assert.ok(address && typeof address === 'object');
+    const { WebSocket } = await import('ws');
+    ws = new WebSocket('ws://127.0.0.1:' + address.port + '/ws/mt5');
+    await new Promise<void>((resolve, reject) => {
+      ws!.once('open', resolve);
+      ws!.once('error', reject);
+    });
+    const closeCode = new Promise<number>((resolve) => ws!.once('close', (code) => resolve(code)));
+    ws.send(JSON.stringify({ type: 'auth', accessToken: 'not-a-valid-token-value' }));
+    assert.equal(await closeCode, 4001);
+  } finally {
+    if (ws && ws.readyState !== 3) ws.terminate();
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    gateway.destroy();
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
