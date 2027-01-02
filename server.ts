@@ -595,6 +595,84 @@ app.post('/api/bots/:strategyId/jobs', async (req, res) => {
   }
 });
 
+
+
+// Owner-only cancellation of a staged queue record. This never cancels broker orders or active positions.
+app.post('/api/bots/:strategyId/jobs/:jobId/cancel', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const user = getWebTerminalOwner(req);
+  if (!user) return res.status(403).json({ error: 'Verified ALGONEX Owner access is required.', code: 'OWNER_REQUIRED' });
+  const strategyId = req.params.strategyId;
+  const jobId = req.params.jobId;
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(strategyId) || !/^[A-Za-z0-9_-]{1,128}$/.test(jobId)) {
+    return res.status(400).json({ error: 'Invalid strategy or job identity.' });
+  }
+  if (!webTerminalDb) return res.status(503).json({ error: 'Bot job storage is unavailable.' });
+  try {
+    const outcome = await webTerminalDb.begin(async (tx) => {
+      // Lock order is strategy, bot, then job to serialize against strategy edits and operator controls.
+      const strategyRows = await tx.unsafe(
+        'SELECT strategy_id FROM algonex_strategies WHERE user_id = $1 AND strategy_id = $2 FOR UPDATE',
+        [user.userId, strategyId]
+      );
+      if (!strategyRows.length) return { ok: false as const, status: 404, error: 'Strategy was not found in this owner workspace.' };
+      const bots = await tx.unsafe(
+        'SELECT b.bot_id AS "botId", b.lifecycle_state AS "lifecycleState", b.backtesting_enabled AS "backtestingEnabled", b.execution_enabled AS "executionEnabled", w.worker_enabled AS "workerEnabled" FROM algonex_strategy_bots b LEFT JOIN algonex_bot_worker_control w ON w.user_id = b.user_id AND w.strategy_id = b.strategy_id WHERE b.user_id = $1 AND b.strategy_id = $2 FOR UPDATE OF b',
+        [user.userId, strategyId]
+      );
+      if (!bots.length) return { ok: false as const, status: 404, error: 'Registered bot was not found in this owner workspace.' };
+      const bot = bots[0];
+      if (bot.workerEnabled !== false || bot.backtestingEnabled !== false || bot.executionEnabled !== false) {
+        return { ok: false as const, status: 409, error: 'Worker runtime, backtesting and broker execution must remain explicitly disabled.' };
+      }
+      const jobs = await tx.unsafe(
+        'SELECT job_id AS "jobId", record_state AS "recordState", worker_runtime_enabled AS "workerRuntimeEnabled", execution_enabled AS "executionEnabled", cancelled_at AS "cancelledAt" FROM algonex_bot_job_records WHERE user_id = $1 AND strategy_id = $2 AND bot_id = $3 AND job_id = $4 FOR UPDATE',
+        [user.userId, strategyId, bot.botId, jobId]
+      );
+      if (!jobs.length) return { ok: false as const, status: 404, error: 'Staged job was not found for this bot.' };
+      const job = jobs[0];
+      const nowMs = Date.now();
+      const checked = validateBotJobCancellation({
+        ownerId: user.userId, strategyId, botId: bot.botId, jobId,
+        recordState: job.recordState, workerRuntimeEnabled: job.workerRuntimeEnabled,
+        executionEnabled: job.executionEnabled, nowMs
+      });
+      if (!checked.valid) return { ok: false as const, status: 409, error: checked.errors.join(' ') };
+      const cancellation = checked.cancellation;
+      if (cancellation.unchanged) {
+        return {
+          ok: true as const, jobId, strategyId, botId: bot.botId,
+          cancelledAtUtc: job.cancelledAt instanceof Date ? job.cancelledAt.toISOString() : new Date(job.cancelledAt).toISOString(),
+          unchanged: true
+        };
+      }
+      const updated = await tx.unsafe(
+        "UPDATE algonex_bot_job_records SET record_state = 'CANCELLED', cancelled_at = $5::timestamptz WHERE user_id = $1 AND strategy_id = $2 AND bot_id = $3 AND job_id = $4 AND record_state = 'STAGED' AND worker_runtime_enabled = FALSE AND execution_enabled = FALSE RETURNING job_id",
+        [user.userId, strategyId, bot.botId, jobId, cancellation.cancelledAtUtc]
+      );
+      if (!updated.length) throw new Error('Staged job changed during cancellation; no cancellation was confirmed.');
+      await appendBotLifecycleAudit(tx, {
+        ownerId: user.userId, strategyId, botId: bot.botId,
+        eventType: 'BOT_JOB_CANCELLED', lifecycleState: bot.lifecycleState,
+        metadata: { action: 'CANCEL_STAGED_JOB', jobId, previousState: 'STAGED', workerRuntimeEnabled: false, executionEnabled: false }
+      });
+      return {
+        ok: true as const, jobId, strategyId, botId: bot.botId,
+        cancelledAtUtc: cancellation.cancelledAtUtc, unchanged: false
+      };
+    });
+    if (!outcome.ok) return res.status(outcome.status).json({ error: outcome.error, workerRuntimeEnabled: false, executionEnabled: false });
+    return res.json({
+      ...outcome, success: true, recordState: 'CANCELLED', readOnlyControlPlane: true,
+      workerRuntimeEnabled: false, schedulerEnabled: false, backtestingEnabled: false, executionEnabled: false,
+      brokerOrdersCancelled: false, positionsChanged: false
+    });
+  } catch (error) {
+    console.error('Staged bot job cancellation failed:', error instanceof Error ? error.message : 'unknown');
+    return res.status(503).json({ error: 'Staged job cancellation could not be safely saved.' });
+  }
+});
+
 app.get('/api/bots/jobs/diagnostics', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const user = getStrategyWorkspaceUser(req);
