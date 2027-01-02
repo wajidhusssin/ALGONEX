@@ -180,8 +180,12 @@ export function evaluateStrategyCondition(
   const isMacd = kind === 'MACD_CROSS_ABOVE' || kind === 'MACD_CROSS_BELOW';
   if (isEma || isRsi || isMacd) {
     const prefix = candles.slice(0,index+1);
-    if (!prefix.every(validCandle) || prefix.some((candle,i)=>i>0 && candle.time<=prefix[i-1].time)) {
-      return { supported:false, matched:false, reason:'Indicator rules require valid, strictly chronological OHLC candles.' };
+    for (let candleIndex = 0; candleIndex < prefix.length; candleIndex += 1) {
+      if (!Object.prototype.hasOwnProperty.call(prefix, candleIndex) ||
+          !validCandle(prefix[candleIndex]) ||
+          (candleIndex > 0 && prefix[candleIndex].time <= prefix[candleIndex - 1].time)) {
+        return { supported:false, matched:false, reason:'Indicator rules require dense, valid and strictly chronological OHLC candle history.' };
+      }
     }
     let matched=false;
     if (isEma) {
