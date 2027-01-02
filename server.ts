@@ -753,7 +753,7 @@ app.post('/api/brokers/sync-health-history', async (req, res) => {
         scopes.set(key, { provider: sample.provider, accountRef: sample.canonicalAccountRef, stream: sample.stream });
       }
       // Acquire scope locks in stable order so concurrent batches cannot exceed the per-stream cap.
-      for (const [key, scope] of [...scopes.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+      for (const [key] of [...scopes.entries()].sort(([a], [b]) => a.localeCompare(b))) {
         await tx.unsafe('SELECT pg_advisory_xact_lock(hashtext($1))', [[user.userId, key].join('|')]);
       }
       for (const sample of checked.samples) {
