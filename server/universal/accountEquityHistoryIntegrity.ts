@@ -86,10 +86,12 @@ export function verifyAccountEquityHistoryChain(rows: unknown) {
       legacyUnverified++;
       continue;
     }
-    if (row.hash_version !== 1 || (row.previous_hash !== null && row.previous_hash !== previousHash) ||
-        (row.previous_hash === null && versionedStarted) || typeof row.record_hash !== 'string' || !HASH_PATTERN.test(row.record_hash)) {
+    if (row.hash_version !== 1 || (versionedStarted && row.previous_hash !== previousHash) ||
+        (row.previous_hash !== null && (typeof row.previous_hash !== 'string' || !HASH_PATTERN.test(row.previous_hash))) ||
+        typeof row.record_hash !== 'string' || !HASH_PATTERN.test(row.record_hash)) {
       invalid++; continue;
     }
+    if (!versionedStarted && row.previous_hash !== null) legacyUnverified++;
     const record: AccountEquityHistoryRecord = {
       userId: row.user_id, accountId: row.account_id, terminalId: row.terminal_id,
       bucketAt, capturedAt, currency: row.currency,
