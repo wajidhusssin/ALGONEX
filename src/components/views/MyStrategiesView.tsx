@@ -29,6 +29,18 @@ type ReadinessState = {
   error?: string;
 };
 
+type BotReadinessResult = {
+  status: string;
+  preflightReady: boolean;
+  blockers: string[];
+  checks: Record<string, unknown>;
+  brokerEvidence?: { status: string; source: string; ownerSubmittedTelemetryAcceptedAsProof: boolean };
+  note: string;
+};
+
+type BotReadinessState = { loading: boolean; result?: BotReadinessResult; error?: string };
+
+
 export const MyStrategiesView: React.FC = () => {
   const { strategies, deleteStrategy, setActiveTab, userRole } = useTrading();
   const [search, setSearch] = useState('');
@@ -38,6 +50,7 @@ export const MyStrategiesView: React.FC = () => {
   const [snapshotsById, setSnapshotsById] = useState<Record<string, { snapshot: any; matchesCurrent: boolean }>>({});
   const [approvalLoadingId, setApprovalLoadingId] = useState<string | null>(null);
   const [approvalErrorById, setApprovalErrorById] = useState<Record<string, string>>({});
+  const [botReadinessById, setBotReadinessById] = useState<Record<string, BotReadinessState>>({});
 
   const checkReadiness = useCallback(async (strategy: Strategy, token: string): Promise<ReadinessState> => {
     try {
@@ -64,16 +77,25 @@ export const MyStrategiesView: React.FC = () => {
     let cancelled = false;
     if (strategies.length === 0) {
       setReadinessById({});
+      setBotReadinessById({});
+      setSnapshotsById({});
       return;
     }
 
     setReadinessById((previous) => {
       const next: Record<string, ReadinessState> = {};
-      strategies.forEach((strategy) => {
-        next[strategy.id] = { loading: true, result: previous[strategy.id]?.result };
-      });
+      strategies.forEach((strategy) => { next[strategy.id] = { loading: true, result: previous[strategy.id]?.result }; });
       return next;
     });
+    if (userRole === 'owner') {
+      setBotReadinessById((previous) => {
+        const next: Record<string, BotReadinessState> = {};
+        strategies.forEach((strategy) => { next[strategy.id] = { loading: true, result: previous[strategy.id]?.result as BotReadinessResult | undefined }; });
+        return next;
+      });
+    } else {
+      setBotReadinessById({});
+    }
 
     const validateAll = async () => {
       try {
@@ -91,6 +113,19 @@ export const MyStrategiesView: React.FC = () => {
               } catch { return { id: strategy.id, snapshot: null, matchesCurrent: false }; }
             }))
           : [];
+        const botResults = role === 'OWNER'
+          ? await Promise.all(snapshots.map(async ({ id, snapshot, matchesCurrent }) => {
+              if (!snapshot || !matchesCurrent || typeof snapshot.snapshotId !== 'string') {
+                return { id, state: { loading: false, error: snapshot ? 'The latest approved snapshot does not match the current saved strategy version.' : 'Approve the current saved strategy version before running bot preflight.' } };
+              }
+              try {
+                const report = await mt5Client.assessStrategyBotReadiness(id, snapshot.snapshotId);
+                return { id, state: { loading: false, result: report as BotReadinessResult } };
+              } catch (error) {
+                return { id, state: { loading: false, error: error instanceof Error ? error.message : 'Bot readiness preflight failed.' } };
+              }
+            }))
+          : [];
         if (cancelled) return;
         setReadinessById((previous) => {
           const next = { ...previous };
@@ -103,6 +138,11 @@ export const MyStrategiesView: React.FC = () => {
             snapshots.forEach(({ id, snapshot, matchesCurrent }) => { if (snapshot) next[id] = { snapshot, matchesCurrent }; else delete next[id]; });
             return next;
           });
+          setBotReadinessById((previous) => {
+            const next = { ...previous };
+            botResults.forEach(({ id, state }) => { next[id] = state; });
+            return next;
+          });
         }
       } catch (error) {
         if (cancelled) return;
@@ -112,6 +152,13 @@ export const MyStrategiesView: React.FC = () => {
           strategies.forEach((strategy) => { next[strategy.id] = { loading: false, error: message }; });
           return next;
         });
+        if (userRole === 'owner') {
+          setBotReadinessById((previous) => {
+            const next = { ...previous };
+            strategies.forEach((strategy) => { next[strategy.id] = { loading: false, error: message }; });
+            return next;
+          });
+        }
       }
     };
 
@@ -140,6 +187,19 @@ export const MyStrategiesView: React.FC = () => {
       setApprovalErrorById((previous) => ({ ...previous, [strategyId]: error instanceof Error ? error.message : 'Owner approval failed.' }));
     } finally {
       setApprovalLoadingId(null);
+      setRefreshVersion((version) => version + 1);
+    }
+  };
+
+  const runBotPreflight = async (strategyId: string) => {
+    const snapshot = snapshotsById[strategyId];
+    if (!snapshot?.snapshot?.snapshotId || !snapshot.matchesCurrent) return;
+    setBotReadinessById((previous) => ({ ...previous, [strategyId]: { loading: true } }));
+    try {
+      const report = await mt5Client.assessStrategyBotReadiness(strategyId, snapshot.snapshot.snapshotId);
+      setBotReadinessById((previous) => ({ ...previous, [strategyId]: { loading: false, result: report as BotReadinessResult } }));
+    } catch (error) {
+      setBotReadinessById((previous) => ({ ...previous, [strategyId]: { loading: false, error: error instanceof Error ? error.message : 'Bot readiness preflight failed.' } }));
     }
   };
 
@@ -285,6 +345,43 @@ export const MyStrategiesView: React.FC = () => {
                     Backtesting: disabled · Bot execution: disabled
                   </p>
                 </section>
+
+                {userRole === 'owner' && <section className="rounded-xl border border-slate-200 dark:border-[#263449] p-3 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
+                      <ShieldCheck className="w-4 h-4 text-indigo-500" /> Strategy-to-bot preflight
+                    </div>
+                    {botReadinessById[s.id]?.loading
+                      ? <span className="inline-flex items-center gap-1 text-xs text-slate-500"><Loader2 className="w-3.5 h-3.5 animate-spin" /> Checking</span>
+                      : botReadinessById[s.id]?.result
+                        ? <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${botReadinessById[s.id].result?.preflightReady ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300'}`}>
+                            {botReadinessById[s.id].result?.status.replaceAll('_', ' ')}
+                          </span>
+                        : <span className="text-xs text-slate-500">Not assessed</span>}
+                  </div>
+                  {botReadinessById[s.id]?.result && <>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+                      <div className="rounded-lg bg-slate-50 dark:bg-[#0b1727] p-2"><span className="text-slate-500">Strategy rules</span><b className="block mt-1">{botReadinessById[s.id].result?.checks.strategyRulesReady ? 'Ready' : 'Review needed'}</b></div>
+                      <div className="rounded-lg bg-slate-50 dark:bg-[#0b1727] p-2"><span className="text-slate-500">Approval binding</span><b className="block mt-1">{botReadinessById[s.id].result?.checks.approvedSnapshotBound ? 'Verified' : 'Blocked'}</b></div>
+                      <div className="rounded-lg bg-slate-50 dark:bg-[#0b1727] p-2"><span className="text-slate-500">Worker state</span><b className="block mt-1">{String(botReadinessById[s.id].result?.checks.workerHealth || 'UNKNOWN')}</b></div>
+                    </div>
+                    <div className="rounded-lg border border-amber-200 bg-amber-50/70 dark:border-amber-900/50 dark:bg-amber-950/20 p-3">
+                      <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">Broker evidence: {botReadinessById[s.id].result?.brokerEvidence?.status || 'NOT VERIFIED'}</p>
+                      <p className="text-[11px] mt-1 text-amber-700 dark:text-amber-300">A trusted server-side broker snapshot is not yet connected to this preflight. Owner-submitted telemetry cannot satisfy live account, quote, symbol, history or portfolio-risk checks.</p>
+                    </div>
+                    {!!botReadinessById[s.id].result?.blockers?.length && <div className="space-y-1">
+                      <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">Remaining blockers ({botReadinessById[s.id].result?.blockers.length})</p>
+                      <ul className="list-disc pl-5 space-y-1 text-xs text-slate-600 dark:text-slate-300">{botReadinessById[s.id].result?.blockers.slice(0, 8).map((item, index) => <li key={index}>{item}</li>)}</ul>
+                    </div>}
+                  </>}
+                  {botReadinessById[s.id]?.error && <p className="text-xs text-amber-700 dark:text-amber-300"><AlertTriangle className="inline w-3.5 h-3.5 mr-1" />{botReadinessById[s.id].error}</p>}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-[11px] text-slate-500">Read-only assessment · no worker, scheduler, backtest or trading is enabled.</p>
+                    <button type="button" onClick={() => void runBotPreflight(s.id)} disabled={!snapshotsById[s.id]?.matchesCurrent || botReadinessById[s.id]?.loading} className={btnSecondary}>
+                      {botReadinessById[s.id]?.loading ? 'Checking…' : 'Refresh bot preflight'}
+                    </button>
+                  </div>
+                </section>}
 
                 <div className="grid grid-cols-3 gap-4 py-3.5 border-y border-slate-100 dark:border-[#1C293B] text-left">
                   <div><div className="text-[11px] text-slate-500 dark:text-slate-400">Backtest</div><div className="text-sm font-semibold text-slate-600 dark:text-slate-300 mt-0.5">Not run</div></div>
