@@ -3,21 +3,27 @@
  * Null means the broker did not return that field; never substitute defaults.
  */
 
-const assetIdField = (symbol: Record<string, unknown>, key: string): string | null => {
-  const value = symbol[key];
+const ownDataField = (value: unknown, key: string): unknown => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const descriptor = Object.getOwnPropertyDescriptor(value, key);
+  return descriptor && 'value' in descriptor ? descriptor.value : undefined;
+};
+
+const assetIdField = (symbol: unknown, key: string): string | null => {
+  const value = ownDataField(symbol, key);
   if (typeof value === 'string' && /^\d{1,24}$/.test(value)) return value;
   if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return String(value);
   return null;
 };
 
-const numericField = (symbol: Record<string, unknown>, key: string): number | null => {
-  const value = symbol[key];
+const numericField = (symbol: unknown, key: string): number | null => {
+  const value = ownDataField(symbol, key);
   if (value === undefined || value === null || value === '') return null;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
 };
 
-export function extractCTraderSymbolSpecification(symbol: Record<string, unknown>) {
+export function extractCTraderSymbolSpecification(symbol: unknown) {
   return {
     digits: numericField(symbol, 'digits'),
     pipPosition: numericField(symbol, 'pipPosition'),
@@ -30,8 +36,8 @@ export function extractCTraderSymbolSpecification(symbol: Record<string, unknown
     baseAssetId: assetIdField(symbol, 'baseAssetId'),
     quoteAssetId: assetIdField(symbol, 'quoteAssetId'),
     volumeUnit: 'CTRADER_CENTS' as const,
-    commissionType: typeof symbol.commissionType === 'string' || typeof symbol.commissionType === 'number'
-      ? symbol.commissionType
+    commissionType: typeof ownDataField(symbol, 'commissionType') === 'string' || typeof ownDataField(symbol, 'commissionType') === 'number'
+      ? ownDataField(symbol, 'commissionType') as string | number
       : null,
     slippage: numericField(symbol, 'slippage'),
     source: 'cTrader Open API symbol metadata'
@@ -126,16 +132,29 @@ export function resolveCTraderAsset(assetId: unknown, assets: unknown) {
   if (!/^\d{1,24}$/.test(requestedId) || !Array.isArray(assets)) {
     return { ready: false as const, assetId: requestedId || null, assetName: null, currencyCode: null, reason: 'A valid broker asset ID and broker asset list are required.' };
   }
-  const matches = assets.filter((item) => item && typeof item === 'object'
-    && (typeof (item as Record<string, unknown>).assetId === 'string'
-      ? (item as Record<string, unknown>).assetId
-      : (typeof (item as Record<string, unknown>).assetId === 'number' && Number.isSafeInteger((item as Record<string, unknown>).assetId)
-        ? String((item as Record<string, unknown>).assetId) : null)) === requestedId);
+  // Reject sparse/malformed arrays and accessor-backed rows without invoking getters.
+  for (let index = 0; index < assets.length; index += 1) {
+    if (!Object.prototype.hasOwnProperty.call(assets, index)) {
+      return { ready: false as const, assetId: requestedId, assetName: null, currencyCode: null, reason: 'Broker asset list contains a sparse entry.' };
+    }
+    const row = assets[index];
+    if (!row || typeof row !== 'object' || Array.isArray(row)) {
+      return { ready: false as const, assetId: requestedId, assetName: null, currencyCode: null, reason: 'Broker asset list contains a malformed entry.' };
+    }
+  }
+  const matches = assets.filter((item) => {
+    const rawId = ownDataField(item, 'assetId');
+    const normalizedId = typeof rawId === 'string' && /^\\d{1,24}$/.test(rawId)
+      ? rawId
+      : (typeof rawId === 'number' && Number.isSafeInteger(rawId) && rawId >= 0 ? String(rawId) : null);
+    return normalizedId === requestedId;
+  });
   if (matches.length !== 1) {
     return { ready: false as const, assetId: requestedId, assetName: null, currencyCode: null, reason: matches.length ? 'Broker asset ID mapping is ambiguous.' : 'Broker asset ID was not present in the broker asset list.' };
   }
-  const asset = matches[0] as Record<string, unknown>;
-  const assetName = typeof asset.name === 'string' ? asset.name.trim() : '';
+  const asset = matches[0];
+  const rawName = ownDataField(asset, 'name');
+  const assetName = typeof rawName === 'string' ? rawName.trim() : '';
   const currencyCode = /^[A-Z]{3}$/.test(assetName) ? assetName : null;
   return {
     ready: currencyCode !== null,
