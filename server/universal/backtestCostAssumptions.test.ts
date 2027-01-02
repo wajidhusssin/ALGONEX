@@ -91,3 +91,30 @@ test('rejects non-canonical UTC timestamps and impossible calendar dates', () =>
     assert.ok(result.missing.includes('observedAtUtc'));
   }
 });
+
+
+test('rejects malformed runtime options without throwing', () => {
+  const nullOptions = validateBacktestCostAssumptions(valid, null as any);
+  assert.equal(nullOptions.ready, false);
+  assert.ok(nullOptions.missing.includes('validation options must be an object'));
+  const arrayOptions = validateBacktestCostAssumptions(valid, [] as any);
+  assert.equal(arrayOptions.ready, false);
+  assert.ok(arrayOptions.missing.includes('validation options must be an object'));
+});
+
+test('rejects malformed account currency types and invalid clock values', () => {
+  const invalidCurrency = validateBacktestCostAssumptions(valid, { accountCurrency: 123 as any });
+  assert.equal(invalidCurrency.ready, false);
+  assert.ok(invalidCurrency.missing.includes('commissionCurrency must match the account currency'));
+  const invalidClock = validateBacktestCostAssumptions(valid, { nowMs: Number.POSITIVE_INFINITY });
+  assert.equal(invalidClock.ready, false);
+  assert.ok(invalidClock.missing.some(item => item.includes('clock and age limit')));
+  const fractionalClock = validateBacktestCostAssumptions(valid, { nowMs: 1.5 });
+  assert.equal(fractionalClock.ready, false);
+});
+
+test('rejects array-shaped cost assumptions', () => {
+  const result = validateBacktestCostAssumptions([] as any);
+  assert.equal(result.ready, false);
+  assert.ok(result.missing.includes('cost assumptions must be an object'));
+});
