@@ -104,7 +104,7 @@ export function diagnoseStagedBotJob(
         workerRuntimeEnabled: record.worker_runtime_enabled, executionEnabled: record.execution_enabled,
         leaseOwnerId: record.lease_owner_id, leaseTokenHash: record.lease_token_hash,
         leaseStartedAt: record.lease_started_at, leaseExpiresAt: record.lease_expires_at, attemptCount: record.attempt_count,
-        maxAttempts: record.max_attempts, createdAt: record.created_at, nowMs
+        maxAttempts: record.max_attempts, createdAt: record.created_at, jobExpiresAt: record.expires_at, nowMs
       })
     : { valid: record.lease_owner_id == null && record.lease_token_hash == null && record.lease_started_at == null && record.lease_expires_at == null,
         state: 'UNLEASED' as const, recoverable: false, attemptCount: 0, errors: ['Cancelled jobs cannot retain a lease.'] };
