@@ -42,7 +42,7 @@ test('rejects duplicate timestamps, invalid values and oversized history', () =>
 });
 test('builds persistence records only from matching authenticated account snapshots', () => {
  const snapshot={accountId:'acct',terminalId:'term',userId:'owner',maskedLogin:'***',broker:'Broker',server:'Server',accountMode:'DEMO',currency:'USD',leverage:100,balance:10000,equity:9900,margin:1,freeMargin:9899,marginLevel:0,profit:-100,tradeAllowed:false,brokerOffsetSec:0,source:'MT5_AUTHENTICATED',updatedAtUtc:'2027-01-02T00:05:10.000Z'};
- const terminal={terminalId:'term',userId:'owner',accountId:'acct',registeredAtUtc:'2027-01-02T00:00:00.000Z'};
+ const terminal={terminalId:'term',userId:'owner',accountId:null,registeredAtUtc:'2027-01-02T00:00:00.000Z'};
  assert.equal(buildAccountEquityHistoryRecord(snapshot as any,terminal as any)?.bucketAt,'2027-01-02T00:05:00.000Z');
  assert.equal(buildAccountEquityHistoryRecord({...snapshot,source:'OWNER_SUBMITTED'} as any,terminal as any),null);
 });
