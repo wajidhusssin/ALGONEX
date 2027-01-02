@@ -416,12 +416,35 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         ctraderEquityHistory.observedMaxDrawdownPercent !== null && ctraderEquityHistory.observedMaxDrawdownPercent <= riskSettings.settings.maxDrawdownPercent &&
         ctraderQuotesFresh
       );
+      const decisionNowMs = Date.now();
+      const usedMt5Symbols = new Set((mt5Risk.currencyRiskExposures || []).map((item: any) => String(item.symbol || '').toUpperCase()));
+      const usedMt5SymbolSpecs = mt5Symbols.filter((item) => usedMt5Symbols.has(String(item.symbol || '').toUpperCase()));
+      const mt5ObservationValues: unknown[] = [
+        mt5Account.updatedAtUtc,
+        ...mt5Positions.map((item) => item.updatedAtUtc),
+        ...mt5Orders.map((item) => item.updatedAtUtc),
+        ...usedMt5SymbolSpecs.map((item) => item.tickTimeUtc)
+      ];
+      const mt5ObservationTimes = mt5ObservationValues.map((value) =>
+        typeof value === 'string' && Number.isFinite(Date.parse(value)) && new Date(Date.parse(value)).toISOString() === value
+          ? Date.parse(value) : null
+      );
+      const mt5TimesValid = mt5ObservationTimes.length > 0 && mt5ObservationTimes.every((value) =>
+        value !== null && value <= decisionNowMs && decisionNowMs - value <= 15_000
+      );
+      const mt5InventorySkewMs = mt5TimesValid
+        ? Math.max(...mt5ObservationTimes as number[]) - Math.min(...mt5ObservationTimes as number[])
+        : null;
+      const mt5InventoryFresh = mt5TimesValid && mt5InventorySkewMs !== null && mt5InventorySkewMs <= 5_000;
+      const mt5SnapshotCapturedAtUtc = mt5TimesValid
+        ? new Date(Math.min(...mt5ObservationTimes as number[])).toISOString()
+        : mt5Account.updatedAtUtc;
       const combined = assessCrossBrokerCurrencyRiskConcentration({
-        left: { provider: 'MT5', ownerUserId: session.userId, portfolioRef, accountId: mt5Account.accountId, accountCurrency: mt5Account.currency, capturedAtUtc: mt5Account.updatedAtUtc, exposures: mt5Risk.currencyRiskExposures },
+        left: { provider: 'MT5', ownerUserId: session.userId, portfolioRef, accountId: mt5Account.accountId, accountCurrency: mt5Account.currency, capturedAtUtc: mt5SnapshotCapturedAtUtc, exposures: mt5Risk.currencyRiskExposures },
         right: { provider: 'CTRADER', ownerUserId: session.userId, portfolioRef, accountId: String(mapping.ctrader_account_id), accountCurrency: ctraderCapital.accountCurrency, capturedAtUtc: new Date(ctraderCapital.capturedAt).toISOString(), exposures: ctraderRisk.riskExposures },
         nowMs: Date.now(), maxAgeMs: 15_000, maxSnapshotSkewMs: 5_000
       });
-      const mt5RiskReady = mt5Risk.portfolioRiskReady === true;
+      const mt5RiskReady = mt5Risk.portfolioRiskReady === true && mt5InventoryFresh;
       const unifiedReadiness = assessCrossBrokerPortfolioReadiness({
         combinedRisk: combined, mt5RiskReady, ctraderRiskReady
       });
@@ -431,7 +454,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         portfolioRef, strategyId, accountCurrency: mapping.account_currency,
         combinedRisk: { ...combined, tradingReady: false, executionEnabled: false },
         brokerReadiness: {
-          MT5: { ready: mt5RiskReady, portfolioRisk: mt5Risk, capitalCoherence: mt5CapitalCoherence, equityHistory: mt5EquityHistory },
+          MT5: { ready: mt5RiskReady, inventoryFreshness: { ready: mt5InventoryFresh, maxAgeMs: 15_000, maxSkewMs: 5_000, observedCount: mt5ObservationTimes.length, snapshotSkewMs: mt5InventorySkewMs }, portfolioRisk: mt5Risk, capitalCoherence: mt5CapitalCoherence, equityHistory: mt5EquityHistory },
           CTRADER: { ready: ctraderRiskReady, portfolioRisk: ctraderRisk, capitalCoherence: ctraderCapitalCoherence, equityHistory: ctraderEquityHistory, quoteFresh: ctraderQuotesFresh }
         },
         ready, blockers, ...unifiedReadiness,
