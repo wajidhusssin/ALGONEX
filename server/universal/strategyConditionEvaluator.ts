@@ -34,6 +34,10 @@ export type StrategyConditionCandle = {
 const indicatorSeriesCache = new WeakMap<StrategyConditionCandle[], Map<string, number[]>>();
 
 function cachedIndicatorSeries(candles: StrategyConditionCandle[], key: string, build: () => number[]) {
+  // Callers may append or revise candles while a chart/backtest is running.
+  // Only cache snapshots that are deeply immutable; otherwise a previous
+  // evaluation could leak stale indicator values into a later signal.
+  if (!Object.isFrozen(candles) || !candles.every(Object.isFrozen)) return build();
   let cache = indicatorSeriesCache.get(candles);
   if (!cache) { cache = new Map(); indicatorSeriesCache.set(candles, cache); }
   let series = cache.get(key);
@@ -107,6 +111,14 @@ export type ConditionEvaluation =
 const structureEventCache = new WeakMap<StrategyConditionCandle[], Map<number, Map<number, Array<{ direction:'BULLISH'|'BEARISH'; type:'BOS'|'CHoCH' }>>>>();
 
 function confirmedStructureEvents(candles: StrategyConditionCandle[], strength: number, index: number) {
+  // Structure events depend on the complete candle history. Mutable inputs
+  // must be recomputed so appended/revised bars cannot reuse an old report.
+  if (!Object.isFrozen(candles) || !candles.every(Object.isFrozen)) {
+    const report = analyzeMarketStructure(candles, { pivotStrength: strength });
+    return report.structure
+      .filter(event => event.index === index)
+      .map(event => ({ direction: event.direction, type: event.type }));
+  }
   let byStrength = structureEventCache.get(candles);
   if (!byStrength) {
     byStrength = new Map();
