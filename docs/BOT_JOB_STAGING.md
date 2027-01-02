@@ -58,3 +58,10 @@ ALGONEX can create short-lived, owner-scoped records for three non-trading job t
 
 - Owner-scoped job diagnostics include a bounded, read-only outcome history (latest 50 rows), validating owner scope, generation/attempt bounds, status/result-code consistency, digest shape, timestamp ordering and duplicate keys. Raw result digests are never returned to the UI.
 - The job diagnostics query also selects the durable lease generation so active lease records are not misclassified as invalid due to a missing fence value.
+
+## Sampled outcome reconciliation and audit integrity
+- Owner diagnostics compare the latest bounded outcome page with the latest bounded staged-job diagnostic page.
+- Reconciliation distinguishes older generations superseded by a newer lease, current-generation outcomes whose job remains staged (manual review), identity/generation/cancellation inconsistencies, and parent jobs not present in the sampled page.
+- A parent job missing from the sampled page is explicitly unverified, not labelled orphaned. The page is a sample and does not prove completeness of the full outcome ledger.
+- Reconciliation is read-only: it does not mark jobs complete, change lease state, delete records, retry work, or call a broker. Any inconsistent or pending-review result requires owner review outside automated execution.
+- Runtime, scheduler, completion writes, backtesting and broker execution remain disabled.
