@@ -132,8 +132,9 @@ export function normalizeCTraderDealHistory(input: {
     if (!dealId || !positionId || !symbolId || BigInt(dealId) <= 0n || BigInt(positionId) <= 0n ||
         BigInt(symbolId) <= 0n || !Number.isSafeInteger(executionTimestampMs) ||
         executionTimestampMs! <= 0 || !volumeProtocolCents || !filledVolumeProtocolCents ||
-        BigInt(volumeProtocolCents) < 0n || BigInt(filledVolumeProtocolCents) < 0n) {
-      return blocked('A broker deal is missing a valid identity, timestamp or protocol volume.');
+        BigInt(volumeProtocolCents) < 0n || BigInt(filledVolumeProtocolCents) < 0n ||
+        BigInt(filledVolumeProtocolCents) > BigInt(volumeProtocolCents)) {
+      return blocked('A broker deal is missing a valid identity, timestamp or protocol volume, or its filled volume exceeds the requested volume.');
     }
     if (seenDealIds.has(dealId)) return blocked('The broker returned duplicate deal IDs.');
     seenDealIds.add(dealId);

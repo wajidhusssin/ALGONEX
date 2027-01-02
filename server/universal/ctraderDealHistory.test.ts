@@ -123,3 +123,25 @@ test('accepts numeric-string enum values but rejects identities outside signed i
   });
   assert.equal(oversized.ready, false);
 });
+
+
+test('rejects broker deal records whose filled volume exceeds requested volume', () => {
+  const result = normalizeCTraderDealHistory({
+    accountId: '123456',
+    response: response({ ...closeDeal, volume: '99999', filledVolume: '100000' })
+  });
+  assert.equal(result.ready, false);
+  assert.match(result.error || '', /filled volume exceeds the requested volume/);
+});
+
+test('accepts partial fills that do not exceed requested volume', () => {
+  const result = normalizeCTraderDealHistory({
+    accountId: '123456',
+    response: response({ ...closeDeal, dealStatus: 3, volume: '100000', filledVolume: '50000', closePositionDetail: null })
+  });
+  assert.equal(result.ready, true);
+  if (result.ready) {
+    assert.equal(result.records[0].volumeProtocolCents, '100000');
+    assert.equal(result.records[0].filledVolumeProtocolCents, '50000');
+  }
+});
