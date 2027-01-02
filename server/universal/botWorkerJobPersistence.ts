@@ -7,7 +7,8 @@ CREATE TABLE IF NOT EXISTS algonex_bot_job_records (
   idempotency_key TEXT NOT NULL,
   job_kind TEXT NOT NULL CHECK (job_kind IN ('REFRESH_MARKET_DATA','RECONCILE_READ_ONLY_STATE','GENERATE_RESEARCH_REPORT')),
   payload JSONB NOT NULL DEFAULT '{}'::jsonb,
-  record_state TEXT NOT NULL DEFAULT 'STAGED' CHECK (record_state = 'STAGED'),
+  record_state TEXT NOT NULL DEFAULT 'STAGED' CHECK (record_state IN ('STAGED','CANCELLED')),
+  cancelled_at TIMESTAMPTZ,
   worker_runtime_enabled BOOLEAN NOT NULL DEFAULT FALSE CHECK (worker_runtime_enabled = FALSE),
   execution_enabled BOOLEAN NOT NULL DEFAULT FALSE CHECK (execution_enabled = FALSE),
   created_at TIMESTAMPTZ NOT NULL,
@@ -19,6 +20,7 @@ CREATE TABLE IF NOT EXISTS algonex_bot_job_records (
   CHECK (length(idempotency_key) BETWEEN 1 AND 128),
   CHECK (expires_at > created_at),
   CHECK (expires_at <= created_at + INTERVAL '15 minutes'),
+  CHECK ((record_state = 'STAGED' AND cancelled_at IS NULL) OR (record_state = 'CANCELLED' AND cancelled_at IS NOT NULL)),
   CHECK (octet_length(payload::text) <= 16384)
 )`;
 export const BOT_JOB_EXPIRY_INDEX_SQL = `
@@ -67,3 +69,28 @@ export function validateStoredStagedBotJob(
   if (!Number.isSafeInteger(expiresAtMs) || expiresAtMs <= nowMs) return invalid('Idempotency key belongs to an expired or malformed staged job; use a fresh key.');
   return { valid: true as const, reason: null, expiresAtUtc: new Date(expiresAtMs).toISOString() };
 }
+
+
+/** Migrate existing staged-only databases to support explicit, timestamped cancellation. */
+export const BOT_JOB_STATE_MIGRATION_DROP_SQL = `
+ALTER TABLE algonex_bot_job_records
+DROP CONSTRAINT IF EXISTS algonex_bot_job_records_record_state_check
+`;
+export const BOT_JOB_CANCELLED_AT_MIGRATION_SQL = `
+ALTER TABLE algonex_bot_job_records
+ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ
+`;
+export const BOT_JOB_STATE_MIGRATION_ADD_SQL = `
+ALTER TABLE algonex_bot_job_records
+ADD CONSTRAINT algonex_bot_job_records_record_state_check
+CHECK (record_state IN ('STAGED','CANCELLED'))
+`;
+export const BOT_JOB_CANCELLED_AT_CONSTRAINT_DROP_SQL = `
+ALTER TABLE algonex_bot_job_records
+DROP CONSTRAINT IF EXISTS algonex_bot_job_records_cancelled_at_check
+`;
+export const BOT_JOB_CANCELLED_AT_CONSTRAINT_ADD_SQL = `
+ALTER TABLE algonex_bot_job_records
+ADD CONSTRAINT algonex_bot_job_records_cancelled_at_check
+CHECK ((record_state = 'STAGED' AND cancelled_at IS NULL) OR (record_state = 'CANCELLED' AND cancelled_at IS NOT NULL))
+`;
