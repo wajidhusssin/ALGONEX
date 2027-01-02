@@ -571,13 +571,19 @@ app.post('/api/bots/:strategyId/control', async (req, res) => {
   if (!webTerminalDb) return res.status(503).json({ error: 'Bot registry storage is unavailable.' });
   try {
     const outcome = await webTerminalDb.begin(async (tx) => {
+      // Lock in the same strategy-then-bot order used by strategy update/delete paths.
+      const strategyRows = await tx.unsafe(
+        'SELECT payload FROM algonex_strategies WHERE user_id = $1 AND strategy_id = $2 FOR UPDATE',
+        [user.userId, strategyId]
+      );
+      if (!strategyRows.length) return { ok: false as const, status: 404, error: 'Strategy was not found in this owner workspace.' };
       const rows = await tx.unsafe(
-        'SELECT b.bot_id AS "botId", b.lifecycle_state AS "lifecycleState", b.backtesting_enabled AS "backtestingEnabled", b.execution_enabled AS "executionEnabled", w.worker_enabled AS "workerEnabled", w.pause_requested AS "pauseRequested", s.payload AS strategy FROM algonex_strategy_bots b JOIN algonex_strategies s ON s.user_id = b.user_id AND s.strategy_id = b.strategy_id LEFT JOIN algonex_bot_worker_control w ON w.user_id = b.user_id AND w.strategy_id = b.strategy_id WHERE b.user_id = $1 AND b.strategy_id = $2 FOR UPDATE OF b',
+        'SELECT b.bot_id AS "botId", b.lifecycle_state AS "lifecycleState", b.backtesting_enabled AS "backtestingEnabled", b.execution_enabled AS "executionEnabled", w.worker_enabled AS "workerEnabled", w.pause_requested AS "pauseRequested" FROM algonex_strategy_bots b LEFT JOIN algonex_bot_worker_control w ON w.user_id = b.user_id AND w.strategy_id = b.strategy_id WHERE b.user_id = $1 AND b.strategy_id = $2 FOR UPDATE OF b',
         [user.userId, strategyId]
       );
       if (!rows.length) return { ok: false as const, status: 404, error: 'Bot was not found in this owner workspace.' };
       const row = rows[0];
-      const strategy = validateSavedStrategy(row.strategy);
+      const strategy = validateSavedStrategy(strategyRows[0].payload);
       const draftReadiness = strategy ? assessStrategyBotLifecycle({ ...strategy, state: 'Draft' }) : null;
       const checked = validateBotOperatorControl({
         ownerId: user.userId, strategyId, botId: row.botId,
