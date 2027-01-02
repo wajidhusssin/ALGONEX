@@ -619,13 +619,9 @@ export class MT5GatewayService {
     if (input.accountMode) {
       terminal.accountMode = input.accountMode;
     }
-    terminal.status = 'CONNECTED';
-    terminal.disconnectedAtUtc = null;
-    terminal.lastHeartbeatUtc = nowIso;
+    // Token rotation proves possession of a credential, not broker connectivity.
+    // Keep the last observed connection/heartbeat state until a fresh heartbeat or sync arrives.
     this.store.saveTerminals(terminals);
-
-    // Reconcile any UNKNOWN commands upon reconnect/re-auth
-    this.reconcileTerminalInternal(terminal.terminalId, terminal.userId, 'RECONNECT');
 
     this.audit('INFO', 'SESSION_ROTATED', `Rotated session tokens for terminal ${terminal.terminalId}.`, {
       userId: terminal.userId,
@@ -944,6 +940,10 @@ export class MT5GatewayService {
       t.lastSyncUtc = nowIso;
       t.lastHeartbeatUtc = nowIso;
       this.store.saveTerminals(terminals);
+      // Reconcile UNKNOWN commands only after a fresh broker snapshot has been persisted.
+      if (this.store.getCommands().some((cmd) => cmd.terminalId === terminalId && cmd.state === 'UNKNOWN')) {
+        this.reconcileTerminalInternal(terminalId, userId, 'RECONNECT');
+      }
     }
 
     this.broadcastUiState(userId);
