@@ -2060,7 +2060,7 @@ app.get('/api/strategies/:id/backtest-reports', async (req, res) => {
       createdAtUtc: row.created_at instanceof Date ? row.created_at.toISOString() : new Date(row.created_at).toISOString()
     }));
     return res.json({
-      reports, count: reports.length, truncated, nextOffset: truncated ? offset + limit : null, readOnly: true,
+      reports, count: reports.length, truncated, nextOffset: truncated && offset + limit <= 5000 ? offset + limit : null, paginationLimitReached: truncated && offset + limit > 5000, readOnly: true,
       simulationEnabled: false, backtestingEnabled: false, executionEnabled: false
     });
   } catch (error) {
