@@ -124,11 +124,15 @@ export function normalizeCTraderDealHistory(input: {
   for (const item of input.symbols || []) {
     if (!item || typeof item !== 'object' || typeof item.symbolId !== 'string' ||
         !/^\d{1,20}$/.test(item.symbolId) || BigInt(item.symbolId) <= 0n ||
-        typeof item.name !== 'string' || !item.name.trim() || item.name.trim().length > 100 ||
-        symbolNames.has(item.symbolId)) {
-      return blocked('The supplied cTrader symbol metadata contains an invalid or duplicate symbol identity.');
+        BigInt(item.symbolId) > 9_223_372_036_854_775_807n ||
+        typeof item.name !== 'string' || !item.name.trim() || item.name.trim().length > 100) {
+      return blocked('The supplied cTrader symbol metadata contains an invalid symbol identity.');
     }
-    symbolNames.set(item.symbolId, item.name.trim());
+    const canonicalSymbolId = BigInt(item.symbolId).toString();
+    if (symbolNames.has(canonicalSymbolId)) {
+      return blocked('The supplied cTrader symbol metadata contains a duplicate symbol identity.');
+    }
+    symbolNames.set(canonicalSymbolId, item.name.trim());
   }
   const records: CTraderDealHistoryRecord[] = [];
   const seenDealIds = new Set<string>();
