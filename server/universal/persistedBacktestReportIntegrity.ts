@@ -65,6 +65,25 @@ export async function appendPersistedBacktestReportIntegrity(
     const createdAt = report.created_at instanceof Date
       ? report.created_at.toISOString()
       : new Date(report.created_at).toISOString();
+    const existingRecord = await transaction.unsafe(
+      'SELECT previous_hash, report_hash, user_id, strategy_id FROM algonex_backtest_report_integrity WHERE run_id = $1 LIMIT 1',
+      [String(report.run_id)]
+    );
+    if (existingRecord.length) {
+      try {
+        const expected = buildBacktestReportIntegrityRecord({
+          ownerId: report.user_id, strategyId: report.strategy_id, runId: String(report.run_id),
+          snapshotId: String(report.snapshot_id).trim(),
+          strategyContentHash: String(report.strategy_content_hash).trim(),
+          createdAtUtc: createdAt, result: report.result_payload
+        }, existingRecord[0].previous_hash == null ? null : String(existingRecord[0].previous_hash));
+        if (existingRecord[0].user_id === input.ownerId && existingRecord[0].strategy_id === report.strategy_id &&
+            existingRecord[0].report_hash === expected.reportHash) {
+          return { saved: true as const, reused: true as const, reportHash: expected.reportHash };
+        }
+      } catch { /* Fail closed below. */ }
+      return { saved: false as const, reason: 'Report already has a different integrity record.' };
+    }
     const previous = await transaction.unsafe(
       'SELECT report_hash FROM algonex_backtest_report_integrity WHERE user_id = $1 ORDER BY chain_position DESC LIMIT 1',
       [input.ownerId]
