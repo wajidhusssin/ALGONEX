@@ -520,7 +520,11 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
              LIMIT 100000`,
             [session.userId, accountId, 'CTRADER_' + environment]
           );
-          const latestDurableCapital = historyRows[0] as Record<string, any> | undefined;
+          // Compare against the prior persisted observation, not the row just appended
+          // from this same request; otherwise the live-vs-durable check would be tautological.
+          const priorDurableCapital = historyRows.find((row) =>
+            new Date(row.captured_at).getTime() < Date.parse(equityRecord.capturedAt)
+          ) as Record<string, any> | undefined;
           capitalCoherence = assessAccountEquityCapitalCoherence({
             current: {
               userId: session.userId, accountId, terminalId: 'CTRADER_' + environment,
@@ -528,11 +532,11 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
               balance: accountCapital.balance, equity: accountCapital.derivedEquity,
               capturedAt: accountCapital.capturedAt
             },
-            durable: latestDurableCapital ? {
-              userId: String(latestDurableCapital.user_id), accountId: String(latestDurableCapital.account_id),
-              terminalId: String(latestDurableCapital.terminal_id), source: String(latestDurableCapital.source),
-              currency: String(latestDurableCapital.currency), balance: Number(latestDurableCapital.balance),
-              equity: Number(latestDurableCapital.equity), capturedAt: new Date(latestDurableCapital.captured_at).toISOString()
+            durable: priorDurableCapital ? {
+              userId: String(priorDurableCapital.user_id), accountId: String(priorDurableCapital.account_id),
+              terminalId: String(priorDurableCapital.terminal_id), source: String(priorDurableCapital.source),
+              currency: String(priorDurableCapital.currency), balance: Number(priorDurableCapital.balance),
+              equity: Number(priorDurableCapital.equity), capturedAt: new Date(priorDurableCapital.captured_at).toISOString()
             } : null,
             nowMs: Date.now(), maxAgeMs: 60_000, maxDriftPercent: 0.25
           });
