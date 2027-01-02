@@ -89,6 +89,7 @@ export function assessAccountEquityCapitalCoherence(input: {
   current: { userId: string; accountId: string; terminalId: string; source: string; currency: string; balance: number; equity: number; capturedAt: number };
   durable: { userId: string; accountId: string; terminalId: string; source: string; currency: string; balance: number; equity: number; capturedAt: string } | null;
   nowMs: number;
+  minimumCapturedAt?: string;
   maxAgeMs?: number;
   maxDriftPercent?: number;
 }) {
@@ -101,12 +102,17 @@ export function assessAccountEquityCapitalCoherence(input: {
       !Number.isSafeInteger(maxAgeMs) || maxAgeMs < 0 ||
       !Number.isFinite(maxDriftPercent) || maxDriftPercent < 0 ||
       !Number.isSafeInteger(current.capturedAt) || current.capturedAt <= 0 ||
+      ![current.userId, current.accountId, current.terminalId].every((value) => typeof value === 'string' && value.trim().length > 0) ||
+      !['MT5_AUTHENTICATED', 'CTRADER_OAUTH_AUTHENTICATED'].includes(current.source) ||
+      (current.source === 'CTRADER_OAUTH_AUTHENTICATED' && !/^CTRADER_(DEMO|REAL)$/.test(current.terminalId)) ||
+      (current.source === 'MT5_AUTHENTICATED' && current.terminalId.startsWith('CTRADER_')) ||
       !/^[A-Z]{3}$/.test(current.currency) ||
       ![current.balance, current.equity, durable.balance, durable.equity].every((value) => Number.isFinite(value) && value > 0)) {
     return blocked('Current and durable account-capital evidence is incomplete or invalid.');
   }
   const durableAt = parseUtc(durable.capturedAt);
-  if (durableAt === null || current.userId !== durable.userId || current.accountId !== durable.accountId ||
+  const minimumCapturedAt = input.minimumCapturedAt === undefined ? null : parseUtc(input.minimumCapturedAt);
+  if (durableAt === null || (input.minimumCapturedAt !== undefined && (minimumCapturedAt === null || durableAt < minimumCapturedAt || current.capturedAt < minimumCapturedAt)) || current.userId !== durable.userId || current.accountId !== durable.accountId ||
       current.terminalId !== durable.terminalId || current.source !== durable.source || current.currency !== durable.currency) {
     return blocked('Current and durable capital evidence has a mismatched owner, account, terminal, source, currency or timestamp.');
   }

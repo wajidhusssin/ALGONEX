@@ -6,7 +6,8 @@ const recent = '2027-01-02T11:59:30.000Z';
 const account = { userId: 'owner-1', accountId: 'acct-1', terminalId: 'term-1', source: 'MT5_AUTHENTICATED', currency: 'USD', equity: 10000, updatedAtUtc: recent };
 const settings = { riskMode: 'MANUAL', manualRiskPerTradePercent: 0.5, maxRiskPerTradePercent: 1, dailyLossLimitPercent: 2, maxDrawdownPercent: 5, maxOpenPositions: 3, executionTimeframe: 'M15', takeProfitMode: 'AUTO', autoRiskRewardRatio: 2, manualStopLossPips: 20, manualTakeProfitPips: null };
 const symbol = { userId: 'owner-1', accountId: 'acct-1', terminalId: 'term-1', source: 'MT5_AUTHENTICATED', symbol: 'EURUSD', updatedAtUtc: recent, tickSize: 0.0001, tickValue: 10 };
-const base = { ownerUserId: 'owner-1', account, strategyRiskSettings: settings, positions: [], orders: [], symbols: [symbol], nowMs: now };
+const capitalCoherence = { ready: true, reason: 'Live and durable capital agree.', balanceDriftPercent: 0, equityDriftPercent: 0 };
+const base = { ownerUserId: 'owner-1', account, strategyRiskSettings: settings, positions: [], orders: [], symbols: [symbol], capitalCoherence, nowMs: now };
 const position = { userId: 'owner-1', accountId: 'acct-1', terminalId: 'term-1', ticket: '1', symbol: 'EURUSD', side: 'BUY', volume: 0.1, openPrice: 1.1, stopLoss: 1.09, currentPrice: 1.1, updatedAtUtc: recent };
 const order = { userId: 'owner-1', accountId: 'acct-1', terminalId: 'term-1', ticket: '2', symbol: 'EURUSD', orderType: 'SELL_LIMIT', volume: 0.1, openPrice: 1.11, stopLoss: 1.12, state: 'PENDING', updatedAtUtc: recent };
 test('calculates existing and proposed risk under the immutable combined ceiling', () => {
@@ -114,4 +115,15 @@ test('blocks daily loss and drawdown when configured limits are exceeded', () =>
  assert.equal(result.checks.dailyLossLimitVerified, false);
  assert.equal(result.checks.maxDrawdownVerified, false);
  assert.equal(result.portfolioRiskReady, false);
+});
+
+test('blocks readiness when live and durable MT5 capital is missing or divergent', () => {
+ const missing = assessMt5PortfolioRiskPreflight({ ...base, capitalCoherence: null });
+ assert.equal(missing.checks.accountCapitalCoherent, false);
+ assert.equal(missing.portfolioRiskReady, false);
+ assert.ok(missing.blockers.some((reason) => reason.includes('prior durable sample')));
+ const divergent = assessMt5PortfolioRiskPreflight({ ...base, capitalCoherence: { ...capitalCoherence, ready: false, reason: 'MT5 equity drift exceeds tolerance.' } });
+ assert.equal(divergent.checks.accountCapitalCoherent, false);
+ assert.equal(divergent.portfolioRiskReady, false);
+ assert.ok(divergent.blockers.includes('MT5 equity drift exceeds tolerance.'));
 });
