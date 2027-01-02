@@ -50,11 +50,49 @@ test('rejects strategy identity mismatch and malformed snapshot IDs', () => {
   assert.equal(malformedId.ready, false);
 });
 
-
 test('rejects snapshot identity mismatch during integrity verification itself', () => {
   const mismatched = structuredClone(approved.snapshot);
   mismatched.strategyId = 'other-strategy';
   const result = validateApprovedBacktestBinding({ ...base, snapshot: mismatched });
   assert.equal(result.ready, false);
   assert.match(result.errors.join(' '), /integrity failed/);
+});
+
+test('fails closed for null, primitive and array request envelopes', () => {
+  for (const input of [null, undefined, 7, 'invalid', [], true]) {
+    const result = validateApprovedBacktestBinding(input);
+    assert.equal(result.ready, false);
+    assert.equal(result.binding, null);
+    assert.equal(result.backtestingEnabled, false);
+    assert.equal(result.executionEnabled, false);
+  }
+});
+
+test('fails closed for malformed owner, strategy and snapshot identifiers without throwing', () => {
+  for (const patch of [
+    { ownerUserId: null },
+    { ownerUserId: 7 },
+    { strategyId: null },
+    { strategyId: {} },
+    { snapshotId: 7 },
+    { snapshotId: null }
+  ]) {
+    const result = validateApprovedBacktestBinding({ ...base, ...patch } as never);
+    assert.equal(result.ready, false);
+    assert.equal(result.binding, null);
+  }
+});
+
+test('fails closed for cyclic snapshot and current strategy objects', () => {
+  const cyclicSnapshot: Record<string, unknown> = {};
+  cyclicSnapshot.self = cyclicSnapshot;
+  const badSnapshot = validateApprovedBacktestBinding({ ...base, snapshot: cyclicSnapshot });
+  assert.equal(badSnapshot.ready, false);
+  assert.equal(badSnapshot.binding, null);
+
+  const cyclicStrategy: Record<string, unknown> = { id: strategy.id, name: strategy.name };
+  cyclicStrategy.self = cyclicStrategy;
+  const badStrategy = validateApprovedBacktestBinding({ ...base, currentStrategy: cyclicStrategy });
+  assert.equal(badStrategy.ready, false);
+  assert.equal(badStrategy.binding, null);
 });
