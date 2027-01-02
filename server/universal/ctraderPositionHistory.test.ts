@@ -183,3 +183,26 @@ test('reports zero realized net on an open position with no closing deals', () =
   const summary = aggregateCTraderBotPositionPerformance(result.positions, ['strategy-1'])[0];
   assert.equal(summary.netProfitBeforeConversionFee, null);
 });
+
+test('requires an explicit broker history completeness flag before position reconciliation', () => {
+  assert.throws(() => aggregateCTraderPositionDeals([makeDeal()], undefined as never), /completeness flag/);
+  assert.throws(() => aggregateCTraderPositionDeals([makeDeal()], 'false' as never), /completeness flag/);
+});
+
+test('rejects malformed and duplicate normalized deal records before aggregation', () => {
+  assert.throws(() => aggregateCTraderPositionDeals(null as never, false), /records are required/);
+  assert.throws(() => aggregateCTraderPositionDeals([null as never], false), /record is malformed/);
+  assert.throws(() => aggregateCTraderPositionDeals([makeDeal(), makeDeal()], false), /Duplicate cTrader deal IDs/);
+  assert.throws(() => aggregateCTraderPositionDeals([makeDeal({ executionTimestampMs: 1.5 })], false), /record is malformed/);
+});
+
+test('rejects out-of-range protocol integers and malformed close details', () => {
+  assert.throws(() => aggregateCTraderPositionDeals([
+    makeDeal({ filledVolumeProtocolCents: '9223372036854775808' })
+  ], false), /record is malformed/);
+  assert.throws(() => aggregateCTraderPositionDeals([
+    makeDeal({ close: { ...makeClose().close!, grossProfit: Number.NaN } })
+  ], false), /record is malformed/);
+  const sparseStrategyIds = new Array(1);
+  assert.throws(() => aggregateCTraderPositionDeals([makeDeal()], false, sparseStrategyIds), /dense string array/);
+});

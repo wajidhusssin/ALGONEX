@@ -157,6 +157,38 @@ export function aggregateCTraderPositionDeals(
   hasMore: boolean,
   strategyIds: string[] = []
 ): CTraderPositionHistoryAggregation {
+  if (!Array.isArray(records)) throw new Error('Normalized cTrader deal records are required for position reconciliation.');
+  if (typeof hasMore !== 'boolean') throw new Error('A verified broker history completeness flag is required for position reconciliation.');
+  if (!Array.isArray(strategyIds) || Array.from(strategyIds).some(id => typeof id !== 'string')) {
+    throw new Error('Strategy identifiers must be supplied as a dense string array.');
+  }
+  const maxInt64 = 9_223_372_036_854_775_807n;
+  const seenDealIds = new Set<string>();
+  for (const record of records) {
+    if (!record || typeof record !== 'object' ||
+        typeof record.dealId !== 'string' || !/^\d{1,20}$/.test(record.dealId) || BigInt(record.dealId) <= 0n || BigInt(record.dealId) > maxInt64 ||
+        typeof record.positionId !== 'string' || !/^\d{1,20}$/.test(record.positionId) || BigInt(record.positionId) <= 0n || BigInt(record.positionId) > maxInt64 ||
+        typeof record.symbolId !== 'string' || !/^\d{1,20}$/.test(record.symbolId) || BigInt(record.symbolId) <= 0n || BigInt(record.symbolId) > maxInt64 ||
+        !Number.isSafeInteger(record.executionTimestampMs) || record.executionTimestampMs <= 0 ||
+        !['BUY','SELL','UNKNOWN'].includes(record.tradeSide) ||
+        !['FILLED','PARTIALLY_FILLED','REJECTED','INTERNALLY_REJECTED','ERROR','MISSED','UNKNOWN'].includes(record.status) ||
+        typeof record.filledVolumeProtocolCents !== 'string' || !/^\d{1,20}$/.test(record.filledVolumeProtocolCents) || BigInt(record.filledVolumeProtocolCents) > maxInt64 ||
+        typeof record.volumeProtocolCents !== 'string' || !/^\d{1,20}$/.test(record.volumeProtocolCents) || BigInt(record.volumeProtocolCents) > maxInt64 ||
+        (record.executionPrice !== null && (!Number.isFinite(record.executionPrice) || record.executionPrice <= 0)) ||
+        (record.dealCommission !== null && !Number.isFinite(record.dealCommission)) ||
+        (record.close !== null && (!record.close || typeof record.close !== 'object' ||
+          (record.close.closedVolumeProtocolCents !== null &&
+            (typeof record.close.closedVolumeProtocolCents !== 'string' ||
+             !/^\d{1,20}$/.test(record.close.closedVolumeProtocolCents) ||
+             BigInt(record.close.closedVolumeProtocolCents) <= 0n || BigInt(record.close.closedVolumeProtocolCents) > maxInt64)) ||
+          !Number.isFinite(record.close.entryPrice) || record.close.entryPrice <= 0 ||
+          ['grossProfit','swap','commission'].some(key => record.close![key as 'grossProfit'] !== null &&
+            !Number.isFinite(record.close![key as 'grossProfit']))))) {
+      throw new Error('A normalized cTrader deal record is malformed; position reconciliation was not performed.');
+    }
+    if (seenDealIds.has(record.dealId)) throw new Error('Duplicate cTrader deal IDs cannot be reconciled.');
+    seenDealIds.add(record.dealId);
+  }
   const groups = new Map<string, CTraderDealHistoryRecord[]>();
   for (const record of records) {
     const group = groups.get(record.positionId) || [];
