@@ -22,7 +22,7 @@ type Mapping = {
 type Assessment = {
   ready: boolean;
   blockers: string[];
-  combinedRisk?: { ready: boolean; currencies?: Array<{ currency: string; totalRisk: number; buyRisk: number; sellRisk: number }> };
+  combinedRisk?: { ready: boolean; currencies?: Array<{ currency: string; grossStopRisk: number; buyRisk: number; sellRisk: number; mt5Risk: number; ctraderRisk: number }> };
   brokerReadiness?: Record<string, { ready: boolean; inventoryFreshness?: { ready: boolean; reason?: string; maxObservedAgeMs?: number | null; snapshotSkewMs?: number | null } }>;
   readOnly: true;
   tradingEnabled: false;
@@ -238,7 +238,7 @@ export const CrossBrokerPortfolioPanel: React.FC = () => {
             <h3 className="text-sm font-semibold text-slate-900 dark:text-white">{assessment.ready ? 'Combined risk evidence passed' : 'Combined risk blocked'}</h3>
           </div>
           {assessment.blockers?.length > 0 && <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-amber-700 dark:text-amber-300">{assessment.blockers.map((blocker, index) => <li key={index}>{blocker}</li>)}</ul>}
-          {assessment.combinedRisk?.currencies && <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">{assessment.combinedRisk.currencies.map((item) => <div key={item.currency} className="rounded-lg bg-slate-50 p-3 dark:bg-slate-900/60"><p className="text-xs font-semibold text-slate-500">{item.currency} currency-leg stop-risk proxy</p><p className="mt-1 text-sm font-semibold text-slate-900 dark:text-white">{item.totalRisk.toFixed(2)} account currency</p><p className="text-[11px] text-slate-500">BUY {item.buyRisk.toFixed(2)} · SELL {item.sellRisk.toFixed(2)}</p></div>)}</div>}
+          {assessment.combinedRisk?.currencies && <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">{assessment.combinedRisk.currencies.map((item) => <div key={item.currency} className="rounded-lg bg-slate-50 p-3 dark:bg-slate-900/60"><p className="text-xs font-semibold text-slate-500">{item.currency} currency-leg stop-risk proxy</p><p className="mt-1 text-sm font-semibold text-slate-900 dark:text-white">{item.grossStopRisk.toFixed(2)} {assessment.combinedRisk ? 'account currency' : ''}</p><p className="text-[11px] text-slate-500">BUY {item.buyRisk.toFixed(2)} · SELL {item.sellRisk.toFixed(2)} · MT5 {item.mt5Risk.toFixed(2)} · cTrader {item.ctraderRisk.toFixed(2)}</p></div>)}</div>}
           <div className="mt-4 flex flex-wrap gap-2 text-[11px] text-slate-500">
             <span className="inline-flex items-center gap-1"><ShieldCheck className="h-3.5 w-3.5" /> Read-only</span>
             <span>Broker writes disabled</span><span>Workers disabled</span><span>Scheduler disabled</span><span>Trading disabled</span>
