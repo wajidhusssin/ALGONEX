@@ -16,6 +16,14 @@ test('verifies daily loss and lifetime drawdown with continuous authenticated sn
  assert.equal(result.dailyLossPercent,2);
  assert.equal(result.observedMaxDrawdownPercent,2);
 });
+test('measures worst observed intraday equity loss rather than only the latest recovery', () => {
+ const result=assessAccountEquityHistory({...base,snapshots:[
+  {...rows[0],equity:10000},
+  {...rows[1],equity:9700},
+  {...rows[2],equity:9900}
+ ]});
+ assert.equal(result.dailyLossPercent,3);
+});
 test('blocks daily baseline when first UTC-day snapshot is late', () => {
  const result=assessAccountEquityHistory({...base,snapshots:rows.map((r)=>({...r,capturedAt:r.capturedAt.replace('00:00:00','00:06:00')}))});
  assert.equal(result.dailyLossVerified,false);
