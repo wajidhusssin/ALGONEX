@@ -139,12 +139,24 @@ export class RateLimiter {
   private readonly buckets = new Map<string, { timestamps: number[]; windowMs: number }>();
 
   constructor(private readonly maxBuckets = 10_000) {
-    if (!Number.isInteger(maxBuckets) || maxBuckets < 1) {
+    if (!Number.isSafeInteger(maxBuckets) || maxBuckets < 1) {
       throw new Error('Rate limiter bucket capacity must be a positive integer.');
     }
   }
 
   allow(key: string, limit: number, windowMs: number, nowMs = Date.now()): boolean {
+    if (
+      typeof key !== 'string' ||
+      key.length === 0 ||
+      key.length > 256 ||
+      !Number.isSafeInteger(limit) ||
+      limit < 1 ||
+      !Number.isSafeInteger(windowMs) ||
+      windowMs < 1 ||
+      !Number.isSafeInteger(nowMs) ||
+      nowMs < 0
+    ) return false;
+
     const cutoff = nowMs - windowMs;
     const bucket = this.buckets.get(key);
     const fresh = (bucket?.timestamps || []).filter((ts) => ts > cutoff);
