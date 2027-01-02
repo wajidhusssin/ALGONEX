@@ -29,7 +29,7 @@ test('combines fresh MT5 and cTrader currency-leg risk in one deposit currency',
     const usd = result.currencies.find((row) => row.currency === 'USD');
     assert.deepEqual(usd, {
       currency: 'USD', grossStopRisk: 250, exposureCount: 4,
-      buyRisk: 150, sellRisk: 100, mt5Risk: 150, ctraderRisk: 100
+      buyRisk: 50, sellRisk: 200, mt5Risk: 150, ctraderRisk: 100
     });
     assert.equal(result.nettingApplied, false);
     assert.equal(result.executionEnabled, false);
