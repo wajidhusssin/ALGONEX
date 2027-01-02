@@ -68,3 +68,15 @@ test('even a healthy worker cannot dispatch staged jobs or execute orders', () =
   assert.equal(result.schedulerEnabled, false);
   assert.equal(result.executionEnabled, false);
 });
+
+test('malformed scheduler readiness inputs fail closed without throwing', () => {
+  for (const malformed of [null, undefined, [], 'scheduler', 7, true]) {
+    const result = assessBotSchedulerReadiness(malformed);
+    assert.equal(result.status, 'BLOCKED');
+    assert.equal(result.eligible, false);
+    assert.ok(result.blockers.some(reason => reason.includes('Malformed scheduler readiness input')));
+    assert.equal(result.schedulerEnabled, false);
+    assert.equal(result.workerRuntimeEnabled, false);
+    assert.equal(result.executionEnabled, false);
+  }
+});
