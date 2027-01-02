@@ -46,6 +46,14 @@ test('verifies the retained suffix of a bounded chain while marking its missing 
  assert.equal(result.legacyUnverified,1);
  assert.equal(result.verified,2);
 });
+test('rejects a mixed-owner, account, terminal or provider chain',()=>{
+ const first=row(base,null);
+ const nextRecord={...base,bucketAt:'2027-01-02T00:01:00.000Z',capturedAt:'2027-01-02T00:01:05.000Z'};
+ const next=row(nextRecord,first.record_hash);
+ for(const patch of [{user_id:'other'},{account_id:'other'},{terminal_id:'other'},{source:'CTRADER_OAUTH_AUTHENTICATED'}]){
+  assert.equal(verifyAccountEquityHistoryChain([first,{...next,...patch}]).invalid,1);
+ }
+});
 test('rejects a broken chain link, out-of-order duplicate timestamps and malformed rows',()=>{
  const first=row(base,null);
  const secondRecord={...base,bucketAt:'2027-01-02T00:01:00.000Z',capturedAt:'2027-01-02T00:01:05.000Z'};
