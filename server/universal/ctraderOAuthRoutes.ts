@@ -462,6 +462,49 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       const unifiedReadiness = assessCrossBrokerPortfolioReadiness({
         combinedRisk: combined, mt5RiskReady, ctraderRiskReady
       });
+      // Re-read both authentication sessions and the MT5 inventory after all
+      // network and durable-history work. Any mid-assessment reconnect or
+      // inventory mutation invalidates this diagnostic snapshot.
+      const finalConnectionRows = await database().unsafe(
+        'SELECT created_at FROM ctrader_oauth_connections WHERE user_id = $1',
+        [session.userId]
+      );
+      const finalMt5Accounts = authGateway.store.getAccounts().filter((account) =>
+        account.accountId === mt5Account.accountId && account.userId === session.userId
+      );
+      const finalMt5Terminals = authGateway.store.getTerminals().filter((terminal) =>
+        terminal.terminalId === mt5Terminal.terminalId && terminal.userId === session.userId
+      );
+      if (finalConnectionRows.length !== 1 || finalMt5Accounts.length !== 1 || finalMt5Terminals.length !== 1) {
+        return res.status(409).json({ error: 'A broker authentication session changed during assessment; refresh evidence and retry.', code: 'CROSS_BROKER_SESSION_CHANGED_DURING_ASSESSMENT', executionEnabled: false });
+      }
+      const finalSessionContinuity = assessCrossBrokerMappingSessionContinuity({
+        verifiedMt5TerminalRegisteredAtUtc: mapping.mt5_terminal_registered_at ? new Date(mapping.mt5_terminal_registered_at).toISOString() : null,
+        currentMt5TerminalRegisteredAtUtc: finalMt5Terminals[0].registeredAtUtc,
+        verifiedCTraderConnectionCreatedAtUtc: mapping.ctrader_connection_created_at ? new Date(mapping.ctrader_connection_created_at).toISOString() : null,
+        currentCTraderConnectionCreatedAtUtc: new Date(String(finalConnectionRows[0].created_at)).toISOString()
+      });
+      const finalMt5Account = finalMt5Accounts[0];
+      const finalMt5Positions = authGateway.store.getPositions().filter((item) => item.accountId === mt5Account.accountId);
+      const finalMt5Orders = authGateway.store.getOrders().filter((item) => item.accountId === mt5Account.accountId);
+      const finalMt5Symbols = authGateway.store.getSymbols().filter((item) => item.accountId === mt5Account.accountId);
+      const mt5InventoryUnchanged = finalMt5Account.updatedAtUtc === mt5Account.updatedAtUtc &&
+        finalMt5Account.balance === mt5Account.balance && finalMt5Account.equity === mt5Account.equity &&
+        JSON.stringify(finalMt5Positions) === JSON.stringify(mt5Positions) &&
+        JSON.stringify(finalMt5Orders) === JSON.stringify(mt5Orders) &&
+        JSON.stringify(finalMt5Symbols) === JSON.stringify(mt5Symbols);
+      if (!finalSessionContinuity.ready || finalMt5Terminals[0].registeredAtUtc !== mt5Terminal.registeredAtUtc || !mt5InventoryUnchanged) {
+        return res.status(409).json({ error: 'Broker sessions or MT5 inventory changed during assessment; refresh evidence and retry.', code: 'CROSS_BROKER_SNAPSHOT_CHANGED_DURING_ASSESSMENT', executionEnabled: false });
+      }
+      const finalCTraderAccounts = await discoverCTraderAccounts(accessToken);
+      const finalCTraderAccount = finalCTraderAccounts.accounts.find((item) =>
+        item.accountId === String(mapping.ctrader_account_id) &&
+        item.environment === environment &&
+        item.accountCurrency === String(mapping.account_currency)
+      );
+      if (!finalCTraderAccount) {
+        return res.status(409).json({ error: 'The mapped cTrader account changed during assessment; re-verify the mapping.', code: 'CTRADER_SNAPSHOT_CHANGED_DURING_ASSESSMENT', executionEnabled: false });
+      }
       const ready = unifiedReadiness.ready;
       const blockers = unifiedReadiness.blockers;
       return res.json({
