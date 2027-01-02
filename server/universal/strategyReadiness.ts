@@ -26,7 +26,7 @@ function inspectReadinessDataTree(value: unknown, seen = new Set<object>()): boo
   if (Array.isArray(value)) {
     if (prototype !== Array.prototype) return false;
     const keys = Reflect.ownKeys(value);
-    if (keys.some(key => typeof key !== 'string' || (key !== 'length' && !/^(0|[1-9]\\d*)$/.test(key)))) return false;
+    if (keys.some(key => typeof key !== 'string' || (key !== 'length' && !/^(0|[1-9]\d*)$/.test(key)))) return false;
     for (let index = 0; index < value.length; index += 1) {
       if (!Object.prototype.hasOwnProperty.call(value, index)) return false;
       const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
