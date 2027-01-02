@@ -81,18 +81,53 @@ export function parseYouTubeJson3Transcript(value: unknown): Array<{timestamp:st
 
 function allowedYouTubeHost(value: string): boolean {
   try {
-    const host = new URL(value).hostname.toLowerCase();
-    return host === 'youtube.com' || host.endsWith('.youtube.com');
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase();
+    return url.protocol === 'https:' && !url.username && !url.password &&
+      (!url.port || url.port === '443') &&
+      (host === 'youtube.com' || host.endsWith('.youtube.com'));
   } catch { return false; }
 }
 
 async function readBounded(response: Response, maxBytes: number): Promise<string> {
   if (!response.ok) throw new Error('YouTube captions could not be retrieved (HTTP ' + response.status + ').');
-  const length = Number(response.headers.get('content-length'));
-  if (Number.isFinite(length) && length > maxBytes) throw new Error('YouTube response exceeded the safe download limit.');
-  const text = await response.text();
-  if (new TextEncoder().encode(text).byteLength > maxBytes) throw new Error('YouTube response exceeded the safe download limit.');
-  return text;
+  if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) throw new Error('A valid YouTube response size limit is required.');
+  const rawLength = response.headers.get('content-length');
+  if (rawLength !== null) {
+    const length = Number(rawLength);
+    if (!Number.isSafeInteger(length) || length < 0 || length > maxBytes) {
+      throw new Error('YouTube response exceeded the safe download limit.');
+    }
+  }
+  if (!response.body) {
+    const text = await response.text();
+    if (new TextEncoder().encode(text).byteLength > maxBytes) throw new Error('YouTube response exceeded the safe download limit.');
+    return text;
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw new Error('YouTube response exceeded the safe download limit.');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
 }
 
 /** Fetches only public captions for a validated YouTube URL; no API key or paid provider is used. */
