@@ -1548,6 +1548,9 @@ export class MT5GatewayService {
                 (parsedOrigin.protocol === 'http:' || parsedOrigin.protocol === 'https:') &&
                 !parsedOrigin.username &&
                 !parsedOrigin.password &&
+                // Origin is a serialized origin, not an arbitrary URL. Reject
+                // path, query, fragment, and non-canonical suffixes.
+                parsedOrigin.origin === origin &&
                 parsedOrigin.host.toLowerCase() === requestHost.toLowerCase()
               );
             } catch {
