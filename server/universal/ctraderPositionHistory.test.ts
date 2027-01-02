@@ -195,3 +195,14 @@ test('rejects malformed and duplicate normalized deal records before aggregation
   assert.throws(() => aggregateCTraderPositionDeals([makeDeal(), makeDeal()], false), /Duplicate cTrader deal IDs/);
   assert.throws(() => aggregateCTraderPositionDeals([makeDeal({ executionTimestampMs: 1.5 })], false), /record is malformed/);
 });
+
+test('rejects out-of-range protocol integers and malformed close details', () => {
+  assert.throws(() => aggregateCTraderPositionDeals([
+    makeDeal({ filledVolumeProtocolCents: '9223372036854775808' })
+  ], false), /record is malformed/);
+  assert.throws(() => aggregateCTraderPositionDeals([
+    makeDeal({ close: { ...makeClose().close!, grossProfit: Number.NaN } })
+  ], false), /record is malformed/);
+  const sparseStrategyIds = new Array(1);
+  assert.throws(() => aggregateCTraderPositionDeals([makeDeal()], false, sparseStrategyIds), /dense string array/);
+});
