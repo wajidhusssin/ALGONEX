@@ -328,6 +328,25 @@ class MT5Client {
     }, 'OWNER');
   }
 
+  async getBrokerTelemetryHistory(provider?: 'MT5' | 'CTRADER', accountRef?: string): Promise<any> {
+    const params = new URLSearchParams({ limit: '500' });
+    if (provider) params.set('provider', provider);
+    if (accountRef?.trim()) params.set('accountRef', accountRef.trim());
+    return this.request('/api/brokers/sync-health-history?' + params.toString(), { method: 'GET' }, 'OWNER');
+  }
+
+  async validateBrokerTelemetrySnapshot(snapshot: {
+    provider: 'MT5' | 'CTRADER';
+    canonicalAccountRef: string;
+    capturedAtUtc: string;
+    streams: Array<{ stream: 'HEARTBEAT' | 'ACCOUNT' | 'POSITIONS' | 'ORDERS' | 'SYMBOLS'; observedAtUtc: string; recordCount: number | null; latencyMs: number | null }>;
+  }): Promise<any> {
+    return this.request('/api/brokers/sync-health-history/validate-snapshot', {
+      method: 'POST',
+      body: JSON.stringify({ snapshot })
+    }, 'OWNER');
+  }
+
   async getAccessSecurity(): Promise<AccessSecuritySnapshot> {
     return this.request<AccessSecuritySnapshot>('/api/mt5/security/access', { method: 'GET' }, 'OWNER');
   }
