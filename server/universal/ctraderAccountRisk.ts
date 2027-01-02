@@ -302,8 +302,8 @@ export function calculateCTraderPendingForexOrderRisk(input: {
       typeof input.stopLoss !== 'number' || !Number.isFinite(input.stopLoss) || input.stopLoss <= 0 ||
       ![1, 2].includes(input.stopLossTriggerMethod as number) ||
       !Number.isFinite(input.bid) || !Number.isFinite(input.ask) || input.bid <= 0 || input.ask < input.bid ||
-      !Number.isSafeInteger(input.now) || !Number.isSafeInteger(input.quoteCapturedAt) ||
-      !Number.isSafeInteger(maxQuoteAgeMs) || maxQuoteAgeMs < 0 || quoteAgeMs < 0 || quoteAgeMs > maxQuoteAgeMs ||
+      !Number.isSafeInteger(input.now) || input.now <= 0 || !Number.isSafeInteger(input.quoteCapturedAt) || input.quoteCapturedAt <= 0 ||
+      !Number.isSafeInteger(maxQuoteAgeMs) || maxQuoteAgeMs < 0 || maxQuoteAgeMs > 15_000 || quoteAgeMs < 0 || quoteAgeMs > maxQuoteAgeMs ||
       volume === null || volume <= 0 || lotSize === null || lotSize <= 0 ||
       !Number.isFinite(input.pipSize) || input.pipSize <= 0 ||
       !Number.isFinite(input.pipValuePerLot) || input.pipValuePerLot <= 0 ||
