@@ -29,6 +29,7 @@ import { pageStagedBotJobDiagnostics, summarizeStagedBotJobs } from './server/un
 import { assessBotSchedulerReadiness } from './server/universal/botWorkerSchedulingReadiness.ts';
 import { diagnoseBotWorkerFleet } from './server/universal/botWorkerFleetDiagnostics.ts';
 import { BOT_LIFECYCLE_AUDIT_INDEX_SQL, BOT_LIFECYCLE_AUDIT_TABLE_SQL, validateBotLifecycleAuditEvent } from './server/universal/botLifecycleAudit.ts';
+import { BACKTEST_REPORTS_OWNER_INDEX_SQL, BACKTEST_REPORTS_TABLE_SQL } from './server/universal/backtestReportRecord.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -120,6 +121,8 @@ if (webTerminalDb) {
   await webTerminalDb.unsafe(BOT_JOB_EXPIRY_INDEX_SQL);
   await webTerminalDb.unsafe(BOT_LIFECYCLE_AUDIT_TABLE_SQL);
   await webTerminalDb.unsafe(BOT_LIFECYCLE_AUDIT_INDEX_SQL);
+  await webTerminalDb.unsafe(BACKTEST_REPORTS_TABLE_SQL);
+  await webTerminalDb.unsafe(BACKTEST_REPORTS_OWNER_INDEX_SQL);
   if (process.env.WEB_TERMINAL_PASSWORD) {
     await webTerminalDb.unsafe(
       'INSERT INTO algonex_web_terminal_credentials (id, password_hash, updated_by) VALUES (1, $1, $2) ON CONFLICT (id) DO NOTHING',
@@ -1421,6 +1424,48 @@ app.post('/api/strategies/backtest', async (req, res) => {
   } catch (error) {
     console.error('Approved backtest binding failed:', error instanceof Error ? error.message : 'unknown');
     return res.status(503).json({ error: 'Approved snapshot binding could not be verified.' });
+  }
+});
+
+
+
+// Owner-scoped, read-only history. Reports are written only by a future trusted server-side simulation workflow.
+app.get('/api/strategies/:id/backtest-reports', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const user = getStrategyWorkspaceUser(req);
+  if (!user || user.role !== 'OWNER') return res.status(403).json({ error: 'Verified ALGONEX Owner access is required.' });
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(req.params.id)) return res.status(400).json({ error: 'Invalid strategy ID.' });
+  if (!webTerminalDb) return res.status(503).json({ error: 'Backtest report storage is unavailable.' });
+  const rawLimit = req.query.limit === undefined ? 20 : Number(req.query.limit);
+  if (!Number.isInteger(rawLimit) || rawLimit < 1 || rawLimit > 50) {
+    return res.status(400).json({ error: 'Report history limit must be an integer between 1 and 50.' });
+  }
+  try {
+    const rows = await webTerminalDb.unsafe(
+      'SELECT run_id, strategy_id, snapshot_id, strategy_content_hash, symbol, timeframe, environment, account_currency, initial_capital, result_payload, created_at FROM algonex_backtest_reports WHERE user_id = $1 AND strategy_id = $2 ORDER BY created_at DESC, run_id DESC LIMIT $3',
+      [user.userId, req.params.id, rawLimit + 1]
+    );
+    const truncated = rows.length > rawLimit;
+    const reports = rows.slice(0, rawLimit).map((row: any) => ({
+      runId: String(row.run_id),
+      strategyId: row.strategy_id,
+      snapshotId: row.snapshot_id,
+      strategyContentHash: row.strategy_content_hash,
+      symbol: row.symbol,
+      timeframe: row.timeframe,
+      environment: row.environment,
+      accountCurrency: row.account_currency,
+      initialCapital: Number(row.initial_capital),
+      result: row.result_payload,
+      createdAtUtc: row.created_at instanceof Date ? row.created_at.toISOString() : new Date(row.created_at).toISOString()
+    }));
+    return res.json({
+      reports, count: reports.length, truncated, readOnly: true,
+      simulationEnabled: false, backtestingEnabled: false, executionEnabled: false
+    });
+  } catch (error) {
+    console.error('Backtest report history read failed:', error instanceof Error ? error.message : 'unknown');
+    return res.status(503).json({ error: 'Backtest report history could not be loaded.' });
   }
 });
 
