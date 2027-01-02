@@ -35,6 +35,17 @@ test('rejects missing stop loss, invalid target, unsupported timeframe and exces
 });
 
 
+test('blocks an automatic take-profit distance above the supported 100000-pip ceiling', () => {
+  const result = validateStrategyRiskSettings({
+    ...valid,
+    manualStopLossPips: 100000,
+    autoRiskRewardRatio: 10
+  });
+  assert.equal(result.ready, false);
+  assert.ok(result.errors.includes('derivedTakeProfitPips'));
+  assert.equal(result.backtestingEnabled, undefined);
+});
+
 test('manual per-trade risk cannot exceed the configured hard maximum', () => {
   const overCeiling = validateStrategyRiskSettings({
     ...valid,
