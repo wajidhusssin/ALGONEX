@@ -20,6 +20,7 @@ import { assessCTraderSpotQuoteFreshness } from './ctraderSpotQuote.ts';
 import { assessCTraderPortfolioQuoteFreshness } from './ctraderForexValuation.ts';
 import { assessCTraderOpenSlotCapacity } from './ctraderAccountRisk.ts';
 import { validateCrossBrokerPortfolioMapping } from './crossBrokerPortfolioMapping.ts';
+import { assessCrossBrokerMappingSessionContinuity } from './crossBrokerMappingSessionContinuity.ts';
 import { assessCrossBrokerCurrencyRiskConcentration } from './crossBrokerCurrencyRisk.ts';
 import { assessMt5PortfolioRiskPreflight } from './mt5PortfolioRiskPreflight.ts';
 import { assessCrossBrokerPortfolioReadiness } from './crossBrokerPortfolioReadiness.ts';
@@ -53,6 +54,8 @@ async function ensureSchema() {
       await sql.unsafe("CREATE TABLE IF NOT EXISTS algonex_cross_broker_portfolio_mappings (user_id TEXT NOT NULL, portfolio_ref TEXT NOT NULL, mt5_account_id TEXT NOT NULL, mt5_terminal_id TEXT NOT NULL, ctrader_account_id TEXT NOT NULL, ctrader_environment TEXT NOT NULL CHECK (ctrader_environment IN ('DEMO', 'REAL')), account_currency CHAR(3) NOT NULL, mt5_account_updated_at TIMESTAMPTZ NOT NULL, verified_at TIMESTAMPTZ NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (user_id, portfolio_ref))");
       await sql.unsafe('CREATE UNIQUE INDEX IF NOT EXISTS algonex_cross_broker_mt5_account_unique ON algonex_cross_broker_portfolio_mappings (user_id, mt5_account_id)');
       await sql.unsafe('CREATE UNIQUE INDEX IF NOT EXISTS algonex_cross_broker_ctrader_account_unique ON algonex_cross_broker_portfolio_mappings (user_id, ctrader_account_id, ctrader_environment)');
+      await sql.unsafe('ALTER TABLE algonex_cross_broker_portfolio_mappings ADD COLUMN IF NOT EXISTS mt5_terminal_registered_at TIMESTAMPTZ');
+      await sql.unsafe('ALTER TABLE algonex_cross_broker_portfolio_mappings ADD COLUMN IF NOT EXISTS ctrader_connection_created_at TIMESTAMPTZ');
 
     })().catch((error) => { schemaReady = null; throw error; });
   }
@@ -219,7 +222,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       if (session.role !== 'OWNER') return res.status(403).json({ error: 'Owner access is required to view cross-broker portfolio mappings.' });
       await ensureSchema();
       const rows = await database().unsafe(
-        'SELECT portfolio_ref, mt5_account_id, mt5_terminal_id, ctrader_account_id, ctrader_environment, account_currency, mt5_account_updated_at, verified_at, created_at, updated_at FROM algonex_cross_broker_portfolio_mappings WHERE user_id = $1 ORDER BY portfolio_ref',
+        'SELECT portfolio_ref, mt5_account_id, mt5_terminal_id, ctrader_account_id, ctrader_environment, account_currency, mt5_account_updated_at, mt5_terminal_registered_at, ctrader_connection_created_at, verified_at, created_at, updated_at FROM algonex_cross_broker_portfolio_mappings WHERE user_id = $1 ORDER BY portfolio_ref',
         [session.userId]
       );
       res.setHeader('Cache-Control', 'no-store');
@@ -248,12 +251,16 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       );
       if (mt5Accounts.length !== 1) return res.status(409).json({ error: 'The MT5 account is not uniquely present in this owner workspace.', code: 'MT5_ACCOUNT_NOT_VERIFIED' });
       const mt5Account = mt5Accounts[0];
+      const mt5Terminals = authGateway.store.getTerminals().filter((terminal) => terminal.terminalId === mt5Account.terminalId && terminal.userId === session.userId);
+      if (mt5Terminals.length !== 1 || typeof mt5Terminals[0].registeredAtUtc !== 'string') return res.status(409).json({ error: 'The mapped MT5 terminal is not uniquely authenticated in this owner workspace.', code: 'MT5_TERMINAL_NOT_VERIFIED' });
+      const mt5Terminal = mt5Terminals[0];
       const connectionRows = await database().unsafe(
-        'SELECT access_token_encrypted FROM ctrader_oauth_connections WHERE user_id = $1',
+        'SELECT access_token_encrypted, created_at FROM ctrader_oauth_connections WHERE user_id = $1',
         [session.userId]
       );
       if (connectionRows.length !== 1) return res.status(409).json({ error: 'Connect cTrader before mapping an account.', code: 'CTRADER_NOT_CONNECTED' });
       const accessToken = decryptSecret(String((connectionRows[0] as { access_token_encrypted: string }).access_token_encrypted));
+      const ctraderConnectionCreatedAt = new Date(connectionRows[0].created_at as string | Date).toISOString();
       const discovered = await discoverCTraderAccounts(accessToken);
       const selected = discovered.accounts.find((account) =>
         account.accountId === ctraderAccountId && account.environment === environment
@@ -276,8 +283,8 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
       const saved = await database().begin(async (tx) => {
         await tx.unsafe('SELECT pg_advisory_xact_lock(hashtext($1))', [session.userId + ':' + portfolioRef]);
         return tx.unsafe(
-          'INSERT INTO algonex_cross_broker_portfolio_mappings (user_id, portfolio_ref, mt5_account_id, mt5_terminal_id, ctrader_account_id, ctrader_environment, account_currency, mt5_account_updated_at, verified_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::timestamptz, $9::timestamptz) ON CONFLICT (user_id, portfolio_ref) DO UPDATE SET mt5_account_id = EXCLUDED.mt5_account_id, mt5_terminal_id = EXCLUDED.mt5_terminal_id, ctrader_account_id = EXCLUDED.ctrader_account_id, ctrader_environment = EXCLUDED.ctrader_environment, account_currency = EXCLUDED.account_currency, mt5_account_updated_at = EXCLUDED.mt5_account_updated_at, verified_at = EXCLUDED.verified_at, updated_at = NOW() RETURNING portfolio_ref, mt5_account_id, mt5_terminal_id, ctrader_account_id, ctrader_environment, account_currency, mt5_account_updated_at, verified_at, created_at, updated_at',
-          [session.userId, portfolioRef, mt5AccountId, mt5Account.terminalId, ctraderAccountId, environment, mapping.accountCurrency, mapping.mt5AccountUpdatedAtUtc, mapping.verifiedAtUtc]
+          'INSERT INTO algonex_cross_broker_portfolio_mappings (user_id, portfolio_ref, mt5_account_id, mt5_terminal_id, ctrader_account_id, ctrader_environment, account_currency, mt5_account_updated_at, mt5_terminal_registered_at, ctrader_connection_created_at, verified_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::timestamptz, $9::timestamptz, $10::timestamptz, $11::timestamptz) ON CONFLICT (user_id, portfolio_ref) DO UPDATE SET mt5_account_id = EXCLUDED.mt5_account_id, mt5_terminal_id = EXCLUDED.mt5_terminal_id, ctrader_account_id = EXCLUDED.ctrader_account_id, ctrader_environment = EXCLUDED.ctrader_environment, account_currency = EXCLUDED.account_currency, mt5_account_updated_at = EXCLUDED.mt5_account_updated_at, mt5_terminal_registered_at = EXCLUDED.mt5_terminal_registered_at, ctrader_connection_created_at = EXCLUDED.ctrader_connection_created_at, verified_at = EXCLUDED.verified_at, updated_at = NOW() RETURNING portfolio_ref, mt5_account_id, mt5_terminal_id, ctrader_account_id, ctrader_environment, account_currency, mt5_account_updated_at, mt5_terminal_registered_at, ctrader_connection_created_at, verified_at, created_at, updated_at',
+          [session.userId, portfolioRef, mt5AccountId, mt5Account.terminalId, ctraderAccountId, environment, mapping.accountCurrency, mapping.mt5AccountUpdatedAtUtc, mt5Terminal.registeredAtUtc, ctraderConnectionCreatedAt, mapping.verifiedAtUtc]
         );
       });
       res.setHeader('Cache-Control', 'no-store');
@@ -323,7 +330,7 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         return res.status(400).json({ error: 'Provide a valid portfolio reference and strategy ID.', code: 'CROSS_BROKER_RISK_REQUEST_INVALID', executionEnabled: false });
       }
       const [mappingRows, strategyRows, tokenRows] = await Promise.all([
-        database().unsafe('SELECT portfolio_ref, mt5_account_id, mt5_terminal_id, ctrader_account_id, ctrader_environment, account_currency FROM algonex_cross_broker_portfolio_mappings WHERE user_id = $1 AND portfolio_ref = $2', [session.userId, portfolioRef]),
+        database().unsafe('SELECT portfolio_ref, mt5_account_id, mt5_terminal_id, ctrader_account_id, ctrader_environment, account_currency, mt5_terminal_registered_at, ctrader_connection_created_at FROM algonex_cross_broker_portfolio_mappings WHERE user_id = $1 AND portfolio_ref = $2', [session.userId, portfolioRef]),
         database().unsafe('SELECT payload FROM algonex_strategies WHERE user_id = $1 AND strategy_id = $2', [session.userId, strategyId]),
         database().unsafe('SELECT access_token_encrypted, created_at FROM ctrader_oauth_connections WHERE user_id = $1', [session.userId])
       ]);
@@ -349,6 +356,13 @@ export function createCTraderOAuthRouter(authGateway: MT5GatewayService) {
         ctraderAccountCurrency: mapping.account_currency, nowMs, maxAccountAgeMs: 15_000
       });
       if (!mappingCheck.ready || mt5Account.terminalId !== String(mapping.mt5_terminal_id)) return res.status(409).json({ error: mappingCheck.ready ? 'Mapped MT5 terminal identity has changed.' : mappingCheck.reason, code: 'CROSS_BROKER_MAPPING_STALE', executionEnabled: false });
+      const sessionContinuity = assessCrossBrokerMappingSessionContinuity({
+        verifiedMt5TerminalRegisteredAtUtc: mapping.mt5_terminal_registered_at ? new Date(mapping.mt5_terminal_registered_at).toISOString() : null,
+        currentMt5TerminalRegisteredAtUtc: mt5Terminal.registeredAtUtc,
+        verifiedCTraderConnectionCreatedAtUtc: mapping.ctrader_connection_created_at ? new Date(mapping.ctrader_connection_created_at).toISOString() : null,
+        currentCTraderConnectionCreatedAtUtc: new Date(tokenRows[0].created_at as string | Date).toISOString()
+      });
+      if (!sessionContinuity.ready) return res.status(409).json({ error: sessionContinuity.reason, code: 'CROSS_BROKER_MAPPING_SESSION_CHANGED', executionEnabled: false });
       const accessToken = decryptSecret(String((tokenRows[0] as { access_token_encrypted: string }).access_token_encrypted));
       const environment = mapping.ctrader_environment === 'DEMO' ? 'DEMO' : mapping.ctrader_environment === 'REAL' ? 'REAL' : null;
       if (!environment) return res.status(409).json({ error: 'Saved cTrader environment is invalid.', code: 'CTRADER_ENVIRONMENT_INVALID', executionEnabled: false });
