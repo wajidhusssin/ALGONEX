@@ -2038,16 +2038,24 @@ app.get('/api/strategies/:id/backtest-reports', async (req, res) => {
   if (!user || user.role !== 'OWNER') return res.status(403).json({ error: 'Verified ALGONEX Owner access is required.' });
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(req.params.id)) return res.status(400).json({ error: 'Invalid strategy ID.' });
   if (!webTerminalDb) return res.status(503).json({ error: 'Backtest report storage is unavailable.' });
-  const pagination = parseBacktestReportHistoryPagination(req.query.limit, req.query.offset);
+  const pagination = parseBacktestReportHistoryPagination(
+    req.query.limit, req.query.offset, req.query.cursorCreatedAt, req.query.cursorRunId
+  );
   if (!pagination.valid) return res.status(400).json({ error: pagination.error });
-  const { limit, offset } = pagination.value;
+  const { limit, offset, cursor } = pagination.value;
   try {
-    const rows = await webTerminalDb.unsafe(
-      'SELECT run_id, strategy_id, snapshot_id, strategy_content_hash, symbol, timeframe, environment, account_currency, initial_capital, result_payload, created_at FROM algonex_backtest_reports WHERE user_id = $1 AND strategy_id = $2 ORDER BY created_at DESC, run_id DESC LIMIT $3 OFFSET $4',
-      [user.userId, req.params.id, limit + 1, offset]
-    );
+    const rows = cursor
+      ? await webTerminalDb.unsafe(
+          'SELECT run_id, strategy_id, snapshot_id, strategy_content_hash, symbol, timeframe, environment, account_currency, initial_capital, result_payload, created_at FROM algonex_backtest_reports WHERE user_id = $1 AND strategy_id = $2 AND (created_at, run_id) < ($3::timestamptz, $4::bigint) ORDER BY created_at DESC, run_id DESC LIMIT $5',
+          [user.userId, req.params.id, cursor.createdAtUtc, cursor.runId, limit + 1]
+        )
+      : await webTerminalDb.unsafe(
+          'SELECT run_id, strategy_id, snapshot_id, strategy_content_hash, symbol, timeframe, environment, account_currency, initial_capital, result_payload, created_at FROM algonex_backtest_reports WHERE user_id = $1 AND strategy_id = $2 ORDER BY created_at DESC, run_id DESC LIMIT $3 OFFSET $4',
+          [user.userId, req.params.id, limit + 1, offset]
+        );
     const truncated = rows.length > limit;
-    const reports = rows.slice(0, limit).map((row: any) => ({
+    const pageRows = rows.slice(0, limit);
+    const reports = pageRows.map((row: any) => ({
       runId: String(row.run_id),
       strategyId: row.strategy_id,
       snapshotId: row.snapshot_id,
@@ -2060,9 +2068,16 @@ app.get('/api/strategies/:id/backtest-reports', async (req, res) => {
       result: row.result_payload,
       createdAtUtc: row.created_at instanceof Date ? row.created_at.toISOString() : new Date(row.created_at).toISOString()
     }));
+    const lastReport = reports[reports.length - 1];
+    const nextCursor = truncated && lastReport
+      ? { createdAtUtc: lastReport.createdAtUtc, runId: lastReport.runId }
+      : null;
+    const nextOffset = !cursor && truncated && offset + limit <= 5000 ? offset + limit : null;
     return res.json({
-      reports, count: reports.length, truncated, nextOffset: truncated && offset + limit <= 5000 ? offset + limit : null, paginationLimitReached: truncated && offset + limit > 5000, readOnly: true,
-      simulationEnabled: false, backtestingEnabled: false, executionEnabled: false
+      reports, count: reports.length, truncated, nextCursor, nextOffset,
+      paginationLimitReached: !cursor && truncated && offset + limit > 5000,
+      paginationMode: cursor ? 'cursor' : 'offset',
+      readOnly: true, simulationEnabled: false, backtestingEnabled: false, executionEnabled: false
     });
   } catch (error) {
     console.error('Backtest report history read failed:', error instanceof Error ? error.message : 'unknown');
