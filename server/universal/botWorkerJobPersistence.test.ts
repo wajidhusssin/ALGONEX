@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BOT_JOB_EXPIRY_INDEX_SQL, BOT_JOB_RECORDS_TABLE_SQL, validateStoredStagedBotJob } from './botWorkerJobPersistence.ts';
+import { BOT_JOB_CANCELLED_AT_CONSTRAINT_ADD_SQL, BOT_JOB_CANCELLED_AT_CONSTRAINT_DROP_SQL, BOT_JOB_CANCELLED_AT_MIGRATION_SQL, BOT_JOB_EXPIRY_INDEX_SQL, BOT_JOB_RECORDS_TABLE_SQL, BOT_JOB_STATE_MIGRATION_ADD_SQL, BOT_JOB_STATE_MIGRATION_DROP_SQL, validateStoredStagedBotJob } from './botWorkerJobPersistence.ts';
 
 test('durable bot job records enforce owner-scoped idempotency and strategy binding', () => {
   assert.match(BOT_JOB_RECORDS_TABLE_SQL, /PRIMARY KEY \(user_id, job_id\)/);
@@ -61,4 +61,16 @@ test('rejects expired and malformed staged job expiry or clocks', () => {
   assert.equal(validateStoredStagedBotJob({ ...base, expiresAt: '2027-01-02T11:59:00.000Z' }, expected, Date.parse('2027-01-02T12:00:00.000Z')).valid, false);
   assert.equal(validateStoredStagedBotJob({ ...base, expiresAt: 'bad' }, expected, Date.parse('2027-01-02T12:00:00.000Z')).valid, false);
   assert.equal(validateStoredStagedBotJob(base, expected, Number.NaN).valid, false);
+});
+
+
+test('database supports timestamped cancellation while keeping only safe record states', () => {
+  assert.match(BOT_JOB_RECORDS_TABLE_SQL, /record_state IN \('STAGED','CANCELLED'\)/);
+  assert.match(BOT_JOB_RECORDS_TABLE_SQL, /cancelled_at TIMESTAMPTZ/);
+  assert.match(BOT_JOB_RECORDS_TABLE_SQL, /record_state = 'CANCELLED' AND cancelled_at IS NOT NULL/);
+  assert.match(BOT_JOB_STATE_MIGRATION_DROP_SQL, /DROP CONSTRAINT IF EXISTS/);
+  assert.match(BOT_JOB_CANCELLED_AT_MIGRATION_SQL, /ADD COLUMN IF NOT EXISTS cancelled_at/);
+  assert.match(BOT_JOB_STATE_MIGRATION_ADD_SQL, /record_state IN \('STAGED','CANCELLED'\)/);
+  assert.match(BOT_JOB_CANCELLED_AT_CONSTRAINT_DROP_SQL, /DROP CONSTRAINT IF EXISTS/);
+  assert.match(BOT_JOB_CANCELLED_AT_CONSTRAINT_ADD_SQL, /cancelled_at IS NOT NULL/);
 });
