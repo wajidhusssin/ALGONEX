@@ -1014,8 +1014,8 @@ export async function getCTraderForexPositionSize(
   if (!capitalFreshness.ready) throw new Error(capitalFreshness.reason);
   const currencyRiskConcentration = assessCTraderCurrencyRiskConcentration({
     exposures: [
-      ...existingPositions.map((position) => ({ id: position.positionId, symbol: position.symbol, tradeSide: position.tradeSide, riskAtStop: position.riskAtStop })),
-      ...pendingOrders.map((order) => ({ id: order.orderId, symbol: order.symbol, tradeSide: order.tradeSide, riskAtStop: order.riskAtStop }))
+      ...existingPositions.map((position) => ({ kind: 'POSITION', id: position.positionId, symbol: position.symbol, tradeSide: position.tradeSide, riskAtStop: position.riskAtStop })),
+      ...pendingOrders.map((order) => ({ kind: 'ORDER', id: order.orderId, symbol: order.symbol, tradeSide: order.tradeSide, riskAtStop: order.riskAtStop }))
     ]
   });
   if (!currencyRiskConcentration.ready) throw new Error(currencyRiskConcentration.reason);
