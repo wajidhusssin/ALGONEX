@@ -28,18 +28,22 @@ function scaledMoney(value: unknown, moneyDigits: unknown): number | null {
 }
 
 /** Reject account-capital snapshots that aged while market valuations were gathered. */
-export function assessCTraderAccountSnapshotFreshness(input: {
-  capturedAt: unknown;
-  now: number;
-  maxAgeMs?: number;
-}) {
-  const maxAgeMs = input.maxAgeMs ?? 60_000;
-  if (!Number.isSafeInteger(input.now) || input.now <= 0 ||
-      !Number.isSafeInteger(input.capturedAt) || (input.capturedAt as number) <= 0 ||
-      !Number.isSafeInteger(maxAgeMs) || maxAgeMs < 0) {
+export function assessCTraderAccountSnapshotFreshness(input: unknown) {
+  const record = input !== null && typeof input === 'object' && !Array.isArray(input)
+    ? input as Record<string, unknown>
+    : null;
+  if (!record) {
     return { ready: false as const, ageMs: null, reason: 'A valid account snapshot timestamp, current time and freshness limit are required.' };
   }
-  const ageMs = input.now - (input.capturedAt as number);
+  const now = record.now;
+  const capturedAt = record.capturedAt;
+  const maxAgeMs = record.maxAgeMs ?? 60_000;
+  if (!Number.isSafeInteger(now) || (now as number) <= 0 ||
+      !Number.isSafeInteger(capturedAt) || (capturedAt as number) <= 0 ||
+      !Number.isSafeInteger(maxAgeMs) || (maxAgeMs as number) < 0) {
+    return { ready: false as const, ageMs: null, reason: 'A valid account snapshot timestamp, current time and freshness limit are required.' };
+  }
+  const ageMs = (now as number) - (capturedAt as number);
   if (ageMs < 0) return { ready: false as const, ageMs, reason: 'The account-capital snapshot timestamp is in the future.' };
   if (ageMs > maxAgeMs) return { ready: false as const, ageMs, reason: 'The account-capital snapshot became stale while broker market valuations were being gathered; refresh the sizing calculation.' };
   return { ready: true as const, ageMs, reason: 'The account-capital snapshot is recent enough for this sizing calculation.' };
