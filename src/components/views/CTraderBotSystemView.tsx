@@ -12,9 +12,9 @@ const stages = [
   { title: 'DEMO + REAL account discovery', detail: 'Discover both account environments through their separate cTrader connections. Account access and market data remain read-only.', state: 'AVAILABLE', icon: ShieldCheck },
   { title: 'Deterministic market research core', detail: 'OHLC swing structure, BOS/CHoCH, fair value gaps, equal-high/low liquidity pools and candle-volume profile calculations.', state: 'ENGINE BUILT', icon: BrainCircuit },
   { title: 'cTrader DEMO + REAL market data', detail: 'Authenticated broker symbols, historical OHLC candles and account-scoped live bid/ask events. Live feed reliability is being verified; Level II depth is not yet implemented.', state: 'STREAM IMPLEMENTED', icon: Waves },
-  { title: 'Independent strategy bots', detail: 'Persistent bot registry and fail-closed worker-health control plane are live; worker processes and heartbeat production remain disabled.', state: 'CONTROL PLANE BUILT', icon: Cpu },
+  { title: 'Independent strategy bots', detail: 'Persistent bot registry, owner pause/stop/return-to-draft controls and fail-closed worker-health control plane are available; worker processes and heartbeat production remain disabled.', state: 'CONTROL PLANE BUILT', icon: Cpu },
   { title: 'Risk-checked execution', detail: 'Order validation, idempotency, broker confirmations and emergency stop.', state: 'LOCKED', icon: Workflow },
-  { title: 'Bot analytics', detail: 'Read-only deal history, position-volume reconciliation, exact strategy-label matching and cTrader net profit before conversion fee are available; after-conversion net P/L and win-rate analytics remain pending.', state: 'HISTORY AVAILABLE', icon: BarChart3 },
+  { title: 'Bot analytics', detail: 'Read-only deal history, exact-label attribution, pre-conversion win rate/profit factor and UTC monthly trends are available; fully netted after-conversion analytics remain pending.', state: 'HISTORY AVAILABLE', icon: BarChart3 },
 ];
 
 
@@ -443,7 +443,7 @@ export const CTraderBotSystemView: React.FC = () => {
           <RadioTower className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-300" />
           <div className="space-y-1">
             <h2 className="text-sm font-bold text-amber-900 dark:text-amber-200">Read-only market data is not bot execution</h2>
-            <p className="text-xs leading-5 text-amber-800 dark:text-amber-300">cTrader OAuth, DEMO and REAL account discovery, broker symbol lookup, historical candles, account-scoped live quote streaming and raw broker deal history are available in read-only mode. Feed reliability is being verified. Level II depth, persistent bot workers, after-conversion net-P/L reconciliation, win-rate/profit-factor analytics and order execution are not enabled. Existing broker deals without an exact ALG-BOT opening label remain unattributed. No bot can place orders from this stage.</p>
+            <p className="text-xs leading-5 text-amber-800 dark:text-amber-300">cTrader OAuth, DEMO and REAL account discovery, broker symbol lookup, historical candles, account-scoped live quote streaming and raw broker deal history are available in read-only mode. Feed reliability is being verified. Level II depth, persistent bot workers, fully netted after-conversion analytics, persistent bot workers and order execution are not enabled. Existing broker deals without an exact ALG-BOT opening label remain unattributed. No bot can place orders from this stage.</p>
           </div>
         </div>
       </section>
