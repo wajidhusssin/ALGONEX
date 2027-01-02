@@ -215,14 +215,16 @@ export function assessCTraderCurrencyRiskConcentration(input: { exposures: unkno
     const row = raw as Record<string, unknown>;
     const id = safeDecimalId(row.id);
     const symbol = typeof row.symbol === 'string' ? row.symbol.trim().toUpperCase() : '';
+    const kind = row.kind === 'POSITION' || row.kind === 'ORDER' ? row.kind : 'EXPOSURE';
     const side = row.tradeSide === 1 || row.tradeSide === 'BUY' ? 'BUY'
       : row.tradeSide === 2 || row.tradeSide === 'SELL' ? 'SELL' : null;
     const risk = row.riskAtStop;
-    if (!id || ids.has(id) || !/^[A-Z]{6}$/.test(symbol) || !side ||
+    const identity = kind + ':' + id;
+    if (!id || ids.has(identity) || !/^[A-Z]{6}(?:[._-][A-Z0-9]+)?$/.test(symbol) || !side ||
         typeof risk !== 'number' || !Number.isFinite(risk) || risk <= 0) {
       return blocked('Currency-risk exposure ' + (index + 1) + ' has an invalid identity, Forex pair, side or verified stop-risk amount.');
     }
-    ids.add(id);
+    ids.add(identity);
     const base = symbol.slice(0, 3);
     const quote = symbol.slice(3, 6);
     for (const [currency, direction] of [[base, side === 'BUY' ? 'buyRisk' : 'sellRisk'], [quote, side === 'BUY' ? 'sellRisk' : 'buyRisk']] as const) {
