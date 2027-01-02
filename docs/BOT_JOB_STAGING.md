@@ -15,6 +15,7 @@ ALGONEX can create short-lived, owner-scoped records for three non-trading job t
 - Job lifetime is fixed at 10 minutes and remains below the database 15-minute ceiling.
 - Idempotency is scoped to owner. Reusing a key for a different strategy, bot, kind or payload is rejected; an identical live staged job is returned.
 - Expired idempotency keys cannot silently create a new job; the caller must use a fresh key.
+- Read-only diagnostics display the job kind, staged/expired/invalid state and expiry without processing the record.
 
 ## Runtime safety
 - Database state is always `STAGED`.
