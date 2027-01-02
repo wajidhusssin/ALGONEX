@@ -139,7 +139,8 @@ function confirmedStructureEvents(candles: StrategyConditionCandle[], strength: 
 }
 
 function validCandle(candle: StrategyConditionCandle): boolean {
-  return Number.isFinite(candle.time) && candle.time > 0 &&
+  return !!candle && typeof candle === 'object' &&
+    Number.isFinite(candle.time) && candle.time > 0 &&
     [candle.open, candle.high, candle.low, candle.close].every(value => Number.isFinite(value) && value > 0) &&
     candle.low <= Math.min(candle.open, candle.close) &&
     candle.high >= Math.max(candle.open, candle.close) &&
