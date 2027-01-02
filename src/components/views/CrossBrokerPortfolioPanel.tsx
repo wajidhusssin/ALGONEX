@@ -17,6 +17,8 @@ type Mapping = {
   ctrader_account_id: string;
   ctrader_environment: 'DEMO' | 'REAL';
   account_currency: string;
+  mt5_terminal_registered_at?: string | null;
+  ctrader_connection_created_at?: string | null;
   verified_at: string;
 };
 type Assessment = {
@@ -217,6 +219,7 @@ export const CrossBrokerPortfolioPanel: React.FC = () => {
                   <p className="text-sm font-semibold text-slate-900 dark:text-white">{mapping.portfolio_ref} <span className="ml-2 text-xs font-normal text-slate-500">{mapping.account_currency}</span></p>
                   <p className="mt-1 text-xs text-slate-500">MT5 {mapping.mt5_account_id} · cTrader {mapping.ctrader_account_id} ({mapping.ctrader_environment})</p>
                   <p className="text-[11px] text-slate-400">Last independently verified: {new Date(mapping.verified_at).toLocaleString()}</p>
+                  <p className="text-[11px] text-slate-400">Session binding: MT5 terminal {mapping.mt5_terminal_registered_at ? new Date(mapping.mt5_terminal_registered_at).toLocaleString() : 're-verification required'} · cTrader OAuth {mapping.ctrader_connection_created_at ? new Date(mapping.ctrader_connection_created_at).toLocaleString() : 're-verification required'}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <button type="button" onClick={() => void runAssessment(mapping.portfolio_ref)} disabled={busy !== null} className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{busy === 'assess' ? 'Assessing…' : 'Assess combined risk'}</button>
