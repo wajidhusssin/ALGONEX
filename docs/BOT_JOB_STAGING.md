@@ -65,3 +65,5 @@ ALGONEX can create short-lived, owner-scoped records for three non-trading job t
 - A parent job missing from the sampled page is explicitly unverified, not labelled orphaned. The page is a sample and does not prove completeness of the full outcome ledger.
 - Reconciliation is read-only: it does not mark jobs complete, change lease state, delete records, retry work, or call a broker. Any inconsistent or pending-review result requires owner review outside automated execution.
 - Runtime, scheduler, completion writes, backtesting and broker execution remain disabled.
+
+- Database constraints independently enforce the restricted idempotency-key alphabet and `completed_at <= recorded_at`; reconciliation also checks that outcome attempts do not exceed the parent job's recorded attempts and match the current attempt for the same generation.
